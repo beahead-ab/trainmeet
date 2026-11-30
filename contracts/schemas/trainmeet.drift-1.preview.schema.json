@@ -388,6 +388,7 @@
         "unknown_automat",
         "local_area_not_given",
         "part_request_not_pending",
+        "part_not_ringing",
         "not_ready_to_send"
       ],
       "title": "Reason",

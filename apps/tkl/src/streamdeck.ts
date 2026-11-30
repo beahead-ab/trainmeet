@@ -110,9 +110,10 @@ export const GROUPS: [DeckButton["group"], string][] = [
   ["signaler", "Signaler"],
   ["bangard-spar", "Delens spår"],
   ["bangard-vagar-ut", "Vägar ut"],
+  ["fjarrvagar", "Fjärrvägar"],
   ["funktioner", "Funktioner"],
 ];
-const IDENTITY = ["type", "slot", "point", "place", "part", "dx", "dy", "rect", "pan", "action", "function", "route", "track", "side"] as const;
+const IDENTITY = ["type", "slot", "point", "place", "part", "dx", "dy", "rect", "pan", "action", "function", "route", "track", "side", "remote"] as const;
 const LOOK = ["text", "under", "press", "hold", "number", "dim", "confirm"] as const;
 const ARROW = "→";
 

@@ -108,6 +108,8 @@
         "automat.set",
         "part.requested",
         "part.answered",
+        "part.ringing",
+        "part.ring_answered",
         "ready.moved",
         "ready.sent"
       ],
@@ -2480,6 +2482,7 @@
         "unknown_automat",
         "local_area_not_given",
         "part_request_not_pending",
+        "part_not_ringing",
         "not_ready_to_send"
       ],
       "title": "Reason",
@@ -2770,6 +2773,51 @@
       "title": "PartRequest",
       "type": "object"
     },
+    "PartRing": {
+      "additionalProperties": true,
+      "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delens namn, som rutan säger det.",
+          "title": "Part Name"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "När delen började ringa.",
+          "title": "Since"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRing",
+      "type": "object"
+    },
     "ReadyToSend": {
       "additionalProperties": true,
       "description": "FR51: a train ready to send, as the clearer's list shows it, in the plan's order: before\nthe first with a later planned departure, and where the controller or the clearer moved it.",
@@ -2911,6 +2959,14 @@
             "$ref": "#/$defs/PartRequest"
           },
           "title": "Part Requests",
+          "type": "array"
+        },
+        "rings": {
+          "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+          "items": {
+            "$ref": "#/$defs/PartRing"
+          },
+          "title": "Rings",
           "type": "array"
         },
         "ready_to_send": {
@@ -3090,6 +3146,52 @@
         "approve"
       ],
       "title": "PartAnswered",
+      "type": "object"
+    },
+    "PartRinging": {
+      "additionalProperties": true,
+      "description": "A part's ring the station forwarded in route.state, while it is remote-controlled\n(TKL98). For Logg; the ring itself is in the station's route.state.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Part Name"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRinging",
+      "type": "object"
+    },
+    "PartRingAnswered": {
+      "additionalProperties": true,
+      "description": "Whoever controls the station answered a part's ring (part.ring_answer, TKL98). Kept for\nthe station until its route.state shows the part is no longer ringing.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRingAnswered",
       "type": "object"
     },
     "ReadyChanged": {
@@ -4166,6 +4268,36 @@
     {
       "properties": {
         "kind": {
+          "const": "part.ringing",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PartRinging"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "part.ring_answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PartRingAnswered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
           "const": "ready.moved",
           "type": "string"
         },
@@ -4259,6 +4391,8 @@
               "automat.set",
               "part.requested",
               "part.answered",
+              "part.ringing",
+              "part.ring_answered",
               "ready.moved",
               "ready.sent"
             ]

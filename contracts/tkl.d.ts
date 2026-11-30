@@ -3253,7 +3253,7 @@ export interface components {
          * Action
          * @enum {string}
          */
-        "trainmeet.station-1.reply.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "ready.move" | "ready.sent";
+        "trainmeet.station-1.reply.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "part.ring_answer" | "ready.move" | "ready.sent";
         /**
          * ArrivalState
          * @enum {string}
@@ -3767,6 +3767,51 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PartRing
+         * @description A part ringing whoever controls the station (TKL98), while the station is
+         *     remote-controlled. The station forwards it in route.state until the controller answers
+         *     with part.ring_answer (#36).
+         */
+        "trainmeet.station-1.reply.PartRing": {
+            /** Part */
+            part: string;
+            /**
+             * Part Name
+             * @description Delens namn, som rutan säger det.
+             * @default null
+             */
+            part_name: string | null;
+            /**
+             * Since
+             * @description När delen började ringa.
+             * @default null
+             */
+            since: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PartRingAnswered
+         * @description An answer to a part's ring from whoever controls the station (part.ring_answer), until the
+         *     station has done it: the part is no longer ringing, or route.state lists the answer (TKL98).
+         */
+        "trainmeet.station-1.reply.PartRingAnswered": {
+            /**
+             * Seq
+             * @description Hubbens nummer på svaret: drifthändelsen.
+             */
+            seq: number;
+            /** Part */
+            part: string;
+            /**
+             * By
+             * @description Vem som svarade: den som fjärrstyr, med sitt namn.
+             */
+            by: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PlaceMode
          * @description Driftformen (FR5, TKL48): one per place during the meet. A station is manned or
          *     remote-controlled, never both (FR6).
@@ -3848,7 +3893,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.station-1.reply.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "not_ready_to_send";
+        "trainmeet.station-1.reply.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
@@ -3923,6 +3968,11 @@ export interface components {
              * @description Svaren på delarnas begäran från den som fjärrstyr, tills stationen har gjort dem (FR50).
              */
             part_answers?: components["schemas"]["trainmeet.station-1.reply.PartAnswered"][];
+            /**
+             * Ring Answers
+             * @description Svaren när en del ringer, tills stationen har gjort dem (TKL98, #36).
+             */
+            ring_answers?: components["schemas"]["trainmeet.station-1.reply.PartRingAnswered"][];
             /**
              * Ready Asks
              * @description Den som fjärrstyr har flyttat ett tåg i Klara att skicka eller skickat det, tills stationen har gjort det (FR51).
@@ -4039,6 +4089,11 @@ export interface components {
              * @description Delarnas begäran, när stationen fjärrstyrs (FR50).
              */
             part_requests?: components["schemas"]["trainmeet.station-1.reply.PartRequest"][];
+            /**
+             * Rings
+             * @description Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).
+             */
+            rings?: components["schemas"]["trainmeet.station-1.reply.PartRing"][];
             /**
              * Ready To Send
              * @description Tåg som är klara att skicka, i avgångstidens ordning (FR51).
@@ -4986,7 +5041,7 @@ export interface components {
          * Action
          * @enum {string}
          */
-        "trainmeet.tkl-1.view.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "ready.move" | "ready.sent";
+        "trainmeet.tkl-1.view.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "part.ring_answer" | "ready.move" | "ready.sent";
         /**
          * ArrivalState
          * @enum {string}
@@ -5471,6 +5526,51 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PartRing
+         * @description A part ringing whoever controls the station (TKL98), while the station is
+         *     remote-controlled. The station forwards it in route.state until the controller answers
+         *     with part.ring_answer (#36).
+         */
+        "trainmeet.tkl-1.view.PartRing": {
+            /** Part */
+            part: string;
+            /**
+             * Part Name
+             * @description Delens namn, som rutan säger det.
+             * @default null
+             */
+            part_name: string | null;
+            /**
+             * Since
+             * @description När delen började ringa.
+             * @default null
+             */
+            since: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PartRingAnswered
+         * @description An answer to a part's ring from whoever controls the station (part.ring_answer), until the
+         *     station has done it: the part is no longer ringing, or route.state lists the answer (TKL98).
+         */
+        "trainmeet.tkl-1.view.PartRingAnswered": {
+            /**
+             * Seq
+             * @description Hubbens nummer på svaret: drifthändelsen.
+             */
+            seq: number;
+            /** Part */
+            part: string;
+            /**
+             * By
+             * @description Vem som svarade: den som fjärrstyr, med sitt namn.
+             */
+            by: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PlaceMode
          * @description Driftformen (FR5, TKL48): one per place during the meet. A station is manned or
          *     remote-controlled, never both (FR6).
@@ -5552,7 +5652,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.tkl-1.view.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "not_ready_to_send";
+        "trainmeet.tkl-1.view.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
@@ -5627,6 +5727,11 @@ export interface components {
              * @description Svaren på delarnas begäran från den som fjärrstyr, tills stationen har gjort dem (FR50).
              */
             part_answers?: components["schemas"]["trainmeet.tkl-1.view.PartAnswered"][];
+            /**
+             * Ring Answers
+             * @description Svaren när en del ringer, tills stationen har gjort dem (TKL98, #36).
+             */
+            ring_answers?: components["schemas"]["trainmeet.tkl-1.view.PartRingAnswered"][];
             /**
              * Ready Asks
              * @description Den som fjärrstyr har flyttat ett tåg i Klara att skicka eller skickat det, tills stationen har gjort det (FR51).
@@ -5722,6 +5827,11 @@ export interface components {
              * @description Delarnas begäran, när stationen fjärrstyrs (FR50).
              */
             part_requests?: components["schemas"]["trainmeet.tkl-1.view.PartRequest"][];
+            /**
+             * Rings
+             * @description Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).
+             */
+            rings?: components["schemas"]["trainmeet.tkl-1.view.PartRing"][];
             /**
              * Ready To Send
              * @description Tåg som är klara att skicka, i avgångstidens ordning (FR51).
@@ -5947,7 +6057,7 @@ export interface components {
          * Action
          * @enum {string}
          */
-        "trainmeet.tkl-1.command.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "ready.move" | "ready.sent";
+        "trainmeet.tkl-1.command.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "part.ring_answer" | "ready.move" | "ready.sent";
         /**
          * MeetContext
          * @description Which meet, version and game day the client saw. A command for another is refused
@@ -13356,7 +13466,7 @@ export interface components {
          * Action
          * @enum {string}
          */
-        "trainmeet.tkl-1.interlocking-answer.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "ready.move" | "ready.sent";
+        "trainmeet.tkl-1.interlocking-answer.Action": "train.lookup" | "train.track.change" | "train.departed" | "train.arrived" | "train.position.set" | "train.crew_ready.set" | "train.set_aside" | "clearance.request" | "clearance.response" | "clearance.cancel" | "line.available.publish" | "line.available.acknowledge" | "section.occupancy" | "signal.exit" | "place.leave" | "place.take_back" | "place.offer" | "place.offer.answer" | "route.request" | "route.cancel" | "route.response" | "route.state" | "automat.set" | "local_release.request" | "local_release.response" | "local_release.end" | "part.answer" | "part.ring_answer" | "ready.move" | "ready.sent";
         /**
          * AddressState
          * @description An object's four states in Koppla in (STUDIO-17, TKL26).
@@ -17071,6 +17181,13 @@ export interface components {
                     [key: string]: components["schemas"]["trainmeet.tkl-1.deck-deviations.TklDeckDeviation"][];
                 };
             };
+            /**
+             * Remote
+             * @description Ägarens ändringar av fjärrtågklarerarens deck, per storlek (#36, SD40). Förvalet räknas ur fjärrkatalogerna; ändringarna läggs på igen.
+             */
+            remote?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.deck-deviations.TklDeckDeviation"][];
+            };
         } & {
             [key: string]: unknown;
         };
@@ -17414,7 +17531,7 @@ export interface components {
          * @description Knappar in Studio (SD41): the station's keys by group.
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-studio.DeckButtonGroup": "trafiken" | "tagvagar" | "vaxlingsvagar" | "platser" | "signaler" | "funktioner" | "bangard-spar" | "bangard-vagar-ut";
+        "trainmeet.tkl-1.deck-studio.DeckButtonGroup": "trafiken" | "tagvagar" | "vaxlingsvagar" | "platser" | "signaler" | "funktioner" | "bangard-spar" | "bangard-vagar-ut" | "fjarrvagar";
         /**
          * DeckChange
          * @description What a deviation from the default does (SD40, SD43).
@@ -20445,6 +20562,30 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PartRing
+         * @description A part ringing whoever controls the station (TKL98), while the station is
+         *     remote-controlled. The station forwards it in route.state until the controller answers
+         *     with part.ring_answer (#36).
+         */
+        "trainmeet.tkl-1.fjarr.PartRing": {
+            /** Part */
+            part: string;
+            /**
+             * Part Name
+             * @description Delens namn, som rutan säger det.
+             * @default null
+             */
+            part_name: string | null;
+            /**
+             * Since
+             * @description När delen började ringa.
+             * @default null
+             */
+            since: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PlaceMode
          * @description Driftformen (FR5, TKL48): one per place during the meet. A station is manned or
          *     remote-controlled, never both (FR6).
@@ -20499,7 +20640,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.tkl-1.fjarr.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "not_ready_to_send";
+        "trainmeet.tkl-1.fjarr.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
@@ -20658,6 +20799,11 @@ export interface components {
              * @description Delarnas begäran, när stationen fjärrstyrs (FR50).
              */
             part_requests?: components["schemas"]["trainmeet.tkl-1.fjarr.PartRequest"][];
+            /**
+             * Rings
+             * @description Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).
+             */
+            rings?: components["schemas"]["trainmeet.tkl-1.fjarr.PartRing"][];
             /**
              * Ready To Send
              * @description Tåg som är klara att skicka, i avgångstidens ordning (FR51).

@@ -62,6 +62,7 @@ class Place:
         self.clearances: list[station.Clearance] = []
         # #36 del d: the controller's answers to the parts and its changes to the ready list.
         self.part_answers: list[station.PartAnswered] = []
+        self.ring_answers: list[station.PartRingAnswered] = []
         self.ready_asks: list[station.ReadyAsked] = []
 
     def snapshot(self) -> station.Snapshot:
@@ -97,6 +98,7 @@ class Place:
                 automats_asked=self.asked,
                 local_requests=self.local,
                 part_answers=self.part_answers,
+                ring_answers=self.ring_answers,
                 ready_asks=self.ready_asks,
             ),
         )
@@ -214,6 +216,10 @@ class PretendHub:
                 done = set(place.state.answered)
                 place.part_answers = [
                     a for a in place.part_answers if a.seq not in done and a.request_id in waiting
+                ]
+                ringing = {r.part for r in place.state.rings}
+                place.ring_answers = [
+                    a for a in place.ring_answers if a.seq not in done and a.part in ringing
                 ]
                 place.ready_asks = [a for a in place.ready_asks if a.seq not in done]
                 shown = {a.code for a in place.state.automats}

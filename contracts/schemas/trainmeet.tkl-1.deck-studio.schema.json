@@ -39,7 +39,8 @@
         "signaler",
         "funktioner",
         "bangard-spar",
-        "bangard-vagar-ut"
+        "bangard-vagar-ut",
+        "fjarrvagar"
       ],
       "title": "DeckButtonGroup",
       "type": "string"

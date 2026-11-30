@@ -2851,6 +2851,11 @@ class TklDeckDeviations(Contract):
         default_factory=dict,
         description="Ägarens ändringar av rangerarens deck, Bangård, per del och storlek (#87).",
     )
+    remote: dict[DeckModelId, list[TklDeckDeviation]] = Field(
+        default_factory=dict,
+        description="Ägarens ändringar av fjärrtågklarerarens deck, per storlek (#36, SD40). "
+        "Förvalet räknas ur fjärrkatalogerna; ändringarna läggs på igen.",
+    )
 
 
 class TklDeckToCheck(Contract):
@@ -2898,6 +2903,7 @@ class DeckButtonGroup(StrEnum):
     FUNCTIONS = "funktioner"  # the actions, the panel functions, Läge and ▶
     YARD_TRACKS = "bangard-spar"  # Bangård: the part's tracks with their switch streets (#87)
     YARD_OUTS = "bangard-vagar-ut"  # Bangård: the part's routes out
+    REMOTE = "fjarrvagar"  # Fjärr: a route from a station's remote catalogue (#36, SD37)
 
 
 class TklDeckButton(Contract):

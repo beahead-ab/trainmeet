@@ -344,6 +344,7 @@ from contracts.tkl import (
     TklDeckRoute,
     TklDecks,
     TklDeckSettings,
+    TklDeckSize,
     TklDeckStatus,
     TklDeckSuggest,
     TklDeckTouch,
@@ -3408,8 +3409,10 @@ def create_app(
             )
 
         def profile_of(seen: deck_remote.RemoteWorld) -> TklDeckProfile:
-            return deck_remote.build(
-                settings.grid, settings.model, deck_remote.stations(seen.fjarr)
+            kept = store.deck_deviations(found)
+            mine = deck_studio.deviations_for(dict(kept.remote), settings.model)
+            return deck_remote.with_owner(
+                settings.grid, settings.model, deck_remote.stations(seen.fjarr), mine
             )
 
         world = world_now(locked)
@@ -3985,6 +3988,66 @@ def create_app(
         kept = store.deck_deviations(found)
         return dict(kept.parts.get(part, {})) if part is not None else dict(kept.sizes)
 
+    def remote_studio(
+        found: str,
+        size: DeckModelId,
+        deviations: list[Any] | None = None,
+        message: str | None = None,
+    ) -> Any:
+        """Sidor for the fjärrtågklarerare's deck: the catalogues TKL controls now, with the
+        owner's deviations laid on (#36, SD40). Without Hubben the page is empty and a change
+        that names a route becomes Att kolla until the stations are there."""
+        seen = deck_fjarr(found)
+        here = store.station_of(found)
+        named = roles.role(found)
+        world = deck_remote.RemoteWorld(
+            fjarr=seen,
+            time=remote_clock(seen),
+            name=named.name if named is not None else (here.name if here else ""),
+        )
+        stations = deck_remote.stations(seen)
+        kept_remote = dict(store.deck_deviations(found).remote)
+        given = kept_remote.get(size, []) if deviations is None else deviations
+        default = deck_remote.build(DECK_BY_ID[size].grid, size, stations)
+        known = deck_remote.known_routes(stations)
+        made, applied = deck_deviations.tidy(default, list(given), known)
+        decks_here = [d.model for d in store.decks(found) if remote_role(found, d.role)]
+        shown = {**kept_remote, size: made}
+        sizes = []
+        for candidate in deck_studio.YARD_SIZES:
+            spec = DECK_BY_ID[candidate]
+            mine = shown.get(candidate, [])
+            used = bool(mine) or any(
+                deck_studio.size_of(model) == candidate for model in decks_here
+            )
+            built = deck_remote.build(spec.grid, candidate, stations)
+            laid = deck_deviations.apply(built, mine, known) if used else None
+            problems = 0
+            if laid is not None:
+                problems = len(deck_remote.checks_of(laid.profile, stations).problems)
+            sizes.append(
+                TklDeckSize(
+                    size=candidate,
+                    name=spec.name,
+                    grid=spec.grid,
+                    decks=sum(1 for model in decks_here if deck_studio.size_of(model) == candidate),
+                    deviations=len(mine),
+                    to_check=len(laid.to_check) if laid is not None else 0,
+                    problems=problems,
+                )
+            )
+        return deck_studio.remote_view(
+            size,
+            made,
+            applied,
+            stations,
+            world,
+            saved=made == kept_remote.get(size, []),
+            all_sizes=sizes,
+            message=message,
+            roles=deck_roles(found),
+        ).model_dump(mode="json")
+
     def studio_deck(
         found: str,
         size: DeckModelId,
@@ -3994,7 +4057,9 @@ def create_app(
     ) -> Any:
         """Sidor for one size: the owner's deviations as kept, or as given and not kept yet,
         made the fewest that give the same profile, with Att kolla after them. With a part, the
-        shunter's deck, Bangård (#87 del d)."""
+        shunter's deck, Bangård (#87 del d). With the fjärrtågklarerare, the remote deck (#36)."""
+        if part == DECK_REMOTE_ROLE:
+            return remote_studio(found, size, deviations, message)
         plant, panel = deck_station(found)
         kept = kept_sizes(found, part)
         given = kept.get(size, []) if deviations is None else deviations
@@ -4012,7 +4077,7 @@ def create_app(
             saved=made == kept.get(size, []),
             all_sizes=deck_studio.sizes(plant, panel, shown, decks_here, part),
             message=message,
-            roles=deck_studio.roles_of(plant),
+            roles=deck_roles(found),
         ).model_dump(mode="json")
 
     def refused_changes(edit: TklDeckEdit) -> None:
@@ -4029,11 +4094,15 @@ def create_app(
             raise HTTPException(
                 422, "Den modellen får profilen för sin storlek (SD54). Välj storleken."
             )
-        if part is not None and size not in deck_studio.YARD_SIZES:
+        if part == DECK_REMOTE_ROLE and size == DeckModelId.PEDAL:
+            raise HTTPException(422, "Pedalen har inget fjärrdeck (SD55).")
+        if part is not None and part != DECK_REMOTE_ROLE and size not in deck_studio.YARD_SIZES:
             raise HTTPException(422, "Pedalen har inget rangerardeck (TKL122).")
         return size
 
     def studio_part(found: str, part: str | None) -> str | None:
+        if roles.role(found) is not None or part == DECK_REMOTE_ROLE:
+            return DECK_REMOTE_ROLE
         return part_given(found, part) if part is not None else None
 
     @routes.get("/studio/stream-deck")
@@ -4082,6 +4151,21 @@ def create_app(
         part = studio_part(found, edit.part)
         size_given(edit.size, part)
         refused_changes(edit)
+        if part == DECK_REMOTE_ROLE:
+            seen = deck_fjarr(found)
+            stations = deck_remote.stations(seen)
+            default = deck_remote.build(DECK_BY_ID[edit.size].grid, edit.size, stations)
+            known = deck_remote.known_routes(stations)
+            made, _applied = deck_deviations.tidy(default, list(edit.deviations), known)
+            kept = store.deck_deviations(found)
+            saved = kept.model_copy(update={"remote": {**kept.remote, edit.size: made}})
+            try:
+                store.save_deck_deviations(
+                    found, TklDeckDeviations.model_validate(saved.model_dump())
+                )
+            except NoModel as error:
+                raise HTTPException(404, NO_MODEL) from error
+            return remote_studio(found, edit.size, message="Sparat. Decken visar det direkt.")
         plant, panel = deck_station(found)
         default = deck_studio.default_of(plant, panel, edit.size, part)
         known = deck_deviations.known_of(plant, geography_of(plant, panel), part)
@@ -4112,6 +4196,11 @@ def create_app(
         found = doing(request, response, slot, session)
         part = studio_part(found, ask.part)
         size_given(ask.size, part)
+        if part == DECK_REMOTE_ROLE:
+            raise HTTPException(
+                409,
+                "Fjärrdecket räknas ur fjärrkatalogerna. Föreslå gäller stationens egna sidor.",
+            )
         refused_changes(ask)
         plant, panel = deck_station(found)
         geo = geography_of(plant, panel)
@@ -4139,6 +4228,7 @@ def create_app(
         the tågklarerare's deck, or a part's (#87 del d)."""
         no_store(response)
         found = unlocked(slot, session)
+        part = studio_part(found, part)
         return deck_tryall.view(keys_runner.job(found), size, part).model_dump(mode="json")
 
     @routes.post("/studio/stream-deck/prova/start")
@@ -4154,6 +4244,24 @@ def create_app(
         found = doing(request, response, slot, session)
         part = studio_part(found, ask.part)
         size = size_given(ask.size, part)
+        if part == DECK_REMOTE_ROLE:
+            seen = deck_fjarr(found)
+            here = store.station_of(found)
+            remote_named = roles.role(found)
+            world = deck_remote.RemoteWorld(
+                fjarr=seen,
+                time=remote_clock(seen),
+                name=remote_named.name if remote_named is not None else (here.name if here else ""),
+            )
+            mine = store.deck_deviations(found).remote.get(size, [])
+            profile = deck_remote.with_owner(
+                DECK_BY_ID[size].grid, size, deck_remote.stations(seen), mine
+            )
+            try:
+                job = keys_runner.start_remote(found, size, profile, world, DECK_REMOTE_ROLE)
+            except deck_tryall.Busy as error:
+                raise HTTPException(429, PROVA_BUSY) from error
+            return deck_tryall.view(job, size, DECK_REMOTE_ROLE).model_dump(mode="json")
         plant, panel = deck_station(found)
         mine = kept_sizes(found, part).get(size, [])
         grid = DECK_BY_ID[size].grid

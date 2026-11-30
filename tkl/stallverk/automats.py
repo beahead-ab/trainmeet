@@ -49,6 +49,7 @@ from contracts.station import (
     LocalArea,
     LockedRoute,
     PartRequest,
+    PartRing,
     ReadyToSend,
     RouteBy,
     RouteState,
@@ -379,7 +380,7 @@ def route_state(
             continue
         if it.on.get(spec.function):
             areas.append(LocalArea(code=spec.code, tracks=it.area_tracks(spec.function)))
-    requests, ready = forwarded(it)
+    requests, ready, rings = forwarded(it)
     return RouteState(
         locked=locked,
         automats=[AutomatOn(code=a.code, by=a.by) for a in it.fjarr.automats],
@@ -387,17 +388,18 @@ def route_state(
         occupied=it.occupied_tracks() if it.level == 3 else [],
         unseen=it.unseen_tracks(),
         part_requests=requests,
+        rings=rings,
         ready_to_send=ready,
     )
 
 
-def forwarded(it: Interlocking) -> tuple[list[PartRequest], list[ReadyToSend]]:
+def forwarded(it: Interlocking) -> tuple[list[PartRequest], list[ReadyToSend], list[PartRing]]:
     """What the station forwards of its parts while it is remote-controlled (DRIFT-40, FR50,
-    FR51, TKL100): the requests that wait for an answer, the oldest first, and the list Klara att
-    skicka in the station's order. Nothing while the station is manned: the clearer answers in
-    its own box then."""
+    FR51, TKL98, TKL100): the requests that wait for an answer, the oldest first, the parts that
+    are ringing, the oldest first, and the list Klara att skicka in the station's order. Nothing
+    while the station is manned: the clearer answers in its own box then."""
     if it.fjarr.controller is None:
-        return [], []
+        return [], [], []
     requests = []
     for part_id, state in it.parts.items():
         part = it.plant.parts[part_id]
@@ -416,6 +418,13 @@ def forwarded(it: Interlocking) -> tuple[list[PartRequest], list[ReadyToSend]]:
                     ),
                 )
             )
+    rings = [
+        PartRing(part=part.id, part_name=part.name, since=state.rings)
+        for part_id, state in it.parts.items()
+        if state.rings is not None
+        for part in (it.plant.parts[part_id],)
+    ]
+    rings.sort(key=lambda ring: (ring.since is None, ring.since, ring.part))
     ready = [
         ReadyToSend(
             train_number=r.number,
@@ -428,7 +437,7 @@ def forwarded(it: Interlocking) -> tuple[list[PartRequest], list[ReadyToSend]]:
         )
         for r in it.ready
     ]
-    return [r for _, r in sorted(requests, key=lambda found: found[0])], ready
+    return [r for _, r in sorted(requests, key=lambda found: found[0])], ready, rings
 
 
 def local_function(specs: Sequence[TklAutomatSpec], code: str) -> str | None:

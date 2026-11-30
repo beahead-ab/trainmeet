@@ -9,8 +9,8 @@
 // controller lays the routes and green while an automat does (FR33), and the automat codes stand
 // at the name, yellow when on (FR34). The look is the skin 95 on black, the station's own 95
 // entry in skal.ts (FR47). The stations stand in a grid read from left to right, about three rows
-// to a screen; a line that does not fit on its row continues on a later one, with a reference at
-// both ends (FR48).
+// to a screen. A side line may go straight down to a station on the next row; a line that does
+// not fit on its row continues on a later one, with a reference at both ends (FR48).
 //
 // A route is chosen with a click on its start and one on its target, only from a station's
 // remote catalogue (FR11). It blinks until Lägg tågvägen sends it (FR13). Pure functions, so the
@@ -57,6 +57,7 @@ export const REASONS: Record<string, string> = {
   not_controller: "Du styr inte driftplatsen.",
   not_in_catalog: "Tågvägen finns inte i stationens fjärrkatalog.",
   route_already_requested: "Tågvägen är redan begärd.",
+  part_not_ringing: "Delen ringer inte.",
   route_not_pending: "Begäran om tågvägen finns inte, eller gäller inte längre.",
   offer_not_pending: "Erbjudandet gäller inte längre.",
   no_contact: "Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen.",
@@ -110,7 +111,7 @@ export type DrawnStation = {
   numbers: DrawnNumber[];
   exits: DrawnExit[];
 };
-export type DrawnLine = { id: string; points: Point[]; occupied: boolean; number: { text: string; x: number; y: number } | null; label: { text: string; x: number; y: number; anchor: "start" | "end" } | null; arrow: { x: number; y: number; towards: 1 | -1 } | null };
+export type DrawnLine = { id: string; points: Point[]; occupied: boolean; number: { text: string; x: number; y: number } | null; label: { text: string; x: number; y: number; anchor: "start" | "end" } | null; arrow: { x: number; y: number; towards: 1 | -1; down?: boolean } | null };
 /** The picture in cells, from x0: a reference may stand left of the first station on a row. */
 export type Drawn = { x0: number; width: number; height: number; stations: DrawnStation[]; lines: DrawnLine[] };
 
@@ -242,6 +243,7 @@ export function choose(fjarr: Fjarr | null, choice: Choice | null, hit: Hit): Ch
 
 /** A part's request at a station TKL controls, with the station's name. */
 export type PartAsk = { place: string; name: string; request: PartRequest };
+export type PartRinging = { place: string; name: string; part: string; partName: string };
 /** A station's list Klara att skicka, in the station's order. */
 export type ReadyList = { place: string; name: string; trains: ReadyToSend[] };
 
@@ -254,6 +256,18 @@ const controlled = (fjarr: Fjarr | null): OverviewPlace[] => {
  * as each station forwards them, the oldest first (FR50). */
 export function partAsks(fjarr: Fjarr | null): PartAsk[] {
   return controlled(fjarr).flatMap((p) => (p.route_state?.part_requests ?? []).map((request) => ({ place: p.place.place, name: p.place.name, request })));
+}
+
+/** Parts ringing at the stations TKL controls, the oldest first as the station forwards them (TKL98). */
+export function partRings(fjarr: Fjarr | null): PartRinging[] {
+  return controlled(fjarr).flatMap((p) =>
+    (p.route_state?.rings ?? []).map((ring) => ({
+      place: p.place.place,
+      name: p.place.name,
+      part: ring.part,
+      partName: ring.part_name ?? ring.part,
+    })),
+  );
 }
 
 /** Each controlled station's list Klara att skicka, as the station orders it: by the planned
@@ -304,24 +318,183 @@ export const clockText = (seconds: number): string => `${Math.floor(seconds / 60
 // --- Drawing ----------------------------------------------------------------------------------
 
 type Block = { place: OverviewPlace; columns: number; rows: number; x: number; y: number; row: number };
+type NeighbourLink = { section: string; other: string; exit: string | null };
+type Hang = { child: OverviewPlace; parent: string; section: string; beside: boolean };
 
-function blocksOf(order: OverviewPlace[]): { blocks: Block[]; width: number; height: number } {
-  const sizes = order.map((p) => p.outside?.overview ?? PLAIN);
-  const limit = Math.max(...sizes.map((s) => s.columns), ROW_WIDTH);
+function linksOf(place: OverviewPlace, known: Set<string>): NeighbourLink[] {
+  const seen = new Set<string>();
+  const found: NeighbourLink[] = [];
+  for (const section of place.sections ?? []) {
+    if (!known.has(section.other_place) || section.other_place === place.place.place || seen.has(section.other_place)) continue;
+    seen.add(section.other_place);
+    found.push({ section: section.section, other: section.other_place, exit: section.exit });
+  }
+  return found;
+}
+
+function exitSideOf(place: OverviewPlace, exit: string | null): "left" | "right" | null {
+  if (!exit) return null;
+  const side = (place.outside?.exits ?? []).find((e) => e.id === exit)?.side;
+  return side === "left" || side === "right" ? side : null;
+}
+
+/** West to east, the same vote the reading order uses: a right-hand exit points east. */
+function westFirst(path: OverviewPlace[]): OverviewPlace[] {
+  let votes = 0;
+  for (let i = 0; i + 1 < path.length; i += 1) {
+    const [a, b] = [path[i] as OverviewPlace, path[i + 1] as OverviewPlace];
+    const side = (place: OverviewPlace, other: string) => {
+      const exit = (place.sections ?? []).find((s) => s.other_place === other)?.exit;
+      const found = exitSideOf(place, exit ?? null);
+      return found === "right" ? 1 : found === "left" ? -1 : 0;
+    };
+    votes += side(a, b.place.place) - side(b, a.place.place);
+  }
+  return votes < 0 ? [...path].reverse() : path;
+}
+
+/** The through line, and the side lines that leave it (FR48). A line that is only a path stays
+ * in the reading order. A station with three or more neighbours keeps the longest through line
+ * on the row; a side line may go straight down. Two lines of the same length: the one reached
+ * by the opposite side, in the station's own order, stays on the row. */
+function planOf(places: OverviewPlace[]): { spine: OverviewPlace[]; hang: Hang[] } {
+  const order = lineOrder(places);
+  const byId = new Map(places.map((p) => [p.place.place, p]));
+  const known = new Set(byId.keys());
+  const links = new Map(places.map((p) => [p.place.place, linksOf(p, known)]));
+  const degree = (id: string) => links.get(id)?.length ?? 0;
+  if (![...byId.keys()].some((id) => degree(id) >= 3)) return { spine: order, hang: [] };
+
+  let best: string[] = [];
+  let bestThrough = -1;
+  let steps = 0;
+  const walk = (id: string, path: string[], through: number, arrived: "left" | "right" | null) => {
+    if (steps >= 8000) return;
+    steps += 1;
+    if (path.length > best.length || (path.length === best.length && through > bestThrough)) {
+      best = [...path];
+      bestThrough = through;
+    }
+    const here = byId.get(id);
+    if (!here) return;
+    const next = [...(links.get(id) ?? [])].sort((a, b) => {
+      const rank = (link: NeighbourLink) => {
+        const side = exitSideOf(here, link.exit);
+        return arrived && side && side !== arrived ? 0 : 1;
+      };
+      return rank(a) - rank(b);
+    });
+    for (const link of next) {
+      if (path.includes(link.other)) continue;
+      const side = exitSideOf(here, link.exit);
+      path.push(link.other);
+      walk(link.other, path, through + (arrived && side && side !== arrived ? 1 : 0), side);
+      path.pop();
+    }
+  };
+  // One start, the reading order's first end: an equal-length side line stays off the row.
+  const start = order.find((p) => degree(p.place.place) <= 1) ?? order[0];
+  if (start) walk(start.place.place, [start.place.place], 0, null);
+  const spineIds = best.length ? best : order.map((p) => p.place.place);
+  const spine = westFirst(spineIds.map((id) => byId.get(id)).filter((p): p is OverviewPlace => !!p));
+  const placed = new Set(spine.map((p) => p.place.place));
+  const dropped = new Set<string>();
+  const hang: Hang[] = [];
+  const pending = places.filter((p) => !placed.has(p.place.place));
+  let guard = pending.length + 1;
+  while (pending.length && guard-- > 0) {
+    const index = pending.findIndex((p) => (links.get(p.place.place) ?? []).some((l) => placed.has(l.other)));
+    if (index < 0) {
+      spine.push(...pending);
+      break;
+    }
+    const child = pending.splice(index, 1)[0] as OverviewPlace;
+    const link = (links.get(child.place.place) ?? []).find((l) => placed.has(l.other));
+    if (!link) continue;
+    const beside = dropped.has(link.other);
+    hang.push({ child, parent: link.other, section: link.section, beside });
+    placed.add(child.place.place);
+    if (!beside) dropped.add(child.place.place);
+  }
+  return { spine, hang };
+}
+
+function exitColumn(place: OverviewPlace, exit: string | null): number {
+  const drawing = place.outside?.overview;
+  const columns = drawing?.columns ?? PLAIN.columns;
+  const found = exit ? drawing?.exits?.find((e) => e.exit === exit) : undefined;
+  if (found) return found.column;
+  const side = exitSideOf(place, exit);
+  if (side === "left") return 0;
+  if (side === "right") return columns;
+  return Math.round(columns / 2);
+}
+
+function overlaps(blocks: Block[], row: number, x: number, columns: number): boolean {
+  const right = x + columns;
+  return blocks.some((b) => b.row === row && x < b.x + b.columns + GAP && right + GAP > b.x);
+}
+
+function blocksOf(places: OverviewPlace[]): { blocks: Block[]; width: number; height: number; vertical: Set<string> } {
+  const { spine, hang } = planOf(places);
+  const sizeOf = (place: OverviewPlace) => place.outside?.overview ?? PLAIN;
+  const limit = Math.max(...places.map((p) => sizeOf(p).columns), ROW_WIDTH, 1);
   const blocks: Block[] = [];
+  const byPlace = new Map<string, Block>();
   let x = MARGIN;
   let row = 0;
   let width = 0;
-  order.forEach((place, i) => {
-    const size = sizes[i] ?? PLAIN;
+  for (const place of spine) {
+    const size = sizeOf(place);
     if (x > MARGIN && x - MARGIN + size.columns > limit) {
       row += 1;
       x = MARGIN;
     }
-    blocks.push({ place, columns: size.columns, rows: size.rows, x, y: 0, row });
+    const block: Block = { place, columns: size.columns, rows: size.rows, x, y: 0, row };
+    blocks.push(block);
+    byPlace.set(place.place.place, block);
     width = Math.max(width, x + size.columns);
     x += size.columns + GAP;
-  });
+  }
+  const vertical = new Set<string>();
+  for (const item of hang) {
+    const parent = byPlace.get(item.parent);
+    const size = sizeOf(item.child);
+    if (!parent) continue;
+    let block: Block;
+    if (item.beside) {
+      const right = parent.x + parent.columns + GAP;
+      const fits = right - MARGIN + size.columns <= limit && !overlaps(blocks, parent.row, right, size.columns);
+      const at = fits ? right : MARGIN;
+      const onRow = fits ? parent.row : parent.row + 1;
+      if (!fits) for (const b of blocks) if (b.row >= onRow) b.row += 1;
+      block = { place: item.child, columns: size.columns, rows: size.rows, x: at, y: 0, row: onRow };
+    } else {
+      const parentExit = (parent.place.sections ?? []).find((s) => s.section === item.section)?.exit ?? null;
+      const childExit = (item.child.sections ?? []).find((s) => s.section === item.section)?.exit ?? null;
+      let at = parent.x + exitColumn(parent.place, parentExit) - exitColumn(item.child, childExit);
+      const below = parent.row + 1;
+      let straight = true;
+      if (overlaps(blocks, below, at, size.columns)) {
+        for (const b of blocks) if (b.row >= below) b.row += 1;
+      }
+      if (overlaps(blocks, below, at, size.columns)) {
+        const taken = blocks.filter((b) => b.row === below);
+        at = taken.length ? Math.max(...taken.map((b) => b.x + b.columns)) + GAP : MARGIN;
+        straight = false;
+      }
+      if (at < MARGIN) {
+        if (MARGIN - at > 1) straight = false;
+        at = MARGIN;
+      }
+      block = { place: item.child, columns: size.columns, rows: size.rows, x: at, y: 0, row: below };
+      if (straight) vertical.add(item.section);
+    }
+    blocks.push(block);
+    byPlace.set(item.child.place.place, block);
+    width = Math.max(width, block.x + block.columns);
+    row = Math.max(row, block.row);
+  }
   let top = MARGIN;
   for (let r = 0; r <= row; r += 1) {
     const here = blocks.filter((b) => b.row === r);
@@ -329,7 +502,7 @@ function blocksOf(order: OverviewPlace[]): { blocks: Block[]; width: number; hei
     for (const b of here) b.y = top + HEADER;
     top += HEADER + tall + ROW_GAP;
   }
-  return { blocks, width: width + MARGIN, height: top };
+  return { blocks, width: width + MARGIN, height: top, vertical };
 }
 
 /** The station's own drawing, with the states of the moment. */
@@ -455,8 +628,8 @@ function exitPoint(drawn: DrawnStation, place: OverviewPlace, section: SectionOv
 
 /** The whole picture: the stations in the grid, the lines between them and the line ends. */
 export function drawPicture(fjarr: Fjarr | null, choice: Choice | null = null): Drawn {
-  const order = lineOrder(placesOf(fjarr));
-  const { blocks, width, height } = blocksOf(order);
+  const places = placesOf(fjarr);
+  const { blocks, width, height, vertical } = blocksOf(places);
   const stations = blocks.map((b) => station(b, fjarr, choice));
   const byPlace = new Map(stations.map((s, i) => [s.place, { drawn: s, block: blocks[i] as Block, index: i }]));
   // A station without an overview stands on the line of the neighbour next to it on its row.
@@ -507,18 +680,33 @@ export function drawPicture(fjarr: Fjarr | null, choice: Choice | null = null): 
       const there = other.drawn;
       const back = (other.block.place.sections ?? []).find((s) => s.section === section.section) ?? { ...section, exit: null };
       const neighbours = Math.abs(other.index - index) === 1 && other.block.row === block.row;
+      const straight = vertical.has(section.section);
       // Either end may know the train on the line.
       const occupied = section.occupied || back.occupied;
       const number = section.train_number ?? back.train_number;
       const towards = section.towards ?? back.towards;
       const [left, right, leftPlace, rightPlace, leftSection, rightSection] =
         index <= other.index ? [here, there, block.place, other.block.place, section, back] : [there, here, other.block.place, block.place, back, section];
-      const a = exitPoint(left, leftPlace, leftSection, "right");
-      const b = exitPoint(right, rightPlace, rightSection, "left");
+      const a = exitPoint(left, leftPlace, leftSection, straight ? null : "right");
+      const b = exitPoint(right, rightPlace, rightSection, straight ? null : "left");
       if (!a || !b) continue;
       use(left.place, a.exit);
       use(right.place, b.exit);
-      if (neighbours) {
+      if (straight) {
+        // FR48: the side line goes straight down to the station on the next row.
+        const upper = a.y <= b.y ? a : b;
+        const lower = a.y <= b.y ? b : a;
+        const down = ahead(towards, a.y <= b.y ? right.place : left.place);
+        const points: Point[] = upper.x === lower.x ? [[upper.x, upper.y], [lower.x, lower.y]] : [[upper.x, upper.y], [upper.x, lower.y], [lower.x, lower.y]];
+        lines.push({
+          id: section.section,
+          points,
+          occupied,
+          number: number ? { text: number, x: upper.x, y: (upper.y + lower.y) / 2 } : null,
+          label: null,
+          arrow: towards ? { x: upper.x, y: lower.y - 0.8, towards: down ? 1 : -1, down: true } : null,
+        });
+      } else if (neighbours) {
         const mid = (a.x + b.x) / 2;
         const points: Point[] = a.y === b.y ? [[a.x, a.y], [b.x, b.y]] : [[a.x, a.y], [mid - 0.5, a.y], [mid + 0.5, b.y], [b.x, b.y]];
         const towardsRight = ahead(towards, right.place);
@@ -619,6 +807,8 @@ export function fjarrHappenings(before: Fjarr | null, now: Fjarr): FjarrHappenin
   // A part's request a controlled station forwards (FR50).
   const askedBefore = new Set(partAsks(before).map((a) => `${a.place}:${a.request.request_id}`));
   for (const a of partAsks(now)) if (!askedBefore.has(`${a.place}:${a.request.request_id}`)) add(`part:${a.place}:${a.request.request_id}`, a.place, `${name(a.place)}: ${a.request.text}`);
+  const rangBefore = new Set(partRings(before).map((r) => `${r.place}:${r.part}`));
+  for (const r of partRings(now)) if (!rangBefore.has(`${r.place}:${r.part}`)) add(`ring:${r.place}:${r.part}`, r.place, `${name(r.place)}: ${r.partName} ringer.`);
   for (const place of had) if (!has.has(place)) add(`gone:${place}`, place, `${name(place)} styrs inte längre härifrån`);
   const was = new Map(placesOf(before).map((p) => [p.place.place, p]));
   for (const place of placesOf(now)) {

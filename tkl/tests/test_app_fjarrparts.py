@@ -193,6 +193,26 @@ def test_an_approval_that_cannot_be_laid_waits_with_the_interlockings_words(
     assert home.part_answers == [], "done: the controller may answer again"
 
 
+def test_a_ring_is_forwarded_and_answered_from_afar(client: TestClient, home: Place) -> None:
+    """TKL98: while the station is remote-controlled a part's ring goes up in route.state, and
+    the controller's part.ring_answer is the station's own Svara. The box cannot answer it."""
+    home.accept()
+    step(client)
+    assert answer(client.post(P + "/ring")).accepted
+    until = time.monotonic() + 3
+    while time.monotonic() < until and not (home.state and home.state.rings):
+        time.sleep(0.05)
+    assert home.state is not None and [r.part for r in home.state.rings] == ["bangarden"]
+    said = answer(client.post(S + "/parts/ring-answer", json={"part": "bangarden"}))
+    assert not said.accepted and "fjärrstyrs" in (said.message or "")
+    home.ring_answers = [station.PartRingAnswered(seq=44, part="bangarden", by=REMOTE.name)]
+    looked = step(client)
+    assert looked is not None and 44 in looked.done
+    assert interlocking(client).parts[0].rings is None
+    assert home.state is not None and home.state.rings == []
+    assert home.ring_answers == []
+
+
 def test_ready_to_send_moved_and_sent_from_afar(client: TestClient, home: Place) -> None:
     """FR51: the controller's move and Skickat are the station's own, by the controller's name."""
     for number in ("3795", "3797"):

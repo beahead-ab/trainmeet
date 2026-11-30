@@ -234,6 +234,8 @@
         "automat.set",
         "part.requested",
         "part.answered",
+        "part.ringing",
+        "part.ring_answered",
         "ready.moved",
         "ready.sent"
       ],

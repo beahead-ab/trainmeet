@@ -80,6 +80,7 @@ def snapshot(drift: Drift, place: str, now: datetime) -> station.Snapshot:
             automats_asked=automats_asked(drift, place),
             local_requests=local_requests(drift, place),
             part_answers=part_answers(drift, place),
+            ring_answers=ring_answers(drift, place),
             ready_asks=ready_asks(drift, place),
         ),
     )
@@ -322,6 +323,21 @@ def part_answers(
             by=named(answer.by) if answer.by else "fjärr",
         )
         for (at, _), answer in sorted(drift.part_answers.items())
+        if at == place
+    ]
+
+
+def ring_answers(
+    drift: Drift, place: str, name: Callable[[str], str] | None = None
+) -> list[station.PartRingAnswered]:
+    """The controller's answers to the parts' rings at the place, not yet done by the station
+    (TKL98, #36), in the order they were given."""
+    named = name or (lambda client: client)
+    return [
+        station.PartRingAnswered(
+            seq=answer.seq, part=answer.part, by=named(answer.by) if answer.by else "fjärr"
+        )
+        for (at, _), answer in sorted(drift.ring_answers.items())
         if at == place
     ]
 

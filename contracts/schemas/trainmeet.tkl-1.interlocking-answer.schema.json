@@ -32,6 +32,7 @@
         "local_release.response",
         "local_release.end",
         "part.answer",
+        "part.ring_answer",
         "ready.move",
         "ready.sent"
       ],

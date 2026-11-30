@@ -76,6 +76,7 @@ IDENTITY: Final = (
     "route",
     "track",
     "side",
+    "remote",
 )
 """What a key is: the fields that find it again on a page after the default is made again."""
 LOOK: Final = ("text", "under", "press", "hold", "number", "dim", "confirm")
@@ -116,6 +117,7 @@ ADDABLE: Final = frozenset(
         K.STREET,
         K.REQUEST,
         K.READY,
+        K.REMOTE_ROUTE,
     }
 )
 """The types the owner can put on a page from Knappar. Spårplan's squares and a part's key
@@ -128,6 +130,11 @@ YARD_ACTIONS: Final = frozenset(
 """The shunter's own actions (SD61, RANG-04): only on Bangård's pages."""
 ON_YARD: Final = YARD_KEYS | frozenset({K.ACTION, K.MODE, K.NEXT, K.PAGE})
 """What a page of Bangård takes: the shunter's keys, the actions and the navigation."""
+REMOTE_KEYS: Final = frozenset({K.REMOTE_ROUTE, K.OFFER})
+"""The fjärrtågklarerare's own keys (#36, SD37): only on Fjärr's pages."""
+ON_REMOTE: Final = REMOTE_KEYS | frozenset({K.ACTION, K.MODE, K.NEXT, K.PAGE})
+"""What a page of Fjärr takes. What a press does on a route stays the catalogue's (SD3, SD37)."""
+REMOTE_ACTIONS: Final = frozenset({A.CANCEL, A.CLOCK})
 ON_A_PEDAL: Final = frozenset({K.ACTION, K.ROUTE, K.PANEL})
 """A pedal has no screen (SD55): an action, a snabbväg or a panel function."""
 COLOURS: Final = frozenset(
@@ -179,6 +186,8 @@ TYPE_NAMES: Final = {
     K.STREET: "Spår",
     K.REQUEST: "Väg ut",
     K.READY: "Tågknapp, klart att skicka",
+    K.REMOTE_ROUTE: "Fjärrväg",
+    K.OFFER: "Erbjudande",
 }
 END_NAMES: Final = {PartSide.LEFT: "vänster", PartSide.RIGHT: "höger"}
 ARROW: Final = "\N{RIGHTWARDS ARROW}"
@@ -229,6 +238,8 @@ def describe(key: TklDeckKey | None) -> str:
             what = "spåret" if key.type == K.STREET else "vägen ut till"
             end = f" från {END_NAMES[key.side]} ände" if key.side is not None else ""
             return f"{what} {key.track}{end}"
+        case K.REMOTE_ROUTE:
+            return f"fjärrvägen {key.text or key.remote or ''}".strip()
     return TYPE_NAMES.get(key.type, key.type.value)
 
 
@@ -258,6 +269,8 @@ class Known:
     """Bangård: the part's switch streets, by track and end (#87 del d)."""
     outs: frozenset[tuple[str, PartSide | None]] = frozenset()
     """Bangård: the part's routes out, by track and end."""
+    remotes: frozenset[tuple[str, str]] = frozenset()
+    """Fjärr: the catalogue routes, by place and route id (#36)."""
 
     def has(self, key: TklDeckKey) -> str | None:
         """Why the key points at nothing, else None."""
@@ -268,6 +281,8 @@ class Known:
             case K.REQUEST if not _at_end(self.outs, key):
                 end = f" från {END_NAMES[key.side]} ände" if key.side is not None else ""
                 return f"Delen har ingen väg ut till {key.track}{end}."
+            case K.REMOTE_ROUTE if (key.place or "", key.remote or "") not in self.remotes:
+                return f"Tågvägen {key.remote or ''} finns inte i fjärrkatalogen."
             case K.SIGNAL if key.point not in self.points:
                 return f"Signalen {key.point} finns inte i stationsmodellen."
             case K.PLACE | K.TRACK if key.place not in self.places:
@@ -623,8 +638,16 @@ def _one(work: _Work, d: TklDeckDeviation) -> str | None:
 
 
 def _not_here(page: TklDeckPage, key: TklDeckKey) -> str | None:
-    """The shunter's keys only on Bangård's pages, and only those there (#87 del d)."""
+    """The shunter's keys only on Bangård's pages, and the remote keys only on Fjärr (#87, #36)."""
     shunter = key.type in YARD_KEYS or (key.type == K.ACTION and key.action in YARD_ACTIONS)
+    if page.mode == DeckMode.REMOTE:
+        if key.type not in ON_REMOTE:
+            return "Fjärr har bara fjärrtågvägar, erbjudande och navigationen."
+        if key.type == K.ACTION and key.action not in REMOTE_ACTIONS and key.action != A.RUN:
+            return "Fjärr har bara fjärrtågvägar, erbjudande, avbryt och klocka."
+        return None
+    if key.type in REMOTE_KEYS:
+        return "Fjärrtågvägarna finns bara på fjärrdecket."
     if page.mode == DeckMode.YARD:
         if key.type not in ON_YARD:
             return "Bangård har bara rangerarens knappar."

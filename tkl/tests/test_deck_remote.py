@@ -20,9 +20,14 @@ from contracts.station_model import StationModel
 from contracts.station_outside import StationOutside
 from contracts.tkl import (
     DECK_REMOTE_ROLE,
+    DeckChange,
     DeckKeyType,
     DeckMode,
     DeckModelId,
+    DeckPageKind,
+    DeckTried,
+    TklDeckDeviation,
+    TklDeckKey,
     TklDecks,
     TklDeckSettings,
     TklDeckView,
@@ -30,6 +35,7 @@ from contracts.tkl import (
     TklFjarrChoice,
 )
 from tkl.deck import remote
+from tkl.deck.deviations import apply, ref_of
 from tkl.deck.logic import FLASH_SECONDS, Said
 from tkl.deck.models import BY_ID
 from tkl.stallverk import plant_of
@@ -334,3 +340,68 @@ def test_the_remote_interlockings_deck_on_the_screen(
     assert (sent.place, sent.action) == (NEXT, station.Action.ROUTE_REQUEST)
     assert sent.client_id == hub.client_id
     assert second.keys[key].under == "låst"
+
+
+def test_the_owners_change_is_laid_on_the_catalogue() -> None:
+    """SD40: a move of a catalogue route stays when the profile is made again, and a route the
+    catalogue no longer has is Att kolla."""
+    name = STATIONS[0]
+    found = outside(name)
+    stations = remote.stations(picture(place(name, found)))
+    grid = BY_ID[DeckModelId.FIFTEEN].grid
+    default = remote.build(grid, DeckModelId.FIFTEEN, stations)
+    page = default.pages[0]
+    routes = [i for i, k in enumerate(page.keys) if k and k.type == DeckKeyType.REMOTE_ROUTE]
+    cell, free = routes[0], routes[1]
+    key = page.keys[cell]
+    assert key is not None
+    moved = TklDeckDeviation(change=DeckChange.MOVE, page=ref_of(page), key=key, cell=free)
+    owned = remote.with_owner(grid, DeckModelId.FIFTEEN, stations, [moved])
+    assert owned.pages[0].keys[free] is not None
+    assert owned.pages[0].keys[free].remote == key.remote  # type: ignore[union-attr]
+    assert owned is remote.with_owner(grid, DeckModelId.FIFTEEN, stations, [moved])
+    gone = key.model_copy(update={"remote": "borta"})
+    lost = TklDeckDeviation(change=DeckChange.ADD, page=ref_of(page), key=gone, cell=free)
+    checked = apply(default, [lost], remote.known_routes(stations))
+    assert checked.to_check and "fjärrkatalogen" in checked.to_check[0].text
+    assert page.kind == DeckPageKind.REMOTE
+
+
+def test_a_ring_shows_on_the_clock_and_a_press_answers_it() -> None:
+    """TKL98: a part's ring at a station TKL controls stands on the clock, and a press sends
+    part.ring_answer. The oldest ring is answered first."""
+    name = STATIONS[0]
+    deck, found = deck_for(name)
+    ringing = station.PartRing(part="delen", part_name="Delen")
+    here = world(
+        name,
+        found,
+        route_state=station.RouteState(rings=[ringing]),
+    )
+    page = deck.profile.pages[deck.page]
+    clock = next(
+        i for i, k in enumerate(page.keys) if k and k.action and k.action.value == "klocka"
+    )
+    assert remote.view(deck, here).keys[clock].under == "svara"
+    hands = Hands()
+    remote.press(deck, here, hands, clock)
+    assert hands.sent[-1][1:] == (station.Action.PART_RING_ANSWER, {"part": "delen"})
+
+
+def test_prova_presses_a_route_twice_against_an_empty_picture() -> None:
+    """SD47: Prova alla knappar presses a remote route twice. The empty interlocking accepts,
+    and nothing is the live picture."""
+    name = STATIONS[0]
+    found = outside(name)
+    stations = remote.stations(picture(place(name, found)))
+    profile = remote.build(BY_ID[DeckModelId.FIFTEEN].grid, DeckModelId.FIFTEEN, stations)
+    page = profile.pages[0]
+    cell = next(i for i, k in enumerate(page.keys) if k and k.type == DeckKeyType.REMOTE_ROUTE)
+    key = page.keys[cell]
+    assert key is not None
+    tried = remote.try_key(
+        profile, 0, cell, page.name, key, remote.RemoteWorld(fjarr=picture(place(name, found)))
+    )
+    assert tried.result == DeckTried.DID
+    assert "gick" in tried.said
+    assert isinstance(key, TklDeckKey)

@@ -718,6 +718,20 @@
       },
       "title": "Parts",
       "type": "object"
+    },
+    "remote": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/TklDeckDeviation"
+        },
+        "type": "array"
+      },
+      "description": "Ägarens ändringar av fjärrtågklarerarens deck, per storlek (#36, SD40). Förvalet räknas ur fjärrkatalogerna; ändringarna läggs på igen.",
+      "propertyNames": {
+        "$ref": "#/$defs/DeckModelId"
+      },
+      "title": "Remote",
+      "type": "object"
     }
   },
   "type": "object"

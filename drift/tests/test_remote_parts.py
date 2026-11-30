@@ -146,6 +146,27 @@ def test_ready_to_send_moved_and_sent(meet: Meet, lines: Any) -> None:
     assert asen.snapshot("asn").remote.ready_asks == []
 
 
+def test_a_parts_ring_reaches_the_controller(meet: Meet, lines: Any) -> None:
+    """TKL98: the station forwards a ringing part in route.state, and whoever controls it
+    answers with part.ring_answer. Hubben keeps the answer until the ring is gone."""
+    asen, remote = forwarded(lines)
+    ring = {"part": "bangarden", "part_name": "Bangården"}
+    sent = asen.send(Action.ROUTE_STATE, "asn", rings=[ring], ready_to_send=READY)
+    assert sent.status == "accepted"
+    seen = remote.snapshot("asn").remote.route_state
+    assert seen is not None and [r.part for r in seen.rings] == ["bangarden"]
+    assert meet.drift().history[-1].kind == events.EventKind.PART_RINGING
+    assert remote.refused(Action.PART_RING_ANSWER, "asn", part="annan") == Reason.PART_NOT_RINGING
+    reply = remote.send(Action.PART_RING_ANSWER, "asn", part="bangarden")
+    assert reply.status == "accepted", reply.message
+    assert meet.drift().history[-1].kind == events.EventKind.PART_RING_ANSWERED
+    [answer] = asen.snapshot("asn").remote.ring_answers
+    assert (answer.part, answer.by) == ("bangarden", "Fjärr Västra")
+    cleared = asen.send(Action.ROUTE_STATE, "asn", ready_to_send=READY, answered=[answer.seq])
+    assert cleared.status == "accepted"
+    assert asen.snapshot("asn").remote.ring_answers == []
+
+
 def test_taking_the_station_back_drops_what_was_not_done(meet: Meet, lines: Any) -> None:
     """The station is manned again: the clearer answers in its own box, and nothing kept for the
     station from afar stays (FR7)."""

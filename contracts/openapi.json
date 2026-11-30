@@ -8475,6 +8475,21 @@
           {
             "properties": {
               "action": {
+                "const": "part.ring_answer",
+                "type": "string"
+              },
+              "payload": {
+                "$ref": "#/components/schemas/trainmeet.station-1.command.PartRingAnswer"
+              }
+            },
+            "required": [
+              "action",
+              "payload"
+            ]
+          },
+          {
+            "properties": {
+              "action": {
                 "const": "ready.move",
                 "type": "string"
               },
@@ -8533,6 +8548,7 @@
           "local_release.response",
           "local_release.end",
           "part.answer",
+          "part.ring_answer",
           "ready.move",
           "ready.sent"
         ],
@@ -9064,6 +9080,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -9289,6 +9306,51 @@
         "title": "PartRequest",
         "type": "object"
       },
+      "trainmeet.station-1.command.PartRing": {
+        "additionalProperties": true,
+        "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delens namn, som rutan säger det.",
+            "title": "Part Name"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När delen började ringa.",
+            "title": "Since"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRing",
+        "type": "object"
+      },
       "trainmeet.station-1.command.ReadyToSend": {
         "additionalProperties": true,
         "description": "FR51: a train ready to send, as the clearer's list shows it, in the plan's order: before\nthe first with a later planned departure, and where the controller or the clearer moved it.",
@@ -9442,6 +9504,14 @@
             "title": "Part Requests",
             "type": "array"
           },
+          "rings": {
+            "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.command.PartRing"
+            },
+            "title": "Rings",
+            "type": "array"
+          },
           "ready_to_send": {
             "description": "Tåg som är klara att skicka, i avgångstidens ordning (FR51).",
             "items": {
@@ -9588,6 +9658,22 @@
           "approve"
         ],
         "title": "PartAnswer",
+        "type": "object"
+      },
+      "trainmeet.station-1.command.PartRingAnswer": {
+        "additionalProperties": true,
+        "description": "part.ring_answer (TKL98): whoever controls the station answers a part that is ringing.\nHubben checks who answers and that the part is ringing, and keeps the answer in RemoteHere\nuntil the station has done it.",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRingAnswer",
         "type": "object"
       },
       "trainmeet.station-1.command.ReadyMove": {
@@ -9769,6 +9855,7 @@
           "local_release.response",
           "local_release.end",
           "part.answer",
+          "part.ring_answer",
           "ready.move",
           "ready.sent"
         ],
@@ -10795,6 +10882,82 @@
         "title": "PartRequest",
         "type": "object"
       },
+      "trainmeet.station-1.reply.PartRing": {
+        "additionalProperties": true,
+        "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delens namn, som rutan säger det.",
+            "title": "Part Name"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När delen började ringa.",
+            "title": "Since"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRing",
+        "type": "object"
+      },
+      "trainmeet.station-1.reply.PartRingAnswered": {
+        "additionalProperties": true,
+        "description": "An answer to a part's ring from whoever controls the station (part.ring_answer), until the\nstation has done it: the part is no longer ringing, or route.state lists the answer (TKL98).",
+        "properties": {
+          "seq": {
+            "description": "Hubbens nummer på svaret: drifthändelsen.",
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "by": {
+            "description": "Vem som svarade: den som fjärrstyr, med sitt namn.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "part",
+          "by"
+        ],
+        "title": "PartRingAnswered",
+        "type": "object"
+      },
       "trainmeet.station-1.reply.PlaceMode": {
         "description": "Driftformen (FR5, TKL48): one per place during the meet. A station is manned or\nremote-controlled, never both (FR6).",
         "enum": [
@@ -11027,6 +11190,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -11169,6 +11333,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.reply.PartAnswered"
             },
             "title": "Part Answers",
+            "type": "array"
+          },
+          "ring_answers": {
+            "description": "Svaren när en del ringer, tills stationen har gjort dem (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.PartRingAnswered"
+            },
+            "title": "Ring Answers",
             "type": "array"
           },
           "ready_asks": {
@@ -11402,6 +11574,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.reply.PartRequest"
             },
             "title": "Part Requests",
+            "type": "array"
+          },
+          "rings": {
+            "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.PartRing"
+            },
+            "title": "Rings",
             "type": "array"
           },
           "ready_to_send": {
@@ -11955,6 +12135,7 @@
           "local_release.response",
           "local_release.end",
           "part.answer",
+          "part.ring_answer",
           "ready.move",
           "ready.sent"
         ],
@@ -12906,6 +13087,82 @@
         "title": "PartRequest",
         "type": "object"
       },
+      "trainmeet.station-1.snapshot.PartRing": {
+        "additionalProperties": true,
+        "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delens namn, som rutan säger det.",
+            "title": "Part Name"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När delen började ringa.",
+            "title": "Since"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRing",
+        "type": "object"
+      },
+      "trainmeet.station-1.snapshot.PartRingAnswered": {
+        "additionalProperties": true,
+        "description": "An answer to a part's ring from whoever controls the station (part.ring_answer), until the\nstation has done it: the part is no longer ringing, or route.state lists the answer (TKL98).",
+        "properties": {
+          "seq": {
+            "description": "Hubbens nummer på svaret: drifthändelsen.",
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "by": {
+            "description": "Vem som svarade: den som fjärrstyr, med sitt namn.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "part",
+          "by"
+        ],
+        "title": "PartRingAnswered",
+        "type": "object"
+      },
       "trainmeet.station-1.snapshot.PlaceMode": {
         "description": "Driftformen (FR5, TKL48): one per place during the meet. A station is manned or\nremote-controlled, never both (FR6).",
         "enum": [
@@ -13138,6 +13395,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -13280,6 +13538,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.snapshot.PartAnswered"
             },
             "title": "Part Answers",
+            "type": "array"
+          },
+          "ring_answers": {
+            "description": "Svaren när en del ringer, tills stationen har gjort dem (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.snapshot.PartRingAnswered"
+            },
+            "title": "Ring Answers",
             "type": "array"
           },
           "ready_asks": {
@@ -13469,6 +13735,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.snapshot.PartRequest"
             },
             "title": "Part Requests",
+            "type": "array"
+          },
+          "rings": {
+            "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.snapshot.PartRing"
+            },
+            "title": "Rings",
             "type": "array"
           },
           "ready_to_send": {
@@ -14857,6 +15131,51 @@
         "title": "PartRequest",
         "type": "object"
       },
+      "trainmeet.station-1.overview.PartRing": {
+        "additionalProperties": true,
+        "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delens namn, som rutan säger det.",
+            "title": "Part Name"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När delen började ringa.",
+            "title": "Since"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRing",
+        "type": "object"
+      },
       "trainmeet.station-1.overview.PlaceMode": {
         "description": "Driftformen (FR5, TKL48): one per place during the meet. A station is manned or\nremote-controlled, never both (FR6).",
         "enum": [
@@ -15043,6 +15362,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -15334,6 +15654,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.overview.PartRequest"
             },
             "title": "Part Requests",
+            "type": "array"
+          },
+          "rings": {
+            "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.overview.PartRing"
+            },
+            "title": "Rings",
             "type": "array"
           },
           "ready_to_send": {
@@ -19890,6 +20218,36 @@
           {
             "properties": {
               "kind": {
+                "const": "part.ringing",
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.PartRinging"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ]
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "part.ring_answered",
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.PartRingAnswered"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ]
+          },
+          {
+            "properties": {
+              "kind": {
                 "const": "ready.moved",
                 "type": "string"
               },
@@ -19983,6 +20341,8 @@
                     "automat.set",
                     "part.requested",
                     "part.answered",
+                    "part.ringing",
+                    "part.ring_answered",
                     "ready.moved",
                     "ready.sent"
                   ]
@@ -20118,6 +20478,8 @@
           "automat.set",
           "part.requested",
           "part.answered",
+          "part.ringing",
+          "part.ring_answered",
           "ready.moved",
           "ready.sent"
         ],
@@ -22490,6 +22852,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -22780,6 +23143,51 @@
         "title": "PartRequest",
         "type": "object"
       },
+      "trainmeet.drift-1.event.PartRing": {
+        "additionalProperties": true,
+        "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delens namn, som rutan säger det.",
+            "title": "Part Name"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När delen började ringa.",
+            "title": "Since"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRing",
+        "type": "object"
+      },
       "trainmeet.drift-1.event.ReadyToSend": {
         "additionalProperties": true,
         "description": "FR51: a train ready to send, as the clearer's list shows it, in the plan's order: before\nthe first with a later planned departure, and where the controller or the clearer moved it.",
@@ -22921,6 +23329,14 @@
               "$ref": "#/components/schemas/trainmeet.drift-1.event.PartRequest"
             },
             "title": "Part Requests",
+            "type": "array"
+          },
+          "rings": {
+            "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.event.PartRing"
+            },
+            "title": "Rings",
             "type": "array"
           },
           "ready_to_send": {
@@ -23100,6 +23516,52 @@
           "approve"
         ],
         "title": "PartAnswered",
+        "type": "object"
+      },
+      "trainmeet.drift-1.event.PartRinging": {
+        "additionalProperties": true,
+        "description": "A part's ring the station forwarded in route.state, while it is remote-controlled\n(TKL98). For Logg; the ring itself is in the station's route.state.",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Part Name"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRinging",
+        "type": "object"
+      },
+      "trainmeet.drift-1.event.PartRingAnswered": {
+        "additionalProperties": true,
+        "description": "Whoever controls the station answered a part's ring (part.ring_answer, TKL98). Kept for\nthe station until its route.state shows the part is no longer ringing.",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRingAnswered",
         "type": "object"
       },
       "trainmeet.drift-1.event.ReadyChanged": {
@@ -26161,6 +26623,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -45804,6 +46267,8 @@
           "automat.set",
           "part.requested",
           "part.answered",
+          "part.ringing",
+          "part.ring_answered",
           "ready.moved",
           "ready.sent"
         ],
@@ -46109,6 +46574,8 @@
           "automat.set",
           "part.requested",
           "part.answered",
+          "part.ringing",
+          "part.ring_answered",
           "ready.moved",
           "ready.sent"
         ],
@@ -50624,6 +51091,7 @@
           "local_release.response",
           "local_release.end",
           "part.answer",
+          "part.ring_answer",
           "ready.move",
           "ready.sent"
         ],
@@ -51641,6 +52109,7 @@
           "local_release.response",
           "local_release.end",
           "part.answer",
+          "part.ring_answer",
           "ready.move",
           "ready.sent"
         ],
@@ -52885,6 +53354,7 @@
           "local_release.response",
           "local_release.end",
           "part.answer",
+          "part.ring_answer",
           "ready.move",
           "ready.sent"
         ],
@@ -54545,6 +55015,82 @@
         "title": "PartRequest",
         "type": "object"
       },
+      "trainmeet.sync-1.relay-answer.PartRing": {
+        "additionalProperties": true,
+        "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+        "properties": {
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "part_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delens namn, som rutan säger det.",
+            "title": "Part Name"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När delen började ringa.",
+            "title": "Since"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "title": "PartRing",
+        "type": "object"
+      },
+      "trainmeet.sync-1.relay-answer.PartRingAnswered": {
+        "additionalProperties": true,
+        "description": "An answer to a part's ring from whoever controls the station (part.ring_answer), until the\nstation has done it: the part is no longer ringing, or route.state lists the answer (TKL98).",
+        "properties": {
+          "seq": {
+            "description": "Hubbens nummer på svaret: drifthändelsen.",
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "part": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Part",
+            "type": "string"
+          },
+          "by": {
+            "description": "Vem som svarade: den som fjärrstyr, med sitt namn.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "part",
+          "by"
+        ],
+        "title": "PartRingAnswered",
+        "type": "object"
+      },
       "trainmeet.sync-1.relay-answer.PlaceMode": {
         "description": "Driftformen (FR5, TKL48): one per place during the meet. A station is manned or\nremote-controlled, never both (FR6).",
         "enum": [
@@ -54777,6 +55323,7 @@
           "unknown_automat",
           "local_area_not_given",
           "part_request_not_pending",
+          "part_not_ringing",
           "not_ready_to_send"
         ],
         "title": "Reason",
@@ -54928,6 +55475,14 @@
               "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.PartAnswered"
             },
             "title": "Part Answers",
+            "type": "array"
+          },
+          "ring_answers": {
+            "description": "Svaren när en del ringer, tills stationen har gjort dem (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.PartRingAnswered"
+            },
+            "title": "Ring Answers",
             "type": "array"
           },
           "ready_asks": {
@@ -55303,6 +55858,14 @@
               "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.PartRequest"
             },
             "title": "Part Requests",
+            "type": "array"
+          },
+          "rings": {
+            "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.PartRing"
+            },
+            "title": "Rings",
             "type": "array"
           },
           "ready_to_send": {

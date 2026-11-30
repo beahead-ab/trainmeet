@@ -105,8 +105,9 @@ _CONTROLLER_ACTIONS: Final = frozenset(
         station.Action.AUTOMAT_SET,
         station.Action.LOCAL_RELEASE_RESPONSE,
         station.Action.LOCAL_RELEASE_END,
-        # #36 del d: the parts' requests and the list Klara att skicka (FR50, FR51).
+        # #36 del d: the parts' requests, a part's ring and the list Klara att skicka (FR50, FR51).
         station.Action.PART_ANSWER,
+        station.Action.PART_RING_ANSWER,
         station.Action.READY_MOVE,
         station.Action.READY_SENT,
     }
@@ -138,6 +139,7 @@ _CONTROLLER_ONLY: Final = frozenset(
         station.Action.AUTOMAT_SET,
         station.Action.LOCAL_RELEASE_RESPONSE,
         station.Action.PART_ANSWER,
+        station.Action.PART_RING_ANSWER,
         station.Action.READY_MOVE,
         station.Action.READY_SENT,
     }
@@ -331,6 +333,16 @@ class PartAnswerAsk:
 
 
 @dataclass(frozen=True)
+class RingAnswer:
+    """An answer to a part's ring from whoever controls the station (part.ring_answer, TKL98),
+    until the station's route.state shows the part is no longer ringing."""
+
+    seq: int
+    part: str
+    by: str
+
+
+@dataclass(frozen=True)
 class ReadyAsk:
     """A train moved in the list Klara att skicka, or Skickat (to None), from whoever controls
     the station (FR51), until the station's route.state shows it done (#36 del d)."""
@@ -469,6 +481,7 @@ class Drift:
         # #36 del d: the controller's answers to the parts' requests and its changes to the
         # list Klara att skicka, by place and the event's seq, until the station has done them.
         self.part_answers: dict[tuple[str, int], PartAnswerAsk] = {}
+        self.ring_answers: dict[tuple[str, int], RingAnswer] = {}
         self.ready_asks: dict[tuple[str, int], ReadyAsk] = {}
         self._set_traffic_day(self.traffic_day)
         for event in history:
@@ -1173,9 +1186,16 @@ class Drift:
                     event.seq, listed.train_number, to, event.actor.id or ""
                 )
                 self._touch_places(event.place, *self._watching(event.place))
-            case events.EventKind.PART_REQUESTED:
-                # For Logg (FR37): the request itself is in the station's route.state.
+            case events.EventKind.PART_REQUESTED | events.EventKind.PART_RINGING:
+                # For Logg (FR37): the request and the ring themselves are in route.state.
                 assert event.place is not None
+                self._touch_places(event.place, *self._watching(event.place))
+            case events.EventKind.PART_RING_ANSWERED:
+                assert event.place is not None
+                ringing = events.PartRingAnswered.model_validate(event.data)
+                self.ring_answers[(event.place, event.seq)] = RingAnswer(
+                    event.seq, ringing.part, event.actor.id or ""
+                )
                 self._touch_places(event.place, *self._watching(event.place))
             case (
                 events.EventKind.LOCAL_RELEASE_REQUESTED
@@ -1405,11 +1425,15 @@ class Drift:
         lists in answered, an answer to a request that no longer waits, and Skickat for a train
         no longer in the list."""
         waiting = {r.request_id for r in reported.part_requests}
+        ringing = {r.part for r in reported.rings}
         ready = {r.train_number for r in reported.ready_to_send}
         done = set(reported.answered)
         for key, answer in list(self.part_answers.items()):
             if key[0] == place and (answer.seq in done or answer.request_id not in waiting):
                 del self.part_answers[key]
+        for key, ring in list(self.ring_answers.items()):
+            if key[0] == place and (ring.seq in done or ring.part not in ringing):
+                del self.ring_answers[key]
         for key, asked in list(self.ready_asks.items()):
             gone = asked.to is None and asked.train_number not in ready
             if key[0] == place and (asked.seq in done or gone):
@@ -1420,8 +1444,10 @@ class Drift:
         for key in [k for k in [*self.automats_asked, *self.local_requests] if k[0] == place]:
             self.automats_asked.pop(key, None)
             self.local_requests.pop(key, None)
-        for seq in [k for k in [*self.part_answers, *self.ready_asks] if k[0] == place]:
+        kept = [*self.part_answers, *self.ring_answers, *self.ready_asks]
+        for seq in [k for k in kept if k[0] == place]:
             self.part_answers.pop(seq, None)
+            self.ring_answers.pop(seq, None)
             self.ready_asks.pop(seq, None)
         ended = self.remote.pop(place, None)
         offer = self.offers.pop(place, None)
@@ -1748,6 +1774,23 @@ class Drift:
             data["reason"] = answer.reason
         self._record(events.EventKind.PART_ANSWERED, data, now, command=command)
 
+    def _ring_answer(self, command: station.Command, now: datetime) -> None:
+        """part.ring_answer (TKL98): whoever controls the station answers a part that route.state
+        shows ringing. Hubben never decides: the station's interlocking does it."""
+        answer = station.PartRingAnswer.model_validate(command.payload)
+        state = self.route_states.get(command.place, station.RouteState())
+        ringing = any(r.part == answer.part for r in state.rings)
+        answered = any(
+            a.part == answer.part
+            for (place, _), a in self.ring_answers.items()
+            if place == command.place
+        )
+        if not ringing or answered:
+            raise Refused(Reason.PART_NOT_RINGING)
+        self._record(
+            events.EventKind.PART_RING_ANSWERED, {"part": answer.part}, now, command=command
+        )
+
     def _ready_change(self, command: station.Command, now: datetime) -> None:
         """ready.move and ready.sent (FR51): whoever controls the station moves a train in the
         list Klara att skicka, or marks it Skickat, as the clearer does; the station does it."""
@@ -1826,6 +1869,14 @@ class Drift:
                 now,
                 command=command,
             )
+        was_ringing = {ring.part for ring in before.rings}
+        for ring in state.rings:
+            if ring.part in was_ringing:
+                continue
+            data_ring: dict[str, object] = {"part": ring.part}
+            if ring.part_name:
+                data_ring["part_name"] = ring.part_name
+            self._record(events.EventKind.PART_RINGING, data_ring, now, command=command)
 
     def set_automation(self, settings: events.AutomationSettings, now: datetime) -> None:
         self._record(
@@ -2869,6 +2920,9 @@ class Drift:
                 return Outcome(revision=self._place_revision(command.place))
             case station.Action.PART_ANSWER:
                 self._part_answer(command, now)
+                return Outcome(revision=self._place_revision(command.place))
+            case station.Action.PART_RING_ANSWER:
+                self._ring_answer(command, now)
                 return Outcome(revision=self._place_revision(command.place))
             case station.Action.READY_MOVE | station.Action.READY_SENT:
                 self._ready_change(command, now)
