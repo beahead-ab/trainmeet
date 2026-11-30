@@ -15848,9 +15848,10 @@ export interface components {
          * ScreenOutput
          * @description One of the Pi's two HDMI outputs joins the hub's own meet (SKARM-10, SKARM-14).
          *
-         *     Only the browser on the Pi itself may call it, and without the meet's code: the screen
-         *     is locked until the hub's PIN is typed. The same output is the same screen, so a view it
-         *     was given stays when the browser starts again. A screen on a Mac or a PC uses the code.
+         *     Exception to SKARM-09: the outputs are fixed on the hub, so the browser on the Pi itself
+         *     (127.0.0.1) joins without the meet's code. The screen is locked until the hub's PIN is
+         *     typed. The same output is the same screen, so a view it was given stays when the browser
+         *     starts again. A screen on a Mac or a PC still uses the code.
          */
         "trainmeet.screen-1.output": {
             /**
