@@ -6,11 +6,11 @@
 // PROV_ADRESS är hubbens adress och PROV_PIN hubbens PIN (482915 som i CI:s övriga prov);
 // PROV_BILDER en mapp för skärmbilderna. Hubben sätts upp och träffen startas om det behövs.
 //
-// Utgång 1 öppnas som Pi:ns kiosk gör, på /skarm?utgang=1. Tangentbordet och musen gör ingenting
-// förrän hubbens PIN är skriven: ett fel PIN ger hubbens besked, rätt PIN låser upp. Skärmen
-// ansluter med träffens kod och hamnar under Väntar som Pi:ns skärm 1, och får klockan i
-// Klienter. Låst igen kommer ett klick inte fram till skärmen. Upplåst går Till hubben till
-// hubbens sidor på utgången, och Lås skärmen där tar tillbaka klockan, låst och utloggad.
+// Utgång 1 öppnas som Pi:ns kiosk gör, på /skarm?utgang=1. På Pi:n ansluter den själv och
+// hamnar under Väntar som Pi:ns skärm 1. Tangentbordet och musen gör ingenting förrän hubbens
+// PIN är skriven: ett fel PIN ger hubbens besked, rätt PIN låser upp. Klienter ger den klockan.
+// Låst igen kommer ett klick inte fram till skärmen. Upplåst går Till hubben till hubbens
+// sidor på utgången, och Lås skärmen där tar tillbaka klockan, låst och utloggad.
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -67,23 +67,24 @@ async function main() {
   const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
   const errors = [];
   try {
-    const { api, code } = await dispatcher(browser);
+    const { api } = await dispatcher(browser);
 
     // Pi:ns kiosk: a window of its own at 1920 × 1080 on the first output.
     const kiosk = await browser.newContext({ locale: "sv-SE", viewport: { width: 1920, height: 1080 } });
     const page = await kiosk.newPage();
     page.on("pageerror", (error) => errors.push(String(error)));
     await page.goto(`${BASE}/skarm?utgang=1`);
-    await page.getByRole("heading", { name: "Anslut skärmen" }).waitFor();
-    check((await page.locator("#name").inputValue()) === "Pi:ns skärm 1", "Utgången heter inte Pi:ns skärm 1.");
+    await page.getByRole("heading", { name: "Väntar på en vy" }).waitFor();
+    check((await page.locator("#screen-name").textContent()) === "Pi:ns skärm 1", "Utgången heter inte Pi:ns skärm 1.");
+    check((await outputRow(api, "Pi:ns skärm 1"))?.status === "waiting", "Utgången hamnade inte under Väntar.");
 
-    // Locked: a click in the code field asks for the PIN, and nothing is typed there.
-    await page.locator("#code").click({ force: true });
+    // Locked: a click on the view asks for the PIN, and keys do not leave the waiting view.
+    await page.getByRole("heading", { name: "Väntar på en vy" }).click({ force: true });
     await page.getByRole("dialog", { name: "Skärmen är låst" }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await page.keyboard.type("123456");
-    check((await page.locator("#code").inputValue()) === "", "Tangentbordet skrev i den låsta skärmen.");
+    check((await page.locator("#screen-name").textContent()) === "Pi:ns skärm 1", "Tangentbordet ändrade den låsta skärmen.");
     await screenshot(page, "last");
 
     // A wrong PIN gets the hub's own answer, and the lock stays.
@@ -92,13 +93,10 @@ async function main() {
     check(!(await page.locator("#lock-open").count()), "Fel PIN låste upp skärmen.");
     await page.keyboard.press("Escape");
 
-    // The right PIN unlocks, and the output joins with the meet's code.
+    // The right PIN unlocks. The output is already connected.
     await unlock(page, PIN);
     await page.locator("#lock-open").waitFor();
     await screenshot(page, "upplast");
-    await page.locator("#code").fill(code);
-    await page.getByRole("button", { name: "Anslut" }).click();
-    await page.getByRole("heading", { name: "Väntar på en vy" }).waitFor();
     check((await page.locator("#screen-name").textContent()) === "Pi:ns skärm 1", "Skärmen heter fel under Väntar.");
 
     // Klienter gives it the clock.

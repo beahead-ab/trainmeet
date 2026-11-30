@@ -2348,6 +2348,33 @@
         }
       }
     },
+    "/api/screen/output": {
+      "post": {
+        "operationId": "screenOutput",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.screen-1.session"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.screen-1.output"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/screen/picture": {
       "get": {
         "operationId": "screenPicture",
@@ -32026,6 +32053,26 @@
           "code"
         ],
         "title": "ScreenLogin",
+        "type": "object"
+      },
+      "trainmeet.screen-1.output": {
+        "additionalProperties": true,
+        "description": "One of the Pi's two HDMI outputs joins the hub's own meet (SKARM-10, SKARM-14).\n\nOnly the browser on the Pi itself may call it, and without the meet's code: the screen\nis locked until the hub's PIN is typed. The same output is the same screen, so a view it\nwas given stays when the browser starts again. A screen on a Mac or a PC uses the code.",
+        "properties": {
+          "output": {
+            "description": "HDMI-utgång 1 eller 2.",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Output",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "output"
+        ],
+        "title": "ScreenOutput",
         "type": "object"
       },
       "trainmeet.screen-1.session": {

@@ -172,10 +172,10 @@ jobs:
           path: ${{ runner.temp }}/lokforaren
           if-no-files-found: ignore
 
-      # Skärmlåset (#266 del 1, S4, SKARM-03): Pi:ns utgång 1 på /skarm?utgang=1 mot samma träff.
-      # Tangentbordet och musen gör ingenting förrän hubbens PIN är skriven; upplåst ansluter
-      # skärmen, får klockan i Klienter, går till hubbens sidor och tillbaka med Lås skärmen
-      # (apps/skarmar/e2e/skarmlas.mjs).
+      # Skärmlåset (#266, S4, SKARM-03, SKARM-10): Pi:ns utgång 1 på /skarm?utgang=1 mot samma träff.
+      # Utgången ansluter själv och hamnar under Väntar. Tangentbordet och musen gör ingenting
+      # förrän hubbens PIN är skriven; upplåst får skärmen klockan i Klienter, går till hubbens
+      # sidor och tillbaka med Lås skärmen (apps/skarmar/e2e/skarmlas.mjs).
       - name: Skärmlåset på Pi:ns utgång i webbläsaren (#266)
         timeout-minutes: 3
         env:

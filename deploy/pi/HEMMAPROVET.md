@@ -27,6 +27,8 @@ Första hårdvarudagen (H64): en Pi och två stationer hemma, med boxar, en TKL 
 
    Läget skrivs var femte minut. Inget fel, och 99 av 100 svar inom en sekund. De simulerade klienterna godkänns under Klienter som riktiga, så kör provet på en provträff.
 
+9. **Skärmarna**, om installationen kördes med `--skarmar` (SKARM-10, SKARM-14). Båda HDMI-utgångarna visar helskärm. De syns under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2, får var sin vy i Klienter, och visar den igen efter en omstart av Pi:n. Skärmlåset låses upp med hubbens PIN.
+
 ## Efteråt
 
 - Sätt i internet igen och se att molnhubben följer det Pi:n gjorde (SYNK-14).

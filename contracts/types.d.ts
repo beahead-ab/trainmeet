@@ -1236,6 +1236,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/screen/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["screenOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/screen/picture": {
         parameters: {
             query?: never;
@@ -15825,6 +15841,24 @@ export interface components {
              * @description Träffens kod. Skrivs aldrig ut i loggen.
              */
             code: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ScreenOutput
+         * @description One of the Pi's two HDMI outputs joins the hub's own meet (SKARM-10, SKARM-14).
+         *
+         *     Only the browser on the Pi itself may call it, and without the meet's code: the screen
+         *     is locked until the hub's PIN is typed. The same output is the same screen, so a view it
+         *     was given stays when the browser starts again. A screen on a Mac or a PC uses the code.
+         */
+        "trainmeet.screen-1.output": {
+            /**
+             * Output
+             * @description HDMI-utgång 1 eller 2.
+             * @enum {integer}
+             */
+            output: 1 | 2;
         } & {
             [key: string]: unknown;
         };
@@ -31182,6 +31216,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.screen-1.login"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.screen-1.session"];
+                };
+            };
+        };
+    };
+    screenOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.screen-1.output"];
             };
         };
         responses: {

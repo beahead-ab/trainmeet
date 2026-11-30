@@ -9,6 +9,10 @@
 #
 # eller med ett Pi-paket bredvid:  sudo sh install.sh trainmeet-hub-pi.tar.gz
 #
+# Skärmarna (SKARM-10, SKARM-14) är ett val. --skarmar lägger till labwc och Chromium i
+# kioskläge, en webbläsare per HDMI-utgång. --inga-skarmar tar bort valet. En uppdatering
+# behåller det. Omstarten efteråt görs som ett eget steg.
+#
 # Samma skript uppdaterar (--update): det hämtar det senaste paketet, lägger det bredvid det
 # gamla, startar om hubben och går tillbaka till det gamla om hubben inte svarar inom en minut.
 # Träffarna och inställningarna ligger i /var/lib/trainmeet och rörs aldrig. Inga hemligheter
@@ -39,10 +43,14 @@ status() {
 }
 
 UPDATE=false
+SKARMAR=false
+INGA_SKARMAR=false
 PACKAGE=""
 for ARG in "$@"; do
   case "$ARG" in
     --update) UPDATE=true ;;
+    --skarmar) SKARMAR=true ;;
+    --inga-skarmar) INGA_SKARMAR=true ;;
     *) PACKAGE=$ARG ;;
   esac
 done
@@ -178,5 +186,17 @@ fi
 ls -1dt "$ROOT"/releases/* 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r OLD; do
   [ "$OLD" = "$TARGET" ] || rm -rf "$OLD"
 done
+# Skärmarna, efter att hubben svarar. Valet ligger i /etc/trainmeet/skarmar och överlever
+# en uppdatering. Av vinner om båda flaggorna gavs.
+# shellcheck disable=SC1091
+. "$ROOT/current/pi/skarmar.sh"
+if [ "$INGA_SKARMAR" = true ]; then
+  remove_screens
+  echo "Skärmarna är av. De slutar vid nästa omstart."
+elif [ "$SKARMAR" = true ] || [ -f /etc/trainmeet/skarmar ]; then
+  setup_screens "$ROOT/current/pi"
+  echo "Skärmarna läggs på de två HDMI-utgångarna efter omstart: sudo reboot"
+  echo "Gör omstarten som ett eget steg, inte i samma kommando som installationen."
+fi
 [ "$UPDATE" = true ] && status done "Hubben kör version $BUILD" "$BUILD"
 echo "TrainMeet Hub $BUILD är igång: http://$(hostname).local/"

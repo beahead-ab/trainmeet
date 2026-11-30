@@ -2412,6 +2412,53 @@ class PreviewStore:
             )
         return client_id, key
 
+    def screen_output(self, output: int) -> tuple[str, str]:
+        """One HDMI output of the Pi joins the running meet as its own screen (SKARM-14).
+
+        The same output is the same screen: a new key, the name it has, and the view it was
+        given stay. A new meet starts it under Väntar again.
+        """
+        name = f"Pi:ns skärm {output}"
+        client_id = f"screen-utgang-{output}"
+        now = now_utc().timestamp()
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT id FROM preview_run WHERE expires>? AND package=? "
+                "ORDER BY expires DESC LIMIT 1",
+                (now, self.package_key),
+            ).fetchone()
+            if row is None:
+                raise MissingRun()
+            run_id = str(row[0])
+            existing = db.execute(
+                "SELECT run_id FROM screen WHERE client_id=?", (client_id,)
+            ).fetchone()
+            key = token_urlsafe(32)
+            hashed = _key_hash(key)
+            if existing is not None and str(existing[0]) == run_id:
+                db.execute(
+                    "UPDATE screen SET key_hash=?, created=? WHERE client_id=?",
+                    (hashed, now, client_id),
+                )
+            else:
+                count = db.execute(
+                    "SELECT count(*) FROM screen WHERE run_id=?", (run_id,)
+                ).fetchone()[0]
+                if count >= self.max_clients:
+                    raise RunLimit()
+                if existing is None:
+                    db.execute(
+                        "INSERT INTO screen VALUES (?, ?, ?, ?, ?, NULL)",
+                        (client_id, run_id, hashed, now, name),
+                    )
+                else:
+                    db.execute(
+                        "UPDATE screen SET run_id=?, key_hash=?, created=?, name=?, view=NULL "
+                        "WHERE client_id=?",
+                        (run_id, hashed, now, name, client_id),
+                    )
+        return client_id, key
+
     def _screens(self, db: sqlite3.Connection, run_id: str) -> list[dict[str, Any]]:
         return [
             {
