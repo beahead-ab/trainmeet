@@ -13,12 +13,20 @@ from typing import Any
 
 import pytest
 
-from contracts.station_model import NodeType, SignalType, StationModel, StationTrack, SwitchType
+from contracts.station_model import (
+    NodeType,
+    SignalType,
+    StationModel,
+    StationTrack,
+    Switch,
+    SwitchPath,
+    SwitchType,
+)
 from contracts.tkl import Panel, PanelAngle, PanelSource
 from tkl.standard import LayoutError, fits, lay_out
 from tkl.standard.grid import describe, hits
 from tkl.standard.layout import FITS, SHORTENED, STATION_TRACK
-from tkl.tests.provstation import build, ekby, signal, switch
+from tkl.tests.provstation import build, drawn, ekby, signal, switch
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "tkl" / "referens"
@@ -288,6 +296,44 @@ def test_fields_only_when_nothing_else_fits(name: str) -> None:
     assert all(f.end - f.start <= FITS[0] for f in panel.fields)
 
 
+def straight_columns(panel: Panel) -> set[int]:
+    """Columns a field may end on: no node stands there, and no transition crosses it."""
+    blocked: set[int] = set()
+    for node in panel.nodes:
+        blocked.add(math.floor(node.cell[0]))
+        if node.cell[0] - math.floor(node.cell[0]) > 1e-6:
+            blocked.add(math.ceil(node.cell[0]))
+    for line in panel.lines:
+        for a, b in pairwise(line.cells):
+            if abs(a[1] - b[1]) <= 1e-6:
+                continue
+            lo, hi = sorted((a[0], b[0]))
+            blocked.update(range(math.floor(lo) + 1, math.ceil(hi)))
+    return blocked
+
+
+def test_the_widest_reference_station_is_split_where_the_tracks_run_straight() -> None:
+    """The reference station with the most switches does not fit on the screen even at 45° with
+    the station tracks shortened (TKL-S, STD-03). Each field is at most a screen wide, and each
+    cut falls where the tracks run straight and no node stands. Until the change a node blocked
+    the column beside it too, so the only cut left was the screen's edge, on a switch, and the
+    last field was a few cells."""
+    name = max(STATIONS, key=lambda station: len(model(station).switches))
+    found = model(name)
+    assert len(found.switches) >= 59, "the largest reference station"
+    panel = lay_out(found)
+    assert panel.angle == PanelAngle.STEEP and panel.shortened
+    assert panel.width > FITS[0]
+    assert len(panel.fields) >= 2
+    assert panel.fields[0].start == 0 and panel.fields[-1].end == panel.width
+    assert all(field.end - field.start <= FITS[0] for field in panel.fields)
+    blocked = straight_columns(panel)
+    for one, other in pairwise(panel.fields):
+        assert one.end == other.start
+        assert one.end not in blocked, (one.end, "a node or a transition")
+    assert panel.fields[-1].end - panel.fields[-1].start >= 8, panel.fields
+
+
 def test_a_long_station_is_split_into_fields() -> None:
     """Eight passing loops in a row: too wide even at 45° with the station tracks shortened."""
     spec, switches, signals, tracks = [], [], [], []
@@ -314,6 +360,106 @@ def test_a_long_station_is_split_into_fields() -> None:
 
 
 # --- Labels ---------------------------------------------------------------------------
+
+
+def test_a_short_numbered_stub_lies_on_its_row_for_a_station_track() -> None:
+    """One piece from the switch to the buffer, and it is a numbered station track. It leaves
+    the track on the diagonal and then lies at least 14 cells on its own row, also when the
+    drawing's piece is far shorter than that. Until the change the diagonal took the piece and
+    one cell was left on the row."""
+    nodes = {
+        "W": (0.0, 0.0),
+        "A": (400.0, 0.0),
+        "S": (800.0, 0.0),
+        "E": (2400.0, 0.0),
+        "O": (3000.0, 0.0),
+        "B": (900.0, 80.0),
+    }
+    found = drawn(
+        nodes,
+        "a:W-A b:A-S c:S-E d:E-O s:S-B",
+        switches=[switch("1", "b", "c", "s", node="S")],
+        signals=[signal("11", SignalType.HSI, "A", "b"), signal("12", SignalType.HSI, "E", "c")],
+        exits=["W", "O"],
+        tracks={"1": ["c"], "2": ["s"]},
+        types={"B": NodeType.BUFFER_STOP},
+    )
+    for panel in (lay_out(found), *(lay_out(found, angle, False) for angle in PanelAngle)):
+        lines = {line.piece: line.cells for line in panel.lines}
+        way = lines["s"]
+        buffer = way[-1]
+        flat = [p for p in way if abs(p[1] - buffer[1]) < 1e-6]
+        least = SHORTENED if panel.shortened else STATION_TRACK
+        assert max(p[0] for p in flat) - min(p[0] for p in flat) >= least - 1e-6, way
+        assert abs(way[0][1] - buffer[1]) > 1e-6, "it leaves the track it came from"
+        assert any(abs(a[1] - b[1]) > 1e-6 for a, b in pairwise(way)), way
+
+
+def scissors() -> StationModel:
+    """Four switches and the crossing between them, a double crossover. The straight pieces
+    between the switches are not station tracks, so nothing forces them longer than the
+    diagonals."""
+    nodes = {
+        "W1": (0.0, 0.0),
+        "P1": (300.0, 0.0),
+        "A": (600.0, 0.0),
+        "B": (1000.0, 0.0),
+        "Q1": (1400.0, 0.0),
+        "E1": (2200.0, 0.0),
+        "W2": (0.0, 180.0),
+        "P2": (300.0, 180.0),
+        "C": (600.0, 180.0),
+        "D": (1000.0, 180.0),
+        "Q2": (1400.0, 180.0),
+        "E2": (2200.0, 180.0),
+        "K": (800.0, 90.0),
+    }
+    spec = (
+        "w1:W1-P1 p1:P1-A ab:A-B b:B-Q1 e1:Q1-E1 "
+        "w2:W2-P2 p2:P2-C cd:C-D d:D-Q2 e2:Q2-E2 "
+        "ak:A-K kd:K-D ck:C-K kb:K-B"
+    )
+    crossing = Switch(
+        number="k",
+        type=SwitchType.CROSSING,
+        node="K",
+        paths=[SwitchPath(between=("ak", "kd")), SwitchPath(between=("ck", "kb"))],
+    )
+    return drawn(
+        nodes,
+        spec,
+        switches=[
+            switch("1", "p1", "ab", "ak", node="A"),
+            switch("2", "b", "ab", "kb", node="B"),
+            switch("3", "p2", "cd", "ck", node="C"),
+            switch("4", "d", "cd", "kd", node="D"),
+            crossing,
+        ],
+        signals=[
+            signal("11", SignalType.HSI, "P1", "p1"),
+            signal("12", SignalType.HSI, "Q1", "e1"),
+            signal("21", SignalType.HSI, "P2", "p2"),
+            signal("22", SignalType.HSI, "Q2", "e2"),
+        ],
+        exits=["W1", "E1", "W2", "E2"],
+        tracks={"1": ["e1"], "2": ["e2"]},
+    )
+
+
+def test_a_crossing_between_two_switches_meets_them_without_a_flat_cell() -> None:
+    """Each leg of the crossing is a diagonal and nothing else. Until the change the strand
+    that keeps the crossing was not an exact crossover, so each of its legs ran flat for one
+    cell beside the crossing: a dip."""
+    found = scissors()
+    for panel in (lay_out(found), *(lay_out(found, angle, False) for angle in PanelAngle)):
+        lines = {line.piece: line.cells for line in panel.lines}
+        assert panel.angle is not None
+        ratio = SIDEWAYS[panel.angle]
+        for piece in ("ak", "kd", "ck", "kb"):
+            way = lines[piece]
+            for a, b in pairwise(way):
+                assert abs(a[1] - b[1]) > 1e-6, (panel.angle, piece, way)
+                assert abs(abs(b[0] - a[0]) - ratio * abs(b[1] - a[1])) < 1e-3, way
 
 
 def test_signals_stand_over_the_track_east_and_under_it_west() -> None:
