@@ -7,7 +7,10 @@ transition (a switch's diverging leg, a crossover, a line that turns off) takes 
 sideways per row at 45° and 6 at the flat 1:2, and a panel has one angle. The engine takes flat
 if the station fits on 1920 × 1080 and 45° otherwise (STD-11). If it still does not fit it
 shortens the station tracks down to 8 cells, never the crossovers, and then splits the station
-into fields on the same grid; the overview always shows the whole station (STD-03).
+into fields on the same grid; the overview always shows the whole station (STD-03). A
+field ends where every track runs straight and no node stands. A node blocks only the column
+it stands on, so the straight track beside it can be cut; a transition blocks the columns it
+is crossing.
 
 Rows follow the station's drawing (STD-10). The model is cut into strands: runs of track that
 go straight through joints, signals, a switch's trunk and straight leg and one of a crossing's
@@ -27,8 +30,11 @@ is a connector, with no switch of its own either, that the drawing shows running
 east–west for at least as far as a station track is long against the rows it goes sideways (14
 cells to 3): a track, not a crossover, held on its row by the ends of that stretch. A stub that
 carries a numbered station track to a buffer stop is held the same way, so that it leaves its
-track at once and lies on its row for a station track's 14 cells. A ladder stays a ladder, its
-crossovers exact.
+track at once and lies on its row for a station track's 14 cells. Where the stub is one piece,
+with no joint to hold, that horizontal run is still the station track's length: the diagonal
+takes the row it climbs and no more, not the whole piece with a single cell left on the row.
+A ladder stays a ladder, its crossovers exact. So is each leg of a crossing the strand keeps:
+the diagonal meets the crossing, with no flat cell beside it.
 
 The drawing order comes from the real geometry (TrackPiece.geometry) where the model has it:
 which of two strands side by side lies above the other, compared at the same places east–west
@@ -1483,10 +1489,36 @@ class _Layout:
     paths: dict[str, list[Cell]] = field(default_factory=dict)
 
 
+def _landing(plan: _Plan, section: Section, least: int) -> int:
+    """How many cells of its own row a transition keeps beyond the diagonal.
+
+    One, so the diagonal does not arrive on top of the node. A numbered stub with no joint
+    on the way has no two nodes on its row, so the station track's length would not apply and
+    the piece would run on the slant with a single cell left: the landing is the station
+    track instead."""
+    shape = plan.shape
+    strand = shape.strands[section.strand]
+    if not _stub(shape.graph, strand):
+        return 1
+    pieces = set(strand.pieces)
+    numbered = [t for t in shape.model.station_tracks if pieces & set(t.pieces)]
+    if not numbered or any(_track_ends(shape, plan, t.pieces) is not None for t in numbered):
+        return 1
+    stop = strand.east if strand.attached[0] else strand.west
+    row = plan.node_row.get(stop)
+    if stop not in section.nodes or row not in (
+        plan.node_row.get(section.start),
+        plan.node_row.get(section.end),
+    ):
+        return 1
+    return least
+
+
 def _columns(plan: _Plan, angle: PanelAngle, shortened: bool, reach: _Reach) -> _Layout:
     shape = plan.shape
     graph = shape.graph
     k = SIDEWAYS[angle]
+    least = SHORTENED if shortened else STATION_TRACK
     rules = _Constraints()
     in_section = {p for s in plan.sections for p in s.pieces}
     placed = set(plan.node_row)
@@ -1524,9 +1556,8 @@ def _columns(plan: _Plan, angle: PanelAngle, shortened: bool, reach: _Reach) -> 
         elif exact:
             rules.exactly(west, east, gap, why)
         else:
-            rules.at_least(west, east, gap + 1, why)
+            rules.at_least(west, east, gap + _landing(plan, section, least), why)
     # Station tracks.
-    least = SHORTENED if shortened else STATION_TRACK
     for track in shape.model.station_tracks:
         ends = _track_ends(shape, plan, track.pieces)
         if ends is not None:
@@ -1605,16 +1636,28 @@ def _diagonal(plan: _Plan, section: Section) -> tuple[str, str, bool]:
 
 
 def _exact(plan: _Plan, section: Section) -> bool:
-    """A crossover between two junctions, which the strand only passes: exactly 3 or 6 cells
-    per row (§3.3)."""
+    """A crossover between two junctions: exactly 3 or 6 cells per row (§3.3).
+
+    The strand that only passes both junctions is one. So is a leg of a crossing the strand
+    keeps, from the switch it does not own to the crossing it does: the diagonal meets the
+    crossing. One flat cell there is a dip in the crossing, as when two switches and the
+    crossing between them are drawn as one double crossover."""
     shape = plan.shape
     a, b = section.start, section.end
     tables = {t.node for t in shape.model.turntables}
-    return (
-        shape.owner.get(a) != section.strand
-        and shape.owner.get(b) != section.strand
-        and (_junction(shape, a) or a in tables)
-        and (_junction(shape, b) or b in tables)
+
+    def junction(node: str) -> bool:
+        return _junction(shape, node) or node in tables
+
+    if not (junction(a) and junction(b)):
+        return False
+    owns_a = shape.owner.get(a) == section.strand
+    owns_b = shape.owner.get(b) == section.strand
+    if not owns_a and not owns_b:
+        return True
+    crossing = NodeType.CROSSING
+    return (owns_a and not owns_b and shape.graph.node_type.get(a) == crossing) or (
+        owns_b and not owns_a and shape.graph.node_type.get(b) == crossing
     )
 
 
@@ -2111,25 +2154,37 @@ def _real_mid(shape: Shape, pieces: Sequence[str]) -> Point | None:
 
 
 def _fields(width: float, paths: dict[str, list[Cell]], cells: dict[str, Cell]) -> list[PanelField]:
-    """Cuts across the station where no transition is under way and no node stands, each field
-    at most a screen wide (STD-03)."""
+    """Cuts across the station where the tracks run straight and no node stands, each field at
+    most a screen wide (STD-03).
+
+    A node blocks the column it stands on and no other: the straight track in the column beside
+    it is where a field can end. A transition blocks the columns it crosses, not the columns of
+    the nodes it leaves. On a large station the columns next to the nodes are the only places a
+    cut fits on the screen; blocking them too lands the cut on a switch."""
     if width <= FITS[0]:
         return []
-    busy: set[int] = set()
+    nodes: set[int] = set()
+    for cell in cells.values():
+        nodes.add(math.floor(cell[0]))
+        if cell[0] - math.floor(cell[0]) > 1e-6:
+            nodes.add(math.ceil(cell[0]))
+    crossed: set[int] = set()
     for path in paths.values():
         for p, q in pairwise(path):
-            if abs(p[1] - q[1]) > 1e-9:
-                for c in range(math.floor(min(p[0], q[0])), math.ceil(max(p[0], q[0])) + 1):
-                    busy.add(c)
-    for cell in cells.values():
-        for c in (math.floor(cell[0]) - 1, math.floor(cell[0]), math.ceil(cell[0])):
-            busy.add(c)
+            if abs(p[1] - q[1]) <= 1e-9:
+                continue
+            lo, hi = sorted((p[0], q[0]))
+            for column in range(math.floor(lo) + 1, math.ceil(hi)):
+                crossed.add(column)
     found: list[PanelField] = []
     start = 0.0
     number = 1
     while width - start > FITS[0]:
         limit = int(start + FITS[0])
-        cut = next((c for c in range(limit, int(start) + FITS[0] // 2, -1) if c not in busy), limit)
+        window = range(limit, int(start) + FITS[0] // 2, -1)
+        free = [c for c in window if c not in nodes and c not in crossed]
+        plain = [c for c in window if c not in nodes]
+        cut = free[0] if free else plain[0] if plain else limit
         found.append(PanelField(name=f"Fält {number}", start=start, end=float(cut)))
         start = float(cut)
         number += 1
