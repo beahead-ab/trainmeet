@@ -71,5 +71,9 @@ class AnyRun:
     def screen_login(self, name: str, code: str) -> tuple[str, str]:
         return self._first(MissingRun, lambda store: store.screen_login(name, code))
 
+    def screen_output(self, output: int) -> tuple[str, str]:
+        """The Pi's outputs join the hub's own meet, never a Provbanan run in a browser."""
+        return self.stores[0]().screen_output(output)
+
     def screen_picture(self, key: str) -> tuple[str, str | None, Drift]:
         return self._first(UnknownClient, lambda store: store.screen_picture(key))

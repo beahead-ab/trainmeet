@@ -5,6 +5,7 @@ import type { components } from "../../../contracts/types";
 type Schemas = components["schemas"];
 export type ScreenPicture = Schemas["trainmeet.screen-1.picture"];
 export type ScreenLogin = Schemas["trainmeet.screen-1.login"];
+export type ScreenOutput = Schemas["trainmeet.screen-1.output"];
 export type ScreenSession = Schemas["trainmeet.screen-1.session"];
 export type Package = Schemas["trainmeet.meet-1"];
 export type ClockFaceShow = Schemas["trainmeet.screen-1.clock-face"];
@@ -38,6 +39,30 @@ export async function fetchPicture(key: string): Promise<Fetched> {
   if (response.status === 401) return { gone: true };
   if (!response.ok) return null;
   return { picture: (await response.json()) as ScreenPicture };
+}
+
+/** What the Pi's own output got back: a key, try again, or the code form (not on the Pi). */
+export type OutputJoin = { key: string } | { retry: string } | { form: true };
+
+/** The hub's answer when an output joins. A 403 is a screen that is not on the Pi. */
+export function outputJoinFrom(status: number, key: string | undefined, detail?: unknown): OutputJoin {
+  if (status === 201 && key) return { key };
+  if (status === 403) return { form: true };
+  if (typeof detail === "string" && detail) return { retry: detail };
+  if (status === 404) return { retry: "Ingen träff körs än." };
+  return { retry: "Hubben svarar inte." };
+}
+
+/** The Pi's HDMI output joins the running meet. The key, a reason to try again, or the code form. */
+export async function joinOutput(output: ScreenOutput["output"]): Promise<OutputJoin> {
+  const response = await fetch("/api/screen/output", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ output } satisfies ScreenOutput),
+  }).catch(() => null);
+  if (!response) return { retry: "Hubben svarar inte." };
+  const answer = (await response.json().catch(() => ({}))) as Partial<ScreenSession> & { detail?: unknown };
+  return outputJoinFrom(response.status, answer.session_key, answer.detail);
 }
 
 /** Join with the meet's code: the key, or what the hub said went wrong. */

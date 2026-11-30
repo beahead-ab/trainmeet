@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Package, ScreenPicture } from "./api";
+import { outputJoinFrom, type Package, type ScreenPicture } from "./api";
 import { clockText, outputName, Screen } from "./App";
 import { Skarmlas } from "./Las";
 import { clockSeconds, handAngles, hands, type ClockFace } from "./Klocka";
@@ -158,6 +158,19 @@ describe("the screen lock on the Pi's outputs (S4, SKARM-03, SKARM-10)", () => {
     for (const other of ["", "?utgang=3", "?utgang=0", "?utgang=x", "?kod=482915"]) expect(outputOf(other)).toBeNull();
     const html = renderToStaticMarkup(<Screen picture={null} fetchedAt={0} now={0} message="" code="" name={outputName(2)} />);
     expect(html).toContain('value="Pi:ns skärm 2"');
+  });
+
+  it("joins the hub on the Pi by itself and waits, and asks for the code anywhere else (SKARM-10)", () => {
+    const joining = renderToStaticMarkup(<Screen picture={null} fetchedAt={0} now={0} message="" code="" name={outputName(1)} connecting />);
+    expect(joining).toContain("Ansluter");
+    expect(joining).toContain("Pi:ns skärm 1 väntar på hubben.");
+    expect(joining).not.toContain('id="login-form"');
+    const waiting = renderToStaticMarkup(<Screen picture={null} fetchedAt={0} now={0} message="Ingen träff körs än." code="" name={outputName(1)} connecting />);
+    expect(waiting).toContain("Ingen träff körs än.");
+    expect(outputJoinFrom(201, "nyckeln")).toEqual({ key: "nyckeln" });
+    expect(outputJoinFrom(403, undefined)).toEqual({ form: true });
+    expect(outputJoinFrom(404, undefined, "Ingen träff körs än.")).toEqual({ retry: "Ingen träff körs än." });
+    expect(outputJoinFrom(0, undefined)).toEqual({ retry: "Hubben svarar inte." });
   });
 
   it("shows nothing over the view while locked, and asks for the hub's PIN on a key or a click", () => {

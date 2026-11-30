@@ -25,6 +25,7 @@ Hubben på Pi:n körs som tjänster i systemd, utan containrar (DRIFT-20). Molnh
 - Den installerar `python3`, `python3-venv`, `curl`, `avahi-daemon`, `avahi-utils` och `mosquitto` om de saknas. Den installerar `python3-dbus` om Pi:n kör NetworkManager. Den byter aldrig nätverksprogram.
 - Den skapar användaren `trainmeet`. Träffarna, inställningarna och nycklarna hamnar i `/var/lib/trainmeet`, och dit går en uppdatering aldrig.
 - Den hämtar Pi-paketet från utgåvan `pi-senaste` och kontrollerar kontrollsumman. Sedan installeras hubben och de låsta beroendena, med sina kontrollsummor, i `/opt/trainmeet/releases/<ändring>`. `/opt/trainmeet/current` pekar på den som körs.
+- Den installerar också labwc och Chromium, och en webbläsare i kioskläge per HDMI-utgång (SKARM-10, SKARM-14). Det är på som förval. `--inga-skarmar` stänger av. Se Skärmarna nedan.
 - Den installerar tre tjänster:
   - `trainmeet-hub`, som är hubben på port 80 och körs som `trainmeet`;
   - `trainmeet-network`, som är Pi:ns nätverkstjänst för kortet Pi:ns nät och körs som root, utan TCP, med bara Unix-socket;
@@ -41,6 +42,18 @@ uv run python deploy/tmbox_prov.py --host trainmeet.local --box prov-1 --seconds
 ```
 
 Varje box har en egen kö i hubben, så en box som hänger tar aldrig de andra med sig (H73).
+
+## Skärmarna
+
+Pi:ns två HDMI-utgångar visar var sin vy i helskärm (S4). Det är på som förval. En Pi utan skärmar stänger av det:
+
+```sh
+sudo sh install.sh --inga-skarmar
+```
+
+Omstarten efter installationen görs som ett eget steg (`sudo reboot`), inte i samma kommando. Installationen loggar in användaren `trainmeet-skarm` på tty1, startar labwc och öppnar Chromium i kioskläge på `/skarm?utgang=1` och `/skarm?utgang=2`. Webbläsarna väntar på hubben och startar om om de stängs. Varje utgång sitter fast på hubben och ansluter själv, utan träffens kod, när den når hubben på `127.0.0.1`. Det är undantaget från SKARM-09. De hamnar under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2. Skärmlåset är hubbens PIN. En skärm på en annan dator ansluter fortfarande med träffens kod.
+
+Utgångarna ligger på `HDMI-A-1` och `HDMI-A-2`. Namnen står i `/etc/trainmeet/skarmar` och kan bytas där; kör sedan installationen igen så labwc får dem. De kontrolleras vid hemmaprovet. `--inga-skarmar` stänger av skärmarna vid nästa omstart och skriver `/etc/trainmeet/inga-skarmar`, så en uppdatering inte slår på dem igen. `--skarmar` slår på igen. Paketen labwc och Chromium lämnas kvar när skärmarna stängs av.
 
 ## Uppdatera
 

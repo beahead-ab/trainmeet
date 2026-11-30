@@ -1,7 +1,7 @@
 import { Skylt } from "@trainmeet/design";
 import { hub, outputOf } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { fetchClock, fetchLayer, fetchPackage, fetchPicture, join, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
+import { fetchClock, fetchLayer, fetchPackage, fetchPicture, join, joinOutput, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
 import { BanaView } from "./Bana";
 import { DiagramView } from "./Diagram";
 import { OversiktView } from "./Oversikt";
@@ -12,7 +12,8 @@ export { clockText } from "./Klocka";
 
 // A meet screen in the browser (SKARM-14): join with the code, wait under Väntar for a view,
 // then show it, drawn for 1920 × 1080 and scaled to the screen. On the Pi's own outputs
-// (/skarm?utgang=1 and 2) the screen is locked, and the hub's PIN unlocks it (S4, Las.tsx).
+// (/skarm?utgang=1 and 2) the screen joins the hub on the Pi by itself and lands under Väntar
+// (SKARM-10). It is locked, and the hub's PIN unlocks it (S4, Las.tsx).
 
 export type ScreenProps = {
   picture: ScreenPicture | null;
@@ -28,6 +29,8 @@ export type ScreenProps = {
   code: string;
   /** The screen's name before it has one: Pi:ns skärm 1 on the Pi's first output. */
   name?: string;
+  /** The Pi's output is joining the hub on its own, before it has a key. */
+  connecting?: boolean;
   onJoin?: (name: string, code: string) => void;
 };
 
@@ -35,7 +38,18 @@ export type ScreenProps = {
 export const outputName = (output: number) => `Pi:ns skärm ${output}`;
 
 /** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
-export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", onJoin }: ScreenProps) {
+export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, onJoin }: ScreenProps) {
+  if (connecting) {
+    return (
+      <section id="connecting" className="vantar">
+        <Skylt className="skylt" />
+        <h1>Ansluter</h1>
+        <p id="message" role="alert">
+          {message || `${name} väntar på hubben.`}
+        </p>
+      </section>
+    );
+  }
   if (picture && !picture.view) {
     return (
       <section id="waiting" className="vantar">
@@ -96,6 +110,9 @@ export function App() {
   const faceKey = useRef<string | null>(null);
   const code = new URLSearchParams(window.location.hash.slice(1)).get("kod") ?? "";
   const output = outputOf(window.location.search);
+  // Anslut på nytt asks for the code. Until then a Pi output joins by itself.
+  const [manual, setManual] = useState(false);
+  const [connecting, setConnecting] = useState(output !== null && savedKey === null);
   // Locked until the hub says it has no PIN yet; out of reach, it stays locked.
   const [setUp, setSetUp] = useState(true);
 
@@ -106,6 +123,35 @@ export function App() {
       () => undefined,
     );
   }, [output]);
+
+  useEffect(() => {
+    if ((output !== 1 && output !== 2) || key || manual) return;
+    let stop = false;
+    let timer = 0;
+    const attempt = async () => {
+      const joined = await joinOutput(output);
+      if (stop) return;
+      if ("key" in joined) {
+        saveKey(joined.key);
+        setMessage("");
+        setConnecting(false);
+        setKey(joined.key);
+        return;
+      }
+      if ("form" in joined) {
+        setConnecting(false);
+        setManual(true);
+        return;
+      }
+      setMessage(joined.retry);
+      timer = window.setTimeout(() => void attempt(), 2000);
+    };
+    void attempt();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [output, key, manual]);
 
   const refresh = useCallback(async () => {
     if (!key) return;
@@ -192,11 +238,13 @@ export function App() {
     setFace(null);
     faceKey.current = null;
     setMessage("");
+    setConnecting(false);
+    setManual(true);
   };
 
   return (
     <main>
-      <Screen picture={picture} pkg={pkg?.pkg ?? null} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code} name={output === null ? undefined : outputName(output)} onJoin={onJoin} />
+      <Screen picture={picture} pkg={pkg?.pkg ?? null} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code} name={output === null ? undefined : outputName(output)} connecting={connecting && !key} onJoin={onJoin} />
       {output !== null && <Skarmlas output={output} setUp={setUp} joined={key !== null} onReconnect={reconnect} />}
     </main>
   );

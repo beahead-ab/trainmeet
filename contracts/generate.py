@@ -228,6 +228,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.driver-1.paper-reading": driver.PaperReadingSettings,
     "trainmeet.driver-1.paper-reading-change": driver.PaperReadingChange,
     "trainmeet.screen-1.login": screen.ScreenLogin,
+    "trainmeet.screen-1.output": screen.ScreenOutput,
     "trainmeet.screen-1.session": screen.ScreenSession,
     "trainmeet.screen-1.show": screen.ShowView,
     "trainmeet.screen-1.picture": screen.ScreenPicture,
@@ -939,6 +940,7 @@ def openapi() -> str:
     )
     v = "trainmeet.screen-1."
     route("post", "/api/screen/session", "screenLogin", v + "session", v + "login")
+    route("post", "/api/screen/output", "screenOutput", v + "session", v + "output")
     route("get", "/api/screen/picture", "screenPicture", v + "picture", bearer=True)
     route("get", "/api/screen/package", "screenPackage", "trainmeet.meet-1", bearer=True)
     route("get", "/api/screen/clock", "screenClock", v + "clock-face", bearer=True)

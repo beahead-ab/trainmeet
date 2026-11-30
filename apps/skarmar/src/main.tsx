@@ -1,9 +1,14 @@
 import "@trainmeet/design/fonts.css";
 import "@trainmeet/hubben/bana.css";
 import "./skarm.css";
+import { outputOf } from "@trainmeet/hubben";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { App, outputName } from "./App";
+
+// Before the first paint, so labwc can place the window by its title (SKARM-10).
+const output = outputOf(window.location.search);
+if (output !== null) document.title = outputName(output);
 
 const root = document.getElementById("root");
 if (root) {

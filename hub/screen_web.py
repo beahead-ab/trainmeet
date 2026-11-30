@@ -5,6 +5,9 @@ package once from /api/screen/package (SKARM-09).
 
 The page is the app apps/skarmar, served at /skarm by hub/web.py (SKARM-14). It keeps its key in
 sessionStorage and sends it as Authorization: Bearer; it is never in an address or a log.
+
+The Pi's own outputs open /skarm?utgang=1 and /skarm?utgang=2 and join on their own, from the
+Pi itself, so each HDMI output is a screen under Väntar (SKARM-10, SKARM-14).
 """
 
 from __future__ import annotations
@@ -28,6 +31,21 @@ Authorization = Annotated[str | None, Header(max_length=200)]
 CLOCKS = {screen.ScreenView.CLOCK.value, screen.ScreenView.CLOCK_DIGITAL.value}
 LAYER = re.compile(r"^(?:dark-)?(?:dial|hour|minute|second|top)$")
 SANDBOX = "sandbox; default-src 'none'"
+# The kiosk on the Pi talks to the hub on the same machine. A proxy, or a browser that was
+# sent here from another site, is not that kiosk.
+LOOPBACK = {"127.0.0.1", "::1"}
+FORWARDED = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
+
+
+def on_the_pi(request: Request) -> bool:
+    """The browser on the Pi itself: loopback, no proxy, and not another site's page."""
+    if any(request.headers.get(name) for name in FORWARDED):
+        return False
+    site = request.headers.get("sec-fetch-site")
+    if site not in (None, "same-origin", "none"):
+        return False
+    host = request.client.host if request.client else ""
+    return host in LOOPBACK
 
 
 def package_key(drift: Drift) -> str:
@@ -79,6 +97,22 @@ def router(
             client_id, key = runs.screen_login(request.name, request.code)
         except MissingRun as error:
             raise HTTPException(404, "Koden finns inte, eller träffen har bytts.") from error
+        except RunLimit as error:
+            raise HTTPException(429, "Träffen har redan sina skärmar.") from error
+        return screen.ScreenSession(client_id=client_id, session_key=key).model_dump(mode="json")
+
+    @routes.post("/api/screen/output", status_code=201)
+    def output_login(
+        body: screen.ScreenOutput, request: Request, response: Response
+    ) -> dict[str, Any]:
+        """The Pi's HDMI output joins the running meet and waits under Väntar (SKARM-14)."""
+        response.headers["Cache-Control"] = "no-store"
+        if not on_the_pi(request):
+            raise HTTPException(403, "Utgången ansluter bara på Pi:n.")
+        try:
+            client_id, key = runs.screen_output(body.output)
+        except MissingRun as error:
+            raise HTTPException(404, "Ingen träff körs än.") from error
         except RunLimit as error:
             raise HTTPException(429, "Träffen har redan sina skärmar.") from error
         return screen.ScreenSession(client_id=client_id, session_key=key).model_dump(mode="json")
