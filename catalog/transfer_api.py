@@ -30,6 +30,14 @@ from contracts.catalog import (
 API = "/api/catalog/1"
 
 
+def _is_club(access: Access, person: UUID, owner: UUID) -> bool:
+    """Does ID say this owner is a club? False when ID does not answer."""
+    try:
+        return access.is_club(person, owner)
+    except Refused:
+        return False
+
+
 def router(
     transfers: Transfers,
     fleet: Fleet,
@@ -47,6 +55,12 @@ def router(
 
     @routes.post("/vehicles/{vehicle}/transfer")
     def offer(vehicle: UUID, body: TransferRequest, work: Own) -> TransferState:
+        # A club cannot receive a vehicle yet. When ID does not answer we cannot tell, and a
+        # club still cannot log in to accept (CAT-216).
+        if body.to is not None and _is_club(access, work.person, body.to):
+            raise Refused(
+                422, ProblemCode.TRANSFER_CLUB, "Ett fordon kan inte överlåtas till en klubb."
+            )
         return transfers.offer(work.owner, work.person, vehicle, body)
 
     @routes.get("/vehicles/{vehicle}/transfer")

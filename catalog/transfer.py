@@ -5,10 +5,11 @@ not: the note is cleared, the vehicle comes home without a place, a loan is clea
 tag is unlinked and stays with the owner who had it. The vehicle's id stays (CAT-52). Who owned
 it, from and to, stays in vehicle_owner (CAT-69).
 
-What the requirement does not settle is done the careful way, in _give, so it is easy to change:
-the earlier place history stays in the database but is not shown, notices and the pack list do
-not follow, and the prototype link does, because the requirement only holds back the note, the
-place and the tag. The person who sent the offer cannot be the one who accepts.
+Decided: the new owner does not see the previous owner's place history, the prototype link
+follows, and a club cannot receive a vehicle yet (catalog/transfer_api.py). What is still the
+careful choice, in _give: notices, the loan and the pack list do not follow, the card is the
+one at the moment of acceptance, and a draft or a lent vehicle can be offered. The person who
+sent the offer cannot be the one who accepts.
 
 An e-mail address is never stored, only a keyed hash, and only until the person logs in with
 that verified address (catalog/app.py). The hash is not the waiting fleet's hash.

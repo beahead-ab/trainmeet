@@ -8829,7 +8829,8 @@
           "transfer_self",
           "transfer_who",
           "transfer_email",
-          "transfer_email_off"
+          "transfer_email_off",
+          "transfer_club"
         ],
         "title": "ProblemCode",
         "type": "string"

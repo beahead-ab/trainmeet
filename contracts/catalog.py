@@ -551,6 +551,8 @@ class ProblemCode(StrEnum):
     """The address cannot be used. It is never stored (CAT-216)."""
     TRANSFER_EMAIL_OFF = "transfer_email_off"
     """This Catalog has no pepper, so an offer cannot be addressed by e-mail (CAT-216)."""
+    TRANSFER_CLUB = "transfer_club"
+    """A club cannot receive a vehicle yet. That is a later step (CAT-216)."""
 
 
 class Problem(Contract):
