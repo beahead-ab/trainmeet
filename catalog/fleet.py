@@ -438,9 +438,12 @@ class Fleet:
     def events(self, owner: UUID, vehicle: UUID) -> list[VehicleEvent]:
         with self.db.transaction() as conn:
             self._read(conn, owner, vehicle)
+            # Earlier events stay after a transfer, and are the previous owner's (CAT-77,
+            # CAT-216): only the current ownership is shown.
             rows = conn.execute(
-                "SELECT at, state, place_name, lent_to, meet_name FROM vehicle_event "
-                "WHERE vehicle_id = %s ORDER BY at DESC, id DESC",
+                "SELECT e.at, e.state, e.place_name, e.lent_to, e.meet_name FROM vehicle_event e "
+                "JOIN vehicle_owner o ON o.vehicle_id = e.vehicle_id AND o.until IS NULL "
+                "WHERE e.vehicle_id = %s AND e.at >= o.since ORDER BY e.at DESC, e.id DESC",
                 (vehicle,),
             ).fetchall()
         return [VehicleEvent.model_validate(dict(r)) for r in rows]
@@ -711,7 +714,8 @@ class Fleet:
             events = conn.execute(
                 "SELECT e.vehicle_id, e.at, e.state, e.place_name, e.lent_to, e.meet_name "
                 "FROM vehicle_event e JOIN vehicle v ON v.id = e.vehicle_id "
-                "WHERE v.owner_id = %s ORDER BY e.at, e.id",
+                "JOIN vehicle_owner o ON o.vehicle_id = v.id AND o.until IS NULL "
+                "WHERE v.owner_id = %s AND e.at >= o.since ORDER BY e.at, e.id",
                 (owner,),
             ).fetchall()
         history: dict[UUID, list[VehicleEvent]] = {}
@@ -732,6 +736,25 @@ class Fleet:
         pictures' files, and their batches' too, go to picture_trash, for the sweep."""
         nobody = UUID(int=0)
         with self.db.transaction() as conn:
+            # An offer a removed person sent, or was waiting to answer, does not stay (CAT-216).
+            conn.execute(
+                "UPDATE vehicle_transfer SET status = 'cancelled', answered_at = now() "
+                "WHERE status = 'pending' AND (from_owner = ANY(%s) OR to_owner = ANY(%s) "
+                "OR offered_by = ANY(%s))",
+                (owners, owners, owners),
+            )
+            conn.execute(
+                "UPDATE vehicle_transfer SET from_owner = %s WHERE from_owner = ANY(%s)",
+                (nobody, owners),
+            )
+            conn.execute(
+                "UPDATE vehicle_transfer SET to_owner = %s WHERE to_owner = ANY(%s)",
+                (nobody, owners),
+            )
+            conn.execute(
+                "UPDATE vehicle_transfer SET offered_by = %s WHERE offered_by = ANY(%s)",
+                (nobody, owners),
+            )
             conn.execute(
                 "UPDATE tag_event SET by_owner = %s WHERE by_owner = ANY(%s)", (nobody, owners)
             )

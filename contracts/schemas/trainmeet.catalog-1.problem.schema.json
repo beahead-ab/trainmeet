@@ -39,7 +39,12 @@
         "search_off",
         "bad_type_data",
         "bad_form",
-        "files_too_large"
+        "files_too_large",
+        "transfer_pending",
+        "transfer_self",
+        "transfer_who",
+        "transfer_email",
+        "transfer_email_off"
       ],
       "title": "ProblemCode",
       "type": "string"

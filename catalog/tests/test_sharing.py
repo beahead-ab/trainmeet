@@ -319,6 +319,24 @@ def test_the_session_has_the_apps_from_id_and_the_way_to_help(world: World) -> N
     assert world.a.get(f"{API}/session").json()["apps"] is None
 
 
+def test_only_the_owner_can_offer_a_transfer_and_cannot_accept_their_own(
+    world: World,
+) -> None:
+    """CAT-216: someone the fleet is shared with to edit cannot offer it. An administrator can,
+    and still cannot be the one who accepts an offer they sent."""
+    car = vehicle(world.a)
+    world.id.roles[(B, A)] = "editor"
+    body = {"version": car["version"], "to": B}
+    refused = world.b.post(in_a(f"/vehicles/{car['id']}/transfer"), json=body)
+    assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    world.id.roles[(B, A)] = "admin"
+    offered = world.b.post(in_a(f"/vehicles/{car['id']}/transfer"), json=body)
+    assert offered.status_code == 200, offered.text
+    accepted = world.b.post(f"{API}/transfers/{offered.json()['id']}/accept")
+    assert (accepted.status_code, accepted.json()["code"]) == (422, "transfer_self")
+    assert world.a.get(f"{API}/vehicles/{car['id']}").status_code == 200
+
+
 def test_the_account_menu_shows_the_balance_from_id(world: World) -> None:
     """TOKEN-01: Se saldot i kontomenyn, with the way to Tokens in ID. Without an answer from
     ID the menu leaves it out."""

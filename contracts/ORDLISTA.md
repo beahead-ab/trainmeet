@@ -315,6 +315,7 @@ Ställverket i handen (#86), i `tkl/deck/`: profilen räknas fram ur stationsmod
 | Läge | `state` | `home` hemma, `packed` packat, `at_meet` på träffen, `lent` utlånat (CAT-70). |
 | Plats | `Place` | En namngiven plats hemma, till exempel Låda 1 eller Hyllan (CAT-71). |
 | Lån | `Lending`, `Lend` | Vem som har fordonet: ägarens egen anteckning (CAT-74, CAT-75). |
+| Överlåtelse | `TransferRequest`, `TransferState`, `TransferOffer`, `/vehicles/{id}/transfer`, `/transfers` | Ägaren erbjuder ett fordon till en ny ägare. Fordonet flyttas först när den nya ägaren tackar ja. Kortet och bilderna följer med. Anteckningen, platsen och taggen följer inte med (CAT-216, C26). Fordonets id består (CAT-52). E-postadressen sparas aldrig, bara ett nycklat hash tills personen loggar in. |
 | Händelse | `VehicleEvent` | Ett byte av läge eller plats, med tid (CAT-77), och träffens namn när resan flyttade fordonet (`meet_name`, CAT-182). |
 | Källa | `field_sources`, `FieldSource`, `NewVehicle.reading` | Var ett kärnfälts värde kom ifrån: ägaren, AI:n, förebilden eller en import (CAT-64). AI:n är källan till ett värde som sparas så som AI:n föreslog det: när Spara skickar avläsningens id, och när ett utkast i en omgång godkänns. |
 | Besked | `Problem`, `ProblemCode` | Varför Catalog sa nej, med en kod som webbappen har text för. Ett formulär med foton som inte går att läsa ger `bad_form`. |

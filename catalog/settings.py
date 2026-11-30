@@ -141,9 +141,10 @@ class Settings:
     pictures_dir: Path = DEFAULT_PICTURES_DIR
     pictures_s3: S3Settings | None = None
     background_model: Path = DEFAULT_BACKGROUND_MODEL
+    # Keyed hashes of verified e-mail addresses: a waiting fleet (catalog/waiting.py) and an
+    # ownership offer (catalog/transfer.py). The two hashes differ. A secret.
     flytt_pepper: bytes | None = field(default=None, repr=False)
     source_pages: bool = True
-    """The pepper for the waiting fleets' hash (catalog/waiting.py). A secret."""
 
     def __repr__(self) -> str:  # the database address may hold a password
         return (

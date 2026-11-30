@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.catalog-1.transfer-state.schema.json",
+  "title": "trainmeet.catalog-1.transfer-state",
+  "$defs": {
+    "TransferStatus": {
+      "description": "An offer the owner is still waiting on, or one the new owner declined (CAT-216).",
+      "enum": [
+        "pending",
+        "declined"
+      ],
+      "title": "TransferStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "The offer as the current owner sees it. Never an e-mail address.",
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/TransferStatus"
+    },
+    "to_name": {
+      "default": "",
+      "description": "The new owner's name when Catalog knows the account. Empty for an address.",
+      "title": "To Name",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "created_at"
+  ],
+  "type": "object"
+}

@@ -136,6 +136,12 @@ class TrialLogin(Contract):
 #     POST   /api/catalog/1/vehicles/move            Move -> VehicleList
 #     POST   /api/catalog/1/vehicles/{id}/lend       Lend -> Vehicle
 #     POST   /api/catalog/1/vehicles/{id}/return     Return -> Vehicle
+#     POST   /api/catalog/1/vehicles/{id}/transfer   TransferRequest -> TransferState (CAT-216)
+#     GET    /api/catalog/1/vehicles/{id}/transfer   TransferState, or 404 when there is none
+#     DELETE /api/catalog/1/vehicles/{id}/transfer?version=  Removed: the owner takes it back
+#     GET    /api/catalog/1/transfers               [TransferOffer], waiting for the person
+#     POST   /api/catalog/1/transfers/{id}/accept   Vehicle, in the new owner's own fleet
+#     POST   /api/catalog/1/transfers/{id}/decline  Removed
 #     GET    /api/catalog/1/vehicles/{id}/events     [VehicleEvent]
 #     GET    /api/catalog/1/places                   [Place]
 #     POST   /api/catalog/1/places                   PlaceName -> Place
@@ -359,6 +365,58 @@ class Return(Contract):
     version: int = Field(ge=1)
 
 
+class TransferStatus(StrEnum):
+    """An offer the owner is still waiting on, or one the new owner declined (CAT-216)."""
+
+    PENDING = "pending"
+    DECLINED = "declined"
+
+
+class TransferRequest(Contract):
+    """Offer the vehicle to a new owner. Exactly one of `to` and `email`. The address is never
+    stored (CAT-216)."""
+
+    version: int = Field(ge=1)
+    to: UUID | None = Field(
+        default=None,
+        description="The new owner's account, as the trial login lists it. Not oneself.",
+    )
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254)] = Field(
+        default="",
+        description="The new owner's e-mail address. Never stored: only a keyed hash, until "
+        "the person logs in with that verified address in TrainMeet ID.",
+    )
+
+
+class TransferState(Contract):
+    """The offer as the current owner sees it. Never an e-mail address."""
+
+    id: UUID
+    status: TransferStatus
+    to_name: str = Field(
+        default="",
+        description="The new owner's name when Catalog knows the account. Empty for an address.",
+    )
+    created_at: datetime
+
+
+class TransferOffer(Contract):
+    """What the new owner sees before accepting: the mini card and who offers. Never the note,
+    the place, the model, the DCC address or the tag (CAT-100, CAT-216)."""
+
+    id: UUID
+    from_name: str
+    litt: str
+    number: str
+    kind: VehicleKind | None
+    operator: str
+    scale: str
+    thumbnail: str | None = Field(
+        default=None, description="The main picture's thumbnail, or null without pictures."
+    )
+    created_at: datetime
+
+
 class VehicleEvent(Contract):
     """A change of state or place, with its time. Only the owner sees them (CAT-77)."""
 
@@ -482,6 +540,17 @@ class ProblemCode(StrEnum):
     FILES_TOO_LARGE = "files_too_large"
     """The files of an import in Tellurian's format are more than 60 MB together: import fewer at
     a time (CAT-186). Nothing was imported."""
+    TRANSFER_PENDING = "transfer_pending"
+    """The vehicle already has an offer waiting. Cancel it first (CAT-216)."""
+    TRANSFER_SELF = "transfer_self"
+    """The owner cannot offer a vehicle to themself, and the person who sent the offer cannot
+    be the one who accepts (CAT-216)."""
+    TRANSFER_WHO = "transfer_who"
+    """The offer needs exactly one new owner: an account, or an e-mail address (CAT-216)."""
+    TRANSFER_EMAIL = "transfer_email"
+    """The address cannot be used. It is never stored (CAT-216)."""
+    TRANSFER_EMAIL_OFF = "transfer_email_off"
+    """This Catalog has no pepper, so an offer cannot be addressed by e-mail (CAT-216)."""
 
 
 class Problem(Contract):

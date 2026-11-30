@@ -54,6 +54,8 @@ from catalog import (
     prototypes_api,
     reading_api,
     tags_api,
+    transfer,
+    transfer_api,
     trips_api,
     waiting,
 )
@@ -71,6 +73,7 @@ from catalog.settings import Settings, from_env
 from catalog.source_pages import WebPages
 from catalog.storage import IdPayer
 from catalog.tags import Tags
+from catalog.transfer import Transfers
 from catalog.trips import Trips
 from contracts.catalog import (
     Account,
@@ -425,8 +428,9 @@ def create_app(
 
     def take_waiting_fleet(done: id_login.Finished) -> None:
         """A fleet from the old TrainCatalog that waits for this verified e-mail address
-        becomes the person's (#57, CAT-204). The address is never logged; a claim that fails
-        is tried again at the next login."""
+        becomes the person's (#57, CAT-204), and so does an ownership offer addressed to it
+        (CAT-216). The address is never logged; a claim that fails is tried again at the next
+        login."""
         if settings.flytt_pepper is None or done.email is None:
             return
         try:
@@ -435,11 +439,21 @@ def create_app(
             )
         except Exception as error:
             LOGGER.warning("Den väntande vagnparken kunde inte tas över: %s", type(error).__name__)
-            return
-        if claimed is not None:
-            LOGGER.info(
-                "En väntande vagnpark från TrainCatalog togs över: %d fordon.", claimed.vehicles
+        else:
+            if claimed is not None:
+                LOGGER.info(
+                    "En väntande vagnpark från TrainCatalog togs över: %d fordon.",
+                    claimed.vehicles,
+                )
+        try:
+            waiting_offers = transfer.attach(
+                db, done.account.id, transfer.address_hash(settings.flytt_pepper, done.email)
             )
+        except Exception as error:
+            LOGGER.warning("Överlåtelsen kunde inte kopplas: %s", type(error).__name__)
+            return
+        if waiting_offers:
+            LOGGER.info("Överlåtelseerbjudanden väntar på den som loggade in: %d.", waiting_offers)
 
     def require_trial() -> None:
         if not settings.trial_login:
@@ -539,6 +553,10 @@ def create_app(
         return [mine, *shared]
 
     app.include_router(fleet_api.router(fleet, logged_in, access, sweep=pictures.sweep))
+    # Överlåtelse (CAT-216): the offer waits, and the vehicle moves when the new owner accepts.
+    offers = Transfers(db, fleet, settings.flytt_pepper)
+    app.state.transfers = offers
+    app.include_router(transfer_api.router(offers, fleet, logged_in, access))
     app.include_router(tags_api.router(fleet, tags, logged_in, access))
     app.include_router(pictures_api.router(pictures, logged_in, access))
     app.include_router(trips_api.router(trips, logged_in, access))
