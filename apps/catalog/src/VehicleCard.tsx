@@ -7,6 +7,7 @@ import { api, ApiError, qrAddress, tellurianHref, type PendingState, type Place,
 import { Crumbs, dateText, Dialog, ErrorLine, isOwner, kindText, mayEdit, problemText, StatePill, subtitle, timeText, title, type Ctx, type T } from "./common";
 import { nfcSupported, writeAddress } from "./nfc";
 import { PicturesSection } from "./Pictures";
+import { TransferPanel } from "./Transfer";
 import { PrototypeSection } from "./PrototypeBlock";
 import { editPath, labelsPath, lendPath, PATHS } from "./routes";
 import { MoveDialog } from "./VehiclesPage";
@@ -213,6 +214,8 @@ export type CardViewProps = {
   pictures?: ReactNode;
   /** Förebilden, below the card: the type data as a block of their own (#53, CAT-160). */
   prototype?: ReactNode;
+  /** Överlåtelse, for the owner (CAT-216). */
+  transfer?: ReactNode;
 };
 
 export function CardView(props: CardViewProps) {
@@ -351,6 +354,7 @@ export function CardView(props: CardViewProps) {
             )}
           </section>
 
+          {props.transfer}
           <button type="button" className="tm-knapp cat-fara" onClick={onRemove}>
             {t("remove")}
           </button>
@@ -422,6 +426,7 @@ export function VehicleCardPage({ ctx, id }: { ctx: Ctx; id: string }) {
         onClearNotice={(notice) => act(() => api.clearNotice(vehicle.id, notice))}
         pictures={<PicturesSection ctx={ctx} vehicle={vehicle} />}
         prototype={<PrototypeSection ctx={ctx} vehicle={vehicle} onChanged={setVehicle} />}
+        transfer={isOwner(ctx) ? <TransferPanel ctx={ctx} vehicle={vehicle} onChanged={load} /> : null}
         writing={(() => {
           const tag = writeUid ? (vehicle.tags ?? []).find((each) => each.uid === writeUid.toLowerCase().replace(/[:-]/g, "")) : undefined;
           return tag ? { address: tag.address, state: written } : null;

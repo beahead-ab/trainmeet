@@ -15,6 +15,10 @@ export type VehicleList = Schemas["trainmeet.catalog-1.vehicle-list"];
 export type VehicleEvent = Schemas["trainmeet.catalog-1.vehicle-event"];
 export type Place = Schemas["trainmeet.catalog-1.place"];
 export type Lend = Schemas["trainmeet.catalog-1.lend"];
+/** Överlåtelse (CAT-216): the offer, what the owner sees, and what the new owner is shown. */
+export type TransferRequest = Schemas["trainmeet.catalog-1.transfer-request"];
+export type TransferState = Schemas["trainmeet.catalog-1.transfer-state"];
+export type TransferOffer = Schemas["trainmeet.catalog-1.transfer-offer"];
 export type Problem = Schemas["trainmeet.catalog-1.problem"];
 export type VehicleKind = Schemas["trainmeet.catalog-1.vehicle.VehicleKind"];
 export type VehicleState = Schemas["trainmeet.catalog-1.vehicle.VehicleState"];
@@ -273,6 +277,13 @@ export const api = {
   move: (vehicles: string[], place: string | null) => call<VehicleList>("POST", inFleet(`${V}/move`), { vehicles, place }),
   lend: (id: string, lend: Lend) => call<Vehicle>("POST", inFleet(`${V}/${id}/lend`), lend),
   giveBack: (id: string, version: number) => call<Vehicle>("POST", inFleet(`${V}/${id}/return`), { version }),
+  /** Överlåt (CAT-216). The address in an offer is not stored. Accepting is the person's own. */
+  offerTransfer: (id: string, body: TransferRequest) => call<TransferState>("POST", inFleet(`${V}/${id}/transfer`), body),
+  vehicleTransfer: (id: string) => call<TransferState>("GET", inFleet(`${V}/${id}/transfer`)),
+  cancelTransfer: (id: string, version: number) => call<{ id: string }>("DELETE", inFleet(`${V}/${id}/transfer?version=${version}`)),
+  transfers: () => call<TransferOffer[]>("GET", "/api/catalog/1/transfers"),
+  acceptTransfer: (id: string) => call<Vehicle>("POST", `/api/catalog/1/transfers/${id}/accept`),
+  declineTransfer: (id: string) => call<{ id: string }>("POST", `/api/catalog/1/transfers/${id}/decline`),
   events: (id: string) => call<VehicleEvent[]>("GET", inFleet(`${V}/${id}/events`)),
   places: () => call<Place[]>("GET", inFleet(P)),
   addPlace: (name: string) => call<Place>("POST", inFleet(P), { name }),

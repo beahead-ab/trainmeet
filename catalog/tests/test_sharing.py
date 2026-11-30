@@ -36,6 +36,7 @@ class PretendId:
     titles: dict[str, str] = field(default_factory=dict)
     apps: dict[str, list[str]] = field(default_factory=dict)
     balances: dict[str, int] = field(default_factory=dict)
+    clubs: set[str] = field(default_factory=set)
     down: bool = False
     tokens: int = 0
     asked: int = 0
@@ -70,6 +71,7 @@ class PretendId:
                     "owner": {"kind": "fleet", "id": o},
                     "title": self.titles.get(o, "Vagnparken · Provkonto A"),
                     "role": "owner" if r == "admin" else r,
+                    "club": o in self.clubs,
                 }
                 for (p, o), r in self.roles.items()
                 if p == person
@@ -317,6 +319,38 @@ def test_the_session_has_the_apps_from_id_and_the_way_to_help(world: World) -> N
     assert session["help_url"] == "https://id.example.test/hjalp"
     world.id.down = True
     assert world.a.get(f"{API}/session").json()["apps"] is None
+
+
+def test_only_the_owner_can_offer_a_transfer_and_cannot_accept_their_own(
+    world: World,
+) -> None:
+    """CAT-216: someone the fleet is shared with to edit cannot offer it. An administrator can,
+    and still cannot be the one who accepts an offer they sent."""
+    car = vehicle(world.a)
+    world.id.roles[(B, A)] = "editor"
+    body = {"version": car["version"], "to": B}
+    refused = world.b.post(in_a(f"/vehicles/{car['id']}/transfer"), json=body)
+    assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    world.id.roles[(B, A)] = "admin"
+    offered = world.b.post(in_a(f"/vehicles/{car['id']}/transfer"), json=body)
+    assert offered.status_code == 200, offered.text
+    accepted = world.b.post(f"{API}/transfers/{offered.json()['id']}/accept")
+    assert (accepted.status_code, accepted.json()["code"]) == (422, "transfer_self")
+    assert world.a.get(f"{API}/vehicles/{car['id']}").status_code == 200
+
+
+def test_a_club_cannot_receive_a_vehicle(world: World) -> None:
+    """A club is not a recipient yet (CAT-216). ID says so, and the vehicle stays."""
+    car = vehicle(world.a)
+    world.id.roles[(A, CLUB)] = "viewer"
+    world.id.clubs.add(CLUB)
+    world.id.titles[CLUB] = "Vagnparken · Västby MJK"
+    refused = world.a.post(
+        f"{API}/vehicles/{car['id']}/transfer",
+        json={"version": car["version"], "to": CLUB},
+    )
+    assert (refused.status_code, refused.json()["code"]) == (422, "transfer_club")
+    assert world.a.get(f"{API}/vehicles/{car['id']}").json()["version"] == car["version"]
 
 
 def test_the_account_menu_shows_the_balance_from_id(world: World) -> None:

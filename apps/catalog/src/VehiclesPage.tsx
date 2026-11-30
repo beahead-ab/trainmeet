@@ -1,8 +1,9 @@
 // Fordon: the fleet with search, filters and moving several at once (CAT-65, CAT-72, CAT-73).
 import { linkClick } from "@trainmeet/design";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, STATES, type Account, type BatchSummary, type Place, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import { BatchesSection } from "./BatchPage";
+import { OffersPanel } from "./Transfer";
 import { Dialog, ErrorLine, isOwner, mayEdit, problemText, StatePill, subtitle, title, type Ctx } from "./common";
 import { labelsPath, PATHS, vehiclePath } from "./routes";
 
@@ -30,6 +31,8 @@ export type VehiclesViewProps = {
   error: string | null;
   /** The batches with photos still to approve (CAT-147, CAT-153). */
   batches?: BatchSummary[] | null;
+  /** Offers waiting for the person, on their own fleet (CAT-216). */
+  offers?: ReactNode;
   onQ?: (q: string) => void;
   onState?: (state: VehicleState | null) => void;
   onGroup?: (group: KindGroup) => void;
@@ -104,6 +107,7 @@ export function VehiclesView(props: VehiclesViewProps) {
         </div>
       </div>
 
+      {props.offers}
       <BatchesSection ctx={ctx} batches={props.batches} />
 
       <section className="tm-kort cat-lista" aria-label={t("vehicles")}>
@@ -302,6 +306,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         selected={selected}
         error={error}
         batches={batches}
+        offers={ctx.fleetTitle ? null : <OffersPanel ctx={ctx} onChanged={() => setRound((n) => n + 1)} />}
         onQ={setQ}
         onState={setState}
         onGroup={setGroup}

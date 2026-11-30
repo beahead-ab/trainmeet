@@ -11,8 +11,8 @@ What each right gives (CAT-46, CAT-47, CAT-71, CAT-74, CAT-77):
   pictures, which are stored with the owner within the owner's limit (CAT-133). The place
   stays the owner's.
 - owner: also the tags and their history, the places, lending, the events, Säg till ägaren's
-  messages, removing a vehicle, and the settings. A club's administrators have the owner's
-  right to the club's fleet (CAT-51, C36, C39).
+  messages, removing a vehicle, offering it to a new owner (CAT-216), and the settings. A
+  club's administrators have the owner's right to the club's fleet (CAT-51, C36, C39).
 """
 
 from __future__ import annotations

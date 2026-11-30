@@ -325,6 +325,9 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.catalog-1.move": catalog.Move,
     "trainmeet.catalog-1.lend": catalog.Lend,
     "trainmeet.catalog-1.return": catalog.Return,
+    "trainmeet.catalog-1.transfer-request": catalog.TransferRequest,
+    "trainmeet.catalog-1.transfer-state": catalog.TransferState,
+    "trainmeet.catalog-1.transfer-offer": catalog.TransferOffer,
     "trainmeet.catalog-1.vehicle-event": catalog.VehicleEvent,
     "trainmeet.catalog-1.place": catalog.Place,
     "trainmeet.catalog-1.place-name": catalog.PlaceName,
@@ -1297,6 +1300,51 @@ def catalog_openapi() -> str:
     )
     route("post", v + "/{vehicle}/lend", "lendVehicle", "vehicle", "lend", problems=write)
     route("post", v + "/{vehicle}/return", "returnVehicle", "vehicle", "return", problems=write)
+    route(
+        "post",
+        v + "/{vehicle}/transfer",
+        "offerTransfer",
+        "transfer-state",
+        "transfer-request",
+        problems=write,
+    )
+    route(
+        "get",
+        v + "/{vehicle}/transfer",
+        "vehicleTransfer",
+        "transfer-state",
+        problems=(401, 403, 404),
+    )
+    route(
+        "delete",
+        v + "/{vehicle}/transfer",
+        "cancelTransfer",
+        "removed",
+        query=(("version", {"type": "integer"}),),
+        problems=write,
+    )
+    route(
+        "get",
+        "/api/catalog/1/transfers",
+        "transfers",
+        "transfer-offer",
+        many=True,
+        problems=(401,),
+    )
+    route(
+        "post",
+        "/api/catalog/1/transfers/{offer}/accept",
+        "acceptTransfer",
+        "vehicle",
+        problems=(401, 404, 422),
+    )
+    route(
+        "post",
+        "/api/catalog/1/transfers/{offer}/decline",
+        "declineTransfer",
+        "removed",
+        problems=(401, 404),
+    )
     route("get", v + "/{vehicle}/events", "vehicleEvents", "vehicle-event", many=True)
     p = "/api/catalog/1/places"
     route("get", p, "places", "place", many=True, problems=(401,))

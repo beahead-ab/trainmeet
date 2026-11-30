@@ -122,7 +122,8 @@ class Finished:
     id_token: str
     next_path: str
     email: str | None = field(default=None, repr=False)
-    """The verified e-mail address, for the waiting fleet only: never stored or logged."""
+    """The verified e-mail address, for a waiting fleet and an ownership offer: never stored
+    or logged."""
 
 
 class IdLogin:
