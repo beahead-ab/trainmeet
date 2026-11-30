@@ -6,6 +6,7 @@ import { onAxis, wholeMinutes } from "./korplan";
 import { paperStatusText, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState } from "./store";
 import { TEXT, type Text } from "./text";
+import { Bangardar, Fordon } from "./OmTjansten";
 import { Topologi, usePackage } from "./Topologi";
 import { Icon, PageHead, Problem } from "./ui";
 
@@ -318,8 +319,8 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
   );
 }
 
-/** Tjänstens kort (taget.jpg, om-taget.jpg): the front, the line with the service's way
- * (LOK-28), the instructions, and Ta tjänsten. */
+/** Tjänstens kort (taget.jpg, om-taget.jpg): the front, the vehicles and turns, the line
+ * (LOK-28), the yards, the instructions, and Ta tjänsten. */
 export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; state: LokState; now: number | null; initialPackage?: Package | null }) {
   const text = TEXT[state.language];
   const fetched = usePackage();
@@ -350,7 +351,9 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
       />
       <Problem text={state.problem} />
       <Front offer={offer} text={text} paper={paper} now={now} />
+      <Fordon pkg={pkg} offer={offer} text={text} />
       <Topologi pkg={pkg} offer={offer} text={text} />
+      <Bangardar pkg={pkg} text={text} />
       <ul className="lok-lankar">
         <li>
           <button type="button" onClick={() => lok.navigate("instruktioner")}>

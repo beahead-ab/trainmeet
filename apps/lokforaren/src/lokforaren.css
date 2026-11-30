@@ -656,6 +656,32 @@ section > .lok-lista {
   stroke: var(--tm-mute);
   stroke-width: 2;
 }
+.lok-topologi circle.bangard {
+  stroke: var(--lok-amber);
+  fill: var(--lok-amber-soft);
+}
+.lok-uppgifter {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lok-uppgifter li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--tm-line);
+}
+.lok-uppgifter li .lok-anmarkning {
+  flex-basis: 100%;
+}
+.lok-fordon h3,
+.lok-bangardar h3 {
+  margin: 12px 0 0;
+  color: var(--tm-mute);
+  font-size: 15px;
+}
 .lok-topologi .pa-vagen circle {
   stroke: var(--tm-blue);
 }
