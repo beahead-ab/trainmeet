@@ -545,6 +545,8 @@ class EventKind(StrEnum):
     # request forwarded by the station, the controller's answer, and the ready list changed.
     PART_REQUESTED = "part.requested"
     PART_ANSWERED = "part.answered"
+    PART_RINGING = "part.ringing"  # en del ringer den som fjärrstyr (TKL98)
+    PART_RING_ANSWERED = "part.ring_answered"
     READY_MOVED = "ready.moved"
     READY_SENT = "ready.sent"
 
@@ -1149,6 +1151,21 @@ class PartRequested(Contract):
     text: Text
 
 
+class PartRinging(Contract):
+    """A part's ring the station forwarded in route.state, while it is remote-controlled
+    (TKL98). For Logg; the ring itself is in the station's route.state."""
+
+    part: Id
+    part_name: Text | None = None
+
+
+class PartRingAnswered(Contract):
+    """Whoever controls the station answered a part's ring (part.ring_answer, TKL98). Kept for
+    the station until its route.state shows the part is no longer ringing."""
+
+    part: Id
+
+
 class PartAnswered(Contract):
     """Whoever controls the station approved or refused a part's request (part.answer, FR50).
     Kept for the station until its route.state shows it done."""
@@ -1246,6 +1263,8 @@ EVENT_PAYLOADS: dict[EventKind, type[Contract]] = {
     EventKind.AUTOMAT_SET: AutomatSet,
     EventKind.PART_REQUESTED: PartRequested,
     EventKind.PART_ANSWERED: PartAnswered,
+    EventKind.PART_RINGING: PartRinging,
+    EventKind.PART_RING_ANSWERED: PartRingAnswered,
     EventKind.READY_MOVED: ReadyChanged,
     EventKind.READY_SENT: ReadyChanged,
 }
@@ -1277,6 +1296,8 @@ _ON_A_PLACE: Final = frozenset(
         EventKind.AUTOMAT_SET,
         EventKind.PART_REQUESTED,
         EventKind.PART_ANSWERED,
+        EventKind.PART_RINGING,
+        EventKind.PART_RING_ANSWERED,
         EventKind.READY_MOVED,
         EventKind.READY_SENT,
     }

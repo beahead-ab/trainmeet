@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "./api";
 import { remoteTab } from "./App";
 import { placesIn, readFjarrScreen } from "./Fjarr";
-import { arrowOf, choose, COLOURS, drawPicture, fjarrHappenings, lineOrder, modeOf, partAsks, readyLists, readyStep, reasonText, routeLabel, routesFrom, sentState, SKIN, timeLeft, type Choice } from "./fjarr";
+import { arrowOf, choose, COLOURS, drawPicture, fjarrHappenings, lineOrder, modeOf, partAsks, partRings, readyLists, readyStep, reasonText, routeLabel, routesFrom, sentState, SKIN, timeLeft, type Choice } from "./fjarr";
 import type { Fjarr, OverviewPlace, RemoteRouteHere } from "./fjarrapi";
 import { FjarrbildView, KlaraAttSkicka, Lagda, Vantar } from "./Fjarrbild";
 import { STANDARD } from "./skal";
@@ -385,6 +385,54 @@ describe("handing over (FR8) and the operating forms", () => {
     expect(wrapped.map((l) => l.label?.text)).toEqual(["Fem · rad 2 ▶", "▶ Fyra · rad 1"]);
     expect(drawn.lines.find((l) => l.id === "s3")?.label).toBeNull();
   });
+
+  it("drops a side line straight down to the station on the next row (FR48)", () => {
+    const link = (id: string, other: string, exit: string) => section(id, other, { exit });
+    const base = (id: string, name: string) => station(id, name);
+    const two = base("tva", "Två");
+    const places = [
+      base("ett", "Ett"),
+      {
+        ...two,
+        sections: [link("linje", "ett", "V"), link("vidare", "tre", "O"), link("sidan", "gren", "G")],
+        outside: {
+          ...two.outside,
+          exits: [
+            { id: "V", side: "left" as const, name: "Väster", tracks: [], signals: [] },
+            { id: "O", side: "right" as const, name: "Öster", tracks: [], signals: [] },
+            { id: "G", side: "right" as const, name: "Grenen", tracks: [], signals: [] },
+          ],
+          overview: {
+            ...two.outside?.overview,
+            columns: two.outside?.overview?.columns ?? 14,
+            rows: two.outside?.overview?.rows ?? 2,
+            exits: [
+              { exit: "V", row: 0, column: 0 },
+              { exit: "O", row: 0, column: 14 },
+              { exit: "G", row: 0, column: 7 },
+            ],
+          },
+        },
+      },
+      base("tre", "Tre"),
+      base("gren", "Gren"),
+    ];
+    places[0] = { ...places[0], sections: [link("linje", "tva", "O")] } as OverviewPlace;
+    places[2] = { ...places[2], sections: [link("vidare", "tva", "V")] } as OverviewPlace;
+    places[3] = { ...places[3], sections: [link("sidan", "tva", "V")] } as OverviewPlace;
+    const fjarr = { overview: { protocol: "trainmeet.station/1", context: CONTEXT, clock: CLOCK, places }, client_id: ME, controls: [], offers: [] } as unknown as Fjarr;
+    const drawn = drawPicture(fjarr);
+    const byName = new Map(drawn.stations.map((s) => [s.name, s]));
+    const [mid, branch] = [byName.get("Två"), byName.get("Gren")];
+    expect(mid && branch).toBeTruthy();
+    expect(branch?.y).toBeGreaterThan(mid?.y ?? 0);
+    expect(branch?.x).toBe((mid?.x ?? 0) + 7);
+    const line = drawn.lines.find((l) => l.id === "sidan");
+    expect(line?.label).toBeNull();
+    expect(new Set(line?.points.map(([x]) => x))).toEqual(new Set([branch?.x]));
+    expect(drawn.stations.filter((s) => s.y === mid?.y).map((s) => s.name)).toEqual(["Ett", "Två", "Tre"]);
+    expect(drawn.lines.find((l) => l.id === "vidare")?.label).toBeNull();
+  });
 });
 
 describe("the remote role and the station's own TKL", () => {
@@ -444,6 +492,20 @@ describe("the parts of a station TKL controls", () => {
     const before = picture();
     const now = picture({ route_state: parted } as Partial<OverviewPlace>);
     expect(fjarrHappenings(before, now).map((h) => h.text)).toContain("Västby: Bangården begär 52 → 3.");
+  });
+
+  it("shows a part's ring under Väntar på dig with Svara (TKL98)", () => {
+    const ringing = { ...parted, rings: [{ part: "bangarden", part_name: "Bangården", since: null }] };
+    const fjarr = picture({ route_state: ringing } as Partial<OverviewPlace>);
+    expect(partRings(fjarr).map((r) => [r.place, r.partName])).toEqual([["vby", "Bangården"]]);
+    const onRing = vi.fn();
+    const markup = renderToStaticMarkup(<Vantar {...panel(fjarr, { onRing })} />);
+    expect(markup).toContain("<b>Bangården</b> ringer vid Västby");
+    const found = elements(Vantar(panel(fjarr, { onRing })));
+    button(found, "Svara").props.onClick();
+    expect(onRing).toHaveBeenCalledWith("vby", "bangarden");
+    const before = picture();
+    expect(fjarrHappenings(before, fjarr).map((h) => h.text)).toContain("Västby: Bangården ringer.");
   });
 
   it("lists Klara att skicka per station in the station's order, moves a train and marks it Skickat (FR51)", () => {

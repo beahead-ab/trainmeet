@@ -9,7 +9,7 @@
 // request with Godkänn and Neka, and Klara att skicka each station's list, moved with ▲ ▼ and
 // marked Skickat, as the clearer's box in Ställverket.
 import type { KeyboardEvent, ReactNode } from "react";
-import { clockText, COLOURS, myRoutes, partAsks, pieceColour, pieceWidth, readyLists, readyStep, readyText, reasonText, routeLabel, routeOf, routesFrom, SKIN, timeLeft, type Choice, type Drawn, type DrawnSignal, type DrawnStation, type Hit, type Sent, sentState } from "./fjarr";
+import { clockText, COLOURS, myRoutes, partAsks, partRings, pieceColour, pieceWidth, readyLists, readyStep, readyText, reasonText, routeLabel, routeOf, routesFrom, SKIN, timeLeft, type Choice, type Drawn, type DrawnSignal, type DrawnStation, type Hit, type Sent, sentState } from "./fjarr";
 import type { Fjarr } from "./fjarrapi";
 import type { Shape } from "./skal";
 
@@ -176,11 +176,18 @@ export function FjarrbildView({ drawn, onHit, stale = false }: { drawn: Drawn; o
           <polyline points={line.points.map(([x, y]) => `${r2(x)},${r2(y)}`).join(" ")} fill="none" stroke={line.occupied ? SKIN.tracks.occupied : SKIN.tracks.free} strokeWidth={line.occupied ? SKIN.stateWidth : SKIN.width} />
           {line.arrow ? (
             <polygon
-              points={[
-                [line.arrow.x - line.arrow.towards * 0.2, line.arrow.y - 0.42],
-                [line.arrow.x - line.arrow.towards * 0.2, line.arrow.y - 0.12],
-                [line.arrow.x + line.arrow.towards * 0.2, line.arrow.y - 0.27],
-              ]
+              points={(line.arrow.down
+                ? [
+                    [line.arrow.x - 0.42, line.arrow.y - line.arrow.towards * 0.2],
+                    [line.arrow.x - 0.12, line.arrow.y - line.arrow.towards * 0.2],
+                    [line.arrow.x - 0.27, line.arrow.y + line.arrow.towards * 0.2],
+                  ]
+                : [
+                    [line.arrow.x - line.arrow.towards * 0.2, line.arrow.y - 0.42],
+                    [line.arrow.x - line.arrow.towards * 0.2, line.arrow.y - 0.12],
+                    [line.arrow.x + line.arrow.towards * 0.2, line.arrow.y - 0.27],
+                  ]
+              )
                 .map(([a, b]) => `${r2(a ?? 0)},${r2(b ?? 0)}`)
                 .join(" ")}
               fill={line.occupied ? SKIN.tracks.occupied : SKIN.tracks.free}
@@ -261,13 +268,17 @@ type PanelProps = {
   /** The parts' requests answered here, by place and request, until the station has done it. */
   answered?: Set<string>;
   onPart?: (place: string, part: string, requestId: string, approve: boolean) => void;
+  /** Rings answered here, by place and part, until the station has done it. */
+  answeredRings?: Set<string>;
+  onRing?: (place: string, part: string) => void;
 };
 
 /** Väntar på dig: the offers with the time left (FR8), the parts' requests at the stations TKL
  * controls with Godkänn and Neka (FR50), the chosen route with Lägg tågvägen and Avbryt (FR13),
  * the routes waiting for the station's answer, and the noes for a while. */
-export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay, onDrop, onChoose, onAgain, onOffer, answered, onPart }: PanelProps) {
+export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay, onDrop, onChoose, onAgain, onOffer, answered, onPart, answeredRings, onRing }: PanelProps) {
   const parts = partAsks(fjarr);
+  const ringing = partRings(fjarr);
   const names = new Map((fjarr?.overview?.places ?? []).map((p) => [p.place.place, p.place.name]));
   const name = (place: string) => names.get(place) ?? place;
   const chosen = choice?.route ? routeOf(fjarr, choice.place, choice.route) : null;
@@ -277,7 +288,7 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
     const state = sentState(fjarr, s)?.state;
     return !state || state === "requested";
   });
-  const empty = !(fjarr?.offers ?? []).length && !parts.length && !choice && !waiting.length && !notices.length;
+  const empty = !(fjarr?.offers ?? []).length && !parts.length && !ringing.length && !choice && !waiting.length && !notices.length;
   return (
     <section className="fj-ruta" aria-labelledby="fj-vantar">
       <h2 id="fj-vantar">Väntar på dig</h2>
@@ -314,6 +325,25 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
                   Neka
                 </button>
               </>
+            )}
+          </div>
+        );
+      })}
+      {ringing.map((ring) => {
+        const key = `${ring.place}:${ring.part}`;
+        const done = answeredRings?.has(key) ?? false;
+        return (
+          <div key={key} className="fj-rad del-ring" data-ring={ring.part} data-place={ring.place}>
+            <span>
+              <b>{ring.partName}</b> ringer vid {ring.name}
+            </span>
+            <span className="tm-fyll" />
+            {done ? (
+              <span className="chip">Svar skickat · väntar på {ring.name}s ställverk</span>
+            ) : (
+              <button type="button" className="primar" disabled={busy || !onRing} onClick={() => onRing?.(ring.place, ring.part)}>
+                Svara
+              </button>
             )}
           </div>
         );

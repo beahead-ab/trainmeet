@@ -32,6 +32,7 @@
         "local_release.response",
         "local_release.end",
         "part.answer",
+        "part.ring_answer",
         "ready.move",
         "ready.sent"
       ],
@@ -563,6 +564,7 @@
         "unknown_automat",
         "local_area_not_given",
         "part_request_not_pending",
+        "part_not_ringing",
         "not_ready_to_send"
       ],
       "title": "Reason",
@@ -788,6 +790,51 @@
       "title": "PartRequest",
       "type": "object"
     },
+    "PartRing": {
+      "additionalProperties": true,
+      "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delens namn, som rutan säger det.",
+          "title": "Part Name"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "När delen började ringa.",
+          "title": "Since"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRing",
+      "type": "object"
+    },
     "ReadyToSend": {
       "additionalProperties": true,
       "description": "FR51: a train ready to send, as the clearer's list shows it, in the plan's order: before\nthe first with a later planned departure, and where the controller or the clearer moved it.",
@@ -941,6 +988,14 @@
           "title": "Part Requests",
           "type": "array"
         },
+        "rings": {
+          "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+          "items": {
+            "$ref": "#/$defs/PartRing"
+          },
+          "title": "Rings",
+          "type": "array"
+        },
         "ready_to_send": {
           "description": "Tåg som är klara att skicka, i avgångstidens ordning (FR51).",
           "items": {
@@ -1087,6 +1142,22 @@
         "approve"
       ],
       "title": "PartAnswer",
+      "type": "object"
+    },
+    "PartRingAnswer": {
+      "additionalProperties": true,
+      "description": "part.ring_answer (TKL98): whoever controls the station answers a part that is ringing.\nHubben checks who answers and that the part is ringing, and keeps the answer in RemoteHere\nuntil the station has done it.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRingAnswer",
       "type": "object"
     },
     "ReadyMove": {
@@ -1585,6 +1656,21 @@
         },
         "payload": {
           "$ref": "#/$defs/PartAnswer"
+        }
+      },
+      "required": [
+        "action",
+        "payload"
+      ]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "part.ring_answer",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/PartRingAnswer"
         }
       },
       "required": [

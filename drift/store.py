@@ -34,6 +34,7 @@ from drift.snapshot import (
     part_answers,
     ready_asks,
     remote_routes,
+    ring_answers,
     snapshot,
 )
 from drift.terminal import Box, Boxes
@@ -1550,6 +1551,7 @@ class PreviewStore:
             automats_asked=automats_asked(drift, place),
             local_requests=local_requests(drift, place),
             part_answers=part_answers(drift, place, name),
+            ring_answers=ring_answers(drift, place, name),
             ready_asks=ready_asks(drift, place, name),
         )
 

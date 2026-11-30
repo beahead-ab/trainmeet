@@ -192,6 +192,12 @@ def answer_parts(
         (looked.said if outcome.accepted else looked.refused).append(outcome.message)
         if answer.approve and not outcome.accepted:
             looked.notes[answer.request_id] = outcome.message
+    for ring in remote.ring_answers:
+        if ring.seq in done:
+            continue
+        looked.done.append(ring.seq)
+        outcome = it.remote_ring_answer(ring.part, ring.by)
+        (looked.said if outcome.accepted else looked.refused).append(outcome.message)
     for asked in remote.ready_asks:
         if asked.seq in done:
             continue
@@ -324,6 +330,7 @@ class StationRemote:
         plant = plant_of(model)
         pending = {a.seq for a in snapshot.remote.part_answers}
         pending |= {a.seq for a in snapshot.remote.ready_asks}
+        pending |= {a.seq for a in snapshot.remote.ring_answers}
         done = self._done.setdefault(found, set())
         done &= pending
 

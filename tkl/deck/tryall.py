@@ -44,6 +44,7 @@ from contracts.tkl import (
     TklPartTrain,
 )
 from tkl.deck import logic
+from tkl.deck import remote as deck_remote
 from tkl.deck.deviations import HOLD_ONLY, cap, describe
 from tkl.deck.places import Geography
 from tkl.deck.profile import frame
@@ -379,6 +380,40 @@ class Runner:
                 job.finished = datetime.now(UTC)
 
         job.thread = threading.Thread(target=run, name=f"prova-knappar-{slot[:8]}", daemon=True)
+        job.thread.start()
+        return job
+
+    def start_remote(
+        self,
+        slot: str,
+        size: DeckModelId,
+        profile: TklDeckProfile,
+        world: deck_remote.RemoteWorld,
+        part: str,
+    ) -> Job:
+        """Prova alla knappar for the fjärrdeck, against an empty picture (SD47, #36)."""
+        with self._lock:
+            running = self._jobs.get(slot)
+            if running is not None and running.running:
+                return running
+            if sum(1 for j in self._jobs.values() if j.running) >= self.most:
+                raise Busy()
+            pressed = keys_of(profile)
+            job = Job(size=size, total=len(pressed), started=datetime.now(UTC), part=part)
+            self._jobs[slot] = job
+
+        def run() -> None:
+            try:
+                for one in pressed:
+                    if job.stop.is_set():
+                        break
+                    job.keys.append(
+                        deck_remote.try_key(profile, one.page, one.cell, one.name, one.key, world)
+                    )
+            finally:
+                job.finished = datetime.now(UTC)
+
+        job.thread = threading.Thread(target=run, name=f"prova-fjarr-{slot[:8]}", daemon=True)
         job.thread.start()
         return job
 

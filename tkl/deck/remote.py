@@ -35,21 +35,30 @@ from contracts.reasons import TEXT_SV, Reason
 from contracts.station_outside import RemoteRoute, RouteDirection
 from contracts.tkl import (
     DeckAction,
+    DeckButtonGroup,
     DeckKeyType,
     DeckMode,
     DeckModelId,
     DeckPageKind,
+    DeckProblemKind,
     DeckStyle,
+    DeckTried,
+    TklDeckButton,
+    TklDeckChecks,
+    TklDeckDeviation,
     TklDeckFace,
     TklDeckGrid,
     TklDeckKey,
+    TklDeckKeyTried,
     TklDeckPage,
+    TklDeckProblem,
     TklDeckProfile,
     TklDeckSettings,
     TklDeckView,
     TklFjarr,
 )
 from tkl.deck import look
+from tkl.deck.deviations import Known, apply, identity
 from tkl.deck.logic import FLASH_SECONDS, HOLD_MS, Deck, Flash, Overlay, Said
 from tkl.deck.places import Geography
 from tkl.deck.profile import Builder, Frame, frame
@@ -144,6 +153,7 @@ def shown_of(fjarr: TklFjarr | None) -> str:
                 p.place.place,
                 [(r.request_id, r.state.value) for r in p.routes],
                 sorted(r.route for r in p.route_state.locked) if p.route_state else [],
+                [r.part for r in p.route_state.rings] if p.route_state else [],
             ]
             for p in fjarr.overview.places
         ],
@@ -438,6 +448,8 @@ def press(
         case K.ACTION if key.action == A.CANCEL:
             deck.chosen_route = None
             deck.message, deck.accepted = "Valet är borttaget.", True
+        case K.ACTION if key.action == A.CLOCK:
+            _press_ring(deck, world, hands)
         case _:
             return
 
@@ -511,6 +523,52 @@ def _press_offer(deck: Deck, world: RemoteWorld, hands: RemoteHands, hold: bool)
     if said.accepted:
         done = f"{name} är tagen: den fjärrstyrs härifrån." if not hold else f"{name} är avböjd."
         deck.message, deck.accepted = done, True
+    else:
+        deck.message, deck.accepted = said.message, False
+    deck.said_at = world.now
+
+
+def rings_of(world: RemoteWorld) -> list[tuple[str, str, str]]:
+    """Parts ringing at the stations TKL controls, the oldest first: place, part id, name."""
+    if world.fjarr is None or world.fjarr.overview is None:
+        return []
+    mine = set(world.fjarr.controls)
+    found: list[tuple[float, str, str, str]] = []
+    for place in world.fjarr.overview.places:
+        if place.place.place not in mine or place.route_state is None:
+            continue
+        for ring in place.route_state.rings:
+            since = ring.since.timestamp() if ring.since is not None else 0.0
+            found.append((since, place.place.place, ring.part, ring.part_name or ring.part))
+    found.sort()
+    return [(place, part, name) for _, place, part, name in found]
+
+
+def ring_face(ringing: list[tuple[str, str, str]]) -> TklDeckFace:
+    """The clock key while a part rings whoever remote-controls the station (TKL98)."""
+    _, _, name = ringing[0]
+    more = f" +{len(ringing) - 1}" if len(ringing) > 1 else ""
+    return TklDeckFace(
+        type="alarm",
+        text=name[:MOST],
+        top=f"ringer{more}",
+        under="svara",
+        bg="#1e1b4b",
+        fg="#c7d2fe",
+        blink="#312e81",
+        label=_label(f"{name} ringer. Tryck svarar."),
+    )
+
+
+def _press_ring(deck: Deck, world: RemoteWorld, hands: RemoteHands) -> None:
+    """A press on the clock answers the oldest ring (TKL98). Nothing rings: the clock stays."""
+    ringing = rings_of(world)
+    if not ringing:
+        return
+    place, part, name = ringing[0]
+    said = hands.command(place, station.Action.PART_RING_ANSWER, {"part": part})
+    if said.accepted:
+        deck.message, deck.accepted = f"{name} får svar.", True
     else:
         deck.message, deck.accepted = said.message, False
     deck.said_at = world.now
@@ -651,6 +709,9 @@ def face(deck: Deck, world: RemoteWorld, key: TklDeckKey | None) -> TklDeckFace:
         case K.OFFER:
             return offer_face(world)
         case K.ACTION if key.action == A.CLOCK:
+            ringing = rings_of(world)
+            if ringing:
+                return ring_face(ringing)
             return look.clock(world.time, world.name)
         case K.ACTION if key.action == A.CANCEL:
             chosen = deck.chosen_route is not None
@@ -722,7 +783,7 @@ def view(deck: Deck, world: RemoteWorld) -> TklDeckView:
     observe(deck, world)
     page = _page(deck)
     faces = keys(deck, world)
-    waiting = deck.chosen_route is not None or bool(deck.sent_routes)
+    waiting = deck.chosen_route is not None or bool(deck.sent_routes) or bool(rings_of(world))
     flashing = [f.until for f in deck.flash.values() if f.until > world.now]
     if deck.blink_until > world.now:
         flashing.append(deck.blink_until)
@@ -754,4 +815,174 @@ def view(deck: Deck, world: RemoteWorld) -> TklDeckView:
         message=deck.message,
         accepted=deck.accepted,
         said=said if grid.strip else "",
+    )
+
+
+# --- the owner's changes, laid on the catalogue (#36, SD40) ------------------------------------
+
+
+_OWNED: dict[str, TklDeckProfile] = {}
+
+
+def known_routes(found: Sequence[Station]) -> Known:
+    """What a remote key may point at: the catalogues TKL controls now."""
+    return Known(
+        points=frozenset(),
+        places=frozenset(),
+        parts=0,
+        functions=frozenset(),
+        route=lambda _route: False,
+        remotes=frozenset((here.place, route.id) for here in found for route in here.routes),
+    )
+
+
+def with_owner(
+    grid: TklDeckGrid,
+    model: DeckModelId | None,
+    found: Sequence[Station],
+    deviations: Sequence[TklDeckDeviation],
+) -> TklDeckProfile:
+    """The fjärrtågklarerare's profile with the owner's deviations laid on (SD40). The same
+    catalogues and deviations always give the same profile, so the deck keeps its state."""
+    default = build(grid, model, found)
+    if not deviations:
+        return default
+    said = json.dumps([d.model_dump(mode="json") for d in deviations], sort_keys=True)
+    key = f"{id(default)}:{said}"
+    with _LOCK:
+        known = _OWNED.get(key)
+    if known is not None:
+        return known
+    made = apply(default, list(deviations), known_routes(found)).profile
+    with _LOCK:
+        if len(_OWNED) >= KEPT:
+            _OWNED.clear()
+        _OWNED[key] = made
+    return made
+
+
+def studio_faces(profile: TklDeckProfile, world: RemoteWorld) -> list[list[TklDeckFace]]:
+    """Every page as Studio draws it: the keys against an empty picture, no route set."""
+    settings = TklDeckSettings(serial="studio", grid=profile.grid, model=profile.model)
+    deck = open_deck(settings, profile)
+    quiet = empty_world(world)
+    found = []
+    for i, page in enumerate(profile.pages):
+        deck.page = i
+        deck.overlay = None
+        deck.chosen_route = None
+        found.append([face(deck, quiet, key) for key in page.keys])
+    return found
+
+
+def buttons_of(profile: TklDeckProfile, found: Sequence[Station]) -> list[TklDeckButton]:
+    """Knappar: every catalogue route, and where it sits on the deck now."""
+    rows = []
+    for here in found:
+        for route in here.routes:
+            text, under = route_text(route)
+            key = TklDeckKey(
+                type=K.REMOTE_ROUTE, place=here.place, remote=route.id, text=text, under=under
+            )
+            wanted = identity(key)
+            where = ""
+            for page in profile.pages:
+                if any(k is not None and identity(k) == wanted for k in page.keys):
+                    where = page.name
+                    break
+            rows.append(
+                TklDeckButton(
+                    group=DeckButtonGroup.REMOTE,
+                    key=key,
+                    text=f"{here.name}: {text}",
+                    where=where,
+                    missing=not where,
+                )
+            )
+    return rows
+
+
+def checks_of(profile: TklDeckProfile, found: Sequence[Station]) -> TklDeckChecks:
+    """Every catalogue route is reached from the deck (SD44)."""
+    reached = {
+        (key.place, key.remote)
+        for page in profile.pages
+        for key in page.keys
+        if key is not None and key.type == K.REMOTE_ROUTE
+    }
+    problems = []
+    total = 0
+    for here in found:
+        for route in here.routes:
+            total += 1
+            if (here.place, route.id) in reached:
+                continue
+            text, _under = route_text(route)
+            problems.append(
+                TklDeckProblem(
+                    kind=DeckProblemKind.UNREACHED,
+                    text=f"Fjärrvägen {here.name} {text} nås inte från decket.",
+                )
+            )
+    return TklDeckChecks(routes=total, reached=total - len(problems), problems=problems)
+
+
+def empty_world(world: RemoteWorld) -> RemoteWorld:
+    """The same stations with nothing set and no offer: Prova never touches the live picture."""
+    if world.fjarr is None or world.fjarr.overview is None:
+        return world
+    places = [
+        place.model_copy(update={"routes": [], "route_state": station.RouteState()})
+        for place in world.fjarr.overview.places
+    ]
+    overview = world.fjarr.overview.model_copy(update={"places": places})
+    fjarr = world.fjarr.model_copy(update={"overview": overview, "offers": []})
+    return RemoteWorld(fjarr=fjarr, locked=False, time=world.time, name=world.name, now=world.now)
+
+
+class RecordingHands:
+    """Prova's interlocking: every command is accepted, and nothing is sent to Hubben."""
+
+    def __init__(self) -> None:
+        self.said: list[Said] = []
+
+    def command(self, place: str, action: station.Action, payload: dict[str, object]) -> Said:
+        found = Said(True, "Tomt ställverk: tågvägen gick.")
+        self.said.append(found)
+        return found
+
+
+def try_key(
+    profile: TklDeckProfile, page: int, cell: int, name: str, key: TklDeckKey, world: RemoteWorld
+) -> TklDeckKeyTried:
+    """One key of the fjärrdeck pressed against an empty picture (SD47). A route is pressed
+    twice, as on the deck: the first press chooses it and the second asks the empty interlocking."""
+    settings = TklDeckSettings(serial="prova", grid=profile.grid, model=profile.model)
+    deck = open_deck(settings, profile)
+    deck.page = page
+    quiet = empty_world(world)
+    shown = face(deck, quiet, key)
+    hands = RecordingHands()
+    before = (deck.page, deck.overlay is not None, deck.chosen_route, deck.message)
+    for _ in range(2 if key.type == K.REMOTE_ROUTE else 1):
+        press(deck, quiet, hands, cell)
+    if hands.said:
+        last = hands.said[-1]
+        result = DeckTried.DID if last.accepted else DeckTried.REFUSED
+        said = last.message
+    elif deck.accepted is False and deck.message:
+        result, said = DeckTried.REFUSED, deck.message
+    elif (deck.page, deck.overlay is not None, deck.chosen_route, deck.message) != before and (
+        deck.accepted is not False
+    ):
+        result, said = DeckTried.DID, deck.message or "Knappen gick."
+    else:
+        result, said = DeckTried.NOTHING, deck.message or "Gjorde ingenting."
+    return TklDeckKeyTried(
+        page=page,
+        page_name=name,
+        cell=cell,
+        label=(shown.label or shown.text or "Knapp")[:200],
+        result=result,
+        said=said[:200],
     )

@@ -20,6 +20,7 @@ from typing import Final
 
 from contracts.station_model import PartSide
 from contracts.tkl import (
+    DECK_REMOTE_ROLE,
     DeckAction,
     DeckButtonGroup,
     DeckDial,
@@ -41,6 +42,7 @@ from contracts.tkl import (
     TklDeckStudioPage,
 )
 from tkl.deck import checks, logic
+from tkl.deck import remote as deck_remote
 from tkl.deck.deviations import (
     ACTION_NAMES,
     ARROW,
@@ -379,6 +381,44 @@ def default_of(
     return build(plant, panel, BY_ID[size].grid, size, part)
 
 
+def remote_view(
+    size: DeckModelId,
+    deviations: list[TklDeckDeviation],
+    applied: Applied,
+    stations: list[deck_remote.Station],
+    world: deck_remote.RemoteWorld,
+    *,
+    saved: bool,
+    all_sizes: list[TklDeckSize],
+    message: str | None = None,
+    roles: list[TklDeckRole] | None = None,
+) -> TklDeckStudio:
+    """Sidor for the fjärrtågklarerare's deck (#36, SD40): the catalogue with the owner's
+    changes laid on, against an empty picture."""
+    profile = applied.profile
+    drawn = deck_remote.studio_faces(profile, world)
+    pages = [
+        TklDeckStudioPage(
+            ref=ref_of(page), faces=drawn[i], changed=ref_key(ref_of(page)) in applied.changed
+        )
+        for i, page in enumerate(profile.pages)
+    ]
+    return TklDeckStudio(
+        size=size,
+        sizes=all_sizes,
+        profile=profile,
+        pages=pages,
+        deviations=deviations,
+        saved=saved,
+        to_check=applied.to_check,
+        checks=deck_remote.checks_of(profile, stations),
+        buttons=deck_remote.buttons_of(profile, stations),
+        message=message,
+        part=DECK_REMOTE_ROLE,
+        roles=roles or [],
+    )
+
+
 def roles_of(plant: Plant) -> list[TklDeckRole]:
     """The roles a deck can have: the tågklarerare, and every part of the station (#87)."""
     found = [TklDeckRole(part=None, name="Tågklareraren")]
@@ -393,6 +433,7 @@ __all__ = [
     "default_of",
     "deviations_for",
     "faces",
+    "remote_view",
     "roles_of",
     "size_of",
     "sizes",

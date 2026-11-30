@@ -25,11 +25,12 @@ interlocking answers with `route.response`, and reports the state at the overvie
 
 The parts when the station is remote-controlled (#36 del d, DRIFT-40, FR50, FR51, TKL100): a
 station with parts forwards its parts' waiting requests and its list of trains ready to send in
-route.state. Whoever controls it answers a request with `part.answer`, and moves a train in the
-list or marks it sent with `ready.move` and `ready.sent`. Hubben checks who sends and that the
-request or the train is in the station's route.state, never decides, and keeps the answer in
-`RemoteHere.part_answers` and `.ready_asks` until the station's route.state says it is done. The
-station's own interlocking does it as the clearer's Godkänn, Neka, move and Skickat.
+route.state, and a part's ring (TKL98). Whoever controls it answers a request with `part.answer`,
+a ring with `part.ring_answer`, and moves a train in the list or marks it sent with `ready.move`
+and `ready.sent`. Hubben checks who sends and that the request, the ring or the train is in the
+station's route.state, never decides, and keeps the answer in `RemoteHere.part_answers`,
+`.ring_answers` and `.ready_asks` until the station's route.state says it is done. The station's
+own interlocking does it as the clearer's Godkänn, Neka, Svara, move and Skickat.
 
 The station automats and the local area (#36 del b): whoever controls the station switches its
 automats from afar with `automat.set` (FR25); the people on a remote-controlled station ask for a
@@ -63,6 +64,7 @@ with `duplicate` had already been carried out: the reply is the first one's.
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Final, Literal
 
@@ -248,6 +250,7 @@ class Action(StrEnum):
     LOCAL_RELEASE_END = "local_release.end"  # endera lämnar tillbaka eller tar tillbaka det
     # Delarna när stationen fjärrstyrs (#36 del d, DRIFT-40, FR50, FR51, TKL100)
     PART_ANSWER = "part.answer"  # den som fjärrstyr godkänner eller nekar en dels begäran
+    PART_RING_ANSWER = "part.ring_answer"  # den som fjärrstyr svarar när en del ringer (TKL98)
     READY_MOVE = "ready.move"  # den som fjärrstyr flyttar ett tåg i listan Klara att skicka
     READY_SENT = "ready.sent"  # den som fjärrstyr: Skickat, tåget lämnar listan
 
@@ -480,6 +483,16 @@ class PartRequest(Contract):
     )
 
 
+class PartRing(Contract):
+    """A part ringing whoever controls the station (TKL98), while the station is
+    remote-controlled. The station forwards it in route.state until the controller answers
+    with part.ring_answer (#36)."""
+
+    part: Id
+    part_name: Text | None = Field(default=None, description="Delens namn, som rutan säger det.")
+    since: datetime | None = Field(default=None, description="När delen började ringa.")
+
+
 class ReadyToSend(Contract):
     """FR51: a train ready to send, as the clearer's list shows it, in the plan's order: before
     the first with a later planned departure, and where the controller or the clearer moved it."""
@@ -516,6 +529,10 @@ class RouteState(Contract):
     )
     part_requests: list[PartRequest] = Field(
         default_factory=list, description="Delarnas begäran, när stationen fjärrstyrs (FR50)."
+    )
+    rings: list[PartRing] = Field(
+        default_factory=list,
+        description="Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
     )
     ready_to_send: list[ReadyToSend] = Field(
         default_factory=list,
@@ -566,6 +583,14 @@ class LocalReleaseEnd(Contract):
 
 
 # --- Delarna när stationen fjärrstyrs (#36 del d, DRIFT-40, FR50, FR51) -------------------------
+
+
+class PartRingAnswer(Contract):
+    """part.ring_answer (TKL98): whoever controls the station answers a part that is ringing.
+    Hubben checks who answers and that the part is ringing, and keeps the answer in RemoteHere
+    until the station has done it."""
+
+    part: Id
 
 
 class PartAnswer(Contract):
@@ -624,6 +649,7 @@ PAYLOADS: dict[Action, type[Contract]] = {
     Action.LOCAL_RELEASE_RESPONSE: LocalReleaseResponse,
     Action.LOCAL_RELEASE_END: LocalReleaseEnd,
     Action.PART_ANSWER: PartAnswer,
+    Action.PART_RING_ANSWER: PartRingAnswer,
     Action.READY_MOVE: ReadyMove,
     Action.READY_SENT: ReadySent,
 }
@@ -899,6 +925,15 @@ class LocalRequestHere(Contract):
     asked_at: TimeOfDay
 
 
+class PartRingAnswered(Contract):
+    """An answer to a part's ring from whoever controls the station (part.ring_answer), until the
+    station has done it: the part is no longer ringing, or route.state lists the answer (TKL98)."""
+
+    seq: int = Field(ge=1, description="Hubbens nummer på svaret: drifthändelsen.")
+    part: Id
+    by: Text = Field(description="Vem som svarade: den som fjärrstyr, med sitt namn.")
+
+
 class PartAnswered(Contract):
     """An answer to a part's request from whoever controls the station (part.answer), until the
     station has done it: it is no longer waiting, or route.state lists it in answered (FR50)."""
@@ -960,6 +995,10 @@ class RemoteHere(Contract):
         default_factory=list,
         description="Svaren på delarnas begäran från den som fjärrstyr, tills stationen har "
         "gjort dem (FR50).",
+    )
+    ring_answers: list[PartRingAnswered] = Field(
+        default_factory=list,
+        description="Svaren när en del ringer, tills stationen har gjort dem (TKL98, #36).",
     )
     ready_asks: list[ReadyAsked] = Field(
         default_factory=list,

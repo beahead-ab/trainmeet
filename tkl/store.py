@@ -927,11 +927,17 @@ class TklStore:
             for part, by_size in kept.parts.items()
             if (mine := {size: found for size, found in by_size.items() if found})
         }
-        made = TklDeckDeviations(sizes=sizes, parts=parts)
+        remote = {size: found for size, found in kept.remote.items() if found}
+        made = TklDeckDeviations(sizes=sizes, parts=parts, remote=remote)
         with self._transaction() as db:
-            if self._model(db, slot) is None:
+            has_model = self._model(db, slot) is not None
+            # A station's deviations need its model. A remote interlocking has none, and keeps
+            # only the fjärrdeck's changes, on this computer (#36, SD40).
+            if not has_model and (sizes or parts):
                 raise NoModel()
-            if not sizes and not parts:
+            if not sizes and not parts and not remote:
+                if not has_model and self._streamdeck(db, slot) is None:
+                    raise NoModel()
                 db.execute("DELETE FROM streamdeck WHERE slot=?", (slot,))
             else:
                 body = made.model_dump(mode="json", exclude_defaults=True)

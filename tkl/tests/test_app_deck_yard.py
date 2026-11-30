@@ -124,7 +124,7 @@ def test_studio_sidor_and_prova_for_a_part(client: TestClient) -> None:
     assert found.status_code == 200, found.text
     studio = TklDeckStudio.model_validate(found.json())
     assert studio.part == PART and studio.profile.modes == [DeckMode.YARD]
-    assert [r.part for r in studio.roles] == [None, PART]
+    assert [r.part for r in studio.roles] == [None, PART, DECK_REMOTE_ROLE]
     assert "pedal" not in [s.size.value for s in studio.sizes]
     assert studio.checks.problems == [] and studio.checks.reached == studio.checks.routes > 0
     assert {b.group.value for b in studio.buttons} >= {"bangard-spar", "bangard-vagar-ut"}

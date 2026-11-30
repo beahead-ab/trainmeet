@@ -2067,9 +2067,21 @@ class Interlocking:
         return Outcome(True, text, None, (), (self._message(TklPartMessageKind.RING, part, text),))
 
     def part_ring_answer(self, part_id: str) -> Outcome:
-        """The station answers the part's ring."""
+        """The station answers the part's ring. While the station is remote-controlled, whoever
+        controls it answers instead (TKL98), through remote_ring_answer."""
         if (stale := self._refuse_stale()) is not None:
             return stale
+        if (remote := self.box_refusal("svarar när en del ringer")) is not None:
+            return remote
+        return self._ring_answer(part_id, STATION_BY)
+
+    def remote_ring_answer(self, part_id: str, by: str) -> Outcome:
+        """Svar from whoever remote-controls the station (part.ring_answer, TKL98)."""
+        if (stale := self._refuse_stale()) is not None:
+            return stale
+        return self._ring_answer(part_id, by)
+
+    def _ring_answer(self, part_id: str, by: str) -> Outcome:
         part = self.plant.parts.get(part_id)
         if part is None:
             return Outcome(False, f"Delställverket {part_id} finns inte i stationsmodellen.")
@@ -2077,7 +2089,7 @@ class Interlocking:
         if state.rings is None:
             return Outcome(True, f"{part.name} ringer inte.")
         state.rings = None
-        return self._done(f"{STATION_BY} svarar {part.name}.", by=STATION_BY)
+        return self._done(f"{by} svarar {part.name}.", by=by)
 
     def part_fika(self, part_id: str, on: bool) -> Outcome:
         """Fika: the part's screen is locked until it is back, and the station sees it. Only

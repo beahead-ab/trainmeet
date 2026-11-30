@@ -22,7 +22,7 @@
 import { BottomNav, Header, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, full, Problem, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type State, type View } from "./api";
-import { choose, drawPicture, fjarrHappenings, myRoutes, partAsks, readyLists, reasonText, routeLabel, routeOf, sentState, type Choice, type FjarrHappening, type Hit, type Sent } from "./fjarr";
+import { choose, drawPicture, fjarrHappenings, myRoutes, partAsks, partRings, readyLists, reasonText, routeLabel, routeOf, sentState, type Choice, type FjarrHappening, type Hit, type Sent } from "./fjarr";
 import { fjarrApi, type Fjarr, type RemoteAreas } from "./fjarrapi";
 import { FjarrbildView, KlaraAttSkicka, Lagda, Teckenforklaring, Vantar, type Notice } from "./Fjarrbild";
 import { FirstStart } from "./Forsta";
@@ -32,6 +32,7 @@ import { revisionOf } from "./niva0";
 import { screenNumber } from "./skal";
 import { Handelser, Klarering, Tag } from "./Stallverket";
 import { DeckPanel } from "./Deck";
+import { tone } from "./ljud";
 import { readDeck, REMOTE_ROLE, saveDeck } from "./deck";
 import "./fjarr.css";
 import { ProvChip } from "./Provmarkering";
@@ -397,6 +398,8 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   // The parts' requests answered here (#36 del d), by place and request, until the station's
   // route.state no longer lists them waiting.
   const [answered, setAnswered] = useState<Set<string>>(() => new Set());
+  const [answeredRings, setAnsweredRings] = useState<Set<string>>(() => new Set());
+  const heardRings = useRef<Set<string> | null>(null);
   const screen = typeof location === "undefined" ? 1 : screenNumber(location.search);
   const [view, setView] = useState<ScreenView>(readFjarrScreen(screen, storage()));
   // The fjärrtågklarerare's Stream Deck (#36 del d, SD37), on the screen as in Ställverket.
@@ -474,6 +477,15 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     if (kept.size !== answered.size) setAnswered(kept);
   }, [fjarr, answered]);
 
+  useEffect(() => {
+    const now = new Set(partRings(fjarr).map((r) => `${r.place}:${r.part}`));
+    if (heardRings.current) for (const key of now) if (!heardRings.current.has(key)) tone("ring");
+    heardRings.current = now;
+    if (!answeredRings.size) return;
+    const kept = new Set([...answeredRings].filter((key) => now.has(key)));
+    if (kept.size !== answeredRings.size) setAnsweredRings(kept);
+  }, [fjarr, answeredRings]);
+
   const command = async (place: string, action: Action, payload: Record<string, unknown>, context = fjarr?.overview?.context, call?: CallHere, clearance?: Clearance) => {
     if (!context) return null;
     setBusy(true);
@@ -517,6 +529,14 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     const reply = await command(place, "part.answer", { part, request_id: request, approve });
     if (reply?.status === "rejected") setNotices((before) => [{ id: `${place}-${request}-del`, at: Date.now(), text: reply.message ?? reasonText(reply.reason) }, ...before]);
     else if (reply) setAnswered((before) => new Set([...before, `${place}:${request}`]));
+    await read();
+  };
+
+  /** Svara when a part rings (TKL98): part.ring_answer, which the station does as the clearer. */
+  const answerRing = async (place: string, part: string) => {
+    const reply = await command(place, "part.ring_answer", { part });
+    if (reply?.status === "rejected") setNotices((before) => [{ id: `${place}-${part}-ring`, at: Date.now(), text: reply.message ?? reasonText(reply.reason) }, ...before]);
+    else if (reply) setAnsweredRings((before) => new Set([...before, `${place}:${part}`]));
     await read();
   };
 
@@ -567,6 +587,8 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     onOffer: (place: string, accept: boolean) => void offer(place, accept),
     answered,
     onPart: (place: string, part: string, request: string, approve: boolean) => void answerPart(place, part, request, approve),
+    answeredRings,
+    onRing: (place: string, part: string) => void answerRing(place, part),
   };
   return (
     <div className={`fj-sida fj-vy-${view}`}>
