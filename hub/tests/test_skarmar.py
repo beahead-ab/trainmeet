@@ -120,12 +120,15 @@ def test_an_output_waits_until_a_meet_runs_and_a_new_meet_starts_it_again(
 # --- The installation's choice ----------------------------------------------------------------
 
 
-def test_the_install_offers_the_screens_and_leaves_them_out_otherwise() -> None:
+def test_the_screens_are_on_unless_someone_turns_them_off() -> None:
+    """The install turns the screens on. --inga-skarmar is remembered, so an update stays off."""
     script = (PI / "install.sh").read_text(encoding="utf-8")
     for name in ("install.sh", "skarmar.sh", "trainmeet-skarm"):
         subprocess.run(["sh", "-n", str(PI / name)], check=True)
     assert "--skarmar" in script and "--inga-skarmar" in script
     assert "skarmar.sh" in script
+    assert "[ ! -f /etc/trainmeet/inga-skarmar ]" in script
+    assert script.index('"$INGA_SKARMAR" = true') < script.index("setup_screens")
     wanted = script.split('WANTED="', 1)[1].split('"', 1)[0]
     assert "labwc" not in wanted and "chromium" not in wanted
 
@@ -193,9 +196,14 @@ def test_a_bad_output_name_is_refused_and_turning_screens_off_stops_them(tmp_pat
         env=env,
     )
     assert not (root / "etc/trainmeet/skarmar").exists()
+    assert (root / "etc/trainmeet/inga-skarmar").is_file()
     home = root / "var/lib/trainmeet-skarm"
     assert not (home / ".config/labwc/autostart").exists()
     assert "av" in (home / ".profile").read_text(encoding="utf-8")
+    # Turning them on again forgets the off switch.
+    assert _setup(root).returncode == 0
+    assert not (root / "etc/trainmeet/inga-skarmar").exists()
+    assert (root / "etc/trainmeet/skarmar").is_file()
 
 
 def test_the_kiosk_waits_for_the_hub_opens_both_outputs_and_restarts(tmp_path: Path) -> None:

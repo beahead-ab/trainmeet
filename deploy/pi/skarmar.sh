@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pi:ns två HDMI-utgångar (S4, SKARM-10, SKARM-14). Hämtas av install.sh.
 #
-# Ett val: --skarmar slår på, --inga-skarmar slår av. En uppdatering behåller valet.
+# På som förval. --inga-skarmar stänger av och skriver /etc/trainmeet/inga-skarmar, så en
+# uppdatering inte slår på dem igen. --skarmar slår på igen.
 # labwc och Chromium i kioskläge, en webbläsare per utgång, som gamla Server.
 # Omstarten efteråt är ett eget steg: att kedja den kunde få avstängningen att hänga.
 #
@@ -19,6 +20,10 @@ screens_root() {
 
 screens_flag_file() {
   printf '%s/etc/trainmeet/skarmar' "$(screens_root)"
+}
+
+screens_off_file() {
+  printf '%s/etc/trainmeet/inga-skarmar' "$(screens_root)"
 }
 
 screens_read() {
@@ -157,6 +162,7 @@ setup_screens() {
     echo "Namnet på en utgång i $flag får bara vara bokstäver, siffror och bindestreck." >&2
     exit 1
   fi
+  rm -f "$(screens_off_file)"
   screens_packages
   screens_user
   cp "$pi_dir/trainmeet-skarm" "$root/usr/local/bin/trainmeet-skarm"
@@ -176,6 +182,8 @@ setup_screens() {
 
 remove_screens() {
   root=$(screens_root)
+  mkdir -p "$root/etc/trainmeet"
+  printf '%s\n' "av" > "$(screens_off_file)"
   rm -f "$(screens_flag_file)" \
     "$root/etc/systemd/system/getty@tty1.service.d/trainmeet-skarm.conf" \
     "$root$SCREENS_HOME/.config/labwc/autostart"
