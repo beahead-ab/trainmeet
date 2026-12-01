@@ -82,5 +82,15 @@
   "som_prototypen": [
     "3|4",
     "6|7"
+  ],
+  "vandskivor": [
+    {
+      "diameter_mm": [
+        246,
+        266
+      ],
+      "spar": 16,
+      "kalla": "gropen i ritningen (regel 7)"
+    }
   ]
 }

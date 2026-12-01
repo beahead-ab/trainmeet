@@ -22,6 +22,7 @@ import pytest
 
 from cad.anyrail import interpret, reader
 from contracts.cad import AnyRailMeasures, Scale
+from contracts.station_model import NodeType
 
 REFERENCE = Path(__file__).parent / "referensanyrail"
 SIDES = {"left": "vänster", "right": "höger", "y": "Y"}
@@ -78,6 +79,18 @@ def test_the_reference_station(station: str, case: dict[str, Any]) -> None:
         _within(stats[key], expected, key)
     assert [m.number for m in result.modules] == case["moduler"]
     skipped = case["avvikelser"]
+
+    # The turntables: each a node at its pit's centre with the pit's diameter, and every radial
+    # track ending there (rule 7).
+    tables = sorted(
+        (n for n in result.graph.nodes if n.type == NodeType.TURNTABLE), key=lambda n: n.at
+    )
+    expected = case.get("vandskivor", [])
+    assert len(tables) == len(expected), f"{len(tables)} vändskivor, väntat {len(expected)}"
+    for node, want in zip(tables, expected, strict=True):
+        _within(node.diameter, want["diameter_mm"], "vändskivans diameter")
+        rays = sum(1 for p in result.graph.pieces if node.id in (p.start, p.end))
+        assert rays == want["spar"], f"{rays} spår till vändskivan, väntat {want['spar']}"
 
     # Gable profiles: every joint the prototype has, its tracks within 2 mm.
     rows = {r.joint: r for r in result.profiles}

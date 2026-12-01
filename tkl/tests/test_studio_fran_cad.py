@@ -350,3 +350,51 @@ def test_an_import_from_before_the_turntable_gets_it_on_the_next_import() -> Non
     assert [t.node for t in merged.turntables] == ["Vändskivan"]
     assert sorted(t.angle for t in merged.turntables[0].tracks) == [0.0, 90.0, 180.0]
     assert problems(rita.model_of(rita.drawing_of(confirmed(merged)))) == []
+
+
+def test_a_stall_track_that_runs_on_over_a_joint_is_still_a_ray() -> None:
+    """AnyRail's parts meet at joints on the radial tracks: a stall track is the same ray on the
+    panel, its pieces after each other, and needs no row of its own (TKL16, RS4)."""
+    graph = with_turntable()
+    m = str(TABLE_MODULE)
+    joint = GraphNode(id=f"{m}:n6", type=NodeType.JOINT, at=(1150, 400))
+    pieces = []
+    for p in graph.graph.pieces:
+        if p.id == f"{m}:s2":
+            pieces += [
+                p.model_copy(
+                    update={
+                        "end": joint.id,
+                        "segments": [LineSegment(start=(900, 400), end=(1150, 400))],
+                    }
+                ),
+                GraphPiece(
+                    id=f"{m}:s5",
+                    start=joint.id,
+                    end=p.end,
+                    segments=[LineSegment(start=(1150, 400), end=(1400, 400))],
+                ),
+            ]
+        else:
+            pieces.append(p)
+    split = graph.model_copy(
+        update={
+            "graph": graph.graph.model_copy(
+                update={"nodes": [*graph.graph.nodes, joint], "pieces": pieces}
+            )
+        }
+    )
+    whole = lay_out(rita.model_of(rita.drawing_of(confirmed(fran_cad.proposal(graph, "e", "E")))))
+    station = rita.model_of(rita.drawing_of(confirmed(fran_cad.proposal(split, "e", "E"))))
+    panel = lay_out(station)
+    assert [t.node for t in panel.tables] == ["Vändskivan"]
+    assert (panel.width, panel.height) == (whole.width, whole.height)
+    lines = {line.piece: line for line in panel.lines}
+    assert lines[f"{m}:s2"].free and lines[f"{m}:s5"].free
+    assert lines[f"{m}:s2"].cells[-1] == lines[f"{m}:s5"].cells[0], "one ray, piece after piece"
+    assert (
+        lines[f"{m}:s5"].cells[-1]
+        == {line.piece: line for line in whole.lines}[f"{m}:s2"].cells[-1]
+    )
+    routes = {(a, b) for (_, a, b) in (r.key for r in derive(station))}
+    assert ("Väst 1", "Stoppbock 2") in routes and ("Vändskivan", "Stoppbock 1") in routes

@@ -223,7 +223,8 @@ class Shape:
     owner: dict[str, int]
     """Each placed node: the strand whose row it is on."""
     stall: dict[str, float]
-    """The turntable's stall tracks, drawn as rays: piece and angle in degrees."""
+    """The turntable's stall tracks, drawn as rays: each of their pieces and the angle in
+    degrees."""
     real: dict[str, Point]
     """Each node's point in the drawing, where the model has a usable geometry."""
     geometry: bool
@@ -237,6 +238,9 @@ class Shape:
     """Which nodes lie west of which: set once the strands are made."""
     held: set[str] = field(default_factory=set)
     """Soft nodes that hold a track on its row, as its signals would."""
+    rays: dict[str, list[str]] = field(default_factory=dict)
+    """A stall track that runs on through joints: its piece at the turntable, and the pieces
+    after it out to its end, all drawn on the same ray."""
 
     def shape_of(self, piece: str) -> list[Point]:
         """A piece's shape in the drawing, if it can be trusted for the order."""
@@ -441,21 +445,24 @@ def shape(model: StationModel) -> Shape:
     graph = Graph(model)
     real, usable, trusted = _node_points(graph)
     eastward = _orient(graph, real)
-    degree = {n: len(ps) for n, ps in graph.touching.items()}
 
-    # The turntable's tracks: stalls that end there are rays; the others reach the station.
+    # The turntable's tracks: stalls that end there are rays, also when they run on through
+    # joints to their end; the others reach the station.
     stall: dict[str, float] = {}
+    rays: dict[str, list[str]] = {}
     carrier: dict[str, str] = {}
     approaches: dict[str, list[tuple[str, float]]] = {}
     for table in model.turntables:
         found = []
         for track in table.tracks:
-            piece = graph.pieces.get(track.piece)
-            if piece is None:
+            if track.piece not in graph.pieces:
                 continue
-            other = piece.end if piece.start == table.node else piece.start
-            if degree.get(other, 0) == 1:
-                stall[track.piece] = track.angle
+            run = _stall_run(graph, table.node, track.piece)
+            if run is not None:
+                for piece in run:
+                    stall[piece] = track.angle
+                if len(run) > 1:
+                    rays[track.piece] = run[1:]
             else:
                 found.append((track.piece, track.angle))
         approaches[table.node] = found
@@ -586,6 +593,7 @@ def shape(model: StationModel) -> Shape:
         tables,
         trusted=trusted,
         held=held,
+        rays=rays,
     )
     if usable:
         for strand in strands:
@@ -596,7 +604,8 @@ def shape(model: StationModel) -> Shape:
                     p[0]
                     for ray in graph.touching.get(middle, [])
                     if ray in stall
-                    for p in graph.pieces[ray].geometry
+                    for piece in (ray, *rays.get(ray, []))
+                    for p in graph.pieces[piece].geometry
                 ]
                 centre = real.get(middle)
                 if centre is not None:
@@ -604,6 +613,26 @@ def shape(model: StationModel) -> Shape:
             if xs:
                 made.extent[strand.id] = (min(xs), max(xs))
     return made
+
+
+def _stall_run(graph: Graph, table: str, piece: str) -> list[str] | None:
+    """A turntable's track out to its end, over joints where nothing else meets: its pieces
+    from the turntable, or None when it reaches the station."""
+    run = [piece]
+    here = table
+    while True:
+        p = graph.pieces[run[-1]]
+        here = p.end if p.start == here else p.start
+        touching = [t for t in graph.touching.get(here, []) if t in graph.pieces]
+        if len(touching) == 1:
+            return run
+        kind = graph.node_type.get(here)
+        if len(touching) != 2 or here in graph.switch_at or (kind is not None and kind not in SOFT):
+            return None
+        after = touching[0] if touching[1] == run[-1] else touching[1]
+        if after in run:
+            return None
+        run.append(after)
 
 
 def _between(graph: Graph, strand: Strand, switches: bool = True) -> bool:
@@ -1825,14 +1854,21 @@ def _paths(layout: _Layout) -> dict[str, list[Cell]]:
                 continue
             angle = math.radians(track.angle)
             dx, dy = math.cos(angle), -math.sin(angle)
-            rim = (centre[0] + dx * TABLE_RIM, centre[1] + dy * TABLE_RIM)
-            end = (centre[0] + dx * TABLE_RAY, centre[1] + dy * TABLE_RAY)
-            ray = graph.pieces[track.piece]
-            rim = (round(rim[0], 3), round(rim[1], 3))
-            end = (round(end[0], 3), round(end[1], 3))
-            paths[track.piece] = [rim, end] if ray.start == table.node else [end, rim]
-            other = ray.end if ray.start == table.node else ray.start
-            cells[other] = end
+            run = [track.piece, *shape.rays.get(track.piece, [])]
+            # The ray from the rim out, shared evenly by the pieces of the stall track.
+            reach = [
+                TABLE_RIM + (TABLE_RAY - TABLE_RIM) * k / len(run) for k in range(len(run) + 1)
+            ]
+            here = table.node
+            for k, piece in enumerate(run):
+                near, far = (
+                    (round(centre[0] + dx * r, 3), round(centre[1] + dy * r, 3))
+                    for r in (reach[k], reach[k + 1])
+                )
+                ray = graph.pieces[piece]
+                paths[piece] = [near, far] if ray.start == here else [far, near]
+                here = ray.end if ray.start == here else ray.start
+                cells[here] = far
     layout.cells = cells
     layout.paths = paths
     return paths
