@@ -100,7 +100,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "A",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n2",
@@ -110,7 +111,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "A",
-      "track": 2
+      "track": 2,
+      "diameter": null
      },
      {
       "id": "n3",
@@ -120,7 +122,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n4",
@@ -130,7 +133,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n5",
@@ -140,7 +144,8 @@ export const ANYRAIL: AnyRailImport = {
        226.541
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n6",
@@ -150,7 +155,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n7",
@@ -160,7 +166,8 @@ export const ANYRAIL: AnyRailImport = {
        450.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n8",
@@ -170,7 +177,8 @@ export const ANYRAIL: AnyRailImport = {
        134.881
       ],
       "gable": "B",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n9",
@@ -180,7 +188,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "B",
-      "track": 2
+      "track": 2,
+      "diameter": null
      },
      {
       "id": "n10",
@@ -190,7 +199,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "B",
-      "track": 3
+      "track": 3,
+      "diameter": null
      },
      {
       "id": "n11",
@@ -200,7 +210,8 @@ export const ANYRAIL: AnyRailImport = {
        450.0
       ],
       "gable": "B",
-      "track": 4
+      "track": 4,
+      "diameter": null
      }
     ],
     "pieces": [
@@ -775,7 +786,8 @@ export const ANYRAIL: AnyRailImport = {
        134.881
       ],
       "gable": "A",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n2",
@@ -785,7 +797,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "A",
-      "track": 2
+      "track": 2,
+      "diameter": null
      },
      {
       "id": "n3",
@@ -795,7 +808,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "A",
-      "track": 3
+      "track": 3,
+      "diameter": null
      },
      {
       "id": "n4",
@@ -805,7 +819,8 @@ export const ANYRAIL: AnyRailImport = {
        110.459
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n5",
@@ -815,7 +830,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n6",
@@ -825,7 +841,8 @@ export const ANYRAIL: AnyRailImport = {
        80.918
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n7",
@@ -835,7 +852,8 @@ export const ANYRAIL: AnyRailImport = {
        80.918
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n8",
@@ -845,7 +863,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "B",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n9",
@@ -855,7 +874,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "B",
-      "track": 2
+      "track": 2,
+      "diameter": null
      }
     ],
     "pieces": [
@@ -1087,7 +1107,8 @@ export const ANYRAIL: AnyRailImport = {
        100.0
       ],
       "gable": "A",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n2",
@@ -1097,7 +1118,8 @@ export const ANYRAIL: AnyRailImport = {
        100.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      }
     ],
     "pieces": [
@@ -1201,7 +1223,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "A",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n2",
@@ -1211,7 +1234,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "A",
-      "track": 2
+      "track": 2,
+      "diameter": null
      },
      {
       "id": "n3",
@@ -1221,7 +1245,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n4",
@@ -1231,7 +1256,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n5",
@@ -1241,7 +1267,8 @@ export const ANYRAIL: AnyRailImport = {
        169.541
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n6",
@@ -1251,7 +1278,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n7",
@@ -1261,7 +1289,8 @@ export const ANYRAIL: AnyRailImport = {
        225.072
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n8",
@@ -1271,7 +1300,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n9",
@@ -1281,7 +1311,8 @@ export const ANYRAIL: AnyRailImport = {
        300.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n10",
@@ -1291,7 +1322,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "B",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n11",
@@ -1301,7 +1333,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "B",
-      "track": 2
+      "track": 2,
+      "diameter": null
      }
     ],
     "pieces": [
@@ -1823,7 +1856,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "A",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n2",
@@ -1833,7 +1867,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "A",
-      "track": 2
+      "track": 2,
+      "diameter": null
      },
      {
       "id": "n3",
@@ -1843,7 +1878,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "B",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n4",
@@ -1853,7 +1889,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "B",
-      "track": 2
+      "track": 2,
+      "diameter": null
      }
     ],
     "pieces": [
@@ -1978,7 +2015,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": "A",
-      "track": 1
+      "track": 1,
+      "diameter": null
      },
      {
       "id": "n2",
@@ -1988,7 +2026,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": "A",
-      "track": 2
+      "track": 2,
+      "diameter": null
      },
      {
       "id": "n3",
@@ -1998,7 +2037,8 @@ export const ANYRAIL: AnyRailImport = {
        140.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      },
      {
       "id": "n4",
@@ -2008,7 +2048,8 @@ export const ANYRAIL: AnyRailImport = {
        197.0
       ],
       "gable": null,
-      "track": null
+      "track": null,
+      "diameter": null
      }
     ],
     "pieces": [
@@ -2509,7 +2550,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n148",
@@ -2519,7 +2561,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n150",
@@ -2529,7 +2572,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n151",
@@ -2539,7 +2583,8 @@ export const ANYRAIL: AnyRailImport = {
      110.459
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n153",
@@ -2549,7 +2594,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n155",
@@ -2559,7 +2605,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n157",
@@ -2569,7 +2616,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n158",
@@ -2579,7 +2627,8 @@ export const ANYRAIL: AnyRailImport = {
      169.541
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n160",
@@ -2589,7 +2638,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n162",
@@ -2599,7 +2649,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n164",
@@ -2609,7 +2660,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n166",
@@ -2619,7 +2671,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n168",
@@ -2629,7 +2682,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n169",
@@ -2639,7 +2693,8 @@ export const ANYRAIL: AnyRailImport = {
      226.541
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n171",
@@ -2649,7 +2704,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n173",
@@ -2659,7 +2715,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n177",
@@ -2669,7 +2726,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n179",
@@ -2679,7 +2737,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n181",
@@ -2689,7 +2748,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n185",
@@ -2699,7 +2759,8 @@ export const ANYRAIL: AnyRailImport = {
      450.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n187",
@@ -2709,7 +2770,8 @@ export const ANYRAIL: AnyRailImport = {
      450.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n189",
@@ -2719,7 +2781,8 @@ export const ANYRAIL: AnyRailImport = {
      450.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n191",
@@ -2729,7 +2792,8 @@ export const ANYRAIL: AnyRailImport = {
      80.918
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n193",
@@ -2739,7 +2803,8 @@ export const ANYRAIL: AnyRailImport = {
      80.918
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n195",
@@ -2749,7 +2814,8 @@ export const ANYRAIL: AnyRailImport = {
      225.072
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n197",
@@ -2759,7 +2825,8 @@ export const ANYRAIL: AnyRailImport = {
      300.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n200",
@@ -2769,7 +2836,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n202",
@@ -2779,7 +2847,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n203",
@@ -2789,7 +2858,8 @@ export const ANYRAIL: AnyRailImport = {
      140.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n204",
@@ -2799,7 +2869,8 @@ export const ANYRAIL: AnyRailImport = {
      134.881
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    },
    {
     "id": "n205",
@@ -2809,7 +2880,8 @@ export const ANYRAIL: AnyRailImport = {
      197.0
     ],
     "gable": null,
-    "track": null
+    "track": null,
+    "diameter": null
    }
   ],
   "pieces": [

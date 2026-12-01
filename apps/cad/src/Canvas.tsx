@@ -4,7 +4,7 @@
 // module page. The canvas only proposes operations; CAD applies them and draws the result.
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CheckItem, DrawingView, EditOp, SwitchInfo } from "./api";
-import { f, kantOne, outline, pathOf, poly, turnDegrees, turner } from "./Drawing";
+import { f, kantOne, outline, pathOf, poly, turnDegrees, turner, Vandskiva } from "./Drawing";
 import { drawnSwitchRadius, markerWord, op, segsOf, snap, type Snap, type Tool } from "./editor";
 import { PhotoImage } from "./Foto";
 import { arcThrough, furthestFromChord, gableLine, mmText, onGable, projectPath, fromA, type Point, type Seg } from "./geometry";
@@ -313,6 +313,11 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
             ? (graph.nodes ?? [])
                 .filter((n) => n.type === "buffer_stop")
                 .map((n) => <circle key={n.id} className="cad-stoppbock" cx={n.at[0]} cy={n.at[1]} r={unit * 0.9} />)
+            : null}
+          {layers.tracks
+            ? (graph.nodes ?? [])
+                .filter((n) => n.type === "turntable" && n.diameter)
+                .map((n) => <Vandskiva key={n.id} id={n.id} at={n.at as Point} radius={(n.diameter ?? 0) / 2} unit={unit} />)
             : null}
           {layers.gables ? (
             <g className="cad-gavelmatt" fontSize={unit * 2.4}>

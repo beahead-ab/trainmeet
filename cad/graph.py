@@ -188,7 +188,15 @@ def _sweep(arc: ArcSegment) -> float:
 
 
 def track_length(graph: TrackGraph) -> float:
-    return sum(segment_length(s) for piece in graph.pieces for s in piece.segments)
+    """The track on the module, mm: a turntable's bridge is not counted, though each radial
+    track runs on over it to the centre."""
+    tables = {n.id: n.diameter / 2 for n in graph.nodes if n.diameter is not None}
+    total = 0.0
+    for piece in graph.pieces:
+        length = sum(segment_length(s) for s in piece.segments)
+        bridge = sum(tables.get(end, 0.0) for end in (piece.start, piece.end))
+        total += max(0.0, length - bridge)
+    return total
 
 
 def sample(segment: Segment, step: float = SAMPLE_STEP) -> list[Point]:

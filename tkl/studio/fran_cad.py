@@ -13,6 +13,10 @@ Studio knows the rules (the border between CAD and Studio, TKL10):
   Signals, boundaries and routes are Studio's to add and work out (CAD-09).
 - A switch is the model's switch with its legs, and its number if it is free; a crossing gets
   its two ways through. A track's number in CAD makes a station track.
+- A turntable is the model's turntable at CAD's node, named Vändskivan (Vändskiva 1, 2 … from
+  the west when there are more), with CAD's diameter and a track for each radial track, at the
+  angle it leaves the centre, counterclockwise from east (RS4). CAD's radial tracks run on over
+  the bridge to the centre, so every one ends at the turntable's node.
 - Everything carries the origin assumed, not confirmed, with the note FROM_CAD: yellow in Rita
   until the owner confirms it, and Använd ritningen is refused until then. CAD never makes a
   station (TKL8, CAD-15).
@@ -53,6 +57,8 @@ from contracts.station_model import (
     SwitchPath,
     SwitchType,
     TrackPiece,
+    Turntable,
+    TurntableTrack,
 )
 from contracts.tkl import TklCadDiff, TklCadPiece
 from tkl.studio.rita import FROM_CAD
@@ -163,6 +169,33 @@ def _ways(node: str, pieces: Sequence[TrackPiece]) -> list[SwitchPath]:
     return ways
 
 
+def _angle(node: str, piece: TrackPiece) -> float | None:
+    """The angle a turntable's track leaves its centre at, in degrees counterclockwise from
+    east on the screen (y down), as the station model has it (TurntableTrack)."""
+    if len(piece.geometry) < 2:
+        return None
+    at, far = (
+        (piece.geometry[0], piece.geometry[1])
+        if piece.start == node
+        else (piece.geometry[-1], piece.geometry[-2])
+    )
+    if math.dist(at, far) < 1e-6:
+        return None
+    return round(math.degrees(math.atan2(-(far[1] - at[1]), far[0] - at[0])) % 360, 1) % 360
+
+
+def _tracks(node: str, pieces: Sequence[TrackPiece]) -> list[TurntableTrack]:
+    """A turntable's tracks: each piece at its node, at the angle it leaves the centre."""
+    found: list[TurntableTrack] = []
+    for p in pieces:
+        if node not in (p.start, p.end):
+            continue
+        angle = _angle(node, p)
+        if angle is not None:
+            found.append(TurntableTrack(piece=p.id, angle=angle))
+    return found
+
+
 def _free(taken: Iterable[str], pattern: Callable[[int], str]) -> Iterator[str]:
     used = set(taken)
     for k in itertools.count(1):
@@ -191,7 +224,12 @@ def proposal(studio: StudioGraph, station_id: str, name: str) -> StationModel:
             kinds[n.id] = (
                 NodeType.LINE_EXIT if n.type == NodeType.MODULE_JOINT else NodeType.BUFFER_STOP
             )
-        elif n.type in (NodeType.SWITCH, NodeType.CROSSING, NodeType.BUFFER_STOP):
+        elif n.type in (
+            NodeType.SWITCH,
+            NodeType.CROSSING,
+            NodeType.BUFFER_STOP,
+            NodeType.TURNTABLE,
+        ):
             kinds[n.id] = n.type
         elif n.type == NodeType.MODULE_JOINT:
             kinds[n.id] = NodeType.MODULE_JOINT
@@ -200,6 +238,11 @@ def proposal(studio: StudioGraph, station_id: str, name: str) -> StationModel:
     # A buffer stop is named as Rita names one: Stoppbock 1 … from the west.
     stops = sorted((n for n, k in kinds.items() if k == NodeType.BUFFER_STOP), key=lambda n: at[n])
     rename = {old: f"Stoppbock {k + 1}" for k, old in enumerate(stops)}
+    # A turntable is Vändskivan, or Vändskiva 1, 2 … from the west when there are more.
+    tables = sorted((n for n, k in kinds.items() if k == NodeType.TURNTABLE), key=lambda n: at[n])
+    for k, old in enumerate(tables):
+        rename[old] = "Vändskivan" if len(tables) == 1 else f"Vändskiva {k + 1}"
+    diameters = {n.id: n.diameter for n in graph.nodes}
 
     def node(ident: str) -> str:
         return rename.get(ident, ident)
@@ -261,6 +304,16 @@ def proposal(studio: StudioGraph, station_id: str, name: str) -> StationModel:
     for p in pieces:
         if p.track:
             tracks[p.track].append(p.id)
+    turntables = [
+        Turntable(
+            id=node(t),
+            node=node(t),
+            diameter=diameters.get(t),
+            tracks=_tracks(node(t), pieces),
+            origin=_origin(t),
+        )
+        for t in tables
+    ]
     return StationModel(
         station_id=station_id,
         name=name,
@@ -277,6 +330,7 @@ def proposal(studio: StudioGraph, station_id: str, name: str) -> StationModel:
             StationTrack(id=t, label=f"Spår {t}", pieces=ids) for t, ids in tracks.items()
         ],
         line_exits=exits,
+        turntables=turntables,
     )
 
 
@@ -626,8 +680,28 @@ def reimport(
         f.model_copy(update={"pieces": [p for p in f.pieces if p in piece_ids]})
         for f in old.functions
     ]
-    turntables = [t for t in old.turntables if t.node in node_ids]
-    changed = bool(added or removed)
+    # A turntable keeps the station's name for it and gets CAD's diameter; its tracks are the
+    # pieces at its node now, the owner's splits and own tracks there too.
+    fresh_tables = {t.node: t for t in fresh.turntables}
+    turntables: list[Turntable] = []
+    for table in old.turntables:
+        if table.node not in node_ids:
+            if not from_cad(table.origin):
+                lost.append(f"Vändskivan {table.id}")
+            continue
+        made = fresh_tables.pop(table.node, None)
+        update: dict[str, object] = {"tracks": _tracks(table.node, pieces)}
+        if made is not None:
+            update["diameter"] = made.diameter
+        turntables.append(table.model_copy(update=update))
+    for made in fresh_tables.values():
+        if made.node in node_ids:
+            turntables.append(made.model_copy(update={"tracks": _tracks(made.node, pieces)}))
+
+    def rays(found: Sequence[Turntable]) -> set[tuple[str, tuple[str, ...]]]:
+        return {(t.node, tuple(sorted(x.piece for x in t.tracks))) for t in found}
+
+    changed = bool(added or removed) or rays(turntables) != rays(old.turntables)
     parts_kept = old.parts if not removed and not lost else []
     if old.parts and not parts_kept:
         lost += [f"Delställverket {p.name}" for p in old.parts]

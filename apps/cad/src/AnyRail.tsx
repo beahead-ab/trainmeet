@@ -18,7 +18,7 @@ import {
   SCALES,
   type TrackGraph,
 } from "./api";
-import { pathOf, segsOf } from "./Drawing";
+import { pathOf, segsOf, Vandskiva } from "./Drawing";
 import { anyrailPath, ANYRAIL_PATH, assemblyPath, modulePath, PATHS } from "./routes";
 
 type Point = [number, number];
@@ -126,6 +126,11 @@ export function AnyRailDrawing({ found, chosen, confirmed }: { found: AnyRailImp
       {segsOf(found.graph as unknown as TrackGraph).map((seg, i) => (
         <path key={`s${i}`} className="cad-spar" d={pathOf(seg, same)} strokeWidth={unit * 1.1} />
       ))}
+      {(found.graph?.nodes ?? [])
+        .filter((n) => n.type === "turntable" && n.diameter)
+        .map((n) => (
+          <Vandskiva key={n.id} id={n.id} at={n.at as Point} radius={(n.diameter ?? 0) / 2} unit={unit} />
+        ))}
       {(found.modules ?? []).map((m) => {
         const outline = m.outline as Point[];
         const c: Point = [outline.reduce((s, p) => s + p[0], 0) / outline.length, outline.reduce((s, p) => s + p[1], 0) / outline.length];

@@ -35,6 +35,8 @@ def _end_name(drawing: Drawing, node: str) -> str:
         return f"växel {sw.number}" if sw is not None and sw.number else "en växel"
     if n.type == NodeType.BUFFER_STOP:
         return "stoppbocken"
+    if n.type == NodeType.TURNTABLE:
+        return "vändskivan"
     return "änden"
 
 

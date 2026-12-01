@@ -519,3 +519,79 @@ def test_a_track_drawn_from_the_middle_of_another_makes_a_switch_to_its_end() ->
                 "to": [1100, 270],
             },
         )
+
+
+# --- A turntable (trainmeet-cad-anyrail-import.md, 5) ------------------------------------------
+
+
+def with_turntable() -> Drawing:
+    """A module with a turntable at (700, 350), 250 across, and two radial tracks from its
+    centre: east to a buffer stop and north to another."""
+    shape = Straight(length=1500, width=700)
+    gables = [Gable(end=GableEnd.A, tracks=[]), Gable(end=GableEnd.B, tracks=[])]
+    built = TrackGraph.model_validate(
+        {
+            "nodes": [
+                {"id": "n1", "type": "turntable", "at": [700, 350], "diameter": 250},
+                {"id": "n2", "type": "buffer_stop", "at": [1300, 350]},
+                {"id": "n3", "type": "buffer_stop", "at": [700, 50]},
+            ],
+            "pieces": [
+                {
+                    "id": "s4",
+                    "start": "n1",
+                    "end": "n2",
+                    "segments": [{"kind": "line", "start": [700, 350], "end": [1300, 350]}],
+                },
+                {
+                    "id": "s5",
+                    "start": "n3",
+                    "end": "n1",
+                    "segments": [{"kind": "line", "start": [700, 50], "end": [700, 350]}],
+                },
+            ],
+            "issued": 5,
+        }
+    )
+    return Drawing.of(Scale.H0, shape, gables, built, DrawingState())
+
+
+def test_a_turntable_keeps_its_diameter_and_its_bridge_is_not_track() -> None:
+    d = with_turntable()
+    built = d.graph()
+    table = next(n for n in built.nodes if n.type == NodeType.TURNTABLE)
+    assert table.diameter == 250 and table.at == (700, 350)
+    # Each radial track runs on over the bridge to the centre; the bridge is not counted.
+    assert graph.track_length(built) == pytest.approx((600 - 125) + (300 - 125))
+    assert d.name("n1") == "vändskivan"
+
+
+def test_a_turntable_moves_with_its_tracks_and_a_track_to_it_does_not_move_alone() -> None:
+    d = with_turntable()
+    with pytest.raises(EditError, match="Flytta vändskivan"):
+        apply(d, {"op": "move", "target": "s4", "by": [0, 20]})
+    apply(d, {"op": "move", "target": "n1", "by": [0, 20]})
+    assert d.nodes["n1"].at == (700, 370)
+    assert d.pieces["s4"].segs[0].start == pytest.approx((700, 370))
+    assert d.pieces["s4"].segs[-1].end == pytest.approx((1300, 350))
+    assert d.pieces["s5"].segs[-1].end == pytest.approx((700, 370))
+
+
+def test_a_new_radial_track_is_drawn_to_the_turntables_centre() -> None:
+    d = with_turntable()
+    apply(d, {"op": "line", "start": [200, 600], "end": [700, 350]})
+    assert d.count("n1") == 3
+    assert d.graph().nodes[0].type == NodeType.TURNTABLE
+
+
+def test_deleting_the_turntable_ends_its_tracks_in_buffer_stops_at_the_pit() -> None:
+    d = with_turntable()
+    apply(d, {"op": "delete", "target": "n1"})
+    assert "n1" not in d.nodes and set(d.pieces) == {"s4", "s5"}
+    east, north = d.pieces["s4"], d.pieces["s5"]
+    assert d.nodes[east.start].type == NodeType.BUFFER_STOP
+    assert d.nodes[east.start].at == pytest.approx((825, 350))
+    assert d.nodes[north.end].type == NodeType.BUFFER_STOP
+    assert d.nodes[north.end].at == pytest.approx((700, 225))
+    assert north.segs[-1].end == pytest.approx((700, 225))
+    assert not [c for c in checks.find(d) if c.kind == CheckKind.KINK]

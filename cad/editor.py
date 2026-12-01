@@ -102,6 +102,9 @@ class Node:
     at: Point
     gable: GableEnd | None = None
     track: int | None = None
+    diameter: float | None = None
+    """A turntable's: its pit's diameter, mm. Its radial tracks end at its centre, over the
+    bridge (contracts.cad.CAD_NODE_TYPES)."""
 
 
 @dataclass
@@ -232,7 +235,7 @@ class Drawing:
             photo=state.photo,
         )
         for n in built.nodes:
-            made.nodes[n.id] = Node(n.id, n.type, n.at, n.gable, n.track)
+            made.nodes[n.id] = Node(n.id, n.type, n.at, n.gable, n.track, n.diameter)
         for p in built.pieces:
             made.pieces[p.id] = Piece(
                 p.id,
@@ -269,7 +272,14 @@ class Drawing:
             return TrackGraph(
                 geometry="mm" if self.geometry_kind == "mm" else "schema",
                 nodes=[
-                    GraphNode(id=n.id, type=n.type, at=_r(n.at), gable=n.gable, track=n.track)
+                    GraphNode(
+                        id=n.id,
+                        type=n.type,
+                        at=_r(n.at),
+                        gable=n.gable,
+                        track=n.track,
+                        diameter=n.diameter,
+                    )
                     for n in self.nodes.values()
                 ],
                 pieces=[
@@ -382,6 +392,8 @@ class Drawing:
             n = self.nodes[ident]
             if n.gable is not None and n.track is not None:
                 return f"gavel {n.gable.value} spår {n.track}"
+            if n.type == NodeType.TURNTABLE:
+                return "vändskivan"
             return "änden"
         if ident in self.pieces and self.pieces[ident].track:
             return f"spår {self.pieces[ident].track}"
@@ -425,7 +437,7 @@ class Drawing:
                 raise EditError("En spårbit blev för kort.")
         for n in list(self.nodes.values()):
             count = self.count(n.id)
-            if n.type == NodeType.JOINT and count == 0:
+            if n.type in (NodeType.JOINT, NodeType.TURNTABLE) and count == 0:
                 del self.nodes[n.id]
             elif n.type == NodeType.JOINT and count > 2:
                 raise EditError("Tre spår möts i en punkt utan växel. Lägg en växel i stället.")
@@ -458,7 +470,8 @@ class Drawing:
             return count <= 1
         if n.type == NodeType.MODULE_JOINT:
             return count == 0
-        return False
+        # A new radial track may be drawn to the turntable: to its centre, over the bridge.
+        return n.type == NodeType.TURNTABLE
 
     def snap(self, p: Point, avoid: set[str] | None = None) -> str | None:
         found = [
@@ -757,6 +770,8 @@ class Drawing:
             for end in (p.start, p.end):
                 if self.nodes[end].type == NodeType.SWITCH:
                     raise EditError("Spårbiten sitter i en växel. Flytta växeln i stället.")
+                if self.nodes[end].type == NodeType.TURNTABLE:
+                    raise EditError("Spårbiten går till vändskivan. Flytta vändskivan i stället.")
             moves = {end: curves.add(self.nodes[end].at, op.by) for end in (p.start, p.end)}
             for end, to in moves.items():
                 n = self.nodes[end]
@@ -1035,6 +1050,8 @@ class Drawing:
                 self._remove_switch(found)
             elif n.type == NodeType.MODULE_JOINT:
                 raise EditError("Gavelns spår ändras i måtten, under Ändra måtten.")
+            elif n.type == NodeType.TURNTABLE:
+                self._remove_turntable(n)
             else:
                 for piece in self.on(target):
                     self._delete(Delete(target=piece))
@@ -1050,6 +1067,26 @@ class Drawing:
             n = self.nodes.get(end)
             if n is not None and n.type == NodeType.BUFFER_STOP and self.count(end) == 0:
                 del self.nodes[end]
+
+    def _remove_turntable(self, table: Node) -> None:
+        """The turntable gone: each of its radial tracks ends in a buffer stop at the pit's edge,
+        where it ran on over the bridge; one shorter than that goes with it."""
+        radius = (table.diameter or 0.0) / 2
+        for piece_id in self.on(table.id):
+            p = self.pieces[piece_id]
+            outward = self.away(piece_id, table.id)
+            if curves.path_length(outward) - radius < MIN_LENGTH:
+                self._remove_piece(piece_id)
+                continue
+            rest = curves.split_path(outward, radius)[1] if radius >= 0.5 else outward
+            stop = Node(self.new_id("n"), NodeType.BUFFER_STOP, _r(rest[0].start))
+            self.nodes[stop.id] = stop
+            if p.start == table.id:
+                p.segs, p.start = rest, stop.id
+            else:
+                p.segs, p.end = curves.reverse_path(rest), stop.id
+            self.lines.pop(piece_id, None)
+        self.nodes.pop(table.id, None)
 
     def _remove_switch(self, sw: Switch) -> None:
         """The switch gone: its diverging leg removed and its through pieces one again."""

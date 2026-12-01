@@ -172,7 +172,7 @@
     },
     "GraphNode": {
       "additionalProperties": true,
-      "description": "Nod: where pieces meet or end. A track at a gable is a module joint with its gable and\nits track number there.",
+      "description": "Nod: where pieces meet or end. A track at a gable is a module joint with its gable and\nits track number there. A turntable is a node at its pit's centre with the pit's diameter:\nits radial tracks end there, over the bridge.",
       "properties": {
         "id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -221,6 +221,21 @@
           "default": null,
           "description": "Spår n i gaveln.",
           "title": "Track"
+        },
+        "diameter": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 20000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vändskivans diameter, mm.",
+          "title": "Diameter"
         }
       },
       "required": [
@@ -945,7 +960,7 @@
     },
     "TrackGraph": {
       "additionalProperties": true,
-      "description": "Spårgraf: what CAD sends to Studio (CAD-10). Ids are never changed when the module is\nredrawn, and never used again for something else (CAD-20). geometry is \"mm\" for a module's\nreal geometry; a drawing read by the photo chain for Studio gives \"schema\" (bildkedjan, 21),\nin the drawing's own coordinates with y down, with its labels and its symbols, and line exits\nand buffer stops at the tracks' ends. The same format goes both ways to Studio.\ncomplete is false while the tracks between the gables are unknown: a module from measures\nwhose gables differ waits for its photo or its drawing.",
+      "description": "Spårgraf: what CAD sends to Studio (CAD-10). Ids are never changed when the module is\nredrawn, and never used again for something else (CAD-20). geometry is \"mm\" for a module's\nreal geometry; a drawing read by the photo chain for Studio gives \"schema\" (bildkedjan, 21),\nin the drawing's own coordinates with y down, with its labels and its symbols, and line exits\nand buffer stops at the tracks' ends. The same format goes both ways to Studio.\ncomplete is false while the tracks between the gables are unknown: a module from measures\nwhose gables differ waits for its photo or its drawing. A module's turntable is a node at the\npit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).",
       "properties": {
         "geometry": {
           "default": "mm",

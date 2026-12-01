@@ -18,7 +18,7 @@ from contracts.cad import (
 )
 from contracts.station_model import NodeType, Signal, SignalType, StationModel
 from contracts.tkl import TklDrawingState
-from tkl.standard import problems
+from tkl.standard import derive, lay_out, problems
 from tkl.studio import fran_cad, rita
 
 EXAMPLE = (
@@ -191,3 +191,162 @@ def test_the_first_import_over_a_drawn_station_replaces_it() -> None:
     model, diff = fran_cad.reimport(drawn, fran_cad.proposal(graph, "exb", "Exempelby"), graph)
     assert diff.first and not diff.replaced and len(diff.added) == len(graph.graph.pieces)
     assert model.pieces[0].origin is not None
+
+
+# --- a turntable from CAD (#91, rule 7 in the AnyRail import, RS4) ------------------------------
+
+TABLE_MODULE = UUID("3c4d5e6f-7081-4a92-8b3c-4d5e6f708192")
+
+
+def with_turntable(stalls: int = 2) -> StudioGraph:
+    """A module with a line exit west, the track in to a turntable 250 mm across, and its stalls
+    east and north as CAD sends them: every radial track runs on over the bridge to the centre."""
+    m = str(TABLE_MODULE)
+    nodes = [
+        GraphNode(id=f"{m}:n1", type=NodeType.MODULE_JOINT, at=(0, 400), gable=GableEnd.A, track=1),
+        GraphNode(id=f"{m}:n2", type=NodeType.TURNTABLE, at=(900, 400), diameter=250),
+        GraphNode(id=f"{m}:n3", type=NodeType.JOINT, at=(1400, 400)),
+        GraphNode(id=f"{m}:n4", type=NodeType.JOINT, at=(900, 50)),
+        GraphNode(id=f"{m}:n5", type=NodeType.JOINT, at=(1250, 50)),
+    ]
+    rays = [
+        (f"{m}:s1", f"{m}:n1", f"{m}:n2", (0.0, 400.0), (900.0, 400.0)),
+        (f"{m}:s2", f"{m}:n2", f"{m}:n3", (900.0, 400.0), (1400.0, 400.0)),
+        (f"{m}:s3", f"{m}:n2", f"{m}:n4", (900.0, 400.0), (900.0, 50.0)),
+        (f"{m}:s4", f"{m}:n2", f"{m}:n5", (900.0, 400.0), (1250.0, 50.0)),
+    ][: 1 + stalls]
+    pieces = [
+        GraphPiece(
+            id=i,
+            start=a,
+            end=b,
+            segments=[LineSegment(start=p, end=q)],
+            track="1" if i.endswith(":s1") else None,
+        )
+        for i, a, b, p, q in rays
+    ]
+    used = {e for p in pieces for e in (p.start, p.end)}
+    example = before()
+    return StudioGraph(
+        source=example.source.model_copy(
+            update={
+                "modules": [
+                    StudioModule(id=TABLE_MODULE, number="M-007", name="Lokstall", version=1)
+                ]
+            }
+        ),
+        graph=example.graph.model_copy(
+            update={"nodes": [n for n in nodes if n.id in used], "pieces": pieces, "switches": []}
+        ),
+    )
+
+
+def test_a_turntable_from_cad_has_a_track_for_each_ray_at_its_angle() -> None:
+    graph = with_turntable()
+    model = fran_cad.proposal(graph, "exb", "Exempelby")
+    m = str(TABLE_MODULE)
+    assert {n.id: n.type for n in model.nodes}["Vändskivan"] == NodeType.TURNTABLE
+    [table] = model.turntables
+    assert (table.id, table.node, table.diameter) == ("Vändskivan", "Vändskivan", 250)
+    assert {t.piece: t.angle for t in table.tracks} == {
+        f"{m}:s1": 180.0,
+        f"{m}:s2": 0.0,
+        f"{m}:s3": 90.0,
+    }
+    assert table.origin is not None and table.origin.note == rita.FROM_CAD
+    assert [e.id for e in model.line_exits] == ["Väst 1"]
+    assert sorted(n.id for n in model.nodes if n.type == NodeType.BUFFER_STOP) == [
+        "Stoppbock 1",
+        "Stoppbock 2",
+    ]
+    station = rita.model_of(rita.drawing_of(confirmed(model)))
+    assert problems(station) == []
+    assert [t.node for t in station.turntables] == ["Vändskivan"]
+    # The panel has the turntable, at its real centre and with its real size.
+    panel = lay_out(station)
+    [laid] = panel.tables
+    assert laid.node == "Vändskivan" and laid.real == (900, 400) and laid.real_radius == 125
+    # Routes go over it as over any turntable (RS4): straight on to the stall opposite, with the
+    # bridge turned to the track it is entered from, and to the other stall from the bridge.
+    found = {(a, b): r.turntable for (_, a, b), r in ((r.key, r) for r in derive(station))}
+    assert found == {
+        ("Väst 1", "Vändskivan"): f"{m}:s1",
+        ("Väst 1", "Stoppbock 2"): f"{m}:s1",
+        ("Vändskivan", "Väst 1"): f"{m}:s1",
+        ("Vändskivan", "Stoppbock 1"): f"{m}:s3",
+        ("Vändskivan", "Stoppbock 2"): f"{m}:s2",
+        ("Stoppbock 1", "Vändskivan"): f"{m}:s3",
+        ("Stoppbock 2", "Vändskivan"): f"{m}:s2",
+        ("Stoppbock 2", "Väst 1"): f"{m}:s2",
+    }
+
+
+def test_a_reimport_keeps_the_turntable_and_gives_it_the_new_ray() -> None:
+    graph = with_turntable(stalls=2)
+    proposed = rita.drawing_of(confirmed(fran_cad.proposal(graph, "exb", "Exempelby")))
+    # Taken into use with the engine's panel, the turntable on it.
+    first = rita.model_of(proposed.model_copy(update={"proposal": False}))
+    assert first.panel is not None and first.panel.turntable is not None
+    assert first.panel.turntable.node == "Vändskivan"
+    same, diff = fran_cad.reimport(first, fran_cad.proposal(graph, "exb", "Exempelby"), graph)
+    assert diff.added == diff.removed == diff.moved == [] and diff.lost == []
+    assert diff.panel and same.panel == first.panel
+    assert same.turntables == first.turntables
+    m = str(TABLE_MODULE)
+    wider = with_turntable(stalls=3)
+    merged, diff = fran_cad.reimport(first, fran_cad.proposal(wider, "exb", "Exempelby"), wider)
+    assert [p.text for p in diff.added] == ["M-007 Lokstall · spårbit s4"]
+    assert diff.lost == [] and diff.panel is False
+    [table] = merged.turntables
+    assert table.diameter == 250
+    assert {t.piece: t.angle for t in table.tracks} == {
+        f"{m}:s1": 180.0,
+        f"{m}:s2": 0.0,
+        f"{m}:s3": 90.0,
+        f"{m}:s4": 45.0,
+    }
+    assert problems(rita.model_of(rita.drawing_of(confirmed(merged)))) == []
+
+
+def test_an_import_from_before_the_turntable_gets_it_on_the_next_import() -> None:
+    """Before #91 the radial tracks ended at the pit as buffer stops: the next import makes
+    them the turntable's tracks, and the pieces that ran to the pit are moved."""
+    graph = with_turntable()
+    m = str(TABLE_MODULE)
+    pit = [
+        GraphNode(id=f"{m}:p{k}", type=NodeType.JOINT, at=at)
+        for k, at in enumerate([(775.0, 400.0), (1025.0, 400.0), (900.0, 275.0)])
+    ]
+    shorter = {
+        f"{m}:s1": (f"{m}:n1", pit[0].id, (0.0, 400.0), (775.0, 400.0)),
+        f"{m}:s2": (pit[1].id, f"{m}:n3", (1025.0, 400.0), (1400.0, 400.0)),
+        f"{m}:s3": (pit[2].id, f"{m}:n4", (900.0, 275.0), (900.0, 50.0)),
+    }
+    old_graph = graph.model_copy(
+        update={
+            "graph": graph.graph.model_copy(
+                update={
+                    "nodes": [n for n in graph.graph.nodes if n.type != NodeType.TURNTABLE] + pit,
+                    "pieces": [
+                        GraphPiece(
+                            id=i,
+                            start=a,
+                            end=b,
+                            segments=[LineSegment(start=p, end=q)],
+                            track="1" if i.endswith(":s1") else None,
+                        )
+                        for i, (a, b, p, q) in shorter.items()
+                    ],
+                }
+            )
+        }
+    )
+    old = rita.model_of(
+        rita.drawing_of(confirmed(fran_cad.proposal(old_graph, "exb", "Exempelby")))
+    )
+    assert old.turntables == []
+    merged, diff = fran_cad.reimport(old, fran_cad.proposal(graph, "exb", "Exempelby"), graph)
+    assert len(diff.moved) == 3 and diff.added == diff.removed == []
+    assert [t.node for t in merged.turntables] == ["Vändskivan"]
+    assert sorted(t.angle for t in merged.turntables[0].tracks) == [0.0, 90.0, 180.0]
+    assert problems(rita.model_of(rita.drawing_of(confirmed(merged)))) == []

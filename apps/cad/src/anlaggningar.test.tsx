@@ -53,9 +53,9 @@ const ASSEMBLY: Assembly = {
   graph: {
     geometry: "mm",
     nodes: [
-      { id: `${ONE}:n1`, type: "module_joint", at: [0, 140], gable: "A", track: 1 },
-      { id: `${ONE}:n2`, type: "module_joint", at: [1500, 140], gable: "B", track: 1 },
-      { id: `${TWO}:n2`, type: "module_joint", at: [3000, 140], gable: "B", track: 1 },
+      { id: `${ONE}:n1`, type: "module_joint", at: [0, 140], gable: "A", track: 1, diameter: null },
+      { id: `${ONE}:n2`, type: "module_joint", at: [1500, 140], gable: "B", track: 1, diameter: null },
+      { id: `${TWO}:n2`, type: "module_joint", at: [3000, 140], gable: "B", track: 1, diameter: null },
     ],
     pieces: [
       { id: `${ONE}:s3`, start: `${ONE}:n1`, end: `${ONE}:n2`, segments: [{ kind: "line", start: [0, 140], end: [1500, 140] }], track: null, origin: null },

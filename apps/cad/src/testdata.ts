@@ -35,11 +35,11 @@ export const STATION: Module = {
   graph: {
     geometry: "mm",
     nodes: [
-      { id: "n1", type: "module_joint", at: [0, 330], gable: "A", track: 1 },
-      { id: "n2", type: "module_joint", at: [0, 380], gable: "A", track: 2 },
-      { id: "n3", type: "module_joint", at: [1500, 245], gable: "B", track: 1 },
-      { id: "n4", type: "module_joint", at: [1500, 295], gable: "B", track: 2 },
-      { id: "n5", type: "module_joint", at: [1500, 345], gable: "B", track: 3 },
+      { id: "n1", type: "module_joint", at: [0, 330], gable: "A", track: 1, diameter: null },
+      { id: "n2", type: "module_joint", at: [0, 380], gable: "A", track: 2, diameter: null },
+      { id: "n3", type: "module_joint", at: [1500, 245], gable: "B", track: 1, diameter: null },
+      { id: "n4", type: "module_joint", at: [1500, 295], gable: "B", track: 2, diameter: null },
+      { id: "n5", type: "module_joint", at: [1500, 345], gable: "B", track: 3, diameter: null },
     ],
     pieces: [],
     switches: [],
@@ -88,10 +88,10 @@ export const CURVE: Module = {
   graph: {
     geometry: "mm",
     nodes: [
-      { id: "n1", type: "module_joint", at: [0, 200], gable: "A", track: 1 },
-      { id: "n2", type: "module_joint", at: [0, 250], gable: "A", track: 2 },
-      { id: "n3", type: "module_joint", at: [1000, 267.95], gable: "B", track: 1 },
-      { id: "n4", type: "module_joint", at: [975, 274.65], gable: "B", track: 2 },
+      { id: "n1", type: "module_joint", at: [0, 200], gable: "A", track: 1, diameter: null },
+      { id: "n2", type: "module_joint", at: [0, 250], gable: "A", track: 2, diameter: null },
+      { id: "n3", type: "module_joint", at: [1000, 267.95], gable: "B", track: 1, diameter: null },
+      { id: "n4", type: "module_joint", at: [975, 274.65], gable: "B", track: 2, diameter: null },
     ],
     pieces: [
       {
