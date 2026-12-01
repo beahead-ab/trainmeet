@@ -13,7 +13,9 @@ trainmeet-cad-anyrail-import.md applied in order (2. Tolkningsregler, 3. Geometr
    piece between two such corners, the wall, is taken away (rule 7).
 5. A turntable is found on its pit's circles, the thin arcs around one centre. Track wholly in
    the pit through its centre is the bridge and is taken away; a track ending in the pit is a
-   radial track, ending there (rule 7).
+   radial track, ending there (rule 7). Last of all, the radial tracks of a pit meet in one node
+   at its centre, the turntable, each run on over the bridge in a straight line: the bridge
+   turned to a track is that track's end (5. Vad importen ger: the graph has the turntable).
 6. A flex curve tighter than the tight radius is drawn again as an even cubic with AnyRail's own
    end directions and handles a third of the chord (3.2), and the move is reported.
 7. A short flex piece (under the backward length) whose chord points back against its ends'
@@ -33,6 +35,8 @@ trainmeet-cad-anyrail-import.md applied in order (2. Tolkningsregler, 3. Geometr
    ends meeting are an assumed switch: the trunk the leg pointing most away from the other two,
    the straight the straightest), a crossing, or two switches back to back where four ends meet
    (rule 5), set BACK_TO_BACK apart.
+13. Each turntable's radial tracks meet at its centre (5): the turntable's node, with the pit's
+   diameter, read after the switches so that three tracks there are never a switch.
 
 Everything is in the drawing's mm, y down. The order of every loop is fixed by ids and places,
 so the same file with the same measures always gives the same network (AR5).
@@ -98,9 +102,10 @@ class Leg:
 class Node:
     id: int
     at: Point
-    end: Literal["", "loop", "buffer", "pit"] = ""
+    end: Literal["", "loop", "buffer", "pit", "turntable"] = ""
     """A track end the import made: where a loop was taken away (loop, an ordinary track end,
-    AR4), where a corner or a bridge was (buffer), or a radial track at the turntable (pit)."""
+    AR4), where a corner or a bridge was (buffer), or a radial track at the turntable (pit); or
+    the turntable itself, where its radial tracks meet at the pit's centre (turntable)."""
 
 
 @dataclass
@@ -177,6 +182,8 @@ class Network:
     left_out: list[list[Point]] = field(default_factory=list)
     counts: Counts = field(default_factory=Counts)
     pits: list[tuple[Point, float]] = field(default_factory=list)
+    tables: dict[int, float] = field(default_factory=dict)
+    """The turntables: each one's node at its pit's centre, and the pit's diameter in mm."""
     doubled: list[list[Point]] = field(default_factory=list)
     """The tracks drawn twice that were taken away: the kept one is yellow along them."""
     moved: dict[int, float] = field(default_factory=dict)
@@ -226,7 +233,9 @@ class Network:
 
     # --- Changing ------------------------------------------------------------------------
 
-    def new_node(self, at: Point, end: Literal["", "loop", "buffer", "pit"] = "") -> int:
+    def new_node(
+        self, at: Point, end: Literal["", "loop", "buffer", "pit", "turntable"] = ""
+    ) -> int:
         made = self.next_node
         self.next_node += 1
         self.nodes[made] = Node(made, at, end)
@@ -819,6 +828,55 @@ def _pit(net: Network, centre: Point, reach: float, *, joined: bool) -> bool:
         if math.dist(kept.at, centre) <= reach and net.degree(kept.id) == 1:
             kept.end = "pit"
     return found
+
+
+def turntable_nodes(net: Network) -> None:
+    """13: each pit's radial tracks meet in one node at its centre, the turntable. A radial
+    track runs on from its end over the bridge to the centre in a straight line, so that every
+    track at the turntable ends where its node is; the pit's diameter is where the farthest of
+    them ended. A pit no radial track ends in has no turntable."""
+    for centre, reach in net.pits:
+        ends = sorted(
+            n
+            for n, node in net.nodes.items()
+            if node.end == "pit" and net.degree(n) == 1 and math.dist(node.at, centre) <= reach
+        )
+        if not ends:
+            continue
+        diameter = round(2 * max(math.dist(net.nodes[n].at, centre) for n in ends), 0)
+        if diameter < 2 * net.measures.track_width:
+            continue
+        table = net.new_node(centre, "turntable")
+        for n in ends:
+            leg = net.legs[net.on(n)[0]]
+            if net.other(leg.id, n) in ends:
+                continue  # a track from the pit back into it: left as two ends, as drawn
+            at = net.nodes[n].at
+            if math.dist(at, centre) > VERTEX:
+                if leg.a == n:
+                    leg.segs = [Line(centre, at), *leg.segs]
+                else:
+                    leg.segs = [*leg.segs, Line(at, centre)]
+                leg.curve = None
+            elif leg.a == n:
+                leg.segs = curves.reshaped(leg.segs, centre, leg.segs[-1].end)
+            else:
+                leg.segs = curves.reshaped(leg.segs, leg.segs[0].start, centre)
+            if leg.a == n:
+                leg.a = table
+            if leg.b == n:
+                leg.b = table
+            del net.nodes[n]
+        if net.degree(table):
+            net.tables[table] = diameter
+        else:
+            del net.nodes[table]
+
+
+def in_pit(net: Network, p: Point, margin: float = 0.0) -> bool:
+    """Is the point in a turntable's pit: on the bridge, where a radial track runs on to the
+    centre and its kink there is the bridge's, not the drawing's?"""
+    return any(math.dist(p, net.nodes[t].at) <= d / 2 + margin for t, d in net.tables.items())
 
 
 # --- 6–8. Smoothing, backward pieces and joins ----------------------------------------------
@@ -1544,4 +1602,5 @@ def run(layout: Layout, measures: AnyRailMeasures, thin: Sequence[Part]) -> Netw
     crossings(net)
     loose(net)
     read_nodes(net)
+    turntable_nodes(net)
     return net

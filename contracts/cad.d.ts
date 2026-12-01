@@ -1331,7 +1331,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.module-list.GraphNode": {
             /** Id */
@@ -1350,6 +1351,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -1725,7 +1732,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.module-list.TrackGraph": {
             /**
@@ -2237,7 +2245,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.module.GraphNode": {
             /** Id */
@@ -2256,6 +2265,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -2676,7 +2691,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.module.TrackGraph": {
             /**
@@ -3458,7 +3474,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.track-graph": {
             /**
@@ -3574,7 +3591,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.track-graph.GraphNode": {
             /** Id */
@@ -3593,6 +3611,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -4070,7 +4094,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.assembly.GraphNode": {
             /** Id */
@@ -4089,6 +4114,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -4478,7 +4509,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.assembly.TrackGraph": {
             /**
@@ -5014,7 +5046,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.studio-graph.GraphNode": {
             /** Id */
@@ -5033,6 +5066,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -5370,7 +5409,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.studio-graph.TrackGraph": {
             /**
@@ -6275,7 +6315,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.drawing-view.GraphNode": {
             /** Id */
@@ -6294,6 +6335,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -6819,7 +6866,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.drawing-view.TrackGraph": {
             /**
@@ -9078,7 +9126,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.drawing-job.GraphNode": {
             /** Id */
@@ -9097,6 +9146,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -9337,7 +9392,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.drawing-job.TrackGraph": {
             /**
@@ -9690,7 +9746,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.drawing-read.GraphNode": {
             /** Id */
@@ -9709,6 +9766,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -9949,7 +10012,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.drawing-read.TrackGraph": {
             /**
@@ -11008,7 +11072,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.meet-assembly.GraphNode": {
             /** Id */
@@ -11027,6 +11092,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -11412,7 +11483,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.meet-assembly.TrackGraph": {
             /**
@@ -12506,7 +12578,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.anyrail-import.GraphNode": {
             /** Id */
@@ -12525,6 +12598,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -12873,7 +12952,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.anyrail-import.TrackGraph": {
             /**
@@ -13162,7 +13242,8 @@ export interface components {
         /**
          * GraphNode
          * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-         *     its track number there.
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
          */
         "trainmeet.cad-1.anyrail-created.GraphNode": {
             /** Id */
@@ -13181,6 +13262,12 @@ export interface components {
              * @default null
              */
             track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -13529,7 +13616,8 @@ export interface components {
          *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
          *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
          *     complete is false while the tracks between the gables are unknown: a module from measures
-         *     whose gables differ waits for its photo or its drawing.
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
          */
         "trainmeet.cad-1.anyrail-created.TrackGraph": {
             /**

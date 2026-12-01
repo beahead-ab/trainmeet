@@ -87,6 +87,18 @@ function labelOf(gable: GableLabel | string | undefined): string {
   return typeof gable === "string" ? gable : gable.label;
 }
 
+/** A turntable: its pit over the radial tracks, which run on over the bridge to the centre
+ * where the turntable's node is (contracts/cad.py, CAD_NODE_TYPES). */
+export function Vandskiva({ id, at, radius, unit, turn = (p) => p }: { id: string; at: Point; radius: number; unit: number; turn?: Turn }) {
+  const c = turn(at);
+  return (
+    <g className="cad-vandskiva" data-vandskiva={id}>
+      <circle cx={c[0]} cy={c[1]} r={radius} strokeWidth={unit * 0.4} />
+      <circle className="cad-vandskiva-mitt" cx={c[0]} cy={c[1]} r={unit * 0.9} />
+    </g>
+  );
+}
+
 /** The module seen from above (ovanifrån). */
 export function ModuleDrawing({ shape, tracks, graph, gables, small = false, title }: Props) {
   const [a, b] = tracks;
@@ -134,6 +146,11 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, tit
       {segs.map((seg, i) => (
         <path key={`s${i}`} className="cad-spar" d={pathOf(seg, turn)} strokeWidth={unit * (small ? 1.4 : 0.55)} />
       ))}
+      {(graph?.nodes ?? [])
+        .filter((n) => n.type === "turntable" && n.diameter)
+        .map((n) => (
+          <Vandskiva key={n.id} id={n.id} at={n.at as Point} radius={(n.diameter ?? 0) / 2} unit={unit} turn={turn} />
+        ))}
       {stubs.map((stub, i) => (
         <g key={`t${i}`}>
           <path className="cad-spar" d={pathOf({ kind: "line", start: stub.from, end: stub.to }, turn)} strokeWidth={unit * (small ? 1.4 : 0.55)} />

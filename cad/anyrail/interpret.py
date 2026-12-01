@@ -13,7 +13,8 @@ the checks and the numbers the specification reports.
   gable tolerance) has its points moved to the gable, so that the gable has one track there.
 - A module's frame (modules.py): x from gable A along Kant 1, y away from Kant 1, in its own mm.
   Its gables' tracks are the module joints there, spår 1 nearest Kant 1. A track end inside a
-  module is a buffer stop.
+  module is a buffer stop. A turntable is the node its radial tracks meet in at the pit's centre,
+  with the pit's diameter, in the module the centre lies in (rule 7, network.turntable_nodes).
 - Numbering from the west (rule 9, ANYRAIL-16): modules (modules.numbered), switches by their
   points; every id stays AnyRail's as the origin (GraphOrigin.ref). The station's tracks are
   numbered 1, 2 … from the top (AR2) on the line across the station where it has the most
@@ -770,7 +771,12 @@ def _proposal(
             )
     # A track that ends at an outer gable, where no board continues, goes on to the line there.
     for n in nodes:
-        if n in gable_of or adjacency[n] != 1 or n in cuts or net.nodes[n].end in ("buffer", "pit"):
+        if (
+            n in gable_of
+            or adjacency[n] != 1
+            or n in cuts
+            or net.nodes[n].end in ("buffer", "pit", "turntable")
+        ):
             continue
         x, y = local[n]
         for end, at_x, out in ((GableEnd.A, 0.0, -OUTSIDE), (GableEnd.B, board.length, OUTSIDE)):
@@ -799,7 +805,11 @@ def _proposal(
     for n in ordered:
         made = drawing.new_id("n")
         node_id[n] = made
-        if n in gable_of and tracks_at[gable_of[n]].index(n) < MAX_TRACKS:
+        if n in net.tables:
+            drawing.nodes[made] = editor.Node(
+                made, NodeType.TURNTABLE, local[n], diameter=net.tables[n]
+            )
+        elif n in gable_of and tracks_at[gable_of[n]].index(n) < MAX_TRACKS:
             end = gable_of[n]
             drawing.nodes[made] = editor.Node(
                 made, NodeType.MODULE_JOINT, local[n], end, tracks_at[end].index(n) + 1
@@ -1096,7 +1106,7 @@ def _kinks(
     for leg in net.legs.values():
         chains.append(leg.segs)
     for node, legs in adjacency.items():
-        if len(legs) == 2:
+        if len(legs) == 2 and node not in net.tables:
             chains.append(_through(net, node, legs[0], legs[1]))
     for sw in net.switches:
         chains.append(_through(net, sw.node, sw.trunk, sw.straight))
@@ -1106,11 +1116,17 @@ def _kinks(
             continue
         points = curves.sample_path(chain, ANYRAIL_SAMPLE_STEP)
         heads = [curves.heading(a, b) for a, b in itertools.pairwise(points)]
+        # On a turntable's bridge the track turns with the bridge, not the drawing.
+        bridge = [network.in_pit(net, p, ANYRAIL_SAMPLE_STEP) for p in points]
         for k, (a, b) in enumerate(itertools.pairwise(heads)):
+            if bridge[k + 1]:
+                continue
             jump = math.degrees(abs(curves.wrap(b - a)))
             if worst is None or jump > worst[0]:
                 worst = (jump, points[k + 1])
         for k in range(len(heads) - RADIUS_WINDOW):
+            if any(bridge[k : k + RADIUS_WINDOW + 2]):
+                continue
             turn = abs(curves.wrap(heads[k + RADIUS_WINDOW] - heads[k]))
             run = math.dist(points[k], points[k + 1]) * RADIUS_WINDOW
             if turn > 1e-9:
@@ -1167,7 +1183,9 @@ def _station_graph(net: Network, number: dict[int, int], tracks: dict[int, str])
     for n in sorted(net.nodes):
         if not adjacency.get(n):
             continue
-        if n in switch_nodes:
+        if n in net.tables:
+            kind = NodeType.TURNTABLE
+        elif n in switch_nodes:
             kind = NodeType.SWITCH
         elif n in net.crossing_nodes and len(adjacency[n]) == 4:
             kind = NodeType.CROSSING
@@ -1175,7 +1193,9 @@ def _station_graph(net: Network, number: dict[int, int], tracks: dict[int, str])
             kind = NodeType.BUFFER_STOP
         else:
             kind = NodeType.JOINT
-        nodes.append(GraphNode(id=f"n{n}", type=kind, at=_r(net.nodes[n].at)))
+        nodes.append(
+            GraphNode(id=f"n{n}", type=kind, at=_r(net.nodes[n].at), diameter=net.tables.get(n))
+        )
     pieces = [
         GraphPiece(
             id=f"s{leg.id}",

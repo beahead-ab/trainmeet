@@ -114,3 +114,13 @@ describe("Import från AnyRail (#91)", () => {
     expect(html).not.toContain("Skapa modulerna</button>");
   });
 });
+
+describe("A turntable in AnyRail (#91, rule 7)", () => {
+  it("draws the pit at the turntable's node, the centre where its radial tracks end", () => {
+    const graph = ANYRAIL.graph!;
+    const table = { id: "n99", type: "turntable" as const, at: [800, 400] as [number, number], gable: null, track: null, diameter: 250 };
+    const html = page({ found: { ...ANYRAIL, graph: { ...graph, nodes: [...(graph.nodes ?? []), table] } } });
+    expect(html).toMatch(/<g class="cad-vandskiva" data-vandskiva="n99"><circle cx="800" cy="400" r="125"/);
+    expect(page()).not.toContain("data-vandskiva");
+  });
+});

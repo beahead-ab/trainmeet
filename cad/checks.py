@@ -275,6 +275,11 @@ def _curvature(drawing: Drawing) -> Iterator[CheckItem]:
     limits = switches.limits(drawing.scale)
     track_kink = math.radians(limits.kink + 0.05)
     legs = {s.diverging for s in drawing.switches.values()}
+    pits = [
+        (n.at, n.diameter / 2 + switches.SAMPLE_STEP)
+        for n in drawing.nodes.values()
+        if n.type == NodeType.TURNTABLE and n.diameter is not None
+    ]
     for piece in drawing.pieces.values():
         # A switch's diverging leg is held to the switches' lower limit, which has its own item.
         minimum = limits.switch_min_radius if piece.id in legs else limits.min_radius
@@ -282,9 +287,16 @@ def _curvature(drawing: Drawing) -> Iterator[CheckItem]:
         points, heads = _turns(piece.segs)
         if len(heads) < 2:
             continue
-        jumps = [abs(curves.wrap(b - a)) for a, b in itertools.pairwise(heads)]
+        # On a turntable's bridge the track turns with the bridge, not with the drawing.
+        bridge = [any(math.dist(p, c) <= r for c, r in pits) for p in points]
+        jumps = [
+            0.0 if bridge[k + 1] else abs(curves.wrap(b - a))
+            for k, (a, b) in enumerate(itertools.pairwise(heads))
+        ]
         tightest, tight_at = math.inf, points[0]
         for k in range(len(heads) - RADIUS_WINDOW):
+            if any(bridge[k : k + RADIUS_WINDOW + 2]):
+                continue
             turn = abs(curves.wrap(heads[k + RADIUS_WINDOW] - heads[k]))
             run = math.dist(points[k], points[k + 1]) * RADIUS_WINDOW
             if turn > 1e-9 and run / turn < tightest:

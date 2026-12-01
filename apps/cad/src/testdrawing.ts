@@ -46,7 +46,8 @@ export const DRAWING: DrawingView = {
           53.0
         ],
         "gable": "A",
-        "track": 1
+        "track": 1,
+        "diameter": null
       },
       {
         "id": "n2",
@@ -56,7 +57,8 @@ export const DRAWING: DrawingView = {
           580.0
         ],
         "gable": "A",
-        "track": 2
+        "track": 2,
+        "diameter": null
       },
       {
         "id": "n3",
@@ -66,7 +68,8 @@ export const DRAWING: DrawingView = {
           53.0
         ],
         "gable": "B",
-        "track": 1
+        "track": 1,
+        "diameter": null
       },
       {
         "id": "n4",
@@ -76,7 +79,8 @@ export const DRAWING: DrawingView = {
           526.0
         ],
         "gable": "B",
-        "track": 2
+        "track": 2,
+        "diameter": null
       },
       {
         "id": "n5",
@@ -86,7 +90,8 @@ export const DRAWING: DrawingView = {
           578.0
         ],
         "gable": "B",
-        "track": 3
+        "track": 3,
+        "diameter": null
       },
       {
         "id": "n6",
@@ -96,7 +101,8 @@ export const DRAWING: DrawingView = {
           53.0
         ],
         "gable": null,
-        "track": null
+        "track": null,
+        "diameter": null
       },
       {
         "id": "n9",
@@ -106,7 +112,8 @@ export const DRAWING: DrawingView = {
           579.621
         ],
         "gable": null,
-        "track": null
+        "track": null,
+        "diameter": null
       }
     ],
     "pieces": [

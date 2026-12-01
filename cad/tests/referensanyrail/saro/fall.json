@@ -30,5 +30,15 @@
     "gavelprofiler": {},
     "vaxlar": {},
     "lagen": "Atlas O:s växlar börjar sin båge en bit in från delens ände: importen sätter tungspetsen där benen skiljs, 83 mm in (Y-växeln 39 mm), prototypen vid delens ände. Prototypens koordinater räknas dessutom från ritytans hörn 10 cm in; importen anger ritningens egna mm. Testet jämför lägena efter förskjutningen."
-  }
+  },
+  "vandskivor": [
+    {
+      "diameter_mm": [
+        370,
+        390
+      ],
+      "spar": 2,
+      "kalla": "gropen i ritningen (regel 7)"
+    }
+  ]
 }

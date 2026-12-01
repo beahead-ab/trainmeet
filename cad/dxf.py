@@ -41,7 +41,7 @@ from contracts.cad import (
     Surface,
     TrackGraph,
 )
-from contracts.station_model import Point
+from contracts.station_model import NodeType, Point
 
 NEWLINE: Final = "\r\n"
 Align = Literal["left", "centre", "right"]
@@ -67,6 +67,9 @@ CENTRES: Final = Layer("SPARMITT", 5, "DASHDOT")
 RAILS: Final = Layer("RALS", 8)
 """The rails, optional: the centres offset by half the gauge and rail head."""
 SWITCHES: Final = Layer("VAXEL", 6)
+TURNTABLES: Final = Layer("VANDSKIVA", 30)
+"""A turntable: its pit as a CIRCLE, and the bridge's part of each radial track, from the pit's
+edge to the centre, as LINE: the track centres stop at the pit."""
 TEXTS: Final = Layer("TEXT", 7)
 MEASURES: Final = Layer("MATT", 4)
 DRAFT: Final = Layer("UTKAST", 1)
@@ -460,16 +463,25 @@ def draw_module(
         )
     doc.text(TEXTS, place.point((4.0, -4.0)), letters, "KANT 1", place.angle)
     half = (GAUGE[scale] + GAUGE[scale] / 16.5) / 2
+    tables = {
+        n.id: n.diameter / 2
+        for n in graph.nodes
+        if n.type == NodeType.TURNTABLE and n.diameter is not None
+    }
     for piece in graph.pieces:
-        for segment in piece.segments:
-            doc.segment(CENTRES, segment, place)
+        track, bridges = _off_bridge(piece.segments, piece.start, piece.end, tables)
+        for seg in track:
+            doc.segment(CENTRES, seg, place)
             if sheet.rails:
-                seg = curves.from_segment(segment)
                 for side in (-half, half):
                     rail = offset(seg, side)
                     if rail is not None:
                         doc.segment(RAILS, rail, place)
+        for seg in bridges:
+            doc.segment(TURNTABLES, seg, place)
     nodes = {n.id: n for n in graph.nodes}
+    for ident, radius in tables.items():
+        doc.circle(TURNTABLES, place.point(nodes[ident].at), radius)
     for switch in graph.switches:
         node = nodes.get(switch.node)
         if node is None:
@@ -503,6 +515,26 @@ def draw_module(
             "Utkast: modulen är inte godkänd",
             place.angle,
         )
+
+
+def _off_bridge(
+    segments: Sequence[LineSegment | ArcSegment], start: str, end: str, tables: dict[str, float]
+) -> tuple[list[curves.Seg], list[curves.Seg]]:
+    """A piece's track and its bridge parts: a radial track runs on over a turntable's bridge to
+    its centre, and the part inside the pit is the bridge's, not track to lay."""
+    segs = [curves.from_segment(s) for s in segments]
+    total = curves.path_length(segs)
+    a, b = tables.get(start, 0.0), tables.get(end, 0.0)
+    if not (a or b) or a + b >= total - 0.5:
+        return (segs, []) if not (a or b) else ([], segs)
+    bridges: list[curves.Seg] = []
+    if b:
+        segs, after = curves.split_path(segs, total - b)
+        bridges += after
+    if a:
+        before, segs = curves.split_path(segs, a)
+        bridges += before
+    return segs, bridges
 
 
 def _measures(doc: Dxf, shape: Shape, track1: float, place: Placement, letters: float) -> None:

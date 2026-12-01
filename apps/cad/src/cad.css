@@ -1017,6 +1017,15 @@
 .cad-stoppbock {
   fill: var(--cad-track);
 }
+/* A turntable's pit covers the bridge, where the radial tracks run on to the centre. */
+.cad-vandskiva circle {
+  fill: var(--tm-panel);
+  stroke: var(--cad-track);
+}
+.cad-vandskiva .cad-vandskiva-mitt {
+  fill: var(--cad-track);
+  stroke: none;
+}
 .cad-vaxelmarkor circle {
   fill: var(--tm-panel);
   stroke: var(--cad-orange);

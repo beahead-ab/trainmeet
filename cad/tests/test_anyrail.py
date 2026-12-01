@@ -350,6 +350,93 @@ def test_rule_7_the_turntable_bridge_goes_and_its_tracks_end_in_the_pit() -> Non
     assert len(lengths) == 2  # both radial tracks stay, held together by the turntable
 
 
+def _turntable_drawing(off: float = 0.0) -> Drawing:
+    """A module with a turntable's pit in it: two thin circles round (800, 400), the bridge
+    through the centre, a radial track west out over gable A to the line, one east ending in
+    the module, and one north-east to a stall, its end off the radius by off degrees."""
+    d = Drawing(3000, 1000)
+    d.module(100, 0, 1500, 700)
+    d.circle((800, 400), 120)
+    d.circle((800, 400), 150)
+    d.line((680, 400), (920, 400))  # the bridge through the centre
+    d.line((800 - 125, 400), (150, 400))  # radial, to the west, to the line
+    d.line((800 + 125, 400), (1350, 400))  # radial, east, ending in the module
+    a = math.radians(-45)
+    tilt = math.radians(-45 + off)
+    start = (800 + 110 * math.cos(a), 400 + 110 * math.sin(a))
+    d.line(start, (start[0] + 300 * math.cos(tilt), start[1] + 300 * math.sin(tilt)))
+    return d
+
+
+def test_rule_7_the_radial_tracks_meet_at_the_turntable_in_the_pits_centre() -> None:
+    """5. Vad importen ger: the graph has the turntable, a node at the pit's centre with its
+    diameter, where every radial track ends over the bridge; not a buffer stop each."""
+    found = read(_turntable_drawing().xml())
+    tables = [n for n in found.graph.nodes if n.type == NodeType.TURNTABLE]
+    assert len(tables) == 1
+    table = tables[0]
+    assert table.at == (800.0, 400.0) and table.diameter == 250.0
+    rays = [p for p in found.graph.pieces if table.id in (p.start, p.end)]
+    assert len(rays) == 3 and len(found.graph.pieces) == 3
+    for ray in rays:
+        inner = ray.segments[0].start if ray.start == table.id else ray.segments[-1].end
+        assert inner == table.at
+    # No buffer stop in the pit: the turntable is the only node there.
+    assert [n.id for n in found.graph.nodes if math.dist(n.at, table.at) <= 150] == [table.id]
+    assert (1350.0, 400.0) in [n.at for n in found.graph.nodes if n.type == NodeType.BUFFER_STOP]
+    # The module has it too, in its own mm, and the graph holds together as a module's.
+    graph = found.modules[0].graph
+    local = next(n for n in graph.nodes if n.type == NodeType.TURNTABLE)
+    assert local.diameter == 250.0 and local.at == (700.0, 400.0)
+    assert sum(local.id in (p.start, p.end) for p in graph.pieces) == 3
+    assert not any(c.kind == CheckKind.KINK for c in found.checks)
+
+
+def test_rule_7_a_radial_track_a_little_off_the_radius_has_no_kink_on_the_bridge() -> None:
+    """The bridge turns: where a radial track runs on over it to the centre, its bend there is
+    the bridge's, not a kink in the drawing, in the import's check and in the module's."""
+    found = read(_turntable_drawing(off=4.0).xml())
+    assert not any(c.kind == CheckKind.KINK for c in found.checks)
+    assert found.stats.max_kink is None or found.stats.max_kink < 1.0
+    drawing = found.proposals[0].drawing
+    assert not [c for c in checks.find(drawing) if c.kind == CheckKind.KINK]
+
+
+def test_rule_7_the_turntable_from_anyrails_own_file_where_the_pit_is_a_surface() -> None:
+    """AnyRail's own file draws the pit as a surface, and the bridge as track joining two
+    tracks: the bridge goes, and the two meet again at the turntable, opposite each other."""
+    d = Drawing(3000, 1000)
+    d.module(100, 0, 1500, 700)
+    d.polygons.append([(650, 250), (950, 250), (950, 550), (650, 550)])
+    d.line((150, 400), (650, 400))
+    d.line((650, 400), (950, 400))  # the bridge
+    d.line((950, 400), (1350, 400))
+    layout = reader.read(d.any_file(), "station.any")
+    found = interpret.interpret(layout, interpret.scale_of(layout), DEFAULT)
+    assert found.stats.bridges_removed == 1
+    table = next(n for n in found.graph.nodes if n.type == NodeType.TURNTABLE)
+    assert table.at == (800.0, 400.0) and table.diameter == 300.0
+    assert sum(table.id in (p.start, p.end) for p in found.graph.pieces) == 2
+
+
+def test_rule_7_the_dxf_draws_the_pit_and_the_bridge_on_their_own_layer() -> None:
+    """The track centres stop at the pit; the pit is a CIRCLE and each track's run over the
+    bridge a LINE, on VANDSKIVA."""
+    found = read(_turntable_drawing().xml())
+    one = dxf.read(outputs.module_dxf(found, "m1") or b"")
+    (pit,) = one.of("CIRCLE", "VANDSKIVA")
+    assert pit.point() == pytest.approx((700.0, 400.0)) and pit.number(40) == pytest.approx(125)
+    bridges = one.of("LINE", "VANDSKIVA")
+    assert len(bridges) >= 3
+    assert sum((700.0, 400.0) in (b.point(), b.point(11)) for b in bridges) == 3
+    for line in bridges:
+        for end in (line.point(), line.point(11)):
+            assert math.dist(end, (700.0, 400.0)) <= 125 + 0.1
+    for line in one.of("LINE", "SPARMITT"):
+        for end in (line.point(), line.point(11)):
+            assert math.dist(end, (700.0, 400.0)) >= 125 - 0.1
+
+
 def test_rule_8_a_loose_track_is_left_out(station: Result) -> None:
     assert station.stats.loose == 1
     loose = [c for c in station.checks if c.kind == CheckKind.LOOSE_PART]

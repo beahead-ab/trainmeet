@@ -142,6 +142,25 @@ def test_the_track_graph_holds_together() -> None:
         ArcSegment(start=(0, 0), end=(10, 0), center=(5, 100), radius=50, clockwise=True)
 
 
+def test_a_turntable_is_a_node_at_its_pits_centre_with_its_diameter() -> None:
+    """The graph has the turntable (trainmeet-cad-anyrail-import.md, 5): a node at the pit's
+    centre with the pit's diameter, and its radial tracks end there, over the bridge."""
+    table = GraphNode(id="n1", type=NodeType.TURNTABLE, at=(700, 350), diameter=250)
+    stall = GraphNode(id="n2", type=NodeType.BUFFER_STOP, at=(1300, 350))
+    ray = GraphPiece(
+        id="s3", start="n1", end="n2", segments=[LineSegment(start=(700, 350), end=(1300, 350))]
+    )
+    graph = TrackGraph(nodes=[table, stall], pieces=[ray], issued=3)
+    assert graph.nodes[0].diameter == 250
+    with pytest.raises(ValidationError, match="slutar inte i noden"):
+        edge = LineSegment(start=(825, 350), end=(1300, 350))
+        TrackGraph(nodes=[table, stall], pieces=[ray.model_copy(update={"segments": [edge]})])
+    with pytest.raises(ValidationError, match="diameter"):
+        GraphNode(id="n1", type=NodeType.TURNTABLE, at=(700, 350))
+    with pytest.raises(ValidationError, match="diameter"):
+        GraphNode(id="n2", type=NodeType.BUFFER_STOP, at=(1300, 350), diameter=250)
+
+
 def test_the_track_graphs_ids_are_ids_the_station_model_takes() -> None:
     """The ids go to Studio as they are, or prefixed with the module's number in an assembly
     (CAD-10): every CAD id is a name the station model takes."""

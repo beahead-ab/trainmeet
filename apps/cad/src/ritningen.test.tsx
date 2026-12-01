@@ -179,4 +179,11 @@ describe("the module page and the addresses", () => {
     expect(routeFor(drawingPath(STATION.id))).toEqual({ page: "drawing", id: STATION.id });
     expect(routeFor(lockPath(STATION.id))).toEqual({ page: "lock", id: STATION.id });
   });
+  it("draws a turntable as its pit, round its node at the centre", () => {
+    const graph = DRAWING.graph;
+    const table = { id: "n99", type: "turntable" as const, at: [600, 340] as [number, number], gable: null, track: null, diameter: 300 };
+    const html = page({ view: { ...DRAWING, graph: { ...graph, nodes: [...(graph.nodes ?? []), table] } } });
+    expect(html).toMatch(/<g class="cad-vandskiva" data-vandskiva="n99"><circle cx="600" cy="340" r="150"/);
+    expect(page()).not.toContain("data-vandskiva");
+  });
 });

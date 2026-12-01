@@ -526,10 +526,14 @@ CAD_NODE_TYPES: Final = frozenset(
         NodeType.CROSSING,
         NodeType.BUFFER_STOP,
         NodeType.JOINT,
+        NodeType.TURNTABLE,
     }
 )
 """The station model's node types CAD draws. Signals, stop points and line exits are Studio's
-(CAD-09); a track at the gable is a module joint until Studio says it is the station's border."""
+(CAD-09); a track at the gable is a module joint until Studio says it is the station's border.
+A turntable is a node at its pit's centre, as in the station model (RS4): each radial track runs
+on over the bridge to the centre, since the bridge turned to it is that track's end
+(trainmeet-cad-anyrail-import.md, 5: the graph has the turntable)."""
 
 SCHEMA_NODE_TYPES: Final = frozenset(
     {
@@ -594,13 +598,15 @@ class GraphOrigin(Contract):
 
 class GraphNode(Contract):
     """Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
-    its track number there."""
+    its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+    its radial tracks end there, over the bridge."""
 
     id: Id
     type: NodeType
     at: Point
     gable: GableEnd | None = None
     track: int | None = Field(default=None, ge=1, le=MAX_TRACKS, description="Spår n i gaveln.")
+    diameter: Mm | None = Field(default=None, description="Vändskivans diameter, mm.")
 
     @model_validator(mode="after")
     def _kind(self) -> Self:
@@ -608,6 +614,8 @@ class GraphNode(Contract):
             raise ValueError(f"CAD ritar inte noder av typen {self.type.value}.")
         if (self.type == NodeType.MODULE_JOINT) != (self.gable is not None):
             raise ValueError("En nod i gaveln är en modulskarv, och en modulskarv sitter i gaveln.")
+        if (self.type == NodeType.TURNTABLE) != (self.diameter is not None):
+            raise ValueError("En vändskiva har en diameter, och bara en vändskiva har det.")
         return self
 
 
@@ -713,7 +721,8 @@ class TrackGraph(Contract):
     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
     complete is false while the tracks between the gables are unknown: a module from measures
-    whose gables differ waits for its photo or its drawing."""
+    whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+    pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES)."""
 
     geometry: Literal["mm", "schema"] = "mm"
     nodes: list[GraphNode] = Field(default_factory=list)
