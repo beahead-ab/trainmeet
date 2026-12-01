@@ -193,22 +193,27 @@ def run_reports(tally: Tally, began: float, every: float, stop: Event) -> None:
         print(flush=True)
 
 
+def percentile(ordered: list[float], percent: int) -> float:
+    """The first sample at or above the requested rank in a sorted, nonempty list."""
+    return ordered[(percent * len(ordered) - 1) // 100]
+
+
 def report(tally: Tally, seconds: float) -> str:
     lines = [f"Belastningsprovet, {seconds:.0f} sekunder", ""]
     lines.append(f"{'Anrop':<16}{'antal':>8}{'median':>10}{'p95':>10}{'p99':>10}{'längst':>10}")
     for kind, spent in sorted(tally.seconds.items()):
         ordered = sorted(spent)
 
-        def at(share: float, ordered: list[float] = ordered) -> float:
-            return ordered[min(len(ordered) - 1, int(share * len(ordered)))] * 1000
-
+        median, p95, p99 = (percentile(ordered, p) * 1000 for p in (50, 95, 99))
         lines.append(
-            f"{kind:<16}{len(ordered):>8}{at(0.5):>8.0f}ms{at(0.95):>8.0f}ms"
-            f"{at(0.99):>8.0f}ms{ordered[-1] * 1000:>8.0f}ms"
+            f"{kind:<16}{len(ordered):>8}{median:>8.0f}ms{p95:>8.0f}ms"
+            f"{p99:>8.0f}ms{ordered[-1] * 1000:>8.0f}ms"
         )
     lines.append("")
     if tally.errors:
         lines.append("Fel: " + ", ".join(f"{k} × {n}" for k, n in sorted(tally.errors.items())))
+    elif not any(values for kind, values in tally.seconds.items() if kind != "import"):
+        lines.append("Inga svar från Drift.")
     else:
         lines.append("Inga fel.")
     return "\n".join(lines)
@@ -284,7 +289,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     for thread in threads:
         thread.join(timeout=35)
     print(report(tally, time.monotonic() - began))
-    return 1 if args.strict and not acceptable(tally) else 0
+    if args.strict:
+        groups = (
+            ("ögonblicksbild", len(clients)),
+            ("telefonens bild", len(phones)),
+            ("boxens bild", len(boxes)),
+        )
+        missing = [kind for kind, count in groups if count and not tally.seconds.get(kind)]
+        if missing:
+            print("Saknar svar för " + ", ".join(missing) + ".")
+            return 1
+        if not acceptable(tally):
+            return 1
+    return 0
 
 
 def acceptable(tally: Tally) -> bool:
@@ -292,11 +309,8 @@ def acceptable(tally: Tally) -> bool:
     not count: a file the meet cannot take yet is told so."""
     if any(not kind.startswith("import") for kind in tally.errors):
         return False
-    for kind, spent in tally.seconds.items():
-        ordered = sorted(spent)
-        if kind != "import" and ordered and ordered[int(0.99 * (len(ordered) - 1))] > 1.0:
-            return False
-    return True
+    samples = [spent for kind, spent in tally.seconds.items() if kind != "import" and spent]
+    return bool(samples) and all(percentile(sorted(spent), 99) <= 1.0 for spent in samples)
 
 
 if __name__ == "__main__":

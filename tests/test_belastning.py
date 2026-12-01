@@ -37,6 +37,25 @@ def test_the_report_and_what_is_acceptable() -> None:
     assert not acceptable(slow)
 
 
+def test_strict_verdict_and_report_share_the_p99_boundary() -> None:
+    tally = Tally()
+    assert not acceptable(tally)
+    tally.took("import", 0.1, 200)
+    assert not acceptable(tally)
+    assert "Inga svar från Drift." in report(tally, 1)
+    for _ in range(98):
+        tally.took("kommando", 1.0, 200)
+    tally.took("kommando", 2.0, 200)
+
+    def shown_p99() -> str:
+        row = next(line for line in report(tally, 1).splitlines() if line.startswith("kommando"))
+        return row.split()[-2]
+
+    assert shown_p99() == "2000ms" and not acceptable(tally)  # 98 of 99 within a second
+    tally.took("kommando", 1.0, 200)
+    assert shown_p99() == "1000ms" and acceptable(tally)  # exactly 99 of 100
+
+
 def test_phones_and_reports_run_against_a_hub(tmp_path: Path) -> None:
     """Hemmaprovet (#77, SYNK-29): telefoner med TMBox-appen bredvid stationerna och boxarna,
     och ett läge under provet. Here against the hub in this process, for a moment."""
