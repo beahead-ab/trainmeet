@@ -39,7 +39,14 @@ tjänst där pekar på den.
 
 ## Variablerna
 
-Sätts i Centreras portal, aldrig i repot. Namnen står i `catalog/settings.py` och `cad/settings.py`.
+Sätts hos Centrera, aldrig i repot. Namnen står i `catalog/settings.py` och `cad/settings.py`.
+Portalen skapar inga apphemligheter själv: hemligheterna (lösenord, klienthemligheter, nycklar)
+levereras av Centrera som referenser till appen, och resten sätts som vanliga variabler.
+
+**Lagringen.** Centreras egen S3-lagring (ObjectStore) har en HTTPS-adress och regionen
+`se-sto-4`. Varje tjänst får en egen nyckel från Centrera, som bara når tjänstens egen hink.
+Portalens visningsbara S3-nycklar används aldrig av apparna: de når hela organisationens
+lagring, också säkerhetskopiorna.
 
 **Catalog**
 
@@ -48,9 +55,10 @@ Sätts i Centreras portal, aldrig i repot. Namnen står i `catalog/settings.py` 
 - `CATALOG_PUBLIC_URL`, `CATALOG_ID_ISSUER`, `CATALOG_ID_SECRET` och `CATALOG_ID_API`: inloggningen
   med TrainMeet ID och ID:s API.
 - `CATALOG_TAG_BASE`: taggarnas adress, `https://trainmeet.app/t/` när den pekar hit (C38).
-- `CATALOG_PICTURES_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY` och `_SECRET_KEY`: hinken för
-  bilderna. Supabase Storage svarar på `https://<värd>/storage/v1/s3`. Utan hink kan bilderna inte
-  sparas här, eftersom bara `/tmp` går att skriva.
+- `CATALOG_PICTURES_S3_ENDPOINT`, `_BUCKET`, `_REGION` (`se-sto-4`), `_ACCESS_KEY` och
+  `_SECRET_KEY`: hinken för bilderna, med Catalogs egen nyckel. Adressen får ha en sökväg, som
+  Supabase Storages `https://<värd>/storage/v1/s3`. Utan hink kan bilderna inte sparas här,
+  eftersom bara `/tmp` går att skriva.
 - `CATALOG_FLYTT_PEPPER`: för flytten från gamla TrainCatalog (CAT-204).
 - Bara i en testmiljö: `CATALOG_TRIAL_LOGIN=on` och `CATALOG_SIMULATED_TAGS=on`.
 
@@ -58,8 +66,23 @@ Sätts i Centreras portal, aldrig i repot. Namnen står i `catalog/settings.py` 
 
 - `CAD_DATABASE_URL`: PostgreSQL, direktanslutningen, som Catalogs.
 - `CAD_PUBLIC_URL`, `CAD_ID_ISSUER`, `CAD_ID_SECRET` och `CAD_ID_API`.
-- `CAD_PHOTOS_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY` och `_SECRET_KEY`: CAD:s egen hink,
-  aldrig Catalogs.
+- `CAD_PHOTOS_S3_ENDPOINT`, `_BUCKET`, `_REGION` (`se-sto-4`), `_ACCESS_KEY` och `_SECRET_KEY`:
+  CAD:s egen hink och nyckel, aldrig Catalogs.
 
 Databaserna migreras när tjänsten startar (`CATALOG_MIGRATE=auto` och `CAD_MIGRATE=auto` i
 konfigurationen). Säkerhetskopiorna tas av databasens plattform.
+
+## Inte verifierat hos Centrera
+
+Kontrollen *Centreras villkor* provar tjänsterna på Centreras villkor, men mot en egen
+PostgreSQL och en egen S3-lagring på GitHubs maskin. Det här är driftsberoenden tills de har
+provats hos Centrera:
+
+- **PostgreSQL direkt från containern.** Centreras PostgreSQL nås inte utifrån, bara från
+  containrarna. Att tjänsterna når den, med direktanslutningen och sessionens lås, är inte
+  provat.
+- **Lagringen med tjänsternas egna nycklar** i `se-sto-4`, och att de signerade adresserna fungerar
+  i webbläsaren.
+- **Bilderna från testmiljön.** Catalogs och CAD:s hinkar hos Scaleway hade 0 objekt den
+  2 december, men bilderna kan ligga på serverns disk (`catalog-pictures` och `cad-photos` i
+  `/srv/trainmeet`, när hinken inte används). Inget flyttas förrän flytten av data är beslutad.

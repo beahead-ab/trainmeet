@@ -782,12 +782,13 @@ def test_object_storage_keys_can_come_from_the_environment_as_on_centrera(
 ) -> None:
     """Centrera gives the secrets only as variables, and only /tmp can be written (ST26): the
     keys come from two variables instead of the vault's file, never both, and are never shown.
-    Supabase Storage answers S3 under a path, which the endpoint may then have."""
+    Supabase Storage answers S3 under a path, which the endpoint may then have, and Centrera's
+    own storage is in the region se-sto-4."""
     base = {
         "CATALOG_DATABASE_URL": "postgresql://db/catalog",
         "CATALOG_PICTURES_S3_ENDPOINT": "https://lagring.example/storage/v1/s3/",
         "CATALOG_PICTURES_S3_BUCKET": "tm-bilder",
-        "CATALOG_PICTURES_S3_REGION": "local",
+        "CATALOG_PICTURES_S3_REGION": "se-sto-4",
     }
     keys = {
         "CATALOG_PICTURES_S3_ACCESS_KEY": "CENTRERAKEY",
@@ -798,7 +799,7 @@ def test_object_storage_keys_can_come_from_the_environment_as_on_centrera(
     assert s3 is not None
     assert (s3.endpoint, s3.region, s3.origin) == (
         "https://lagring.example/storage/v1/s3",
-        "local",
+        "se-sto-4",
         "https://lagring.example",
     )
     assert (s3.access_key, s3.secret_key) == ("CENTRERAKEY", "zq-SECRET-9")

@@ -154,7 +154,7 @@ def test_the_photos_bucket_keys_come_from_the_vault_or_from_the_environment(
         "CAD_DATABASE_URL": "postgresql:///cad",
         "CAD_PHOTOS_S3_ENDPOINT": "https://lagring.example/storage/v1/s3",
         "CAD_PHOTOS_S3_BUCKET": "tm-foton",
-        "CAD_PHOTOS_S3_REGION": "local",
+        "CAD_PHOTOS_S3_REGION": "se-sto-4",
     }
     keys = {"CAD_PHOTOS_S3_ACCESS_KEY": "CENTRERAKEY", "CAD_PHOTOS_S3_SECRET_KEY": "zq-SECRET-9"}
     made = from_env({**base, **keys})
@@ -162,7 +162,7 @@ def test_the_photos_bucket_keys_come_from_the_vault_or_from_the_environment(
     assert s3 is not None
     assert (s3.endpoint, s3.region, s3.origin) == (
         "https://lagring.example/storage/v1/s3",
-        "local",
+        "se-sto-4",
         "https://lagring.example",
     )
     assert (s3.access_key, s3.secret_key) == ("CENTRERAKEY", "zq-SECRET-9")
