@@ -769,11 +769,81 @@ def test_object_storage_is_set_from_the_environment_and_its_keys_are_never_shown
         ({"CATALOG_PICTURES_S3_BUCKET": ""}, "CATALOG_PICTURES_S3_BUCKET"),
         ({"CATALOG_PICTURES_S3_REGION": "Amsterdam"}, "CATALOG_PICTURES_S3_REGION"),
         ({"CATALOG_PICTURES_S3_ENDPOINT": "http://s3.nl-ams.scw.cloud"}, "ENDPOINT"),
-        ({"CATALOG_PICTURES_S3_ENDPOINT": "https://s3.nl-ams.scw.cloud/x"}, "ENDPOINT"),
+        ({"CATALOG_PICTURES_S3_ENDPOINT": "https://s3.nl-ams.scw.cloud/?x=1"}, "ENDPOINT"),
+        ({"CATALOG_PICTURES_S3_ENDPOINT": "https://a:b@s3.nl-ams.scw.cloud"}, "ENDPOINT"),
     ):
         with pytest.raises(SettingsError, match=name) as error:
             from_env({**s3_env, **wrong})
         assert "zq-SECRET-9" not in str(error.value)
+
+
+def test_object_storage_keys_can_come_from_the_environment_as_on_centrera(
+    tmp_path: Path,
+) -> None:
+    """Centrera gives the secrets only as variables, and only /tmp can be written (ST26): the
+    keys come from two variables instead of the vault's file, never both, and are never shown.
+    Supabase Storage answers S3 under a path, which the endpoint may then have, and Centrera's
+    own storage is in the region se-sto-4."""
+    base = {
+        "CATALOG_DATABASE_URL": "postgresql://db/catalog",
+        "CATALOG_PICTURES_S3_ENDPOINT": "https://lagring.example/storage/v1/s3/",
+        "CATALOG_PICTURES_S3_BUCKET": "tm-bilder",
+        "CATALOG_PICTURES_S3_REGION": "se-sto-4",
+    }
+    keys = {
+        "CATALOG_PICTURES_S3_ACCESS_KEY": "CENTRERAKEY",
+        "CATALOG_PICTURES_S3_SECRET_KEY": "zq-SECRET-9",
+    }
+    settings = from_env({**base, **keys})
+    s3 = settings.pictures_s3
+    assert s3 is not None
+    assert (s3.endpoint, s3.region, s3.origin) == (
+        "https://lagring.example/storage/v1/s3",
+        "se-sto-4",
+        "https://lagring.example",
+    )
+    assert (s3.access_key, s3.secret_key) == ("CENTRERAKEY", "zq-SECRET-9")
+    for shown in (repr(settings), repr(s3), str(s3)):
+        assert "zq-SECRET-9" not in shown and "CENTRERAKEY" not in shown
+
+    file = tmp_path / "s3-nycklar"
+    file.write_text("SCWAKEY\nzq-SECRET-9\n")
+    for wrong, name in (
+        ({"CATALOG_PICTURES_S3_ACCESS_KEY": "CENTRERAKEY"}, "SECRET_KEY"),
+        ({"CATALOG_PICTURES_S3_SECRET_KEY": "zq-SECRET-9"}, "ACCESS_KEY"),
+        ({**keys, "CATALOG_PICTURES_S3_KEY_FILE": str(file)}, "inte båda"),
+    ):
+        with pytest.raises(SettingsError, match=name) as error:
+            from_env({**base, **wrong})
+        assert "zq-SECRET-9" not in str(error.value) and "CENTRERAKEY" not in str(error.value)
+
+
+def test_object_storage_under_a_path_signs_and_presigns_the_whole_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With the endpoint under a path the bucket and the key come after it, and the signature
+    covers all of it, as the storage checks it."""
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200)
+
+    http = httpx.Client(transport=httpx.MockTransport(answer))
+    endpoint = "https://lagring.example/storage/v1/s3"
+    store = S3Store(endpoint, "tm-bilder", "local", "AK", "SK", http)
+    key = new_key(UUID(A))
+    store.put(key, b"jpeg")
+    (put,) = seen
+    assert str(put.url) == f"{endpoint}/tm-bilder/{key}"
+    assert "/local/s3/aws4_request" in put.headers["authorization"]
+    url = store.url(key, 1_795_000_000.0)
+    assert urlsplit(url).path == f"/storage/v1/s3/tm-bilder/{key}"
+    plain = AWSRequest(method="GET", url=f"{endpoint}/tm-bilder/{key}")
+    start = datetime.fromtimestamp(signed_at(1_795_000_000.0), UTC).replace(tzinfo=None)
+    monkeypatch.setattr(botocore.auth, "get_current_datetime", lambda *_, **__: start)
+    S3SigV4QueryAuth(Credentials("AK", "SK"), "s3", "local", expires=3600).add_auth(plain)
+    assert url == plain.url
 
 
 def test_the_browser_may_fetch_pictures_only_from_object_storages_own_origin(

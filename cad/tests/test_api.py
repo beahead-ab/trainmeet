@@ -142,3 +142,48 @@ def test_the_settings_name_what_is_missing_never_the_value() -> None:
     assert made.id.client == "cad" and made.id.api == "http://id-api:8080"
     assert made.build == CadVersion(version=made.build.version, commit="abcdef1234", pr=301)
     assert "hemligt" not in repr(made) and SECRET not in repr(made)
+
+
+def test_the_photos_bucket_keys_come_from_the_vault_or_from_the_environment(
+    tmp_path: Path,
+) -> None:
+    """The keys to CAD's bucket (CAD-19): from the vault's file on a server of our own, or from
+    two variables where the platform gives secrets only so and only /tmp can be written
+    (Centrera, ST26). Never both, and never shown. Supabase Storage answers S3 under a path."""
+    base = {
+        "CAD_DATABASE_URL": "postgresql:///cad",
+        "CAD_PHOTOS_S3_ENDPOINT": "https://lagring.example/storage/v1/s3",
+        "CAD_PHOTOS_S3_BUCKET": "tm-foton",
+        "CAD_PHOTOS_S3_REGION": "se-sto-4",
+    }
+    keys = {"CAD_PHOTOS_S3_ACCESS_KEY": "CENTRERAKEY", "CAD_PHOTOS_S3_SECRET_KEY": "zq-SECRET-9"}
+    made = from_env({**base, **keys})
+    s3 = made.photos_s3
+    assert s3 is not None
+    assert (s3.endpoint, s3.region, s3.origin) == (
+        "https://lagring.example/storage/v1/s3",
+        "se-sto-4",
+        "https://lagring.example",
+    )
+    assert (s3.access_key, s3.secret_key) == ("CENTRERAKEY", "zq-SECRET-9")
+    file = tmp_path / "s3-nycklar"
+    file.write_text("SCWAKEY\nzq-SECRET-9\n")
+    vault = from_env({**base, "CAD_PHOTOS_S3_KEY_FILE": str(file)}).photos_s3
+    assert vault is not None and (vault.access_key, vault.secret_key) == ("SCWAKEY", "zq-SECRET-9")
+    for shown in (repr(made), repr(s3), str(s3), repr(vault)):
+        assert "zq-SECRET-9" not in shown and "CENTRERAKEY" not in shown and "SCWAKEY" not in shown
+    one_line = tmp_path / "en-rad"
+    one_line.write_text("zq-SECRET-9\n")
+    for wrong, name in (
+        ({}, "CAD_PHOTOS_S3_KEY_FILE saknas"),
+        ({"CAD_PHOTOS_S3_ACCESS_KEY": "CENTRERAKEY"}, "SECRET_KEY"),
+        ({**keys, "CAD_PHOTOS_S3_KEY_FILE": str(file)}, "inte båda"),
+        ({"CAD_PHOTOS_S3_KEY_FILE": str(tmp_path / "saknas")}, "KEY_FILE"),
+        ({"CAD_PHOTOS_S3_KEY_FILE": str(one_line)}, "KEY_FILE"),
+        ({**keys, "CAD_PHOTOS_S3_REGION": "Amsterdam"}, "CAD_PHOTOS_S3_REGION"),
+        ({**keys, "CAD_PHOTOS_S3_ENDPOINT": "https://lagring.example/s3?x=1"}, "ENDPOINT"),
+        ({**keys, "CAD_PHOTOS_S3_ENDPOINT": "http://lagring.example"}, "ENDPOINT"),
+    ):
+        with pytest.raises(SettingsError, match=name) as error:
+            from_env({**base, **wrong})
+        assert "zq-SECRET-9" not in str(error.value) and "CENTRERAKEY" not in str(error.value)
