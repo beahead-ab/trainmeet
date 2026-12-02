@@ -1,0 +1,40 @@
+# TrainMeet ID hos Centrera (ST26): en adress, som test.id.trainmeet.app. Keycloak svarar på
+# /realms/ och /resources/, och ID:s API och webbapp på resten, som i deploy/testmiljo/Caddyfile.
+# Keycloak och API:t lyssnar bara på 127.0.0.1 i containern, så Keycloaks administration och
+# realmen master går inte att nå utifrån. Centrera avslutar HTTPS och skickar vidare till $PORT;
+# dess X-Forwarded-* får gå vidare, eftersom containern bara nås genom Centreras front.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+:{$PORT:8080} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	# Frisk när båda är det: Keycloak redo (realmen läst och databasen nåbar), sedan ID:s API:s
+	# egen /healthz, som i testmiljön.
+	handle /healthz {
+		forward_auth 127.0.0.1:{$ID_KEYCLOAK_MANAGEMENT_PORT:9000} {
+			uri /health/ready
+		}
+		reverse_proxy 127.0.0.1:{$ID_API_PORT:8182}
+	}
+	respond /admin* 404
+	respond /realms/master* 404
+	@keycloak path /realms/* /resources/*
+	handle @keycloak {
+		reverse_proxy 127.0.0.1:{$ID_KEYCLOAK_PORT:8180}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{$ID_API_PORT:8182}
+	}
+}

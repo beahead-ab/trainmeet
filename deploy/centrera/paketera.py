@@ -25,7 +25,7 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVICES = ("catalog", "cad")
+SERVICES = ("catalog", "cad", "id", "hub", "tkl")
 BRANCH_NOTE = "CENTRERA.md"
 LEFT_OUT = frozenset({".github"})
 """Never in a build context: GitHub's workflows are not part of a build, and the job's

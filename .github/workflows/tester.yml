@@ -1174,7 +1174,7 @@ jobs:
   centrera:
     name: Centreras villkor
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       PROV: /tmp/centrera
       BUILDKIT_HOST: docker-container://buildkit
@@ -1199,7 +1199,7 @@ jobs:
         # Det Centrera bygger ur grenen centrera-<tjänst>: repot vid den här ändringen, med
         # tjänstens konfiguration som railpack.json i roten (deploy/centrera/paketera.py).
         run: |
-          for tjanst in catalog cad; do
+          for tjanst in catalog cad id hub tkl; do
             python3 deploy/centrera/paketera.py "$tjanst" "$RUNNER_TEMP/centrera-$tjanst"
           done
 
@@ -1213,6 +1213,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: railpack build "$RUNNER_TEMP/centrera-cad" --name centrera-cad --progress plain
+
+      - name: Bygg ID med Railpack, som Centrera
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: railpack build "$RUNNER_TEMP/centrera-id" --name centrera-id --progress plain
+
+      - name: Bygg Hubben med Railpack, som Centrera
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: railpack build "$RUNNER_TEMP/centrera-hub" --name centrera-hub --progress plain
+
+      - name: Bygg TKL med Railpack, som Centrera
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: railpack build "$RUNNER_TEMP/centrera-tkl" --name centrera-tkl --progress plain
 
       - name: PostgreSQL och S3-lagringen
         run: |
@@ -1246,8 +1261,9 @@ jobs:
             fi
             sleep 1
           done
-          docker exec db psql -qU postgres -c 'CREATE DATABASE catalog' -c 'CREATE DATABASE cad'
-          for hink in tm-bilder tm-foton; do
+          docker exec db psql -qU postgres -c 'CREATE DATABASE catalog' -c 'CREATE DATABASE cad' \
+            -c 'CREATE DATABASE catalogid' -c 'CREATE DATABASE keycloak' -c 'CREATE DATABASE idapi'
+          for hink in tm-bilder tm-foton tm-data; do
             python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 "$hink" us-east-1 \
               "$S3_NYCKEL" "$PROV/s3-hemlighet"
           done
@@ -1256,7 +1272,7 @@ jobs:
         run: |
           DB="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432/catalog"
           docker run -d --name catalog --network host --user 10001:10001 --read-only \
-            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8081 \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8081 -e CENTRERA_PROVA=on \
             -e CATALOG_DATABASE_URL="$DB" -e CATALOG_TRIAL_LOGIN=on \
             -e CATALOG_PICTURES_S3_ENDPOINT=http://127.0.0.1:7070 \
             -e CATALOG_PICTURES_S3_BUCKET=tm-bilder -e CATALOG_PICTURES_S3_REGION=us-east-1 \
@@ -1267,6 +1283,9 @@ jobs:
           curl -fsS http://localhost:8081/healthz | grep -qx ok
           curl -fsS http://localhost:8081/api/version | grep -q '"product":"TrainMeet Catalog"'
           curl -fsS http://localhost:8081/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
+          # Prova vägarna inifrån containern: databasen och hinken (deploy/centrera/prova.py).
+          docker logs catalog 2>&1 | grep "^Prova vägarna:"
+          docker logs catalog 2>&1 | grep -qx "Prova vägarna: allt nås."
           curl -fsS http://localhost:8081/ | grep -q "<title>TrainMeet Catalog</title>"
           curl -fsS -I http://localhost:8081/fordon | grep -qi "img-src 'self' data: blob: http://127.0.0.1:7070;"
           ACCOUNT=$(curl -fsS http://localhost:8081/api/catalog/1/trial/accounts | jq -r '.[0].id')
@@ -1291,7 +1310,7 @@ jobs:
         run: |
           DB="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432/cad"
           docker run -d --name cad --network host --user 10001:10001 --read-only \
-            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8086 \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8086 -e CENTRERA_PROVA=on \
             -e CAD_DATABASE_URL="$DB" -e CAD_TRIAL_LOGIN=on \
             -e CAD_PHOTOS_S3_ENDPOINT=http://127.0.0.1:7070 \
             -e CAD_PHOTOS_S3_BUCKET=tm-foton -e CAD_PHOTOS_S3_REGION=us-east-1 \
@@ -1302,6 +1321,7 @@ jobs:
           curl -fsS http://localhost:8086/healthz | grep -qx ok
           curl -fsS http://localhost:8086/api/version | grep -q '"product":"TrainMeet CAD"'
           curl -fsS http://localhost:8086/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
+          docker logs cad 2>&1 | grep -qx "Prova vägarna: allt nås."
           curl -fsS http://localhost:8086/ | grep -q "<title>TrainMeet CAD</title>"
           ACCOUNT=$(curl -fsS http://localhost:8086/api/cad/1/trial/accounts | jq -r '.[0].id')
           curl -fsS -c "$PROV/cad-kakor" -H 'Content-Type: application/json' -d "{\"account\":\"$ACCOUNT\"}" \
@@ -1319,10 +1339,133 @@ jobs:
           if grep -q 'Exif' "$PROV/original.jpg"; then echo "Originalet har kvar sin EXIF." >&2; exit 1; fi
           docker exec cad sh -c 'test "$(id -u)" = 10001 && ! touch /app/x 2>/dev/null && touch /tmp/x'
 
+      # Hubben och TKL sparar i SQLite i /tmp, som speglas till en hink och läses tillbaka när
+      # containern startar (deploy/centrera/spegla.py). En ny container har ett tomt /tmp, som
+      # hos Centrera efter en omstart; datan ska finnas kvar.
+      - name: Hubben och TKL som uid 10001, med datan kvar efter en omstart
+        run: |
+          umask 077
+          {
+            echo CENTRERA_DATA_S3_ENDPOINT=http://127.0.0.1:7070
+            echo CENTRERA_DATA_S3_BUCKET=tm-data
+            echo CENTRERA_DATA_S3_REGION=us-east-1
+            echo "CENTRERA_DATA_S3_ACCESS_KEY=$S3_NYCKEL"
+            echo "CENTRERA_DATA_S3_SECRET_KEY=$(cat "$PROV/s3-hemlighet")"
+            echo CENTRERA_PROVA=on
+          } > "$PROV/data.env"
+          starta() {
+            docker run -d --name "$1" --network host --user 10001:10001 --read-only \
+              --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT="$2" --env-file "$PROV/data.env" "${@:4}" "$3"
+            for i in $(seq 1 60); do curl -fsS "http://localhost:$2/healthz" >/dev/null 2>&1 && break; sleep 1; done
+            curl -fsS "http://localhost:$2/healthz" >/dev/null
+          }
+          starta hub 8087 centrera-hub -e TRAINMEET_HUB_NAME=Centrerahubben
+          docker logs hub 2>&1 | grep "^Prova vägarna:\|^Spegla:"
+          docker logs hub 2>&1 | grep -qx "Prova vägarna: allt nås."
+          docker logs hub 2>&1 | grep -q "^Spegla: ingen kopia hubben.tar.gz i hinken"
+          curl -fsS http://localhost:8087/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
+          curl -fsS http://localhost:8087/ | grep -q "<title>TrainMeet Hub</title>"
+          curl -fsS http://localhost:8087/planering | grep -q "Planering · TrainMeet Hub"
+          curl -fsS -H 'Content-Type: application/json' -d '{"name":"Centrerahubben","pin":"482915"}' \
+            http://localhost:8087/api/hub/setup >/dev/null
+          curl -fsS http://localhost:8087/api/hub | jq -e '.set_up' >/dev/null
+          starta tkl 8088 centrera-tkl -e TKL_HUBBAR=https://hub.invalid
+          curl -fsS http://localhost:8088/ | grep -q '<title>TrainMeet TKL</title>'
+          J="$PROV/tkl-kakor"
+          curl -fsS -c "$J" -b "$J" -H 'Content-Type: application/json' \
+            -d '{"name":"Exempelby","station_id":"exb","pin":"4711"}' \
+            http://localhost:8088/api/tkl/1/setup | grep -q '"unlocked":true'
+          # Centrera stoppar med SIGTERM: den sista kopian skrivs, och /tmp försvinner med containern.
+          docker stop -t 30 hub tkl >/dev/null
+          docker logs hub 2>&1 | grep -q "^Spegla: kopian hubben.tar.gz sparad"
+          docker logs tkl 2>&1 | grep -q "^Spegla: kopian tkl.tar.gz sparad"
+          docker rm hub tkl >/dev/null
+          starta hub 8087 centrera-hub -e TRAINMEET_HUB_NAME=Centrerahubben
+          docker logs hub 2>&1 | grep -q "^Spegla: .* filer lästa ur hubben.tar.gz"
+          curl -fsS http://localhost:8087/api/hub | jq -e '.set_up' >/dev/null
+          starta tkl 8088 centrera-tkl -e TKL_HUBBAR=https://hub.invalid
+          curl -fsS -b "$J" http://localhost:8088/api/tkl/1/studio | grep -q '"station_id":"exb"'
+          docker exec hub sh -c 'test "$(id -u)" = 10001 && ! touch /app/x 2>/dev/null && touch /tmp/x'
+
+      # TrainMeet ID: Keycloak, ID:s API och Caddy i en container på en adress, med hemligheterna
+      # som variabler och valvet i /tmp (deploy/centrera/id/start.py). Mejlservern kräver
+      # inloggning, som Scaleways. Catalog startas en gång till, mot ID och utan provkonton, och
+      # inloggningen med en kod till e-posten provas genom ID:s sida, Catalog och ID:s webbapp.
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: ID som uid 10001 med bara /tmp skrivbar, och inloggningen med en kod till e-posten
+        run: |
+          uv sync --locked
+          umask 077
+          openssl rand -hex 16 > "$PROV/smtp-losen"
+          openssl rand -hex 16 > "$PROV/catalog-hemlighet"
+          POSTLADA_ANVANDARE=prov-projekt POSTLADA_LOSENORD="$(cat "$PROV/smtp-losen")" \
+            nohup uvx --from aiosmtpd python id/postlada.py "$PROV/mejl.txt" 2525 > "$PROV/postlada.log" 2>&1 &
+          BAS="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432"
+          docker run -d --name catalog-id --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8091 \
+            -e CATALOG_DATABASE_URL="$BAS/catalogid" \
+            -e CATALOG_ID_ISSUER=http://127.0.0.1:8083/realms/trainmeet \
+            -e CATALOG_ID_SECRET="$(cat "$PROV/catalog-hemlighet")" \
+            -e CATALOG_PUBLIC_URL=http://localhost:8091 -e CATALOG_ID_API=http://127.0.0.1:8083 \
+            -e CATALOG_ID_WEB=http://localhost:8083 \
+            -e CATALOG_PICTURES_S3_ENDPOINT=http://127.0.0.1:7070 \
+            -e CATALOG_PICTURES_S3_BUCKET=tm-bilder -e CATALOG_PICTURES_S3_REGION=us-east-1 \
+            -e CATALOG_PICTURES_S3_ACCESS_KEY="$S3_NYCKEL" \
+            -e CATALOG_PICTURES_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            centrera-catalog
+          for i in $(seq 1 60); do curl -fsS http://localhost:8091/healthz >/dev/null 2>&1 && break; sleep 1; done
+          # Keycloak på http://127.0.0.1:8083 och ID:s webbapp på http://localhost:8083: samma
+          # container, men två värdar i provet, så att webbläsarens kakor hålls isär.
+          docker run -d --name id --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=512m,mode=1777 -e PORT=8083 -e CENTRERA_PROVA=on \
+            -e ID_PUBLIC_URL=http://localhost:8083 -e KC_HOSTNAME=http://127.0.0.1:8083 \
+            -e KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/keycloak -e KC_DB_USERNAME=postgres \
+            -e KC_DB_PASSWORD="$(cat "$PROV/db-losen")" \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=tm-admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)" \
+            -e ID_API_DATABASE_URL="$BAS/idapi" \
+            -e ID_SMTP_HOST=127.0.0.1 -e ID_SMTP_PORT=2525 -e ID_SMTP_SSL=false -e ID_SMTP_STARTTLS=false \
+            -e ID_SMTP_AUTH=true -e ID_SMTP_USER=prov-projekt -e ID_SMTP_FROM=konto@trainmeet.se \
+            -e ID_SMTP_PASSWORD="$(cat "$PROV/smtp-losen")" \
+            -e ID_CATALOG_SECRET="$(cat "$PROV/catalog-hemlighet")" -e ID_CATALOG_URL=http://localhost:8091 \
+            -e ID_APP_SECRET="$(openssl rand -hex 16)" \
+            -e ID_HUB_SECRET="$(openssl rand -hex 16)" -e ID_HUB_URL=http://localhost:8003 \
+            -e ID_TKL_URL=https://tkl.example.test \
+            -e ID_CAD_SECRET="$(openssl rand -hex 16)" -e ID_CAD_URL=http://localhost:8086 \
+            -e ID_SUPPORT_ADDRESS=support@example.com -e ID_API_CATALOG=http://127.0.0.1:8091 \
+            centrera-id
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8083/healthz >/dev/null 2>&1 && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8083/healthz | grep -qx ok
+          curl -fsS http://127.0.0.1:8083/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
+          curl -fsS http://127.0.0.1:8083/realms/trainmeet/.well-known/openid-configuration \
+            | jq -e '.issuer == "http://127.0.0.1:8083/realms/trainmeet"' >/dev/null
+          # Keycloaks administration och realmen master nås inte utifrån.
+          for sida in /admin/ /realms/master/; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8083$sida")" = 404
+          done
+          # Vägarna inifrån containern: båda databaserna, mejlserverns inloggning och Catalog.
+          docker logs id 2>&1 | grep "^Prova vägarna:"
+          docker logs id 2>&1 | grep -qx "Prova vägarna: allt nås."
+          # Hemligheterna ligger i valvet i /tmp, och inget av de tre programmen har dem i sin miljö.
+          docker exec id /app/.venv/bin/python /app/deploy/centrera/id/start.py --valvet
+          docker exec id sh -c '! touch /app/x 2>/dev/null && ! touch /opt/keycloak/x 2>/dev/null && touch /tmp/x'
+          uv run python -m id.prov_inloggning http://127.0.0.1:8083 "$PROV/mejl.txt" \
+            "$(cat "$PROV/catalog-hemlighet")" http://localhost:8091 --catalog --id-app=http://localhost:8083
+
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
-          for c in catalog cad s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 80 || true; echo "::endgroup::"; done
+          for c in catalog cad hub tkl id catalog-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
+          cat "$PROV/postlada.log" || true
+
+      # Mejlservern körs genom uv och håller uv:s cache låst; den stängs före jobbets städning.
+      - name: Stäng av provets program
+        if: always()
+        run: |
+          pkill -f "id/postlada.py" || true
+          for i in $(seq 1 10); do pgrep -f "id/postlada.py" >/dev/null || break; sleep 1; done
 
   # Centreras publiceringsgrenar (ST26): när allt är grönt på main görs grenen centrera-<tjänst>
   # om ur main, som Centreras portal bygger från roten utan egna inställningar för bygget
@@ -1339,7 +1482,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tjanst: [catalog, cad]
+        tjanst: [catalog, cad, id, hub, tkl]
     concurrency:
       group: centrera-gren-${{ matrix.tjanst }}
       cancel-in-progress: false
