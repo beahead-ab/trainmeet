@@ -162,6 +162,10 @@ Då hämtar Caddy certifikaten, och sidorna är ute.
 
 Utan nyckeln hoppar jobbet över utläggningen och säger det, så att `main` ändå blir grön.
 
+## Centrera
+
+Centrera är produktionsmiljön för nästa generation (ST26). Hur tjänsterna byggs och körs där, och vilka variabler de behöver, står i [deploy/centrera/README.md](deploy/centrera/README.md). Kontrollen *Centreras villkor* bygger dem med Railpack och startar dem på Centreras villkor vid varje PR.
+
 ## Licens
 
 GNU Affero General Public License, version 3 (AGPL-3.0). Se [LICENSE](LICENSE).

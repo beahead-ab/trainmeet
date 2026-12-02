@@ -1,7 +1,7 @@
 # Körs på varje PR och varje ändring på main: kodstil, typer, testerna och bilderna för
-# Hubben, Catalog, TrainMeet ID, TKL och CAD, och Pi-paketet. Alla kontrollerna, "Tester",
-# "Hubbens bild", "Catalogs bild", "ID:s bild", "TKL:s bild", "Pi-paketet" och "CAD:s bild", ska
-# vara gröna innan en PR slås ihop.
+# Hubben, Catalog, TrainMeet ID, TKL och CAD, Pi-paketet, och Centreras villkor. Alla kontrollerna,
+# "Tester", "Hubbens bild", "Catalogs bild", "ID:s bild", "TKL:s bild", "Pi-paketet", "CAD:s bild"
+# och "Centreras villkor", ska vara gröna innan en PR slås ihop.
 name: Tester
 
 on:
@@ -1165,6 +1165,136 @@ jobs:
         run: |
           pkill -f "cad.prov_webblasare" || true
           for i in $(seq 1 10); do pgrep -f "cad.prov_webblasare" >/dev/null || break; sleep 1; done
+
+  # Centreras villkor (ST26): Catalog och CAD byggs med Railpack, som Centrera bygger dem, ur
+  # deploy/centrera/<del>/railpack.json, och startas som Centrera kör dem: som uid 10001, med bara
+  # /tmp skrivbar och flyktig, mot en egen PostgreSQL och en S3-lagring (Versity S3 Gateway), med
+  # hemligheterna som variabler. Inget i jobbet når Centrera eller Scaleway, och Testmiljön väntar
+  # inte på det.
+  centrera:
+    name: Centreras villkor
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PROV: /tmp/centrera
+      BUILDKIT_HOST: docker-container://buildkit
+      S3_NYCKEL: provnyckel
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Railpack och BuildKit
+        run: |
+          # Railpack i en fast version, med Go:s egen kontroll av modulens summa.
+          go install github.com/railwayapp/railpack/cmd/cli@v0.44.0
+          sudo install "$(go env GOPATH)/bin/cli" /usr/local/bin/railpack
+          docker run --rm --privileged -d --name buildkit moby/buildkit:v0.29.0
+          for i in $(seq 1 30); do docker exec buildkit buildctl debug workers >/dev/null 2>&1 && break; sleep 1; done
+
+      - name: Bygg Catalog med Railpack
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          railpack build . --config-file deploy/centrera/catalog/railpack.json
+          --name centrera-catalog --progress plain
+
+      - name: Bygg CAD med Railpack
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          railpack build . --config-file deploy/centrera/cad/railpack.json
+          --name centrera-cad --progress plain
+
+      - name: PostgreSQL och S3-lagringen
+        run: |
+          mkdir -p "$PROV"
+          umask 077
+          openssl rand -hex 24 > "$PROV/db-losen"
+          openssl rand -hex 24 > "$PROV/s3-hemlighet"
+          docker run -d --name db --network host -e POSTGRES_PASSWORD="$(cat "$PROV/db-losen")" \
+            postgres:17-alpine
+          docker run -d --name s3 --network host --tmpfs /data \
+            -e ROOT_ACCESS_KEY="$S3_NYCKEL" -e ROOT_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            versity/versitygw:v1.9.0 --port 127.0.0.1:7070 posix /data
+          for i in $(seq 1 30); do docker exec db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          docker exec db psql -qU postgres -c 'CREATE DATABASE catalog' -c 'CREATE DATABASE cad'
+          for hink in tm-bilder tm-foton; do
+            python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 "$hink" us-east-1 \
+              "$S3_NYCKEL" "$PROV/s3-hemlighet"
+          done
+
+      - name: Catalog som uid 10001 med bara /tmp skrivbar
+        run: |
+          DB="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432/catalog"
+          docker run -d --name catalog --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8081 \
+            -e CATALOG_DATABASE_URL="$DB" -e CATALOG_TRIAL_LOGIN=on \
+            -e CATALOG_PICTURES_S3_ENDPOINT=http://127.0.0.1:7070 \
+            -e CATALOG_PICTURES_S3_BUCKET=tm-bilder -e CATALOG_PICTURES_S3_REGION=us-east-1 \
+            -e CATALOG_PICTURES_S3_ACCESS_KEY="$S3_NYCKEL" \
+            -e CATALOG_PICTURES_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            centrera-catalog
+          for i in $(seq 1 60); do curl -fsS http://localhost:8081/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://localhost:8081/healthz | grep -qx ok
+          curl -fsS http://localhost:8081/api/version | grep -q '"product":"TrainMeet Catalog"'
+          curl -fsS http://localhost:8081/ | grep -q "<title>TrainMeet Catalog</title>"
+          curl -fsS -I http://localhost:8081/fordon | grep -qi "img-src 'self' data: blob: http://127.0.0.1:7070;"
+          ACCOUNT=$(curl -fsS http://localhost:8081/api/catalog/1/trial/accounts | jq -r '.[0].id')
+          curl -fsS -c "$PROV/kakor" -H 'Content-Type: application/json' -d "{\"account\":\"$ACCOUNT\"}" \
+            http://localhost:8081/api/catalog/1/trial/login | grep -q '"name":"Provkonto A"'
+          # En bild laddas upp till hinken och hämtas med sin signerade adress därifrån (CAT-130).
+          FORDON=$(curl -fsS -b "$PROV/kakor" -H 'Content-Type: application/json' \
+            -d '{"status":"ready","kind":"freight_wagon","litt":"Hbis","number":"21 74 245 2 253-0"}' \
+            http://localhost:8081/api/catalog/1/vehicles | jq -r .id)
+          printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > "$PROV/bild.png"
+          BILD=$(curl -fsS -b "$PROV/kakor" -H 'Content-Type: image/png' --data-binary @"$PROV/bild.png" \
+            "http://localhost:8081/api/catalog/1/vehicles/$FORDON/pictures")
+          TUMME=$(echo "$BILD" | jq -r .thumb_url)
+          case "$TUMME" in http://127.0.0.1:7070/tm-bilder/*) ;; *) echo "Bilden ligger inte i hinken." >&2; exit 1;; esac
+          curl -fsS -o /dev/null "$TUMME"
+          # Bakgrundsborttagningens modell finns i bilden och går att köra (CAT-127).
+          docker exec catalog /app/.venv/bin/python -c "import sys; from pathlib import Path; from catalog.backgrounds import U2NetP; sys.exit(0 if U2NetP(Path('/app/models/u2netp.onnx')).available() else 1)"
+          # Bara /tmp går att skriva, och Catalog kör som uid 10001.
+          docker exec catalog sh -c 'test "$(id -u)" = 10001 && ! touch /app/x 2>/dev/null && touch /tmp/x'
+
+      - name: CAD som uid 10001 med bara /tmp skrivbar
+        run: |
+          DB="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432/cad"
+          docker run -d --name cad --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8086 \
+            -e CAD_DATABASE_URL="$DB" -e CAD_TRIAL_LOGIN=on \
+            -e CAD_PHOTOS_S3_ENDPOINT=http://127.0.0.1:7070 \
+            -e CAD_PHOTOS_S3_BUCKET=tm-foton -e CAD_PHOTOS_S3_REGION=us-east-1 \
+            -e CAD_PHOTOS_S3_ACCESS_KEY="$S3_NYCKEL" \
+            -e CAD_PHOTOS_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            centrera-cad
+          for i in $(seq 1 60); do curl -fsS http://localhost:8086/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://localhost:8086/healthz | grep -qx ok
+          curl -fsS http://localhost:8086/api/version | grep -q '"product":"TrainMeet CAD"'
+          curl -fsS http://localhost:8086/ | grep -q "<title>TrainMeet CAD</title>"
+          ACCOUNT=$(curl -fsS http://localhost:8086/api/cad/1/trial/accounts | jq -r '.[0].id')
+          curl -fsS -c "$PROV/cad-kakor" -H 'Content-Type: application/json' -d "{\"account\":\"$ACCOUNT\"}" \
+            http://localhost:8086/api/cad/1/trial/login | grep -q '"name":"Provkonto A"'
+          # Bildkedjan i bilden: ett syntetiskt foto görs i /tmp, tas in, och hamnar i hinken.
+          docker exec cad /app/.venv/bin/python -m cad.bildkedjan.syntetisk rak /tmp/rak.jpg
+          docker cp cad:/tmp/rak.jpg "$PROV/rak.jpg"
+          JOBB=$(curl -fsS -b "$PROV/cad-kakor" -F 'data={"name":"Fotomodul","scale":"H0","kind":"straight","width":480};type=application/json' \
+            -F "images=@$PROV/rak.jpg;type=image/jpeg" http://localhost:8086/api/cad/1/photos)
+          echo "$JOBB" | jq -e '.state == "corners" and .corners.found and (.photos | length) == 1' >/dev/null
+          ORIGINAL=$(echo "$JOBB" | jq -r '.photos[0].url')
+          case "$ORIGINAL" in http://127.0.0.1:7070/tm-foton/*) ;; *) echo "Fotot ligger inte i hinken." >&2; exit 1;; esac
+          curl -fsS -o "$PROV/original.jpg" "$ORIGINAL"
+          if grep -q 'Exif' "$PROV/original.jpg"; then echo "Originalet har kvar sin EXIF." >&2; exit 1; fi
+          docker exec cad sh -c 'test "$(id -u)" = 10001 && ! touch /app/x 2>/dev/null && touch /tmp/x'
+
+      - name: Visa loggen om något gick fel
+        if: failure()
+        run: |
+          for c in catalog cad s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 80 || true; echo "::endgroup::"; done
 
   testmiljon:
     name: Testmiljön

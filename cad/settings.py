@@ -21,14 +21,19 @@ CAD_ID_API         ID's own API, which CAD asks about the clubs and the roles at
                    no tokens and no AI.
 CAD_PHOTOS_S3_ENDPOINT
                    The module photos' Object Storage (CAD-19), S3 compatible, for example
-                   https://s3.nl-ams.scw.cloud. Without it the photos lie on CAD's disk.
+                   https://s3.nl-ams.scw.cloud, or with a path, as Supabase Storage's
+                   https://<host>/storage/v1/s3. Without it the photos lie on CAD's disk.
 CAD_PHOTOS_S3_BUCKET
                    CAD's own bucket, private. Required with the endpoint.
 CAD_PHOTOS_S3_REGION
                    The bucket's region, for the signatures. Default fr-par.
 CAD_PHOTOS_S3_KEY_FILE
                    A file with the access key on its first line and the secret on its second.
-                   Required with the endpoint. Never written to the log.
+                   Never written to the log.
+CAD_PHOTOS_S3_ACCESS_KEY, CAD_PHOTOS_S3_SECRET_KEY
+                   The same keys as variables, where the platform gives secrets only so
+                   (Centrera, ST26). The file or these two are required with the endpoint,
+                   never both. Never written to the log.
 CAD_PHOTOS_DIR     The photos on disk when there is no bucket. Default: next to the repo.
 TRAINMEET_COMMIT, TRAINMEET_PR, TRAINMEET_TITLE, TRAINMEET_BUILT
                    Which change is running, set when the image is built.
@@ -52,7 +57,7 @@ REPO = Path(__file__).resolve().parents[1]
 DEFAULT_WEB_DIR = REPO / "apps" / "cad" / "dist"
 DEFAULT_PHOTOS_DIR = REPO / ".cad-foton"
 _BUCKET = re.compile(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")
-_REGION = re.compile(r"[a-z]{2}(-[a-z0-9]+)+")
+_REGION = re.compile(r"[a-z][a-z0-9-]{1,31}")
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 
 
@@ -189,33 +194,55 @@ def build_from_env(source: Mapping[str, str]) -> CadVersion:
     )
 
 
+def _s3_keys(source: Mapping[str, str], prefix: str) -> tuple[str, str]:
+    """The access key and its secret: from the file in prefix_KEY_FILE (a vault on a server of
+    our own), or from prefix_ACCESS_KEY and prefix_SECRET_KEY in the environment (a platform
+    that gives secrets only as variables, Centrera, ST26). One way, never both. An error names
+    the setting, never a value."""
+    key_file = source.get(f"{prefix}_KEY_FILE", "").strip()
+    access = source.get(f"{prefix}_ACCESS_KEY", "").strip()
+    secret = source.get(f"{prefix}_SECRET_KEY", "").strip()
+    if key_file and (access or secret):
+        raise SettingsError(
+            f"Ange {prefix}_KEY_FILE eller {prefix}_ACCESS_KEY och {prefix}_SECRET_KEY, inte båda."
+        )
+    if not key_file:
+        if access and secret:
+            return access, secret
+        raise SettingsError(
+            f"{prefix}_KEY_FILE saknas, eller {prefix}_ACCESS_KEY och {prefix}_SECRET_KEY."
+        )
+    try:
+        lines = Path(key_file).read_text(encoding="utf-8").split()
+    except (OSError, UnicodeDecodeError) as error:
+        raise SettingsError(f"{prefix}_KEY_FILE går inte att läsa.") from error
+    if len(lines) < 2:
+        raise SettingsError(
+            f"{prefix}_KEY_FILE ska ha nyckeln på första raden och hemligheten på andra."
+        )
+    return lines[0], lines[1]
+
+
 def s3_from_env(source: Mapping[str, str]) -> S3Settings | None:
     """CAD's bucket, when its endpoint is set. The keys are read from their file here, and an
     error names the setting, never the file's content."""
     endpoint = _address(source, "CAD_PHOTOS_S3_ENDPOINT")
     if endpoint is None:
         return None
-    if urlsplit(endpoint).path not in ("", "/"):
-        raise SettingsError("CAD_PHOTOS_S3_ENDPOINT ska vara bara en adress, utan sökväg.")
+    parts = urlsplit(endpoint)
+    if parts.query or parts.fragment or "@" in parts.netloc:
+        raise SettingsError(
+            "CAD_PHOTOS_S3_ENDPOINT ska vara en adress, utan frågor eller inloggning."
+        )
     bucket = source.get("CAD_PHOTOS_S3_BUCKET", "").strip()
     if not _BUCKET.fullmatch(bucket):
         raise SettingsError("CAD_PHOTOS_S3_BUCKET saknas eller är inte ett hinknamn.")
     region = source.get("CAD_PHOTOS_S3_REGION", "").strip() or "fr-par"
     if not _REGION.fullmatch(region):
         raise SettingsError("CAD_PHOTOS_S3_REGION är inte en region, till exempel fr-par.")
-    key_file = source.get("CAD_PHOTOS_S3_KEY_FILE", "").strip()
-    if not key_file:
-        raise SettingsError("CAD_PHOTOS_S3_KEY_FILE saknas.")
-    try:
-        lines = Path(key_file).read_text(encoding="utf-8").split()
-    except (OSError, UnicodeDecodeError) as error:
-        raise SettingsError("CAD_PHOTOS_S3_KEY_FILE går inte att läsa.") from error
-    if len(lines) < 2:
-        raise SettingsError(
-            "CAD_PHOTOS_S3_KEY_FILE ska ha nyckeln på första raden och hemligheten på andra."
-        )
+    access, secret = _s3_keys(source, "CAD_PHOTOS_S3")
     return S3Settings(
-        endpoint=endpoint, bucket=bucket, region=region, access_key=lines[0], secret_key=lines[1]
+        endpoint=endpoint, bucket=bucket, region=region, access_key=access, secret_key=secret
     )
 
 
