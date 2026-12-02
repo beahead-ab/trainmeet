@@ -395,6 +395,93 @@ def test_a_short_numbered_stub_lies_on_its_row_for_a_station_track() -> None:
         assert any(abs(a[1] - b[1]) > 1e-6 for a, b in pairwise(way)), way
 
 
+def stub_westward() -> tuple[StationModel, list[str]]:
+    """The stub leaves a switch towards the west and ends at a buffer stop there."""
+    nodes = {
+        "W": (0.0, 0.0),
+        "A": (400.0, 0.0),
+        "T": (2000.0, 0.0),
+        "E": (2400.0, 0.0),
+        "O": (3000.0, 0.0),
+        "B": (1900.0, 80.0),
+    }
+    found = drawn(
+        nodes,
+        "a:W-A b:A-T e:T-E d:E-O s:T-B",
+        switches=[switch("1", "e", "b", "s", node="T")],
+        signals=[signal("11", SignalType.HSI, "A", "b"), signal("12", SignalType.HSI, "E", "e")],
+        exits=["W", "O"],
+        tracks={"1": ["b"], "2": ["s"]},
+        types={"B": NodeType.BUFFER_STOP},
+    )
+    return found, ["s"]
+
+
+def stub_above() -> tuple[StationModel, list[str]]:
+    """The stub leaves on the other side of the track, above it."""
+    nodes = {
+        "W": (0.0, 0.0),
+        "A": (400.0, 0.0),
+        "S": (800.0, 0.0),
+        "E": (2400.0, 0.0),
+        "O": (3000.0, 0.0),
+        "B": (900.0, -80.0),
+    }
+    found = drawn(
+        nodes,
+        "a:W-A b:A-S c:S-E d:E-O s:S-B",
+        switches=[switch("1", "b", "c", "s", node="S")],
+        signals=[signal("11", SignalType.HSI, "A", "b"), signal("12", SignalType.HSI, "E", "c")],
+        exits=["W", "O"],
+        tracks={"1": ["c"], "2": ["s"]},
+        types={"B": NodeType.BUFFER_STOP},
+    )
+    return found, ["s"]
+
+
+def stubs_on_both_sides() -> tuple[StationModel, list[str]]:
+    """Two stubs off one track, one below it and one above it."""
+    nodes = {
+        "W": (0.0, 0.0),
+        "A": (400.0, 0.0),
+        "S": (800.0, 0.0),
+        "T": (1600.0, 0.0),
+        "E": (2400.0, 0.0),
+        "O": (3000.0, 0.0),
+        "B": (900.0, 80.0),
+        "C": (1700.0, -80.0),
+    }
+    found = drawn(
+        nodes,
+        "a:W-A b:A-S c:S-T f:T-E d:E-O s:S-B t:T-C",
+        switches=[switch("1", "b", "c", "s", node="S"), switch("2", "c", "f", "t", node="T")],
+        signals=[signal("11", SignalType.HSI, "A", "b"), signal("12", SignalType.HSI, "E", "f")],
+        exits=["W", "O"],
+        tracks={"1": ["c", "f"], "2": ["s"], "3": ["t"]},
+        types={"B": NodeType.BUFFER_STOP, "C": NodeType.BUFFER_STOP},
+    )
+    return found, ["s", "t"]
+
+
+@pytest.mark.parametrize("made", [stub_westward, stub_above, stubs_on_both_sides])
+def test_a_short_numbered_stub_lies_on_its_row_whichever_way_it_leaves(made: Any) -> None:
+    """The stub of one piece, as above, towards the west, above the track, and two of them on
+    either side of one track. Each leaves its track at once and lies at least 14 cells on its
+    row, 8 when the station tracks are shortened, up to the buffer stop. Until #282 a stub
+    towards the west lay fewer than 14 cells on its row in 1:2, and the others a single cell."""
+    found, stubs = made()
+    for panel in (lay_out(found), *variants(found)):
+        lines = {line.piece: line.cells for line in panel.lines}
+        least = SHORTENED if panel.shortened else STATION_TRACK
+        for piece in stubs:
+            way = lines[piece]
+            buffer = way[-1]
+            flat = [p for p in way if abs(p[1] - buffer[1]) < 1e-6]
+            run = max(p[0] for p in flat) - min(p[0] for p in flat)
+            assert run >= least - 1e-6, (panel.angle, panel.shortened, piece, way)
+            assert abs(way[1][1] - way[0][1]) > 1e-6, ("it leaves its track at once", way)
+
+
 def scissors() -> StationModel:
     """Four switches and the crossing between them, a double crossover. The straight pieces
     between the switches are not station tracks, so nothing forces them longer than the
