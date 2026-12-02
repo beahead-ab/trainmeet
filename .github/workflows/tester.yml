@@ -571,7 +571,6 @@ jobs:
           done
           curl -fsS http://localhost:8081/healthz | grep -qx ok
           curl -fsS http://localhost:8081/api/version | grep -q '"product":"TrainMeet Catalog"'
-          curl -fsS http://localhost:8081/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
           curl -fsS http://localhost:8081/api/version | grep -q '"commit":"${{ github.sha }}"'
           curl -fsS http://localhost:8081/ | grep -q "<title>TrainMeet Catalog</title>"
           curl -fsS http://localhost:8081/fordon | grep -q 'id="root"'
@@ -997,7 +996,6 @@ jobs:
           done
           curl -fsS http://localhost:8086/healthz | grep -qx ok
           curl -fsS http://localhost:8086/api/version | grep -q '"product":"TrainMeet CAD"'
-          curl -fsS http://localhost:8086/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
           curl -fsS http://localhost:8086/api/version | grep -q '"commit":"${{ github.sha }}"'
           curl -fsS http://localhost:8086/ | grep -q "<title>TrainMeet CAD</title>"
           curl -fsS http://localhost:8086/moduler/ny | grep -q 'id="root"'
