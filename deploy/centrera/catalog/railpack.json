@@ -52,7 +52,7 @@
     "inputs": [
       "..."
     ],
-    "startCommand": "exec /app/.venv/bin/uvicorn catalog.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
+    "startCommand": "/app/.venv/bin/python /app/deploy/centrera/prova.py --start; exec /app/.venv/bin/uvicorn catalog.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
     "variables": {
       "CATALOG_WEB_DIR": "/app/apps/catalog/dist",
       "CATALOG_BACKGROUND_MODEL": "/app/models/u2netp.onnx",

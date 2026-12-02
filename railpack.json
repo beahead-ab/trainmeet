@@ -50,13 +50,13 @@
     "inputs": [
       "..."
     ],
-    "startCommand": "exec /app/.venv/bin/uvicorn cad.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
+    "startCommand": "/app/.venv/bin/python /app/deploy/centrera/prova.py --start; exec /app/.venv/bin/uvicorn cad.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
     "variables": {
       "CAD_WEB_DIR": "/app/apps/cad/dist",
       "CAD_MIGRATE": "auto",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*",
-      "TRAINMEET_COMMIT": "49e8217e19cd"
+      "TRAINMEET_COMMIT": "a54e09b900d5"
     }
   }
 }
