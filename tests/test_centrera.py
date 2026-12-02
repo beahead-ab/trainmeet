@@ -282,7 +282,8 @@ def test_ids_secrets_go_to_the_vault_and_out_of_the_environment(tmp_path: Path) 
     assert vault.stat().st_mode & 0o777 == 0o700
     for file in written:
         assert (vault / file).stat().st_mode & 0o777 == 0o600
-    assert (vault / "trainmeet_smtp-password").read_text() == "smtp-hemlighet-2\n"
+    # Keycloak reads the mail password as it is: a line break after it would be part of it.
+    assert (vault / "trainmeet_smtp-password").read_text() == "smtp-hemlighet-2"
     assert (vault / "trainmeet_owners").read_text() == "a@example.org\nb@example.org\n"
     assert (vault / "trainmeet_stripe-key").read_text() == "sk_test_4\nwhsec_5\n"
 
@@ -315,6 +316,13 @@ def test_ids_vault_files_are_the_ones_the_realm_and_the_test_environment_name() 
     realm = (ROOT / "id" / "realm" / "trainmeet.json").read_text(encoding="utf-8")
     assert "${vault.smtp-password}" in realm
     assert start.SECRETS["ID_SMTP_PASSWORD"] == "trainmeet_smtp-password"
+    # What Keycloak reads from the vault is written as it is, as the test environment does.
+    by_file = {file: name for name, file in start.SECRETS.items()}
+    keycloaks = {f"trainmeet_{key}" for key in re.findall(r"\$\{vault\.([\w-]+)\}", realm)}
+    assert {by_file[file] for file in keycloaks} == start.READ_AS_IS
+    workflow = (ROOT / ".github" / "workflows" / "tester.yml").read_text(encoding="utf-8")
+    for file in keycloaks:
+        assert re.search(rf"printf '%s' \"\$\w+\" \| .*/id-vault/{file}'", workflow), file
     compose = (ROOT / "deploy" / "testmiljo" / "compose.yaml").read_text(encoding="utf-8")
     for file in start.SECRETS.values():
         assert f"/vault/{file}" in compose, file

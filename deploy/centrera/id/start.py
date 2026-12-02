@@ -63,6 +63,10 @@ SECRETS = {
 }
 """The variables written to the vault, and their files there, as deploy/testmiljo/up.sh names
 them on the server of our own."""
+READ_AS_IS = frozenset({"ID_SMTP_PASSWORD"})
+"""Read by Keycloak's vault (${vault.smtp-password} in the realm), which takes a file as it is:
+no line break after these, as the test environment writes it with printf '%s'. With one, the
+mail server never answers Keycloak's login. ID's API strips what it reads."""
 
 KEPT_FOR_CADDY = ("PATH", "PORT", "LANG", "TZ")
 _ADDRESS = re.compile(r"https?://[^/\s]+")
@@ -87,7 +91,7 @@ def write_vault(source: Mapping[str, str], vault: Path) -> list[str]:
         path = vault / file
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as out:
-            out.write(value + "\n")
+            out.write(value if name in READ_AS_IS else value + "\n")
         written.append(file)
     return written
 
