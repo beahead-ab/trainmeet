@@ -1281,7 +1281,8 @@ jobs:
             http://localhost:8086/api/cad/1/trial/login | grep -q '"name":"Provkonto A"'
           # Bildkedjan i bilden: ett syntetiskt foto görs i /tmp, tas in, och hamnar i hinken.
           docker exec cad /app/.venv/bin/python -m cad.bildkedjan.syntetisk rak /tmp/rak.jpg
-          docker cp cad:/tmp/rak.jpg "$PROV/rak.jpg"
+          # /tmp är ett tmpfs, som docker cp inte når.
+          docker exec cad cat /tmp/rak.jpg > "$PROV/rak.jpg"
           JOBB=$(curl -fsS -b "$PROV/cad-kakor" -F 'data={"name":"Fotomodul","scale":"H0","kind":"straight","width":480};type=application/json' \
             -F "images=@$PROV/rak.jpg;type=image/jpeg" http://localhost:8086/api/cad/1/photos)
           echo "$JOBB" | jq -e '.state == "corners" and .corners.found and (.photos | length) == 1' >/dev/null
