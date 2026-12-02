@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "provider": "python",
+  "steps": {
+    "web": {
+      "inputs": [
+        {
+          "image": "node:22-slim"
+        },
+        {
+          "local": true,
+          "include": [
+            "package.json",
+            "package-lock.json",
+            "apps",
+            "contracts"
+          ]
+        }
+      ],
+      "commands": [
+        "npm ci --no-audit --no-fund",
+        "npm run check -w apps/design -w apps/catalog",
+        "npm run test -w apps/design -w apps/catalog",
+        "npm run build -w apps/catalog"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/app/apps/catalog/dist"
+          ]
+        }
+      ]
+    },
+    "install": {
+      "commands": [
+        {
+          "path": "/app/.venv/bin"
+        },
+        "uv sync --locked --no-default-groups --group catalog --no-install-project"
+      ],
+      "deployOutputs": []
+    },
+    "build": {
+      "commands": [
+        "uv sync --locked --no-default-groups --group catalog --no-editable",
+        "python deploy/centrera/hamta.py https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8 /app/models/u2netp.onnx",
+        "ORT_DISABLE_TELEMETRY=1 /app/.venv/bin/python -c \"import sys, pathlib, catalog.backgrounds as b; sys.exit(0 if b.U2NetP(pathlib.Path(sys.argv[1])).available() else 1)\" /app/models/u2netp.onnx"
+      ]
+    }
+  },
+  "deploy": {
+    "inputs": [
+      "..."
+    ],
+    "startCommand": "exec /app/.venv/bin/uvicorn catalog.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
+    "variables": {
+      "CATALOG_WEB_DIR": "/app/apps/catalog/dist",
+      "CATALOG_BACKGROUND_MODEL": "/app/models/u2netp.onnx",
+      "CATALOG_MIGRATE": "auto",
+      "ORT_DISABLE_TELEMETRY": "1",
+      "HOME": "/tmp",
+      "FORWARDED_ALLOW_IPS": "*",
+      "TRAINMEET_COMMIT": "49e8217e19cd"
+    }
+  }
+}

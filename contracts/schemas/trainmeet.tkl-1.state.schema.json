@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.tkl-1.state.schema.json",
+  "title": "trainmeet.tkl-1.state",
+  "$defs": {
+    "TklAccount": {
+      "additionalProperties": true,
+      "description": "TKL i molnet (TKL5, TKLMOLN-07): kontot i TrainMeet ID som är inloggat, och versionen i\nSynk som den öppna stationen bygger på. TKL håller bara en arbetskopia; stationspaketet ägs\nav stationsägaren och ligger i Synk (TKLMOLN-05).",
+      "properties": {
+        "person": {
+          "description": "Namnet i ID. Aldrig adressen.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Person",
+          "type": "string"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Versionen i Synk som arbetskopian bygger på.",
+          "title": "Base"
+        },
+        "changed": {
+          "default": false,
+          "description": "Arbetskopian har ändringar som inte är sparade i molnet.",
+          "title": "Changed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "person"
+      ],
+      "title": "TklAccount",
+      "type": "object"
+    },
+    "TklMode": {
+      "enum": [
+        "local",
+        "cloud"
+      ],
+      "title": "TklMode",
+      "type": "string"
+    },
+    "TklRemote": {
+      "additionalProperties": true,
+      "description": "The remote interlocking TKL runs as, set at first start (FR1, TKL47): its name in\nKlienter and the remote area it asks for, the plan's area or driftplatser written by hand.",
+      "properties": {
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "area": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planens fjärrområde (FR49).",
+          "title": "Area"
+        },
+        "places": {
+          "description": "Driftplatserna skrivna för hand, i ordning längs linjen. Tomt: planens fjärrområde.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Places",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "TklRemote",
+      "type": "object"
+    },
+    "TklStation": {
+      "additionalProperties": true,
+      "properties": {
+        "station_id": {
+          "description": "Stationens id: kort namn, skapat vid första start.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "level": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "tried": {
+          "default": false,
+          "description": "Klart i Prova i Studio: varje väg i stationsmodellen gick igenom, och modellen har inte ändrats sedan (STUDIO-05).",
+          "title": "Tried",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "station_id",
+        "name"
+      ],
+      "title": "TklStation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "description": "What the web app needs before anything else: is TKL set up, and is it unlocked.",
+  "properties": {
+    "mode": {
+      "$ref": "#/$defs/TklMode"
+    },
+    "software": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Software",
+      "type": "string"
+    },
+    "set_up": {
+      "title": "Set Up",
+      "type": "boolean"
+    },
+    "unlocked": {
+      "title": "Unlocked",
+      "type": "boolean"
+    },
+    "station": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TklStation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "locked": {
+      "default": false,
+      "description": "Hela stationen är låst (SD30): med Lås i TKL eller på ett deck. Varje deck visar bara klockan, och PIN-koden låser upp.",
+      "title": "Locked",
+      "type": "boolean"
+    },
+    "remote": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TklRemote"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "TKL körs som fjärrställverk, utan egen station (FR1, TKL47, #36 del c)."
+    },
+    "login": {
+      "default": false,
+      "description": "TKL i molnet loggar in med TrainMeet ID i stället för första start och PIN: stationen hör till kontot och öppnas ur Hubbens Synk (TKL5, TKLMOLN-01, TKLMOLN-10).",
+      "title": "Login",
+      "type": "boolean"
+    },
+    "account": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TklAccount"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Kontot som är inloggat i den här webbläsaren, i TKL i molnet."
+    }
+  },
+  "required": [
+    "mode",
+    "software",
+    "set_up",
+    "unlocked"
+  ],
+  "type": "object"
+}

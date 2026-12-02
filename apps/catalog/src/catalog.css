@@ -1,0 +1,1962 @@
+/* Catalog's own layout, on top of the design system (@trainmeet/design). One main area per
+   page, short texts and one primary button. */
+.cat-sida {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 40px 32px 48px;
+  outline: none;
+}
+.cat-sida h1 {
+  margin: 0 0 24px;
+  font-size: 40px;
+  line-height: 1.15;
+  font-weight: 700;
+}
+.cat-laddar {
+  color: var(--tm-mute);
+}
+.cat-tomt {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 40px 32px;
+}
+.cat-tomt p {
+  margin: 0;
+  color: var(--tm-mute);
+}
+.cat-tomt .cat-tomt-rubrik {
+  color: var(--tm-text);
+  font-size: 20px;
+  font-weight: 600;
+}
+.cat-tomt .tm-knapp {
+  margin-top: 12px;
+}
+.cat-provkonton {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.cat-provkonton .tm-knapp {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.cat-provkonton .tm-konto {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+  border: 0;
+  background: #263247;
+  color: #e9ebef;
+}
+.cat-inloggning {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 640px;
+}
+.cat-inloggning p {
+  margin: 0;
+}
+.cat-fel {
+  color: #b42318;
+  font-weight: 600;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-fel {
+    color: #ff8a80;
+  }
+}
+.cat-fot {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 32px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--tm-mute);
+  font-size: 14px;
+}
+.cat-sprak {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .cat-sida {
+    padding: 24px 16px 32px;
+  }
+  .cat-sida h1 {
+    font-size: 32px;
+  }
+  .cat-fot {
+    padding: 8px 16px calc(96px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The fleet (#50). */
+.cat-rubrikrad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+.cat-rubrikrad h1 {
+  margin-bottom: 8px;
+}
+.cat-ingress {
+  margin: 0 0 24px;
+  color: var(--tm-mute);
+  font-size: 18px;
+}
+.cat-rubrikrad .cat-ingress {
+  margin: 0;
+}
+.cat-knappar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cat-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.cat-verktyg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-sok,
+.cat-formular input,
+.cat-formular select,
+.cat-formular textarea,
+.cat-plats input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+.cat-sok {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cat-chip {
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid var(--tm-line);
+  border-radius: 999px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-chip[aria-pressed="true"] {
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.cat-antal {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.cat-segment {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--tm-panel-2);
+}
+.cat-segment button {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--tm-mute);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-segment button[aria-pressed="true"] {
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.cat-urval {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--tm-line);
+  background: var(--tm-blue-soft);
+}
+.cat-tom-lista,
+.cat-lista > .cat-laddar,
+.cat-lista > .cat-fel {
+  padding: 24px;
+  margin: 0;
+  color: var(--tm-mute);
+}
+.cat-tabell {
+  width: 100%;
+  border-collapse: collapse;
+}
+.cat-tabell th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tm-mute);
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-tabell td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--tm-line);
+  vertical-align: middle;
+}
+.cat-tabell tr:last-child td {
+  border-bottom: 0;
+}
+.cat-val {
+  width: 56px;
+  padding-left: 24px !important;
+}
+.cat-val input {
+  width: 22px;
+  height: 22px;
+}
+.cat-dold {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.cat-fordon {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--tm-text);
+  font-size: 18px;
+  text-decoration: none;
+}
+.cat-fordon:hover b {
+  text-decoration: underline;
+}
+.cat-under {
+  display: block;
+  color: var(--tm-mute);
+  font-size: 15px;
+}
+.cat-evn {
+  white-space: nowrap;
+}
+.cat-var {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--tm-panel-2);
+  color: var(--tm-mute);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cat-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cat-pill-at_meet {
+  background: #e3f3e6;
+  color: #17672c;
+}
+.cat-pill-packed {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+@media (prefers-color-scheme: dark) {
+  .cat-pill-at_meet {
+    background: #163322;
+    color: #7fe0a0;
+  }
+}
+.cat-smulor ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+  color: var(--tm-mute);
+}
+.cat-smulor li + li::before {
+  content: "›";
+  margin-right: 8px;
+}
+.cat-smulor a {
+  color: var(--tm-mute);
+}
+.cat-formular {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+}
+.cat-smal {
+  max-width: 520px;
+}
+.cat-falt {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.cat-falt label,
+.cat-etikett,
+.cat-plats label {
+  font-weight: 600;
+  margin: 0;
+}
+.cat-hjalp {
+  margin: 0;
+  color: var(--tm-mute);
+  font-size: 15px;
+}
+.cat-par {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.cat-dcc {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+}
+.cat-dcc legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.cat-funktioner {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-funktioner li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.cat-funktioner li input:not(.cat-fnr) {
+  flex: 1;
+}
+.cat-fnr {
+  width: 84px;
+}
+.cat-formknappar,
+.cat-dialogknappar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+}
+.cat-kortet {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.cat-kortrubrik {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.cat-kortet h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.cat-falttabell {
+  width: 100%;
+  border-collapse: collapse;
+}
+.cat-falttabell th,
+.cat-falttabell td {
+  padding: 14px 0;
+  border-top: 1px solid var(--tm-line);
+  text-align: left;
+  vertical-align: top;
+}
+.cat-falttabell th {
+  width: 34%;
+  color: var(--tm-mute);
+  font-weight: 500;
+}
+.cat-extra {
+  text-align: right !important;
+  font-size: 15px;
+}
+.cat-ok {
+  color: #17672c;
+  font-weight: 600;
+}
+.cat-varning {
+  color: #9a4b00;
+  font-weight: 600;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-ok {
+    color: #7fe0a0;
+  }
+  .cat-varning {
+    color: #ffc27a;
+  }
+}
+.cat-sidokolumn {
+  display: grid;
+  gap: 16px;
+}
+.cat-laget {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.cat-laget p {
+  margin: 0;
+  color: var(--tm-mute);
+}
+.cat-handelser {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-handelser li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cat-handelser time {
+  display: inline;
+  white-space: nowrap;
+}
+.tm-knapp.cat-fara {
+  color: #b42318;
+  border-color: #f0c7c2;
+}
+@media (prefers-color-scheme: dark) {
+  .tm-knapp.cat-fara {
+    color: #ff8a80;
+    border-color: #5a2a26;
+  }
+}
+.cat-dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--tm-line);
+  border-radius: 20px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+}
+.cat-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.cat-dialog h2 {
+  margin: 0 0 16px;
+  font-size: 22px;
+}
+.cat-platsval {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.cat-platsval .tm-knapp {
+  width: 100%;
+  justify-content: flex-start;
+}
+.cat-platser {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-plats {
+  display: grid;
+  gap: 16px;
+  align-content: space-between;
+}
+.cat-plats form {
+  display: grid;
+  gap: 10px;
+}
+.cat-platsrubrik {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cat-platsrubrik h2 {
+  font-size: 20px;
+}
+.cat-ny-plats {
+  border-style: dashed;
+}
+.cat-utlanat {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-utlanat li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cat-utlanat a {
+  color: var(--tm-text);
+}
+
+@media (max-width: 760px) {
+  .cat-evn,
+  .cat-val,
+  .cat-tabell thead {
+    display: none;
+  }
+  .cat-tabell td {
+    padding: 14px 16px;
+  }
+  /* The phone is for tapping and the trip (CAT-203): the kinds are filtered on the computer. */
+  .cat-segment {
+    display: none;
+  }
+  .cat-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    padding-bottom: 4px;
+  }
+  .cat-chip {
+    flex: none;
+  }
+  .cat-sok {
+    max-width: none;
+  }
+  .cat-verktyg {
+    padding: 16px;
+  }
+  .cat-par,
+  .cat-kortet {
+    grid-template-columns: 1fr;
+  }
+  .cat-huvudknapp {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: 15;
+    min-height: 56px;
+    font-size: 18px;
+  }
+  .cat-urval {
+    padding: 12px 16px;
+  }
+  .cat-fot {
+    padding-bottom: calc(168px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The tags (#54). */
+.cat-taggen {
+  display: grid;
+  gap: 12px;
+}
+.cat-tagg {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-tagg p {
+  margin: 0;
+}
+.cat-adress {
+  font-size: 14px;
+  word-break: break-all;
+}
+.cat-qr {
+  border-radius: 8px;
+  background: #ffffff;
+}
+.cat-pill-tagg-nfc {
+  background: #e3f3e6;
+  color: #17672c;
+}
+.cat-pill-tagg-qr {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+@media (prefers-color-scheme: dark) {
+  .cat-pill-tagg-nfc {
+    background: #163322;
+    color: #7fe0a0;
+  }
+}
+.cat-vantar {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tm-blue-soft);
+}
+.cat-vantar p {
+  margin: 0;
+  color: var(--tm-blue-text);
+  font-weight: 600;
+}
+.cat-minikort .cat-ingress {
+  margin: 0 0 8px;
+}
+.cat-avsnitt {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 16px;
+}
+.cat-avsnitt h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.cat-rad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  width: 100%;
+}
+.cat-rad label {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.cat-rad input {
+  flex: 1 1 260px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+
+/* Blippa, writing the address, the notices and the settings (#54). */
+.cat-blippa {
+  gap: 12px;
+}
+.cat-skriv {
+  border-color: var(--tm-blue);
+  margin: 0 0 24px;
+}
+.cat-besked li {
+  align-items: center;
+}
+.cat-vaxel {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-vaxel input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* Someone else's fleet (CAT-50): always seen at the top, with the way back to one's own. */
+.cat-annans {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+  font-weight: 600;
+}
+.cat-vagnparksval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+}
+.cat-vagnparksval label {
+  color: var(--tm-mute);
+  font-weight: 600;
+}
+.cat-vagnparksval select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+
+/* The pictures (#51): the main picture large, the thumbnails, adding and the storage. */
+.cat-huvudkolumn {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.cat-bilder {
+  display: grid;
+  gap: 16px;
+}
+.cat-bilder .cat-kortrubrik {
+  margin: 0;
+}
+.cat-huvudbild {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.cat-huvudbild img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--tm-panel-2);
+}
+.cat-miniatyrer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-miniatyrer li {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.cat-miniatyr {
+  display: block;
+  padding: 0;
+  border: 2px solid var(--tm-line);
+  border-radius: 10px;
+  background: var(--tm-panel-2);
+  overflow: hidden;
+  cursor: pointer;
+}
+.cat-miniatyr[aria-pressed="true"] {
+  border-color: var(--tm-blue);
+}
+.cat-miniatyr img {
+  display: block;
+  width: 96px;
+  height: 64px;
+  object-fit: contain;
+}
+.cat-miniatyr-huvud {
+  color: var(--tm-mute);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cat-nybild {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tm-line);
+}
+.cat-bildval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: end;
+}
+.cat-bildval select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+.tm-knapp.cat-bildknapp {
+  position: relative;
+  width: 100%;
+  min-height: 64px;
+  border-style: dashed;
+  background: var(--tm-panel-2);
+}
+.cat-bildknapp:focus-within {
+  outline: 3px solid var(--tm-focus);
+  outline-offset: 2px;
+}
+.tm-knapp.cat-av,
+.cat-bilder .tm-knapp:disabled,
+.cat-dialog .tm-knapp:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.cat-arbete {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+}
+.cat-arbete:empty {
+  display: none;
+}
+.cat-arbete progress {
+  flex: 0 1 200px;
+}
+.cat-lagring {
+  margin: 0;
+  color: var(--tm-mute);
+  font-size: 15px;
+  font-weight: 600;
+}
+/* The month's storage over the free level is not paid (CAT-132): as clear as an error. */
+.cat-lagring.cat-obetald {
+  color: #b42318;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-lagring.cat-obetald {
+    color: #ff8a80;
+  }
+}
+.cat-dialogbild {
+  display: block;
+  margin: 0 0 12px;
+  border-radius: 8px;
+  background: var(--tm-panel-2);
+  object-fit: contain;
+}
+.cat-bildcell {
+  width: 96px;
+  padding-right: 0 !important;
+}
+.cat-listbild {
+  display: block;
+  width: 72px;
+  height: 48px;
+  border-radius: 8px;
+  background: var(--tm-panel-2);
+  object-fit: contain;
+}
+@media (max-width: 760px) {
+  .cat-bildcell {
+    width: 72px;
+  }
+  .cat-listbild {
+    width: 56px;
+    height: 38px;
+  }
+  .cat-miniatyr img {
+    width: 72px;
+    height: 48px;
+  }
+}
+
+/* The trip to the meet (#55): the meets, the steps, the rows to tick and Saknas. */
+.cat-listrubrik {
+  margin: 0;
+  padding: 20px 24px 8px;
+  font-size: 20px;
+}
+.cat-traffar {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cat-traffar li {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 16px 24px;
+  border-top: 1px solid var(--tm-line);
+}
+.cat-traffar li:first-child {
+  border-top: 0;
+}
+.cat-traffar .tm-knapp {
+  margin-top: 8px;
+}
+.cat-sidokolumn .cat-avsnitt {
+  margin-top: 0;
+}
+.cat-sidokolumn .cat-avsnitt p {
+  margin: 0;
+}
+.cat-steg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 0 20px;
+}
+.cat-steg button {
+  display: grid;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.cat-steg button[aria-pressed="true"] {
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.cat-steg .cat-under {
+  font-size: 13px;
+  font-weight: 500;
+}
+.cat-framstegstext {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.cat-framsteg {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: 10px;
+  margin: 0 0 20px;
+  accent-color: #1a7f37;
+}
+.cat-blippsvar:empty {
+  display: none;
+}
+.cat-resrader {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cat-resrader li + li {
+  border-top: 1px solid var(--tm-line);
+}
+.cat-resrad {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 24px;
+  border: 0;
+  background: none;
+  color: var(--tm-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cat-resrad:disabled {
+  cursor: default;
+}
+.cat-resrad:focus-visible {
+  outline: 3px solid var(--tm-focus);
+  outline-offset: -3px;
+}
+.cat-restext {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+}
+.cat-restext b {
+  font-size: 18px;
+}
+.cat-besked-rad {
+  font-size: 15px;
+}
+.cat-bock {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--tm-line);
+  border-radius: 50%;
+}
+.cat-resrad[aria-pressed="true"] .cat-bock {
+  border-color: #1a7f37;
+  background: #1a7f37;
+}
+.cat-resrad[aria-pressed="true"] .cat-bock::after {
+  content: "✓";
+  color: #ffffff;
+  font-weight: 700;
+}
+.cat-saknas {
+  margin: 0 0 16px;
+  padding: 0;
+  overflow: hidden;
+  border-color: #d92d20;
+  background: #fdecea;
+}
+.cat-saknas h2 {
+  margin: 0;
+  padding: 16px 24px 0;
+  color: #b42318;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-saknas {
+    border-color: #ff8a80;
+    background: #3a1714;
+  }
+  .cat-saknas h2 {
+    color: #ff8a80;
+  }
+}
+.cat-simulerade {
+  display: grid;
+  gap: 8px;
+}
+.cat-simulerade p {
+  margin: 0;
+}
+.cat-packval {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+@media (max-width: 760px) {
+  .cat-traffar li,
+  .cat-listrubrik {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .cat-resrad {
+    padding: 12px 16px;
+  }
+  .cat-steg button {
+    padding: 8px;
+  }
+}
+
+/* Lägg till med foto (#52): the steps, the photos, the price, the AI's suggestions marked until
+   the owner has seen them, and the question about an uncertain digit. */
+.cat-fotosteg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  counter-reset: steg;
+}
+.cat-fotosteg li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--tm-mute);
+  font-weight: 600;
+  counter-increment: steg;
+}
+.cat-fotosteg li::before {
+  content: counter(steg);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--tm-line);
+  border-radius: 50%;
+  background: var(--tm-panel-2);
+  color: var(--tm-mute);
+  font-size: 15px;
+}
+.cat-fotosteg li[aria-current="step"] {
+  color: var(--tm-text);
+}
+.cat-fotosteg li[aria-current="step"]::before {
+  border-color: var(--tm-blue);
+  background: var(--tm-blue);
+  color: var(--tm-on-blue);
+}
+.cat-fotosteg li.cat-gjort::before {
+  content: "✓";
+  border-color: #e3f3e6;
+  background: #e3f3e6;
+  color: #17672c;
+}
+.cat-foton,
+.cat-lasav,
+.cat-lasning {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.cat-lasav p,
+.cat-lasning p,
+.cat-foton p {
+  margin: 0;
+}
+.cat-lasav .tm-knapp {
+  width: 100%;
+}
+.cat-lasning {
+  justify-items: start;
+}
+.cat-lasning progress {
+  width: min(100%, 360px);
+}
+.cat-fotoval {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-fotoval li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  justify-items: start;
+}
+.cat-fotoval img,
+.cat-fotoplats {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--tm-panel-2);
+}
+.cat-fotoremsa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-fotoremsa img {
+  display: block;
+  width: 120px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--tm-panel-2);
+}
+.cat-pris {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--tm-panel-2);
+}
+.cat-pris b {
+  font-size: 24px;
+}
+.cat-besvar {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.cat-besvar p {
+  margin: 0;
+}
+.cat-samtycke {
+  display: grid;
+  gap: 12px;
+}
+.cat-samtycke p {
+  margin: 0;
+}
+.cat-samtycke .cat-dialogknappar {
+  margin-top: 8px;
+}
+.cat-fotoarbete {
+  margin: 0 0 16px;
+}
+.cat-fore {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+  margin-bottom: 16px;
+}
+.cat-fore .cat-avsnitt {
+  margin-top: 0;
+}
+.cat-fore p {
+  margin: 0;
+}
+.cat-varningar {
+  margin: 0;
+  padding-left: 20px;
+}
+.cat-godkannrad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+/* An AI suggestion, until the owner accepts or edits it (CAT-136). */
+.cat-formular input.cat-ai,
+.cat-formular select.cat-ai {
+  border-color: #e2c48a;
+  background: #fbf0dc;
+}
+.cat-pill-ai {
+  background: #fbf0dc;
+  color: #8a4b00;
+}
+.cat-aimarkering {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.cat-aitext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+}
+.tm-knapp.cat-godkann {
+  min-height: 36px;
+  padding: 4px 14px;
+  font-size: 15px;
+}
+.cat-formular input[aria-invalid="true"] {
+  border-color: #b42318;
+}
+.cat-kolla {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  border-color: #c98a2b;
+  background: #fdf5e6;
+}
+.cat-kolla .tm-overrubrik {
+  margin: 0;
+  color: #8a4b00;
+}
+.cat-kolla h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.cat-kolla p {
+  margin: 0;
+}
+.cat-osaker {
+  font-size: 22px;
+  letter-spacing: 0.04em;
+}
+.cat-taggruta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+}
+.cat-taggruta h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-fotosteg li.cat-gjort::before {
+    border-color: #163322;
+    background: #163322;
+    color: #7fe0a0;
+  }
+  .cat-formular input.cat-ai,
+  .cat-formular select.cat-ai {
+    border-color: #6b5422;
+    background: #33270f;
+  }
+  .cat-pill-ai {
+    background: #33270f;
+    color: #ffc27a;
+  }
+  .cat-kolla {
+    border-color: #6b5422;
+    background: #2a2110;
+  }
+  .cat-kolla .tm-overrubrik {
+    color: #ffc27a;
+  }
+}
+@media (max-width: 760px) {
+  .cat-fotosteg {
+    gap: 8px 16px;
+  }
+  .cat-fotoval {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Förebildskatalogen (#53, CAT-155–CAT-165, CAT-173): the catalog's rows, the prototype's
+   page, the proposal, the review queue, and the type data as a block of their own on the card. */
+.cat-pill-forebild-reviewed {
+  background: #e3f3e6;
+  color: #17672c;
+}
+.cat-pill-forebild-proposed,
+.cat-pill-egen {
+  background: #fdf1d8;
+  color: #8a5300;
+}
+.cat-pill-forebild-rejected {
+  background: #fbe5e3;
+  color: #9b2c22;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-pill-forebild-reviewed {
+    background: #163322;
+    color: #7fe0a0;
+  }
+  .cat-pill-forebild-proposed,
+  .cat-pill-egen {
+    background: #3a2a0c;
+    color: #f5c76b;
+  }
+  .cat-pill-forebild-rejected {
+    background: #3d1916;
+    color: #f4a097;
+  }
+}
+.cat-forebilder td:first-child {
+  min-width: 160px;
+}
+.cat-forebilder td .cat-under {
+  margin-top: 2px;
+}
+.cat-licens {
+  margin: 8px 0 0;
+}
+.cat-typtabell tr.cat-egen th,
+.cat-typtabell tr.cat-egen td:not(.cat-extra) {
+  font-weight: 700;
+}
+.cat-typtabell .cat-extra .cat-under {
+  font-size: 14px;
+}
+.cat-revisioner li {
+  align-items: flex-start;
+}
+.cat-revisioner .cat-pill {
+  margin-left: 6px;
+}
+.cat-typfalt {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+}
+.cat-typfalt legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.cat-typfalten {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 16px;
+}
+.cat-typfalten .cat-hela {
+  grid-column: 1 / -1;
+}
+.cat-typfalten input,
+.cat-typfalten textarea {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+.cat-dela {
+  align-items: flex-start;
+}
+.cat-dela span {
+  font-weight: 400;
+}
+.cat-granska {
+  display: grid;
+  gap: 12px;
+}
+.cat-granska textarea {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+.cat-forebild {
+  display: grid;
+  gap: 12px;
+}
+.cat-forebild .cat-kortrubrik {
+  margin: 0;
+}
+.cat-nyversion {
+  border-color: var(--tm-blue);
+}
+.cat-forebildsval .tm-knapp {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  text-align: left;
+}
+.cat-forslag-forebild {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 0 0 16px;
+}
+/* Lägg till flera (#52 del d, CAT-147–CAT-153): the photos to send, the queue with each draft,
+   the cost and Godkänn alla. */
+.cat-omgang {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.cat-omgang > p {
+  margin: 0;
+}
+.tm-knapp.cat-slapp {
+  min-height: 96px;
+  border: 1.5px dashed var(--tm-line);
+  background: transparent;
+}
+.cat-valda {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.cat-valda .cat-etikett {
+  margin: 0;
+}
+.cat-valda .cat-fotoremsa li {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.cat-kostapel {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: #1a7f37;
+}
+.cat-omgangslista {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-omgangskort {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--tm-line);
+  scroll-margin: 96px;
+}
+.cat-omgangskort:focus {
+  outline: 3px solid var(--tm-blue);
+  outline-offset: 2px;
+}
+.cat-omgangskort.cat-stoppad {
+  border-radius: 10px;
+  background: #fdecea;
+  box-shadow: inset 4px 0 0 #b42318;
+  padding-left: 12px;
+}
+.cat-kortinfo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cat-kortinfo p {
+  margin: 4px 0 0;
+}
+.cat-kortknappar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-column: 2 / -1;
+}
+.cat-pill-kort-reading {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.cat-pill-kort-ready,
+.cat-pill-kort-approved {
+  background: #e3f3e6;
+  color: #17672c;
+}
+.cat-pill-kort-review,
+.cat-pill-kort-manual {
+  background: #fbf0dc;
+  color: #8a4b00;
+}
+.cat-pill-kort-failed {
+  background: #fdecea;
+  color: #b42318;
+}
+.cat-kortbild {
+  display: block;
+  width: min(100%, 360px);
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--tm-panel-2);
+}
+.cat-omgangar {
+  margin-bottom: 16px;
+}
+.cat-omgangar h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.cat-omgangar ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-omgangar li {
+  display: grid;
+  gap: 2px;
+}
+.cat-omgangar a {
+  font-weight: 600;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-omgangskort.cat-stoppad {
+    background: #3a1714;
+  }
+  .cat-pill-kort-failed {
+    background: #3a1714;
+    color: #ffb4a8;
+  }
+  .cat-pill-kort-ready,
+  .cat-pill-kort-approved {
+    background: #163322;
+    color: #7fe0a0;
+  }
+  .cat-pill-kort-review,
+  .cat-pill-kort-manual {
+    background: #33270f;
+    color: #ffc27a;
+  }
+}
+@media (max-width: 760px) {
+  .cat-omgangskort {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .cat-omgangskort > .cat-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* Skriv ut QR-etiketter (#56, CAT-184): the A4 sheet, shown as it is printed. The sizes are on
+   paper, in millimetres, as in labels.ts: the QR code's side, and the litt and the number in
+   plain text under it. */
+.cat-etikettval {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.cat-etikettval label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-val-lista {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+.cat-val-lista label,
+.cat-val-rad {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cat-utskriftsval .tm-knapp.primar {
+  margin-top: 16px;
+}
+.cat-arkrubrik {
+  margin: 32px 0 12px;
+  font-size: 22px;
+}
+.cat-ark {
+  --etikett: 30mm;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--etikett));
+  gap: 4mm;
+  width: 190mm;
+  max-width: 100%;
+  min-height: 60mm;
+  padding: 10mm;
+  box-sizing: content-box;
+  background: #fff;
+  color: #111317;
+  border: 1px solid var(--tm-line);
+  border-radius: 4px;
+}
+.cat-ark-large {
+  --etikett: 50mm;
+}
+.cat-qretikett {
+  margin: 0;
+  width: var(--etikett);
+  break-inside: avoid;
+}
+.cat-qretikett img,
+.cat-qretikett-ny {
+  display: block;
+  width: var(--etikett);
+  height: var(--etikett);
+}
+.cat-qretikett-ny {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1px dashed #8a8f98;
+  font-size: 3mm;
+  text-align: center;
+}
+/* The litt and the number in full, on two lines when they need it: never cut short. */
+.cat-qretikett figcaption {
+  min-height: 8mm;
+  font: 600 2.9mm/3.6mm Inter, system-ui, sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.cat-ark-large .cat-qretikett figcaption {
+  font-size: 4mm;
+  line-height: 4.8mm;
+}
+.cat-ark-tomt {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+/* The sheet is A4 with 10 mm margins: @page applies only when printing. */
+@page {
+  size: A4;
+  margin: 10mm;
+}
+@media print {
+  /* Only the sheet: the app's header, menus and the page's choices stay on the screen. */
+  body:has(.cat-etikettsida) {
+    background: #fff;
+  }
+  body:has(.cat-etikettsida) .tm-hoppa,
+  body:has(.cat-etikettsida) .tm-sidhuvud,
+  body:has(.cat-etikettsida) .tm-bottenmeny,
+  body:has(.cat-etikettsida) .cat-fot,
+  body:has(.cat-etikettsida) .cat-annans,
+  .cat-etikettsida > *:not(.cat-ark) {
+    display: none !important;
+  }
+  body:has(.cat-etikettsida) .cat-sida {
+    padding: 0;
+    max-width: none;
+  }
+  .cat-ark {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  .cat-qretikett-ny {
+    visibility: hidden;
+  }
+}
+
+/* Importera från Tellurian (#56, CAT-186): the files chosen, and how each went. */
+.cat-import,
+.cat-importen {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 760px;
+  margin-bottom: 24px;
+}
+.cat-fillista,
+.cat-importlista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.cat-fillista li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cat-importlista > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-importlista p,
+.cat-importlista ul {
+  margin: 4px 0 0;
+}
+.cat-pill-fel {
+  color: #b42318;
+}
+.cat-filnamn {
+  font-size: 14px;
+}
+
+/* Webbsökningen (#53 del b, CAT-166–CAT-172): the search with its price, the AI's proposal with
+   its sources, and the evidence per field in the review queue and on the prototype's page. */
+.cat-sokform,
+.cat-skicka,
+.cat-forslag,
+.cat-andraforst {
+  display: grid;
+  gap: 12px;
+}
+.cat-sokkort h3,
+.cat-belaggblock h3 {
+  margin: 8px 0 0;
+  font-size: 17px;
+}
+.cat-saldo {
+  font-weight: 600;
+}
+.cat-osanda {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tm-line);
+}
+.cat-sagardet {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
+.cat-forslagsnamn {
+  margin: 0;
+}
+.cat-forslagsnamn span {
+  color: var(--tm-mute);
+}
+.cat-sokkort .cat-sokform,
+.cat-sokkort .cat-osanda,
+.cat-belaggblock {
+  justify-self: stretch;
+  width: 100%;
+  max-width: none;
+}
+.cat-sokform .cat-par {
+  grid-template-columns: 1fr;
+}
+.cat-belaggtabell th {
+  width: 26%;
+}
+.cat-belaggtabell td:nth-child(2) {
+  width: 22%;
+  padding-right: 12px;
+}
+.cat-belaggtabell td .cat-under {
+  display: block;
+  margin-top: 2px;
+}
+.cat-belagt {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #fbf0dc;
+  color: #5c3300;
+  font-weight: 600;
+}
+.cat-belagg {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.cat-belagg-rad {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 3px solid #b9dcc1;
+}
+.cat-belagg-gammalt {
+  border-left-color: #e2a65a;
+}
+.cat-kalla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.cat-utdrag {
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+.cat-belagg-lage {
+  font-size: 15px;
+}
+.cat-pill-utgivare {
+  background: #e3f3e6;
+  color: #17672c;
+}
+.cat-pill-utgivare-unknown {
+  background: #eceae4;
+  color: #4a4740;
+}
+.cat-borttaget ul {
+  margin: 4px 0 0;
+  padding-left: 22px;
+  color: var(--tm-mute);
+  font-size: 15px;
+}
+.cat-borttaget p {
+  margin: 0;
+}
+.cat-belaggblock {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+.cat-belaggblock p {
+  margin: 0;
+}
+.cat-finns,
+.cat-skickad {
+  margin: 0;
+}
+@media (prefers-color-scheme: dark) {
+  .cat-belagt {
+    background: #3a2a0c;
+    color: #f5d9a8;
+  }
+  .cat-belagg-rad {
+    border-left-color: #2f6b41;
+  }
+  .cat-belagg-gammalt {
+    border-left-color: #a0661f;
+  }
+  .cat-pill-utgivare {
+    background: #163322;
+    color: #7fe0a0;
+  }
+  .cat-pill-utgivare-unknown {
+    background: #2e2c27;
+    color: #cfcabd;
+  }
+}
+@media (max-width: 720px) {
+  .cat-belaggtabell,
+  .cat-belaggtabell tbody,
+  .cat-belaggtabell tr,
+  .cat-belaggtabell th,
+  .cat-belaggtabell td {
+    display: block;
+    width: auto !important;
+  }
+  .cat-belaggtabell th {
+    padding-bottom: 0;
+  }
+  .cat-belaggtabell td {
+    border-top: 0;
+    padding-top: 6px;
+  }
+}
