@@ -217,6 +217,28 @@ def test_ids_keycloak_is_built_as_its_dockerfile_builds_it() -> None:
     assert config["deploy"]["variables"]["HOME"] == "/tmp"
 
 
+def test_ids_caddy_is_the_test_environments_caddy() -> None:
+    """Caddy from the same image as the test environment's, not Debian's, which is 2.6 and reads
+    neither persist_config nor the servers' trusted_proxies in the Caddyfile. A plain cp leaves
+    the image's file capability behind, which a container with no-new-privileges cannot run."""
+    from deploy.centrera.id import start
+
+    config = railpack("id")
+    compose = (ROOT / "deploy" / "testmiljo" / "compose.yaml").read_text(encoding="utf-8")
+    image = re.search(r"^  caddy:\n    image: (\S+)$", compose, re.MULTILINE)
+    assert image is not None
+    caddy = config["steps"]["caddy"]
+    assert caddy["inputs"] == [{"image": image[1]}]
+    copy = caddy["commands"][0]
+    assert f"cp /usr/bin/caddy {start.CADDY} " in copy
+    assert "cp -a" not in copy and "cp -p" not in copy
+    assert f"{start.CADDY} version" in caddy["commands"]
+    assert caddy["deployOutputs"] == [{"include": [str(start.CADDY.parent)]}]
+    assert "caddy" not in config["deploy"].get("aptPackages", [])
+    started = dict(start.commands())["Caddy"]
+    assert started[0] == str(start.CADDY)
+
+
 def test_ids_address_hides_keycloaks_administration_as_the_test_environment_does() -> None:
     ours = (CENTRERA / "id" / "Caddyfile").read_text(encoding="utf-8")
     theirs = (ROOT / "deploy" / "testmiljo" / "Caddyfile").read_text(encoding="utf-8")

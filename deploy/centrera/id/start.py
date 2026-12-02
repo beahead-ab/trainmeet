@@ -45,6 +45,9 @@ APP = Path("/app")
 REALM_FILE = APP / "id" / "realm" / "trainmeet.json"
 CADDYFILE = APP / "deploy" / "centrera" / "id" / "Caddyfile"
 KEYCLOAK = Path("/opt/keycloak/bin/kc.sh")
+CADDY = Path("/opt/caddy/caddy")
+"""From the caddy:2 image, as the test environment's Caddy (railpack.json): Debian's caddy is
+2.6, older than the Caddyfile."""
 UVICORN = APP / ".venv" / "bin" / "uvicorn"
 PROBE = APP / "deploy" / "centrera" / "prova.py"
 
@@ -169,7 +172,7 @@ def commands() -> list[tuple[str, list[str]]]:
                 "--no-access-log",
             ],
         ),
-        ("Caddy", ["caddy", "run", "--config", str(CADDYFILE), "--adapter", "caddyfile"]),
+        ("Caddy", [str(CADDY), "run", "--config", str(CADDYFILE), "--adapter", "caddyfile"]),
     ]
 
 

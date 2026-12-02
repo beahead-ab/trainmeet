@@ -68,6 +68,24 @@
         }
       ]
     },
+    "caddy": {
+      "inputs": [
+        {
+          "image": "caddy:2"
+        }
+      ],
+      "commands": [
+        "mkdir -p /opt/caddy && cp /usr/bin/caddy /opt/caddy/caddy && chmod 0755 /opt/caddy/caddy",
+        "/opt/caddy/caddy version"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/opt/caddy"
+          ]
+        }
+      ]
+    },
     "web": {
       "inputs": [
         {
@@ -113,10 +131,6 @@
     }
   },
   "deploy": {
-    "aptPackages": [
-      "...",
-      "caddy"
-    ],
     "inputs": [
       "...",
       {

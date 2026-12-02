@@ -138,8 +138,8 @@ hos Scaleway tills en annan mejlväg har beslutats.
 
 Om Centrera stänger port 465 ut svarar Transactional Email också på 2465 med TLS, och på 587
 och 2587 (`ID_SMTP_SSL=false` och `ID_SMTP_STARTTLS=true`), enligt Scaleways sida om SMTP.
-*Prova vägarna* nedan säger vilka portar som nås. Nås ingen, är mejlen en driftsblockerare: då går det inte att logga in
-med en kod till e-posten hos Centrera.
+*Prova vägarna* nedan säger vilka portar som nås. Nås ingen, är mejlen en driftsblockerare: då
+går det inte att logga in med en kod till e-posten hos Centrera.
 
 ## Prova vägarna
 
