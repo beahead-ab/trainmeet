@@ -28,9 +28,16 @@
 		}
 		reverse_proxy 127.0.0.1:{$ID_API_PORT:8182}
 	}
-	respond /admin* 404
-	respond /realms/master* 404
-	@keycloak path /realms/* /resources/*
+	# Som handle, inte respond: Caddy kör handle före respond, så en respond här skulle aldrig
+	# nås. Keycloaks väg tar heller aldrig realmen master, vilken ordning Caddy än väljer.
+	@stangt path /admin* /realms/master*
+	handle @stangt {
+		respond 404
+	}
+	@keycloak {
+		path /realms/* /resources/*
+		not path /realms/master*
+	}
 	handle @keycloak {
 		reverse_proxy 127.0.0.1:{$ID_KEYCLOAK_PORT:8180}
 	}

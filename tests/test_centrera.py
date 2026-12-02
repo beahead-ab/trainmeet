@@ -239,13 +239,25 @@ def test_ids_caddy_is_the_test_environments_caddy() -> None:
     assert started[0] == str(start.CADDY)
 
 
+def _routes_to_keycloak(caddyfile: str, site: str) -> str:
+    """How the site block routes Keycloak's paths, without the comments."""
+    block = caddyfile.split(f"{site} {{\n", 1)[1].split("\n}\n", 1)[0]
+    lines = [line for line in block.splitlines() if not line.strip().startswith("#")]
+    text = "\n".join(lines)
+    return text[text.index("\t@stangt") : text.index("\thandle @keycloak")]
+
+
 def test_ids_address_hides_keycloaks_administration_as_the_test_environment_does() -> None:
+    """/admin and the realm master answer 404 through a handle of their own: Caddy runs handle
+    before respond, so a respond beside the handles would never be reached, and Keycloak's own
+    route leaves the realm master out whatever order Caddy sorts the handles in."""
     ours = (CENTRERA / "id" / "Caddyfile").read_text(encoding="utf-8")
     theirs = (ROOT / "deploy" / "testmiljo" / "Caddyfile").read_text(encoding="utf-8")
-    for line in ("respond /admin* 404", "respond /realms/master* 404"):
-        assert line in ours and line in theirs
-    assert "@keycloak path /realms/* /resources/*" in ours
-    assert "{$PORT:8080}" in ours
+    routes = _routes_to_keycloak(ours, ":{$PORT:8080}")
+    assert routes == _routes_to_keycloak(theirs, "{$ID_DOMAIN}")
+    assert "@stangt path /admin* /realms/master*\n\thandle @stangt {\n\t\trespond 404\n" in routes
+    assert "\t\tpath /realms/* /resources/*\n\t\tnot path /realms/master*\n" in routes
+    assert "respond /" not in ours.split(":{$PORT:8080} {", 1)[1]
 
 
 SOURCE = {
