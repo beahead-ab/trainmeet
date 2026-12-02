@@ -1,0 +1,251 @@
+import { Skylt } from "@trainmeet/design";
+import { hub, outputOf } from "@trainmeet/hubben";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { fetchClock, fetchLayer, fetchPackage, fetchPicture, join, joinOutput, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
+import { BanaView } from "./Bana";
+import { DiagramView } from "./Diagram";
+import { OversiktView } from "./Oversikt";
+import { Klocka, type ClockFace } from "./Klocka";
+import { Skarmlas } from "./Las";
+
+export { clockText } from "./Klocka";
+
+// A meet screen in the browser (SKARM-14): join with the code, wait under Väntar for a view,
+// then show it, drawn for 1920 × 1080 and scaled to the screen. On the Pi's own outputs
+// (/skarm?utgang=1 and 2) the screen joins the hub on the Pi by itself and lands under Väntar
+// (SKARM-10). It is locked, and the hub's PIN unlocks it (S4, Las.tsx).
+
+export type ScreenProps = {
+  picture: ScreenPicture | null;
+  /** The package the views that draw the line draw on. */
+  pkg?: Package | null;
+  /** The meet's own clock face, when the analog clock shows custom:<id>. */
+  face?: ClockFace | null;
+  /** Light or dark: a clock pack's dark layers are used in the dark. */
+  theme?: "morkt" | "ljust";
+  fetchedAt: number;
+  now: number;
+  message: string;
+  code: string;
+  /** The screen's name before it has one: Pi:ns skärm 1 on the Pi's first output. */
+  name?: string;
+  /** The Pi's output is joining the hub on its own, before it has a key. */
+  connecting?: boolean;
+  onJoin?: (name: string, code: string) => void;
+};
+
+/** What a screen on the Pi's output is called in Klienter until someone renames it. */
+export const outputName = (output: number) => `Pi:ns skärm ${output}`;
+
+/** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
+export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, onJoin }: ScreenProps) {
+  if (connecting) {
+    return (
+      <section id="connecting" className="vantar">
+        <Skylt className="skylt" />
+        <h1>Ansluter</h1>
+        <p id="message" role="alert">
+          {message || `${name} väntar på hubben.`}
+        </p>
+      </section>
+    );
+  }
+  if (picture && !picture.view) {
+    return (
+      <section id="waiting" className="vantar">
+        <Skylt className="skylt" />
+        <h1>Väntar på en vy</h1>
+        <p>
+          <b id="screen-name">{picture.name}</b> är ansluten. Välj vad den ska visa under Klienter.
+        </p>
+      </section>
+    );
+  }
+  if (picture?.view === "tracks") return <BanaView picture={picture} pkg={pkg} fetchedAt={fetchedAt} now={now} />;
+  if (picture?.view === "graph") return <DiagramView picture={picture} pkg={pkg} fetchedAt={fetchedAt} now={now} />;
+  if (picture?.view === "overview") return <OversiktView picture={picture} pkg={pkg} fetchedAt={fetchedAt} now={now} />;
+  if (picture) return <Klocka picture={picture} fetchedAt={fetchedAt} now={now} face={face} theme={theme} />;
+  return <JoinForm message={message} code={code} given={name} onJoin={onJoin} />;
+}
+
+function JoinForm({ message, code, given, onJoin }: { message: string; code: string; given: string; onJoin?: ScreenProps["onJoin"] }) {
+  const [name, setName] = useState(given);
+  const [typed, setTyped] = useState(code);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onJoin?.(name.trim(), typed.trim());
+  };
+  return (
+    <section id="login" className="anslut">
+      <Skylt className="skylt" />
+      <h1>Anslut skärmen</h1>
+      <p>Skriv träffens kod. Trafikledningen väljer sedan vad skärmen visar.</p>
+      <form id="login-form" onSubmit={submit}>
+        <label>
+          Skärmens namn <input id="name" maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Kod <input id="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+        <button type="submit">Anslut</button>
+      </form>
+      <p id="message" role="alert">
+        {message}
+      </p>
+    </section>
+  );
+}
+
+/** The screen: asks the hub every 2 s, and moves the clock on every second in between. */
+export function App() {
+  const [key, setKey] = useState<string | null>(savedKey);
+  const [picture, setPicture] = useState<ScreenPicture | null>(null);
+  const [pkg, setPkg] = useState<{ key: string; pkg: Package } | null>(null);
+  const [face, setFace] = useState<ClockFace | null>(null);
+  const [theme, setTheme] = useState<"morkt" | "ljust">(() => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "ljust" : "morkt"));
+  const [fetchedAt, setFetchedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [message, setMessage] = useState("");
+  const pkgKey = useRef<string | null>(null);
+  const faceKey = useRef<string | null>(null);
+  const code = new URLSearchParams(window.location.hash.slice(1)).get("kod") ?? "";
+  const output = outputOf(window.location.search);
+  // Anslut på nytt asks for the code. Until then a Pi output joins by itself.
+  const [manual, setManual] = useState(false);
+  const [connecting, setConnecting] = useState(output !== null && savedKey === null);
+  // Locked until the hub says it has no PIN yet; out of reach, it stays locked.
+  const [setUp, setSetUp] = useState(true);
+
+  useEffect(() => {
+    if (output === null) return;
+    hub.info().then(
+      (info) => setSetUp(info.set_up),
+      () => undefined,
+    );
+  }, [output]);
+
+  useEffect(() => {
+    if ((output !== 1 && output !== 2) || key || manual) return;
+    let stop = false;
+    let timer = 0;
+    const attempt = async () => {
+      const joined = await joinOutput(output);
+      if (stop) return;
+      if ("key" in joined) {
+        saveKey(joined.key);
+        setMessage("");
+        setConnecting(false);
+        setKey(joined.key);
+        return;
+      }
+      if ("form" in joined) {
+        setConnecting(false);
+        setManual(true);
+        return;
+      }
+      setMessage(joined.retry);
+      timer = window.setTimeout(() => void attempt(), 2000);
+    };
+    void attempt();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [output, key, manual]);
+
+  const refresh = useCallback(async () => {
+    if (!key) return;
+    const fetched = await fetchPicture(key);
+    if (fetched === null) return; // The hub is out of reach; keep showing what we have.
+    if ("gone" in fetched) {
+      saveKey(null);
+      setKey(null);
+      setPicture(null);
+      setMessage("Skärmen är inte ansluten längre. Anslut igen med koden.");
+      return;
+    }
+    setPicture(fetched.picture);
+    setFetchedAt(Date.now());
+    if (fetched.picture.view === "clock") {
+      const shown = await fetchClock(key);
+      const mark = shown?.style.startsWith("custom:") ? shown.sha256 : null;
+      if (shown?.id && shown.motion && mark && mark !== faceKey.current) {
+        const layers: Record<string, string> = {};
+        const dark: Record<string, string> = {};
+        for (const name of shown.layers ?? []) {
+          const url = await fetchLayer(key, shown.id, name);
+          if (url) layers[name] = url;
+        }
+        for (const name of shown.dark ?? []) {
+          const url = await fetchLayer(key, shown.id, `dark-${name}`);
+          if (url) dark[name] = url;
+        }
+        faceKey.current = mark;
+        setFace({ id: shown.id, name: shown.name ?? shown.id, motion: shown.motion, layers, dark });
+      } else if (!mark) {
+        faceKey.current = null;
+        setFace(null);
+      }
+    } else if (faceKey.current) {
+      faceKey.current = null;
+      setFace(null);
+    }
+    // The package is fetched once, and again when the version or a driftändring changes it.
+    const wanted = fetched.picture.package;
+    if (wanted && wanted !== pkgKey.current) {
+      pkgKey.current = wanted;
+      const read = await fetchPackage(key);
+      if (read) setPkg({ key: wanted, pkg: read });
+      else pkgKey.current = null;
+    }
+  }, [key]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => setTheme(media.matches ? "ljust" : "morkt");
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const asking = window.setInterval(() => void refresh(), 2000);
+    const ticking = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      window.clearInterval(asking);
+      window.clearInterval(ticking);
+    };
+  }, [refresh]);
+
+  const onJoin = async (name: string, typed: string) => {
+    const joined = await join({ name, code: typed });
+    if ("problem" in joined) {
+      setMessage(joined.problem);
+      return;
+    }
+    saveKey(joined.key);
+    setMessage("");
+    setKey(joined.key);
+  };
+
+  /** Anslut på nytt, on an unlocked output: the screen forgets its key and asks for the code. */
+  const reconnect = () => {
+    saveKey(null);
+    setKey(null);
+    setPicture(null);
+    setPkg(null);
+    pkgKey.current = null;
+    setFace(null);
+    faceKey.current = null;
+    setMessage("");
+    setConnecting(false);
+    setManual(true);
+  };
+
+  return (
+    <main>
+      <Screen picture={picture} pkg={pkg?.pkg ?? null} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code} name={output === null ? undefined : outputName(output)} connecting={connecting && !key} onJoin={onJoin} />
+      {output !== null && <Skarmlas output={output} setUp={setUp} joined={key !== null} onReconnect={reconnect} />}
+    </main>
+  );
+}

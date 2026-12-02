@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.station-1.connect-reply.schema.json",
+  "title": "trainmeet.station-1.connect-reply",
+  "$defs": {
+    "ApprovalStatus": {
+      "enum": [
+        "waiting",
+        "approved",
+        "refused",
+        "revoked"
+      ],
+      "title": "ApprovalStatus",
+      "type": "string"
+    },
+    "ClientPlace": {
+      "additionalProperties": true,
+      "description": "En driftplats som en TKL eller appen vill köra, med trafikledningens svar för just den\n(TRAFIK-35). En del av stationen som är egen driftplats står för sig, med stationens\ndriftplats (PLAN-34). Klienter visar dem, och klienten själv får dem i ConnectReply, så att\nen TKL vet vilken driftplats som är stationens och vilken som är en dels.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ApprovalStatus",
+          "description": "Väntar, godkänd eller nekad för den här driftplatsen; återkallad när hela klienten är det."
+        },
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delen av stationen, med delens id i utsidan.",
+          "title": "Part"
+        },
+        "part_of": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stationens driftplats, när driftplatsen är en del av den.",
+          "title": "Part Of"
+        }
+      },
+      "required": [
+        "place",
+        "status"
+      ],
+      "title": "ClientPlace",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "properties": {
+    "protocol": {
+      "const": "trainmeet.station/1",
+      "default": "trainmeet.station/1",
+      "title": "Protocol",
+      "type": "string"
+    },
+    "client_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Client Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ApprovalStatus"
+    },
+    "places": {
+      "description": "Godkända driftplatser. Godkännandet gäller per driftplats, så en del som godkänns senare kommer med här, med samma nyckel (TRAFIK-35).",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+        "type": "string"
+      },
+      "title": "Places",
+      "type": "array"
+    },
+    "wanted": {
+      "description": "Varje driftplats klienten vill köra eller är godkänd för, med svaret för just den och vilken del av stationen den är (TRAFIK-35, PLAN-34). Tomt från en äldre hubb.",
+      "items": {
+        "$ref": "#/$defs/ClientPlace"
+      },
+      "title": "Wanted",
+      "type": "array"
+    },
+    "key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Nyckeln, bara en gång: i första svaret efter godkännandet. Skrivs aldrig ut.",
+      "title": "Key"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Message"
+    },
+    "relay": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Adressen utanför träffens nät: molnhubbens relä till den här hubben, där samma anrop görs med samma nyckel (SYNK-11). Tomt när hubben inte är kopplad till molnet.",
+      "title": "Relay"
+    },
+    "preview": {
+      "default": false,
+      "description": "Körningen är en provkörning i Provbanan, inte en riktig träff (STUDIO-12).",
+      "title": "Preview",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "client_id",
+    "status"
+  ],
+  "type": "object"
+}

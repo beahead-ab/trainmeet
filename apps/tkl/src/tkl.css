@@ -1,0 +1,1183 @@
+/* TrainMeet TKL on the design system: Kontrollrummets colours, Inter and TrainMeet Mono. The
+   three columns stand side by side on a station screen and one under the other on a tablet or
+   phone. */
+
+main.tkl {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px 20px 96px;
+}
+.liten {
+  font-size: 13px;
+  color: var(--tm-mute);
+}
+.tm-mono {
+  font-family: var(--tm-mono);
+}
+.tm-fyll {
+  flex: 1;
+}
+.tom {
+  color: var(--tm-mute);
+  font-size: 14px;
+  margin: 6px 0;
+}
+button {
+  font: inherit;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--tm-line);
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primar {
+  background: var(--tm-blue);
+  border-color: var(--tm-blue);
+  color: var(--tm-on-blue);
+  font-weight: 600;
+}
+button.fara {
+  border-color: #c4352b;
+  color: #c4352b;
+}
+button.lank {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--tm-blue-text);
+  text-decoration: underline;
+}
+button.lank.ljus {
+  color: var(--tm-head-text);
+}
+input,
+select {
+  font: inherit;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--tm-line);
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  width: 100%;
+}
+label {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+label.kryss {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+label.kryss input {
+  width: auto;
+}
+.fel {
+  color: #c4352b;
+}
+.notis {
+  background: var(--tm-blue-soft);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.gammal {
+  background: #fff4d6;
+  color: #5c4300;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.tm-chip,
+.chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--tm-panel-2);
+  border: 1px solid var(--tm-line);
+  white-space: nowrap;
+}
+.tm-chip.gron,
+.chip.gron {
+  background: #1f7a3a;
+  border-color: #1f7a3a;
+  color: #fff;
+}
+.tm-chip.gul {
+  background: #f0b429;
+  border-color: #f0b429;
+  color: #241a00;
+}
+.knapp-chip {
+  cursor: pointer;
+}
+.klocka {
+  color: var(--tm-head-text);
+  font-size: 18px;
+  font-weight: 600;
+}
+.rad {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Ställverket */
+.niva {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.niva-chip {
+  font-family: var(--tm-mono);
+  font-weight: 700;
+  background: var(--tm-head);
+  color: var(--tm-head-text);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.kolumner {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .kolumner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kolumn {
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.kolumn h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.kolumn h3 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tm-mute);
+}
+.kort {
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--tm-panel-2);
+}
+.kort p {
+  margin: 4px 0;
+}
+.kort.kommer {
+  border-left: 4px solid var(--tm-blue);
+}
+.kort.begaran {
+  background: #fff4d6;
+  color: #241a00;
+  border-color: #f0b429;
+}
+.kort.begaran .liten {
+  color: #5c4300;
+}
+.kort.klart {
+  border-left: 4px solid #1f7a3a;
+}
+.paminn {
+  font-weight: 700;
+  color: #8a5a00;
+}
+.block {
+  border-top: 1px solid var(--tm-line);
+  padding-top: 4px;
+  margin-top: 8px;
+}
+.block:first-of-type {
+  border-top: 0;
+}
+.fri {
+  padding: 6px 0;
+}
+.harnast,
+.handelser,
+.telefon ul,
+.hubbar {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.harnast li,
+.handelser li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--tm-line);
+  font-size: 14px;
+}
+.telefon li,
+.hubbar li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--tm-line);
+}
+.fot {
+  margin-top: 12px;
+}
+.spar-val {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.spar-val button {
+  padding: 3px 9px;
+  font-family: var(--tm-mono);
+}
+.spar-val button[aria-pressed="true"] {
+  background: var(--tm-blue);
+  color: var(--tm-on-blue);
+}
+.fragor {
+  background: #fff4d6;
+  color: #241a00;
+  border: 1px solid #f0b429;
+  border-radius: var(--tm-radius);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.fragor .liten {
+  color: #5c4300;
+}
+.fraga p {
+  margin: 4px 0;
+}
+.knappar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+/* First start, the lock, Studio and the settings */
+.forsta,
+.last {
+  max-width: 980px;
+  margin: 16px auto;
+}
+.last {
+  max-width: 360px;
+}
+.overrad {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tm-mute);
+  margin: 0;
+}
+.rutor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.ruta {
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+  padding: 12px 16px;
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.ruta legend {
+  font-weight: 700;
+  padding: 0 4px;
+}
+.ruta h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.valfri {
+  opacity: 0.8;
+}
+.studio table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+.studio th {
+  text-align: left;
+  font-size: 12px;
+  color: var(--tm-mute);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 4px;
+}
+.studio td {
+  padding: 3px 4px;
+}
+.kort-falt {
+  max-width: 90px;
+}
+.installningar {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .installningar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sidomeny {
+  display: grid;
+  gap: 4px;
+}
+.sidomeny button {
+  text-align: left;
+}
+.sidomeny button[aria-current="page"] {
+  background: var(--tm-blue-soft);
+  border-color: var(--tm-blue);
+}
+.steg li {
+  margin: 4px 0;
+}
+.steg li.klart::marker {
+  content: "✓ ";
+  color: #1f7a3a;
+}
+.tom-sida {
+  max-width: 520px;
+  margin: 40px auto;
+  text-align: center;
+}
+
+/* A tablet: the header keeps the tabs, the clock and Lås; the chip and the station name give way
+   (the station's name stands in the page). */
+@media (max-width: 1080px) {
+  .tm-sidhuvud .tm-chip,
+  .tm-sidhuvud .tm-plats {
+    display: none;
+  }
+}
+
+/* Studio: Utsidan and Spårplan */
+.studio-flikar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.studio-flikar button[aria-current="page"] {
+  background: var(--tm-blue-soft);
+  border-color: var(--tm-blue);
+  font-weight: 600;
+}
+
+/* Spårplan (#83): the panel in one neutral style close to skin 85. Black ground (STV-42), grey
+   track, the route in its colour, the signal in the track line with its id beside it. */
+.sparplan .val-rad {
+  margin-bottom: 12px;
+}
+.sparplan .spar-val {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sparplan .spar-val button[aria-pressed="true"] {
+  background: var(--tm-head);
+  border-color: var(--tm-head);
+  color: var(--tm-head-text);
+}
+.panel-ram {
+  background: #000;
+  border-radius: 10px;
+  overflow: auto;
+  margin: 10px 0 6px;
+}
+svg.panel {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 72vh;
+  font-family: var(--tm-mono);
+}
+svg.panel .botten {
+  fill: #000;
+}
+svg.panel .spar polyline,
+svg.panel .vag-linje polyline {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: butt;
+}
+svg.panel .spar polyline {
+  stroke: #8c8c8c;
+}
+svg.panel .vag-linje.tagvag polyline {
+  stroke: #7fd13b;
+}
+svg.panel .vag-linje.vaxling polyline {
+  stroke: #f2d33a;
+}
+svg.panel .blockgrans {
+  stroke: #000;
+}
+svg.panel .skiva {
+  fill: #000;
+  stroke: #8c8c8c;
+}
+svg.panel .perrong {
+  fill: #2b2b2b;
+}
+svg.panel .hus rect {
+  fill: none;
+  stroke: #b8b8b8;
+}
+svg.panel .hus text,
+svg.panel .utfart,
+svg.panel .spar-namn text {
+  fill: #f2f2f2;
+}
+svg.panel .vaxelnummer text,
+svg.panel .punkt {
+  fill: #a8a8a8;
+}
+svg.panel .tagnummer {
+  fill: none;
+  stroke: #444;
+}
+svg.panel .signal polygon,
+svg.panel .signal circle {
+  fill: #000;
+  stroke: #f2f2f2;
+}
+svg.panel .signal.dvsi polygon {
+  fill: #f2f2f2;
+}
+svg.panel .signal.hdvsi line {
+  stroke: #f2f2f2;
+}
+svg.panel .signal.stop_lamp polygon {
+  fill: #e0352b;
+  stroke: #e0352b;
+}
+svg.panel .signal text {
+  fill: #f5d90a;
+}
+svg.panel .signal.planerad {
+  opacity: 0.4;
+}
+.forklaring .farg {
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin: 0 4px 0 10px;
+}
+.forklaring .farg.ledigt {
+  background: #8c8c8c;
+  margin-left: 0;
+}
+.forklaring .farg.tagvag {
+  background: #7fd13b;
+}
+.forklaring .farg.vaxling {
+  background: #f2d33a;
+}
+.sparplan-kolumner {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.sparplan .problem li {
+  color: #c4352b;
+}
+.sparplan .ok {
+  color: #1f7a3a;
+  font-weight: 600;
+}
+.vag-knappar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.vag-knappar button {
+  font-family: var(--tm-mono);
+  font-size: 13px;
+  padding: 3px 8px;
+}
+.vag-knappar button.vag.train[aria-pressed="true"] {
+  background: #7fd13b;
+  border-color: #5fa526;
+}
+.vag-knappar button.vag.shunting[aria-pressed="true"] {
+  background: #f2d33a;
+  border-color: #c9ab18;
+}
+@media (max-width: 980px) {
+  .sparplan-kolumner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Ställverket at level 1–2 (#84): the panel in its skin (85: black ground, STV-42), the choice of
+   a route and the set routes under it, and the screen's own settings (STV-05). */
+.stv-skarm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+.stv-skarm .spar-val button {
+  padding: 2px 7px;
+  font-size: 12px;
+}
+.stv-skarm .spar-val button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* Foto without the station's real shape: greyed, and a click shows the reason (STV-18). */
+.stv-skarm .spar-val button.gratt {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.stv-skarm label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.stv-skarm select {
+  width: auto;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+.stv-skarm input[type="range"] {
+  width: 120px;
+  padding: 0;
+}
+.stv-ruta {
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+  padding: 8px 10px 10px;
+  margin-bottom: 12px;
+}
+.stv-ram {
+  border-radius: 8px;
+  overflow: auto;
+}
+/* 59: the light metal frame around the illuminated plan, as on Västra Torup's panel. */
+.stv-ram.skal-59 {
+  border: 6px solid;
+  border-radius: 4px;
+}
+/* Foto (STV-06): the station from above on grass, wider than the screen in Närbild, so the frame
+   scrolls; Kör rolls the train and the frame follows it. */
+.stv-foto-rad {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.stv-foto-rad button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.stv-ram.skal-foto {
+  border: 1px solid #7d8a55;
+}
+.stv-ram.skal-foto svg.stv-panel {
+  min-height: 0;
+}
+.stv-ram.skal-foto.gratt {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  text-align: center;
+  color: #4b4f4a;
+  background: repeating-linear-gradient(135deg, #e7e5df 0 14px, #dcd9d1 14px 28px) !important;
+  border-color: #c9c4b8;
+}
+svg.stv-panel {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 160px;
+  user-select: none;
+}
+svg.stv-panel .tagnummer g {
+  transition: transform 0.6s ease-in-out;
+}
+svg.stv-panel .mal {
+  animation: stv-puls 1.2s ease-in-out infinite;
+}
+@keyframes stv-puls {
+  50% {
+    opacity: 0.35;
+  }
+}
+svg.stv-panel [role="button"]:focus {
+  outline: none;
+}
+svg.stv-panel [role="button"]:focus-visible circle {
+  stroke: #ffffff;
+  stroke-width: 2px;
+}
+.stv-forklaring {
+  margin: 6px 0 2px;
+}
+.stv-forklaring .farg {
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin: 0 4px 0 10px;
+}
+.stv-forklaring .farg:first-child {
+  margin-left: 0;
+}
+.stv-valet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+}
+.stv-hjalp,
+.stv-svar {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.stv-svar.nej,
+.stv-handelser li.nej {
+  color: #b42318;
+}
+.stv-svar.ja {
+  color: #1f7a3a;
+}
+.stv-vagar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.stv-vagar button.vag {
+  font-family: var(--tm-mono);
+  font-size: 13px;
+  padding: 3px 8px;
+}
+.stv-vagar button.vag.train[aria-pressed="true"] {
+  background: #98cc00;
+  border-color: #6e9300;
+  color: #000000;
+}
+.stv-vagar button.vag.shunting[aria-pressed="true"] {
+  background: #feff00;
+  border-color: #b8b800;
+  color: #000000;
+}
+.stv-knappar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 8px;
+}
+.stv-satt-ut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stv-satt-ut input {
+  width: 8em;
+  font-family: var(--tm-mono);
+}
+.stv-satt-ut select {
+  width: auto;
+  flex: 1;
+  min-width: 10em;
+}
+
+/* Panelens knappar (STV-04, STV-53): the station's panel functions, in the same place in every
+   skin; a lamp lit while the function is on. In 59 they are toggle switches with a lamp above. */
+.stv-funktioner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.stv-funktioner .funktion-grupp {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stv-funktioner .funktion {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 9px;
+  font-size: 13px;
+}
+.stv-funktioner .funktion select {
+  width: auto;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+.stv-funktioner .funktion[aria-pressed="true"] {
+  border-color: #3664ff;
+}
+.stv-funktioner .funktion.modul {
+  font-size: 12px;
+  border-style: dashed;
+}
+.stv-funktioner .varde {
+  font-weight: 700;
+}
+.stv-funktioner .lampa {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid;
+}
+.stv-funktioner.skal-59 {
+  background: #0c0d0d;
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+.stv-funktioner.skal-59 > .liten,
+.stv-funktioner.skal-59 .funktion {
+  color: #e6e4dc;
+  background: transparent;
+  border-color: transparent;
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.stv-funktioner.skal-59 .funktion select {
+  color: #e6e4dc;
+  background: #141616;
+}
+
+/* Manöver in Studio › Spårplan (STV-46): the owner's choice of symbols, what is shown and the
+   labels, for the station. */
+.manover-ruta fieldset {
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+  padding: 6px 10px 8px;
+  margin: 0;
+}
+.manover-val {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.manover-ruta fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+  font-size: 14px;
+}
+.manover-ruta fieldset input {
+  width: auto;
+  margin: 0;
+}
+.manover-etiketter {
+  margin: 4px 0;
+}
+.manover-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px;
+  margin: 6px 0;
+}
+.manover-lista label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.manover-lista .tm-mono {
+  min-width: 4.5em;
+  font-size: 13px;
+}
+.manover-lista input {
+  width: 100%;
+  padding: 2px 6px;
+}
+.manover-ruta .rad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.manover-ruta .fel-text {
+  color: #b42318;
+}
+
+/* Rita (#85): the station drawn on the grid in the drawing template's way: black track on paper
+   with a dot on every grid point, the block labels in blue boxes, the track number in a black
+   box, red dots where a track ends in the air (RS7) and yellow for what is assumed (RS5). */
+.rita-vagar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.rita-vagar button[aria-pressed="true"],
+.rita-verktyg button[aria-pressed="true"],
+.rita-val button[aria-pressed="true"] {
+  background: var(--tm-head);
+  border-color: var(--tm-head);
+  color: var(--tm-head-text);
+}
+.rita-vagar button {
+  font-family: inherit;
+}
+.rita-vagar .kommer {
+  font-size: 12px;
+}
+.rita-status {
+  margin-bottom: 8px;
+}
+.rita-verktyg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rita-val {
+  min-height: 44px;
+  margin: 6px 0;
+}
+.rita-val label {
+  margin: 0;
+}
+.rita-val select {
+  width: auto;
+}
+.rita-yta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 12px;
+  align-items: start;
+}
+.rita-ram {
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  overflow: auto;
+  background: #f6f5f1;
+}
+.rita-ram {
+  max-height: 74vh;
+}
+svg.rita-rutnat {
+  display: block;
+  font-family: var(--tm-mono);
+  touch-action: none;
+  user-select: none;
+}
+svg.rita-rutnat.verktyg-track,
+svg.rita-rutnat.verktyg-switch,
+svg.rita-rutnat.verktyg-signal,
+svg.rita-rutnat.verktyg-boundary,
+svg.rita-rutnat.verktyg-buffer,
+svg.rita-rutnat.verktyg-exit {
+  cursor: crosshair;
+}
+svg.rita-rutnat .papper {
+  fill: #f6f5f1;
+}
+svg.rita-rutnat .prickar circle {
+  fill: #c9c6bd;
+}
+svg.rita-rutnat .spar polyline {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+svg.rita-rutnat .spar .traff {
+  stroke: transparent;
+}
+svg.rita-rutnat .spar .linje {
+  stroke: #1d1d1b;
+}
+svg.rita-rutnat .spar .vald .linje {
+  stroke: #1f5fd6;
+}
+svg.rita-rutnat .spar .antagen .linje {
+  stroke: #d39a00;
+}
+svg.rita-rutnat .vag-linje polyline {
+  fill: none;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+svg.rita-rutnat .vag-linje.tagvag polyline {
+  stroke: #3fa82f;
+}
+svg.rita-rutnat .vag-linje.vaxling polyline {
+  stroke: #e2b400;
+}
+svg.rita-rutnat .knut {
+  fill: #1d1d1b;
+}
+svg.rita-rutnat .knut.egen {
+  fill: #fff;
+  stroke: #1d1d1b;
+  stroke-width: 1.5px;
+}
+svg.rita-rutnat .knut.los {
+  fill: #e0352b;
+  stroke: #fff;
+}
+svg.rita-rutnat .nod .traff {
+  fill: transparent;
+}
+svg.rita-rutnat .nod .ring {
+  fill: none;
+  stroke: #1f5fd6;
+}
+svg.rita-rutnat .nod.vald .knut {
+  fill: #1f5fd6;
+  stroke: #1f5fd6;
+}
+svg.rita-rutnat .nod.antagen .vaxelnummer {
+  fill: #b07c00;
+}
+svg.rita-rutnat .sparr line {
+  stroke: #b07c00;
+  stroke-linecap: butt;
+}
+svg.rita-rutnat .sparr {
+  cursor: pointer;
+}
+svg.rita-rutnat .streck,
+svg.rita-rutnat .stoppbock {
+  stroke: #1d1d1b;
+  stroke-linecap: butt;
+}
+svg.rita-rutnat .vaxelnummer {
+  fill: #444;
+  cursor: pointer;
+}
+svg.rita-rutnat .utfart rect {
+  fill: #fff;
+  stroke: #1d1d1b;
+}
+svg.rita-rutnat .utfart text {
+  fill: #1d1d1b;
+  font-weight: 600;
+}
+svg.rita-rutnat .blocketikett rect {
+  fill: #fff;
+  stroke: #9db7e8;
+}
+svg.rita-rutnat .blocketikett text {
+  fill: #1f5fd6;
+}
+svg.rita-rutnat .sparbeteckning rect {
+  fill: #fff;
+  stroke: #1d1d1b;
+}
+svg.rita-rutnat .sparbeteckning text {
+  fill: #1d1d1b;
+}
+svg.rita-rutnat .signal .mast {
+  fill: none;
+  stroke: #1d1d1b;
+}
+svg.rita-rutnat .signal .lykta {
+  fill: #1d1d1b;
+  stroke: #1d1d1b;
+}
+svg.rita-rutnat .signal .lykta.ihalig {
+  fill: #f6f5f1;
+}
+svg.rita-rutnat .signal.stop_lamp .lykta {
+  fill: #e0352b;
+  stroke: #e0352b;
+}
+svg.rita-rutnat .signal .traff {
+  fill: transparent;
+  cursor: pointer;
+}
+svg.rita-rutnat .signal text {
+  fill: #1d1d1b;
+}
+svg.rita-rutnat .signal.vald text,
+svg.rita-rutnat .signal.vald .lykta {
+  fill: #1f5fd6;
+  stroke: #1f5fd6;
+}
+svg.rita-rutnat .signal.antagen text {
+  fill: #b07c00;
+}
+svg.rita-rutnat .skiva {
+  fill: none;
+  stroke: #1d1d1b;
+}
+svg.rita-rutnat .forslag {
+  fill: none;
+  stroke: #1f5fd6;
+  stroke-dasharray: 4 3;
+}
+svg.rita-rutnat .forslag-punkt {
+  fill: #1f5fd6;
+  opacity: 0.5;
+}
+.rita-sida {
+  display: grid;
+  gap: 10px;
+}
+.rita-sida .ruta h2 {
+  margin-top: 0;
+}
+.rita-spakar ul {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+.rita-spakar .spak.vald {
+  background: var(--tm-blue-soft);
+  border-radius: 8px;
+  padding: 4px 6px;
+}
+.rita-spakar select {
+  width: auto;
+}
+.gul-rad {
+  background: #fff4d6;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.rita .problem button.lank,
+.rita .noter button.lank {
+  display: inline;
+  text-align: left;
+}
+.rita .problem button.lank {
+  color: #c4352b;
+}
+.rita .problem li {
+  color: #c4352b;
+}
+.rita .ok {
+  color: #1f7a3a;
+  font-weight: 600;
+}
+@media (max-width: 980px) {
+  .rita-yta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Ladda upp ritning (#89 del c4): the panel above Rita, the questions with the legend first, and
+   the straightened drawing as CAD read it. */
+.ladda-upp {
+  margin-bottom: 12px;
+}
+.ladda-upp h2 {
+  margin: 0;
+}
+.ladda-fil input {
+  display: block;
+  margin-top: 4px;
+}
+.ladda-fragor {
+  padding-left: 20px;
+}
+.ladda-fragor li {
+  margin-bottom: 10px;
+}
+.ladda-fragor li.obesvarad strong {
+  color: #b54708;
+}
+.ladda-underlag img {
+  max-width: 100%;
+  border: 1px solid var(--tm-line, #d0d5dd);
+  border-radius: 8px;
+  background: #fff;
+}
+.ladda-gra {
+  margin-top: -4px;
+}
+.gul-knapp {
+  background: #fff4d6;
+  border-color: #f0c674;
+}
+
+/* Från CAD (#89 del d2): the person's assemblies and modules in TrainMeet CAD, the link to the one
+   the station comes from, and the difference a re-import shows. */
+.fran-cad-lista {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.fran-cad-lista > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tm-line, #d0d5dd);
+}
+.fran-cad-lista > li.ej-klar strong {
+  color: #b54708;
+}
+.fran-cad-problem {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.fran-cad-lank {
+  margin: 6px 0;
+}
+.fran-cad-skillnad {
+  margin-bottom: 12px;
+}
+.fran-cad-skillnad h2 {
+  margin: 0;
+}
+.fran-cad-skillnad h3 {
+  margin: 8px 0 2px;
+  font-size: 15px;
+}
+/* Mätbilden under (#89 del d4): the station's choice beside the zoom, and why it is grey. */
+.stv-foto-rad button.stv-matbild[aria-pressed="true"] {
+  background: #4f6b34;
+  border-color: #3d5228;
+  color: #ffffff;
+}
+.stv-foto-notis {
+  margin: 0 0 6px;
+  text-align: right;
+  color: #5f6458;
+}
