@@ -1220,14 +1220,32 @@ jobs:
           umask 077
           openssl rand -hex 24 > "$PROV/db-losen"
           openssl rand -hex 24 > "$PROV/s3-hemlighet"
+          # Provets egna lösenord skrivs aldrig ut i jobbets logg, inte heller i en containers.
+          echo "::add-mask::$(cat "$PROV/db-losen")"
+          echo "::add-mask::$(cat "$PROV/s3-hemlighet")"
           docker run -d --name db --network host -e POSTGRES_PASSWORD="$(cat "$PROV/db-losen")" \
             postgres:17-alpine
           docker run -d --name s3 --network host --tmpfs /data \
             -e ROOT_ACCESS_KEY="$S3_NYCKEL" -e ROOT_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
             versity/versitygw:v1.9.0 --port 127.0.0.1:7070 posix /data
           for i in $(seq 1 30); do docker exec db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
-          # Versity S3 Gateway lyssnar först en stund efter att containern har startat.
-          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:7070/ && break; sleep 1; done
+          # Versity S3 Gateway lyssnar först en stund efter att containern har startat. Slutar den,
+          # eller svarar den inte, visas dess logg med hemligheten bortskuren.
+          s3_logg() { docker logs s3 2>&1 | sed "s/$(cat "$PROV/s3-hemlighet")/***/g" | tail -n 40; }
+          for i in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Running}}' s3 2>/dev/null)" != true ]; then
+              echo "::error::S3-lagringen slutade när den startade (kod $(docker inspect -f '{{.State.ExitCode}}' s3 2>/dev/null))."
+              s3_logg
+              exit 1
+            fi
+            curl -s -o /dev/null --max-time 2 http://127.0.0.1:7070/ && break
+            if [ "$i" = 60 ]; then
+              echo "::error::S3-lagringen svarar inte på 127.0.0.1:7070 efter en minut."
+              s3_logg
+              exit 1
+            fi
+            sleep 1
+          done
           docker exec db psql -qU postgres -c 'CREATE DATABASE catalog' -c 'CREATE DATABASE cad'
           for hink in tm-bilder tm-foton; do
             python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 "$hink" us-east-1 \
