@@ -480,9 +480,13 @@ def test_trainmeet_id_has_its_own_database_behind_the_same_caddy() -> None:
     assert "KC_HOSTNAME: https://${ID_DOMAIN" in compose
     assert "{$ID_DOMAIN}" in caddyfile
     assert "reverse_proxy id:8080" in caddyfile
-    # Keycloak's admin pages are not reachable from outside.
-    assert "respond /admin* 404" in caddyfile
-    assert "respond /realms/master* 404" in caddyfile
+    # Keycloak's admin pages and the realm master are not reachable from outside: as a handle
+    # of their own, since Caddy runs handle before respond, so a respond would never be reached.
+    site = caddyfile.split("{$ID_DOMAIN} {\n", 1)[1].split("\n}\n", 1)[0]
+    assert "@stangt path /admin* /realms/master*\n\thandle @stangt {\n\t\trespond 404\n" in site
+    keycloak = site.split("@keycloak {\n", 1)[1].split("}", 1)[0]
+    assert "path /realms/* /resources/*" in keycloak and "not path /realms/master*" in keycloak
+    assert "respond /" not in site
     assert "ID_TAG=%s\\nID_DOMAIN=%s" in up
     database = compose.split("  id-db:")[1].split("\n  id:")[0]
     assert "ports:" not in database
@@ -670,7 +674,7 @@ def test_ids_api_runs_beside_keycloak_at_the_same_address() -> None:
     )
     assert "ID_API_SECRET: ${ID_APP_SECRET}" in compose
     assert "ID_APP_SECRET: ${ID_APP_SECRET:?" in compose  # Keycloak's client "id" (update 3)
-    assert "@keycloak path /realms/* /resources/*" in caddyfile
+    assert "@keycloak {\n\t\tpath /realms/* /resources/*\n" in caddyfile
     assert "reverse_proxy id-api:8080" in caddyfile
     assert "createdb -U keycloak idapi" in up
     assert "id-api:8083" in up

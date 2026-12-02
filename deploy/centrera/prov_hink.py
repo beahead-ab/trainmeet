@@ -26,19 +26,33 @@ def signed_put(
     address: str, region: str, access: str, secret: str, now: datetime
 ) -> dict[str, str]:
     """The headers for an empty PUT to the address, signed for S3 in the region."""
+    return signed("PUT", address, region, access, secret, now)
+
+
+def signed(
+    method: str,
+    address: str,
+    region: str,
+    access: str,
+    secret: str,
+    now: datetime,
+    body: bytes = b"",
+) -> dict[str, str]:
+    """The headers for a request with the body to the address, signed for S3 in the region."""
     parts = urlsplit(address)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     day = stamp[:8]
-    headers = {"host": parts.netloc, "x-amz-content-sha256": EMPTY, "x-amz-date": stamp}
+    digest = hashlib.sha256(body).hexdigest() if body else EMPTY
+    headers = {"host": parts.netloc, "x-amz-content-sha256": digest, "x-amz-date": stamp}
     names = ";".join(sorted(headers))
     canonical = "\n".join(
         [
-            "PUT",
+            method,
             parts.path or "/",
             "",
             "".join(f"{name}:{headers[name]}\n" for name in sorted(headers)),
             names,
-            EMPTY,
+            digest,
         ]
     )
     scope = f"{day}/{region}/s3/aws4_request"
