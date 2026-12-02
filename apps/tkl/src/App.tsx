@@ -1,0 +1,515 @@
+// TrainMeet TKL's web app. Ställverket, Studio and Inställningar under one header; first start
+// and the PIN lock before anything else (TKL18). Ställverket is level 0's list without a station
+// model, and the panel at level 1–2 with one (#84). The place's snapshot is fetched when the hub
+// hints that it changed, and every ten seconds besides; the last good one stays, marked old,
+// when the hub cannot be reached. TKL started as a remote interlocking has its own pages
+// (Fjarr.tsx, #36 del c), and a station's TKL gets the tab Fjärr while it controls a neighbour.
+// TKL in the cloud with TrainMeet ID (#88, Konto.tsx) starts with the login instead, then Dina
+// stationer; the account row stands over the pages, and a preview run is marked PROV.
+import { BottomNav, Header, type NavItem } from "@trainmeet/design";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type State, type Studio as StudioData, type View } from "./api";
+import { DelaStationen } from "./DelaStationen";
+import { DelSida } from "./Delar";
+import { FirstStartChoice, FjarrApp, FjarrSida } from "./Fjarr";
+import { fjarrApi } from "./fjarrapi";
+import { Locked } from "./Forsta";
+import { happenings, type Happening } from "./handelser";
+import { Installningar, type Part } from "./Installningar";
+import { DinaStationer, Inloggning, Kontorad, STATIONER } from "./Konto";
+import { KopplaIn } from "./KopplaIn";
+import { Rita } from "./Rita";
+import { play, readSounds, saveSounds, type Sounds } from "./ljud";
+import { clockAt, revisionOf } from "./niva0";
+import { Prova } from "./Prova";
+import { ProvChip, ProvRad } from "./Provmarkering";
+import { Sparplan } from "./Sparplan";
+import { StallverketSida } from "./Stallverk12";
+import { StudioInstallningar } from "./StreamDeckStudio";
+import { Stallverket } from "./Stallverket";
+import { Studio } from "./Studio";
+
+type Page = "stallverket" | "studio" | "installningar" | "fjarr";
+const PAGES: Record<Page, string> = { stallverket: "/", studio: "/studio", installningar: "/installningar", fjarr: "/fjarr" };
+const pageOf = (path: string): Page =>
+  path.startsWith("/studio") ? "studio" : path.startsWith("/installningar") ? "installningar" : path.startsWith("/fjarr") ? "fjarr" : "stallverket";
+/** Fjärr (#36 del c, FR3): the neighbours the station's TKL controls, with the same fjärrbild as
+ * a remote interlocking, and Tåg och klarering for them. */
+const FJARR_KLARERING = "/fjarr/klarering";
+const SPARPLAN = "/studio/sparplan";
+const KOPPLA_IN = "/studio/koppla-in";
+const RITA = "/studio/rita";
+/** Studio › Dela stationen (#87 del b): the station's parts, next to Rita. */
+const DELA = "/studio/dela";
+const PROVA = "/studio/prova";
+const STUDIO_INSTALLNINGAR = "/studio/installningar";
+/** A part's own screen (TKL102): /del/<id>, behind the same PIN as TKL. */
+const PART = /^\/del\/([^/?#]+)/;
+const REFRESH_MS = 10_000;
+/** After the approval TKL keeps asking: a part may be approved later (TRAFIK-35). TKL's server
+ * asks the hub no more often than it should. */
+const FOLLOW_MS = 15_000;
+const REQUEST_AGAIN_MS = 30_000;
+
+export function App() {
+  const [state, setState] = useState<State | null>(null);
+  const [page, setPage] = useState<Page>(pageOf(location.pathname));
+  const [path, setPath] = useState(location.pathname);
+  const [message, setMessage] = useState("");
+  // A working copy read in anew from the cloud (#88): every page starts over with it.
+  const [copy, setCopy] = useState(0);
+  useEffect(() => {
+    api
+      .state()
+      .then(setState)
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+    const back = () => {
+      setPage(pageOf(location.pathname));
+      setPath(location.pathname);
+    };
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  const navigate = (href: string) => {
+    history.pushState(null, "", href);
+    setPage(pageOf(href));
+    setPath(href);
+  };
+  if (!state) return <p className="tom">{message || "Startar TKL …"}</p>;
+  // TKL in the cloud with TrainMeet ID (#88): the login first, one for everything (TKLMOLN-10).
+  if (state.login && (!state.account || (state.set_up && !state.unlocked))) {
+    return (
+      <Frame state={state} page={page} navigate={navigate}>
+        <Inloggning state={state} failed={new URLSearchParams(location.search).get("id") === "fel"} />
+      </Frame>
+    );
+  }
+  if (state.login && (!state.set_up || path.startsWith(STATIONER))) {
+    return (
+      <Frame state={state} page={page} navigate={navigate}>
+        <DinaStationer
+          state={state}
+          onState={(next) => {
+            setState(next);
+            navigate("/");
+          }}
+          onBack={state.set_up ? () => navigate("/") : null}
+        />
+      </Frame>
+    );
+  }
+  if (!state.set_up) {
+    return (
+      <Frame state={state} page={page} navigate={navigate}>
+        <FirstStartChoice
+          cloud={state.mode === "cloud"}
+          onSetUp={async (name, station_id, pin) => setState(await api.setUp({ name, station_id, pin }))}
+          onRemote={async (name, area, places, pin) => setState(await fjarrApi.setUp({ name, area, places, pin }))}
+        />
+      </Frame>
+    );
+  }
+  if (!state.unlocked) {
+    return (
+      <Frame state={state} page={page} navigate={navigate}>
+        <Locked state={state} onUnlock={async (pin) => setState(await api.unlock(pin))} />
+      </Frame>
+    );
+  }
+  // TKL in the remote role: a remote interlocking with no station of its own (FR1, TKL47).
+  if (state.remote) return <FjarrApp state={state} path={path} navigate={navigate} onLocked={setState} />;
+  const part = PART.exec(path);
+  if (part) return <PartScreen state={state} part={decodeURIComponent(part[1] ?? "")} />;
+  return (
+    <Unlocked
+      key={copy}
+      state={state}
+      page={page}
+      path={path}
+      navigate={navigate}
+      onLocked={setState}
+      onOpened={(next) => {
+        setState(next);
+        setCopy((n) => n + 1);
+      }}
+    />
+  );
+}
+
+/** Delställverk (#87, TKL102): a part's own screen, a role with an area against the station's
+ * one interlocking. No tabs and no Lås: Fika locks only the part. */
+function PartScreen({ state, part }: { state: State; part: string }) {
+  return (
+    <>
+      <Header product="TKL" productLabel="TKL" place={state.station?.name ?? ""} home={`/del/${encodeURIComponent(part)}`} navLabel="TKL" tabs={[]} navigate={() => undefined} />
+      <main className="tkl">
+        <DelSida partId={part} />
+      </main>
+    </>
+  );
+}
+
+function Frame({ state, page, navigate, connection, clock, onLock, remote = false, children }: { state: State; page: Page; navigate: (href: string) => void; connection?: Connection | null; clock?: string; onLock?: () => void; remote?: boolean; children: React.ReactNode }) {
+  const open = state.set_up && state.unlocked;
+  const tabs: NavItem[] = open
+    ? [
+        { href: PAGES.stallverket, label: "Ställverket", current: page === "stallverket" },
+        ...(remote || page === "fjarr" ? [{ href: PAGES.fjarr, label: "Fjärr", current: page === "fjarr" }] : []),
+        { href: PAGES.studio, label: "Studio", current: page === "studio" },
+        { href: PAGES.installningar, label: "Inställningar", current: page === "installningar" },
+      ]
+    : [];
+  const approved = connection?.connected && connection.status === "approved";
+  return (
+    <>
+      <Header product="TKL" productLabel="TKL" place={state.station?.name ?? "Ny station"} home="/" navLabel="TKL" tabs={tabs} navigate={navigate}>
+        {connection?.connected ? (
+          <span className={`tm-chip ${approved ? "gron" : "gul"}`}>
+            {connection.hub_name ?? "Hubben"} · {approved ? "godkänd" : connection.status === "waiting" ? "väntar" : "inte godkänd"}
+          </span>
+        ) : null}
+        {connection?.connected && connection.preview ? <ProvChip /> : null}
+        {clock ? <span className="klocka tm-mono">{clock}</span> : null}
+        {onLock ? (
+          <button type="button" className="lank ljus" onClick={onLock}>
+            Lås
+          </button>
+        ) : null}
+      </Header>
+      <main className="tkl">{children}</main>
+      {open ? <BottomNav items={tabs} label="TKL" navigate={navigate} /> : null}
+    </>
+  );
+}
+
+function Unlocked({ state, page, path, navigate, onLocked, onOpened }: { state: State; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
+  const [connection, setConnection] = useState<Connection | null>(null);
+  const [studio, setStudio] = useState<StudioData | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [heardAt, setHeardAt] = useState(0);
+  const [journal, setJournal] = useState<Happening[]>([]);
+  const [hubs, setHubs] = useState<FoundHub[] | null>(null);
+  const [sounds, setSounds] = useState<Sounds>(readSounds());
+  const [part, setPart] = useState<Part>("anslutning");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [, tick] = useState(0);
+  const last = useRef<Snapshot | null>(null);
+  const soundsRef = useRef(sounds);
+  soundsRef.current = sounds;
+  // The station's own place: with parts that are their own driftplatser, TKL runs several.
+  const place = connection?.status === "approved" ? (connection.place ?? connection.places?.[0] ?? null) : null;
+
+  const fail = (error: unknown) => {
+    if (error instanceof Problem && error.status === 401 && /PIN|TrainMeet ID/.test(error.message)) {
+      void api.state().then(onLocked);
+      return;
+    }
+    setNotice(error instanceof Error ? error.message : "Något gick fel.");
+  };
+
+  const show = useCallback((next: View) => {
+    setView(next);
+    if (next.snapshot && !next.stale) {
+      setHeardAt(Date.now());
+      const found = happenings(last.current, next.snapshot);
+      last.current = next.snapshot;
+      if (found.length) {
+        setJournal((before) => [...found, ...before].slice(0, 200));
+        for (const sound of new Set(found.map((h) => h.sound).filter((s) => !!s))) if (sound) play(sound, soundsRef.current);
+      }
+    }
+  }, []);
+
+  const readPlace = useCallback(async () => {
+    if (!place) return;
+    try {
+      show(await api.place(place));
+    } catch (error) {
+      if (error instanceof Problem && (error.status === 401 || error.status === 409)) {
+        setConnection(await api.connection());
+      }
+      if (!(error instanceof Problem && error.status === 0)) setNotice(error instanceof Error ? error.message : "");
+    }
+  }, [place, show]);
+
+  useEffect(() => {
+    api.connection().then(setConnection).catch(fail);
+    api.studio().then(setStudio).catch(fail);
+    const second = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(second);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // While TKL waits for approval, ask how it stands every few seconds; after it, now and then,
+  // since a part of the station may be approved or refused later (TRAFIK-35).
+  useEffect(() => {
+    if (!connection?.connected || (connection.status !== "waiting" && connection.status !== "approved")) return;
+    const every = connection.status === "waiting" ? 3000 : FOLLOW_MS;
+    const waiting = setInterval(() => api.connection().then(setConnection).catch(() => undefined), every);
+    return () => clearInterval(waiting);
+  }, [connection?.connected, connection?.status]);
+
+  // The place: at once, on every hint from the hub, and every ten seconds.
+  useEffect(() => {
+    if (!place) return;
+    void readPlace();
+    const every = setInterval(() => void readPlace(), REFRESH_MS);
+    const hints = typeof EventSource === "undefined" ? null : new EventSource(`${TKL}/places/${encodeURIComponent(place)}/events`);
+    hints?.addEventListener("changed", () => void readPlace());
+    return () => {
+      clearInterval(every);
+      hints?.close();
+    };
+  }, [place, readPlace]);
+
+  // An unanswered request rings again every 30 seconds (old TKL).
+  useEffect(() => {
+    const waiting = view?.snapshot?.clearances.some((c) => c.to_place === view.snapshot?.place.place && c.status === "waiting");
+    if (!waiting) return;
+    const again = setInterval(() => play("request", soundsRef.current), REQUEST_AGAIN_MS);
+    return () => clearInterval(again);
+  }, [view]);
+
+  useEffect(() => {
+    if (page === "installningar" && part === "anslutning" && !connection?.connected && hubs === null) {
+      api.hubs().then(setHubs).catch(() => setHubs([]));
+    }
+  }, [page, part, connection?.connected, hubs]);
+
+  const send = async (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => {
+    const snapshot = view?.snapshot;
+    if (!snapshot || !place) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const reply = await api.command({
+        message_id: `tkl-${crypto.randomUUID()}`,
+        place,
+        context: snapshot.context,
+        action,
+        expected_revision: revisionOf(action, call, clearance),
+        payload,
+      });
+      show({ snapshot: full(reply.snapshot), stale: false, heard: new Date().toISOString(), message: null });
+      if (reply.status === "rejected") setNotice(reply.message ?? "Hubben sa nej.");
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const answerExit = async (section: string, exit: string) => {
+    if (!place) return;
+    try {
+      show(await api.answerExit(place, section, exit));
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  const snapshot = view?.snapshot ?? null;
+  const clock = snapshot ? clockAt(snapshot, heardAt, Date.now()) : undefined;
+  let body;
+  if (page === "fjarr") {
+    const klarering = path.startsWith(FJARR_KLARERING);
+    body = !place ? (
+      <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL är inte ansluten och godkänd för en träff." />
+    ) : (
+      <>
+        <nav className="studio-flikar" aria-label="Fjärr">
+          <button type="button" aria-current={klarering ? undefined : "page"} onClick={() => navigate(PAGES.fjarr)}>
+            Fjärrbild
+          </button>
+          <button type="button" aria-current={klarering ? "page" : undefined} onClick={() => navigate(FJARR_KLARERING)}>
+            Tåg och klarering
+          </button>
+        </nav>
+        <FjarrSida part={klarering ? "klarering" : "bild"} onProblem={fail} />
+      </>
+    );
+  } else if (page === "studio") {
+    const plan = path.startsWith(SPARPLAN);
+    const koppla = path.startsWith(KOPPLA_IN);
+    const rita = path.startsWith(RITA);
+    const dela = path.startsWith(DELA);
+    const prova = path.startsWith(PROVA);
+    const installningar = path.startsWith(STUDIO_INSTALLNINGAR);
+    const changedModel = () => {
+      void api.state().then(onLocked);
+      void api.studio().then(setStudio);
+    };
+    body = (
+      <>
+        <nav className="studio-flikar" aria-label="Studio">
+          <button type="button" aria-current={plan || rita || dela || koppla || prova || installningar ? undefined : "page"} onClick={() => navigate(PAGES.studio)}>
+            Utsidan
+          </button>
+          <button type="button" aria-current={plan ? "page" : undefined} onClick={() => navigate(SPARPLAN)}>
+            Spårplan
+          </button>
+          <button type="button" aria-current={rita ? "page" : undefined} onClick={() => navigate(RITA)}>
+            Rita
+          </button>
+          <button type="button" aria-current={dela ? "page" : undefined} onClick={() => navigate(DELA)}>
+            Dela stationen
+          </button>
+          <button type="button" aria-current={koppla ? "page" : undefined} onClick={() => navigate(KOPPLA_IN)}>
+            Koppla in
+          </button>
+          <button type="button" aria-current={prova ? "page" : undefined} onClick={() => navigate(PROVA)}>
+            Prova
+          </button>
+          <button type="button" aria-current={installningar ? "page" : undefined} onClick={() => navigate(`${STUDIO_INSTALLNINGAR}/stream-deck`)}>
+            Inställningar
+          </button>
+        </nav>
+        {installningar ? (
+          <StudioInstallningar part={path.startsWith(`${STUDIO_INSTALLNINGAR}/fjarrstyrning`) ? "fjarrstyrning" : "stream-deck"} onPart={(to) => navigate(`${STUDIO_INSTALLNINGAR}/${to}`)} />
+        ) : rita ? (
+          <Rita onChanged={changedModel} />
+        ) : dela ? (
+          <DelaStationen onChanged={changedModel} />
+        ) : prova ? (
+          <Prova onChanged={() => void api.state().then(onLocked)} />
+        ) : koppla ? (
+          <KopplaIn />
+        ) : plan ? (
+          <Sparplan
+            onChanged={() => {
+              void api.state().then(onLocked);
+              void api.studio().then(setStudio);
+            }}
+          />
+        ) : studio ? (
+          <Studio
+            key={`${studio.versions?.[0]?.number ?? 0}-${studio.station_model ? "modell" : "lista"}`}
+            studio={studio}
+            onSave={async (outside) => setStudio(await api.saveList(outside))}
+            onVersion={async () => setStudio(await api.newVersion())}
+          />
+        ) : (
+          <p className="tom">Läser listan …</p>
+        )}
+      </>
+    );
+  } else if (page === "installningar") {
+    body = (
+      <Installningar
+        part={part}
+        state={state}
+        connection={connection}
+        hubs={hubs}
+        questions={snapshot?.questions ?? []}
+        sounds={sounds}
+        version={studio?.versions?.[0]?.number ?? null}
+        onPart={setPart}
+        onFind={() => {
+          setHubs(null);
+          api.hubs().then(setHubs).catch(() => setHubs([]));
+        }}
+        onConnect={async (address, code) => {
+          setConnection(await api.connect(address, code));
+          setStudio(await api.studio());
+          setJournal([]);
+          last.current = null;
+        }}
+        onDisconnect={async () => {
+          setConnection(await api.disconnect());
+          setView(null);
+          setHubs(null);
+        }}
+        onExit={(section, exit) => void answerExit(section, exit)}
+        onSounds={(next) => {
+          setSounds(next);
+          saveSounds(next);
+        }}
+        onPin={async (old, pin) => api.changePin(old, pin)}
+      />
+    );
+  } else if ((state.station?.level ?? 0) >= 1) {
+    // Level 1–2 (#84): the panel works on the station's own computer with or without the meet;
+    // Tåg and Klarering need the hub, and say so when it is not there.
+    const hubNote = !connection?.connected
+      ? "TKL är inte ansluten till en träff. Anslut i Inställningar › Anslutning."
+      : connection.status !== "approved"
+        ? connection.status === "waiting"
+          ? "Väntar på att trafikledningen godkänner TKL i Klienter."
+          : (connection.message ?? "TKL är inte godkänd. Anslut igen.")
+        : view
+          ? null
+          : `Hämtar ${place} från hubben …`;
+    body = (
+      <StallverketSida
+        level={state.station?.level ?? 0}
+        view={connection?.status === "approved" ? view : null}
+        hubNote={hubNote}
+        connection={connection}
+        outside={studio?.draft ?? null}
+        journal={journal}
+        sounds={sounds}
+        busy={busy}
+        onSend={(a, p, c, cl) => void send(a, p, c, cl)}
+        onExit={(s, e) => void answerExit(s, e)}
+      />
+    );
+  } else if (!connection?.connected) {
+    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL är inte ansluten till en träff." />;
+  } else if (connection.status !== "approved") {
+    body = (
+      <NotConnected
+        onGo={() => navigate(PAGES.installningar)}
+        text={connection.status === "waiting" ? "Väntar på att trafikledningen godkänner TKL i Klienter." : connection.message ?? "TKL är inte godkänd. Anslut igen."}
+      />
+    );
+  } else if (view) {
+    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
+  } else {
+    body = <p className="tom">Hämtar {place} från hubben …</p>;
+  }
+  return (
+    <Frame state={state} page={page} navigate={navigate} connection={connection} clock={clock} onLock={() => void api.lock().then(onLocked)} remote={remoteTab(snapshot)}>
+      {state.login && state.account ? <Kontorad state={state} onState={onLocked} onOpened={onOpened} onStations={() => navigate(STATIONER)} /> : null}
+      {notice ? (
+        <p className="notis" role="alert">
+          {notice}{" "}
+          <button type="button" className="lank" onClick={() => setNotice("")}>
+            Stäng
+          </button>
+        </p>
+      ) : null}
+      {page === "stallverket" && connection?.connected && connection.preview ? <ProvRad hub={connection.hub_name} /> : null}
+      {page === "stallverket" && (state.station?.level ?? 0) >= 1 && !state.station?.tried ? <Untried onGo={() => navigate(PROVA)} /> : null}
+      {body}
+    </Frame>
+  );
+}
+
+/** The tab Fjärr (FR3): while the station's TKL controls a neighbour, or one is offered to it. */
+export function remoteTab(snapshot: Snapshot | null): boolean {
+  return !!snapshot && ((snapshot.controls ?? []).length > 0 || (snapshot.offers ?? []).length > 0);
+}
+
+/** Klart in Studio › Prova (STUDIO-05): until then Ställverket shows this note; never a lock. */
+function Untried({ onGo }: { onGo: () => void }) {
+  return (
+    <p className="notis" role="note">
+      Stationen är inte provad i Studio › Prova.{" "}
+      <button type="button" className="lank" onClick={onGo}>
+        Prova
+      </button>
+    </p>
+  );
+}
+
+function NotConnected({ text, onGo }: { text: string; onGo: () => void }) {
+  return (
+    <div className="tom-sida">
+      <p>{text}</p>
+      <button type="button" className="primar" onClick={onGo}>
+        Inställningar › Anslutning
+      </button>
+    </div>
+  );
+}

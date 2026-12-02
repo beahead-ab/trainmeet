@@ -1,0 +1,73 @@
+# TrainMeet Hub på en Raspberry Pi
+
+Hubben på Pi:n körs som tjänster i systemd, utan containrar (DRIFT-20). Molnhubben körs i en container i testmiljön (`deploy/testmiljo`).
+
+## Det här behövs
+
+- En Raspberry Pi 4 eller 5 med Raspberry Pi OS (Trixie eller senare, 64-bit). Skrivbordet behövs inte.
+- Internet vid installationen och vid en uppdatering. Under träffen behövs inget internet.
+
+## Installera
+
+1. Skriv Raspberry Pi OS på minneskortet med Raspberry Pi Imager. Välj ett namn på Pi:n, till exempel `trainmeet`, och ställ in Wi-Fi och SSH där.
+2. Starta Pi:n och logga in med SSH.
+3. Hämta installationen och kör den:
+
+   ```sh
+   curl -fsSLO https://github.com/beahead-ab/trainmeet/releases/download/pi-senaste/install.sh
+   sudo sh install.sh
+   ```
+
+4. Öppna `http://trainmeet.local/` i webbläsaren. Byt `trainmeet` mot namnet du gav Pi:n. Välj hubbens namn och en PIN-kod.
+
+## Vad installationen gör
+
+- Den installerar `python3`, `python3-venv`, `curl`, `avahi-daemon`, `avahi-utils` och `mosquitto` om de saknas. Den installerar `python3-dbus` om Pi:n kör NetworkManager. Den byter aldrig nätverksprogram.
+- Den skapar användaren `trainmeet`. Träffarna, inställningarna och nycklarna hamnar i `/var/lib/trainmeet`, och dit går en uppdatering aldrig.
+- Den hämtar Pi-paketet från utgåvan `pi-senaste` och kontrollerar kontrollsumman. Sedan installeras hubben och de låsta beroendena, med sina kontrollsummor, i `/opt/trainmeet/releases/<ändring>`. `/opt/trainmeet/current` pekar på den som körs.
+- Den installerar också labwc och Chromium, och en webbläsare i kioskläge per HDMI-utgång (SKARM-10, SKARM-14). Det är på som förval. `--inga-skarmar` stänger av. Se Skärmarna nedan.
+- Den installerar tre tjänster:
+  - `trainmeet-hub`, som är hubben på port 80 och körs som `trainmeet`;
+  - `trainmeet-network`, som är Pi:ns nätverkstjänst för kortet Pi:ns nät och körs som root, utan TCP, med bara Unix-socket;
+  - `trainmeet-update`, som är uppdateringen och startas från kugghjulet.
+- Mosquitto tar emot TMBoxarna på port 1883 (DRIFT-22). Boxarna ansluter utan nyckel, som förut, och hittar hubben själva med DNS-SD (`_tmbox._tcp`).
+- Ett USB-minne med FAT eller exFAT monteras i `/media/trainmeet-usb`. Dit kopieras varje drifthändelse (DRIFT-21), och där läses en fil med en ny PIN-kod (H46).
+
+## TMBoxarna
+
+En box med firmware 0.7 eller senare hittar Pi:n på träffens nät och hamnar under Väntar i Klienter, när en träff körs. Ge den en driftplats där. Utan riktiga boxar går det att prova med en låtsad box från en dator på samma nät:
+
+```sh
+uv run python deploy/tmbox_prov.py --host trainmeet.local --box prov-1 --seconds 60
+```
+
+Varje box har en egen kö i hubben, så en box som hänger tar aldrig de andra med sig (H73).
+
+## Skärmarna
+
+Pi:ns två HDMI-utgångar visar var sin vy i helskärm (S4). Det är på som förval. En Pi utan skärmar stänger av det:
+
+```sh
+sudo sh install.sh --inga-skarmar
+```
+
+Omstarten efter installationen görs som ett eget steg (`sudo reboot`), inte i samma kommando. Installationen loggar in användaren `trainmeet-skarm` på tty1, startar labwc och öppnar Chromium i kioskläge på `/skarm?utgang=1` och `/skarm?utgang=2`. Webbläsarna väntar på hubben och startar om om de stängs. Varje utgång sitter fast på hubben och ansluter själv, utan träffens kod, när den når hubben på `127.0.0.1`. Det är undantaget från SKARM-09. De hamnar under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2. Skärmlåset är hubbens PIN. En skärm på en annan dator ansluter fortfarande med träffens kod.
+
+Utgångarna ligger på `HDMI-A-1` och `HDMI-A-2`. Namnen står i `/etc/trainmeet/skarmar` och kan bytas där; kör sedan installationen igen så labwc får dem. De kontrolleras vid hemmaprovet. `--inga-skarmar` stänger av skärmarna vid nästa omstart och skriver `/etc/trainmeet/inga-skarmar`, så en uppdatering inte slår på dem igen. `--skarmar` slår på igen. Paketen labwc och Chromium lämnas kvar när skärmarna stängs av.
+
+## Uppdatera
+
+Kugghjulet → Uppdatering visar Ny version finns när det finns en nyare version i `pi-senaste`. Pi:n ser efter högst en gång i timmen, och bara när någon har Inställningar öppet. Tryck Uppdatera nu, eller Sök och installera. Det går inte medan en träff pågår. Pi:n hämtar den senaste versionen och startar om hubben. Svarar hubben inte inom en minut går Pi:n tillbaka till versionen före. De tre senaste versionerna sparas.
+
+## Glömd PIN-kod
+
+Det finns två sätt att sätta en ny PIN-kod:
+
+- med kommandot `sudo -u trainmeet /opt/trainmeet/current/venv/bin/python -m hub.pin` på Pi:n (läs in inställningarna först: `set -a; . /etc/trainmeet/hub.env; set +a`);
+- med en fil som heter `trainmeet-ny-pin.txt` på ett USB-minne, med den nya PIN-koden på första raden. Sätt i minnet i Pi:n. Filen tas bort när den har lästs.
+
+## Om något går fel
+
+- Hubbens logg: `journalctl -u trainmeet-hub`
+- Nätverkstjänsten: `journalctl -u trainmeet-network`
+- Uppdateringen: `journalctl -u trainmeet-update`, och `/var/lib/trainmeet/update.json`

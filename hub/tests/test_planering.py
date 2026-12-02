@@ -1,0 +1,867 @@
+"""Steg 4a through the hub: a meet in Planering, Tellurian's file as its source, the check, a
+version, and Drift running that version with web boxes (Caspers prov, as a test).
+
+Värnamo Moduldagar is the key (H54).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from contracts import drift, planning
+from contracts.common import checksum
+from contracts.meet import MapPoint, Meet, MeetPackage
+from drift.store import PreviewStore
+from hub import provbanan
+from hub.app import create_app, tick_once
+from hub.build_info import BuildInfo
+from hub.running import Running
+from hub.tests.test_tmbox_web import Tab
+from integrationer import planning_json
+from integrationer.tests.test_station_lists import lists_pdf, lists_zip, odt, rows_for
+from integrationer.tests.test_track_picture import picture_pdf
+from planering.store import Planning
+from synk.store import Versions
+
+PIN = "482915"
+API = "/api/planering/1"
+DRIFT = "/api/drift/1"
+FIXTURE = Path(__file__).resolve().parents[2] / "integrationer" / "tests" / "fixtures"
+VARNAMO = (FIXTURE / "varnamo.json.gz").read_bytes()
+MEET = "varnamo-moduldagar"
+
+
+def new_hub(tmp_path: Path) -> TestClient:
+    return TestClient(create_app(BuildInfo(version="0.1.0"), preview_db=tmp_path / "prov.db"))
+
+
+@pytest.fixture
+def hub(tmp_path: Path) -> TestClient:
+    client = new_hub(tmp_path)
+    assert client.post("/api/hub/setup", json={"name": "Hubben", "pin": PIN}).status_code == 201
+    return client
+
+
+def upload(hub: TestClient, data: bytes = VARNAMO, name: str = "Värnamo.json.gz") -> Any:
+    return hub.post(
+        f"{API}/meets/{MEET}/sources",
+        params={"name": name},
+        content=data,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+
+
+def revision(hub: TestClient) -> int:
+    """The draft's revision, which Spara carries (PLAN-38)."""
+    return int(hub.get(f"{API}/meets/{MEET}").json()["revision"])
+
+
+def save(hub: TestClient, *changes: dict[str, Any], at: int | None = None) -> Any:
+    """Spara in Data: the changes, against the draft as it is unless told otherwise."""
+    given = {"revision": revision(hub) if at is None else at, "changes": list(changes)}
+    return hub.post(f"{API}/meets/{MEET}/changes", json=given)
+
+
+@pytest.fixture
+def planned(hub: TestClient) -> TestClient:
+    created = hub.post(
+        API + "/meets",
+        json={"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "last_date": "2026-11-01"},
+    )
+    assert created.status_code == 201, created.text
+    response = upload(hub)
+    assert response.status_code == 201, response.text
+    source = response.json()["source"]["id"]
+    applied = hub.post(f"{API}/meets/{MEET}/sources/{source}/apply")
+    assert applied.status_code == 200, applied.text
+    return hub
+
+
+def test_only_the_administrator_changes_and_everyone_may_look(planned: TestClient) -> None:
+    anonymous = TestClient(planned.app)
+    assert anonymous.post(API + "/meets", json={"name": "X"}).status_code == 401
+    assert anonymous.post(f"{API}/meets/{MEET}/versions").status_code == 401
+    assert save(anonymous, {"place": "p2", "phone": "1"}).status_code == 401
+    assert anonymous.post(f"{API}/meets/{MEET}/sources/u-x/apply").status_code == 401
+    [summary] = anonymous.get(API + "/meets").json()
+    assert (summary["meet"]["id"], summary["level"], summary["trains"]) == (MEET, 4, 228)
+    draft = planning.Draft.model_validate(anonymous.get(f"{API}/meets/{MEET}").json())
+    source = draft.sources[0]
+    path = f"{API}/meets/{MEET}/sources/{source.id}"
+    assert anonymous.get(path).status_code == 401, "the file itself only for the administrator"
+    assert planned.get(path).content == VARNAMO
+
+
+def test_the_file_gives_the_draft_and_the_report(planned: TestClient) -> None:
+    draft = planning.Draft.model_validate(planned.get(f"{API}/meets/{MEET}").json())
+    assert draft.package is not None and draft.report is not None
+    assert (draft.meet.name, str(draft.meet.first_date)) == ("Värnamo Moduldagar", "2026-10-30")
+    assert draft.meet.traffic_week.days == 6
+    assert (draft.report.trains, draft.report.calls, draft.report.sections) == (228, 1366, 17)
+    assert draft.sources[0].filename == "Värnamo.json.gz" and draft.questions == []
+
+
+def test_files_that_are_not_a_plan_are_refused(planned: TestClient) -> None:
+    assert upload(planned, b"{not json", "plan.json").status_code == 422
+    refused = upload(planned, b"PK\x03\x04", "Banan.docx")
+    assert refused.status_code == 415 and "planeringsfil" in refused.json()["detail"]
+    broken = upload(planned, b"%PDF-1.7", "Banan.pdf")
+    assert broken.status_code == 422 and "PDF:en gick inte att läsa" in broken.json()["detail"]
+    assert upload(planned, b"", "plan.json").status_code == 422
+    missing = planned.post(f"{API}/meets/nowhere/sources", params={"name": "a.json"}, content=b"{}")
+    assert missing.status_code == 404
+
+
+def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:
+    saved = save(
+        planned,
+        {"place": "p2", "phone": "241"},
+        {"section": "d2", "clearance_mode": "direct"},
+        {"section": "d2", "tracks": "double"},
+        {"place": "p2", "phone": "242"},
+    )
+    assert saved.status_code == 200, saved.text
+    draft = planning.Draft.model_validate(saved.json())
+    assert draft.package is not None
+    assert next(p.phone for p in draft.package.places if p.id == "p2") == "242"
+    section = next(s for s in draft.package.sections if s.id == "d2")
+    assert (section.clearance_mode, section.tracks) == ("direct", "double")
+    assert len(draft.changes) == 3, "the last change per field counts"
+    unknown = save(planned, {"place": "p999", "phone": "1"})
+    assert unknown.status_code == 409
+
+
+def test_two_who_save_the_same_draft_do_not_write_over_each_other(planned: TestClient) -> None:
+    """PLAN-38 and the grid (PLAN-01) through the hub: the second Spara made against the same
+    revision is refused with 412, and the first one stands."""
+    seen = revision(planned)
+    draft = planning.Draft.model_validate(planned.get(f"{API}/meets/{MEET}").json())
+    assert draft.package is not None
+    train = draft.package.trains[0]
+    call = train.calls[0]
+    first = save(
+        planned,
+        {"call": call.id, "field": "track", "value": None},
+        {"train": train.id, "field": "note", "value": "Ånglok"},
+        at=seen,
+    )
+    assert first.status_code == 200, first.text
+    assert planning.Draft.model_validate(first.json()).revision == seen + 1
+    second = save(planned, {"train": train.id, "field": "number", "value": "9"}, at=seen)
+    assert second.status_code == 412
+    assert "Någon annan har sparat utkastet" in second.json()["detail"]
+    now = planning.Draft.model_validate(planned.get(f"{API}/meets/{MEET}").json())
+    assert now.package is not None
+    after = next(t for t in now.package.trains if t.id == train.id)
+    assert (after.number, after.note, after.calls[0].track) == (train.number, "Ånglok", None)
+
+
+def test_a_source_waits_until_it_is_laid_in(hub: TestClient) -> None:
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    preview = planning.ImportPreview.model_validate(upload(hub).json())
+    assert preview.first and preview.report.level == 4
+    assert (preview.trains.added, preview.places.added, preview.sections.added) == (228, 31, 17)
+    assert preview.lines.added == 9, "the graph's lines from the plan"
+    draft = planning.Draft.model_validate(hub.get(f"{API}/meets/{MEET}").json())
+    assert draft.package is None, "nothing changes before Lägg in i utkastet"
+    wrong = hub.post(f"{API}/meets/{MEET}/sources/u-other/apply")
+    assert wrong.status_code == 409
+    hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    assert save(hub, {"place": "p2", "phone": "241"}).status_code == 200
+    # The same file again changes nothing, and the planner's change stays.
+    again = planning.ImportPreview.model_validate(upload(hub).json())
+    assert not again.first and again.kept == 1
+    assert (again.trains, again.places, again.times, again.tracks) == (
+        planning.Difference(),
+        planning.Difference(),
+        0,
+        0,
+    )
+    gone = hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    assert gone.status_code == 200
+    assert hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply").status_code == 409
+
+
+def test_the_check_and_publishing(planned: TestClient) -> None:
+    check = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
+    codes = {f.code for f in check.findings}
+    assert codes == {"no_section", "track_conflict", "close_following", "unused_places"}
+    assert (check.blocking, check.double_track) == ([], []), "Värnamo meets cleanly on the line"
+    published = planned.post(f"{API}/meets/{MEET}/versions")
+    assert published.status_code == 201, published.text
+    version = planning.Version.model_validate(published.json())
+    assert (version.number, version.conflicts, version.observations) == (1, 3, 7)
+    again = planned.post(f"{API}/meets/{MEET}/versions")
+    assert again.status_code == 409 and "samma som version 1" in again.json()["detail"]
+    package = MeetPackage.model_validate(planned.get(f"{API}/meets/{MEET}/versions/1").json())
+    assert package.meet.id == MEET and len(package.findings) == 10
+    assert planned.get(f"{API}/meets/{MEET}/versions/2").status_code == 404
+
+
+def test_the_reasonableness_check_with_låt_stå_and_ta_tillbaka(planned: TestClient) -> None:
+    """PLAN-36 through the hub: Värnamo's long stops, one let stand and taken back."""
+    check = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
+    assert {d.kind for d in check.deviations} == {"long_dwell"} and len(check.deviations) == 9
+    first = check.deviations[0]
+    assert first.message.startswith("Tåg 5661 står 1 h i Steinsnes")
+    path = f"{API}/meets/{MEET}/deviations/{first.id}"
+    body = {"fingerprint": first.fingerprint}
+    assert TestClient(planned.app).post(path + "/let-stand", json=body).status_code == 401
+    assert planned.post(path + "/let-stand", json=body).status_code == 200
+    after = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
+    assert [d.let_stand for d in after.deviations].count(True) == 1
+    assert planned.post(path + "/take-back").status_code == 200
+    assert planned.post(path + "/take-back").status_code == 409
+    published = planning.Version.model_validate(planned.post(f"{API}/meets/{MEET}/versions").json())
+    assert published.observations == 7, "advice, not in the version"
+
+
+def test_the_exports_of_the_draft_and_of_a_version(planned: TestClient) -> None:
+    """Exportera (PLAN-07): anyone who may look gets the timetable; the sources need the
+    administrator."""
+    anonymous = TestClient(planned.app)
+    path = f"{API}/meets/{MEET}/export"
+    pages = anonymous.get(path + "/stationstidtabeller")
+    assert pages.status_code == 200
+    assert pages.headers["content-type"] == "text/html; charset=utf-8"
+    assert pages.headers["content-disposition"] == (
+        'attachment; filename="varnamo-moduldagar-utkast-stationstidtabeller.html"'
+    )
+    assert "<title>Värnamo Moduldagar · Stationstidtabeller</title>" in pages.text
+    assert "<h2>Steinsnes</h2>" in pages.text
+    timetable = anonymous.get(path + "/tidtabell")
+    assert timetable.content.decode("utf-8-sig").startswith("Tåg;Tågslag;Bolag;Dagar")
+    assert timetable.content.count(b"\r\n") == 1 + 1366
+    duties = anonymous.get(path + "/koruppdrag")
+    assert duties.content.decode("utf-8-sig").startswith("Köruppdrag;Del;Tåg")
+    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    version = anonymous.get(path + "/paket", params={"version": 1})
+    assert "v1-paket.json" in version.headers["content-disposition"]
+    assert MeetPackage.model_validate_json(version.content).meet.id == MEET
+    assert anonymous.get(path + "/paket", params={"version": 9}).status_code == 404
+    assert anonymous.get(path + "/underlag").status_code == 401
+    sources = planned.get(path + "/underlag")
+    assert sources.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(sources.content)) as archive:
+        assert archive.namelist() == ["Värnamo.json.gz"]
+        assert archive.read("Värnamo.json.gz") == VARNAMO
+    assert anonymous.get(path + "/allt").status_code == 422
+
+
+def test_station_lists_alone_build_the_draft(hub: TestClient) -> None:
+    """4c1 (IMPORT-17, IMPORT-33): without the planning file the lists build the draft, with
+    places, kinds and sections derived and marked osäkra. The planning file added afterwards
+    takes over the draft, and the lists become its check, a verdict each."""
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    lists = station_lists_zip("Mkd", "Lek", "Gdö")
+    early = upload(hub, data=lists, name="Station dispatch lists.zip")
+    assert early.status_code == 201, early.text
+    seen = planning.ImportPreview.model_validate(early.json())
+    assert seen.first and seen.report.level == 1 and not seen.report.verdicts
+    applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+    draft = planning.Draft.model_validate(applied.json())
+    assert draft.package is not None and len(draft.package.trains) > 50
+    assert {p.code for p in draft.package.places} >= {"Mkd", "Lek", "Gdö"}
+    facts = {f.ref: f for f in draft.facts}
+    section = draft.package.sections[0]
+    assert facts[f"section:{section.id}"].certainty == planning.Certainty.UNSURE
+    assert facts["place:l-lek.kind"].certainty == planning.Certainty.UNSURE
+    plan = planning.ImportPreview.model_validate(upload(hub).json())
+    assert [v.document for v in plan.report.verdicts] == [
+        "Gdö Gårdsjö.odt",
+        "Lek Lekby.odt",
+        "Mkd Munkerød.odt",
+    ], "the lists already added are judged against the planning file"
+    assert all(not v.differences for v in plan.report.verdicts)
+    after = planning.Draft.model_validate(
+        hub.post(f"{API}/meets/{MEET}/sources/{plan.source.id}/apply").json()
+    )
+    assert after.package is not None and len(after.package.trains) == 228
+    assert {s.kind for s in after.sources} == {
+        planning.SourceKind.PLANNING_JSON,
+        planning.SourceKind.STATION_LISTS,
+    }
+    assert after.report is not None and after.report.level == 4 and after.report.verdicts
+
+
+def test_station_lists_are_judged_against_the_plan(hub: TestClient) -> None:
+    """4c1 (IMPORT-27, IMPORT-33): with the planning file in the draft, the station lists get a
+    verdict each; the draft does not change."""
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    preview = planning.ImportPreview.model_validate(upload(hub).json())
+    hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    before = planning.Draft.model_validate(hub.get(f"{API}/meets/{MEET}").json())
+    checked = upload(hub, data=station_lists_zip(), name="Station dispatch lists.zip")
+    assert checked.status_code == 201, checked.text
+    seen = planning.ImportPreview.model_validate(checked.json())
+    assert seen.source.kind == planning.SourceKind.STATION_LISTS
+    assert (seen.trains.added, seen.trains.removed, seen.times, seen.tracks) == (0, 0, 0, 0)
+    assert [(v.document, v.differences) for v in seen.report.verdicts] == [("Lek Lekby.odt", [])]
+    applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+    assert applied.status_code == 200, applied.text
+    after = planning.Draft.model_validate(applied.json())
+    assert after.package == before.package, "the plan stays as it was"
+    assert {s.kind for s in after.sources} == {
+        planning.SourceKind.PLANNING_JSON,
+        planning.SourceKind.STATION_LISTS,
+    }
+    assert after.report is not None and after.report.verdicts[0].agreeing > 20
+
+
+def test_the_track_picture_builds_on_the_lists(hub: TestClient) -> None:
+    """4c1, level 2 (I4): the picture after the lists derives the draft again, with the places
+    in between, the sections it shows and double track, and the map in Bana. Before the lists
+    it waits for them; beside the planning file it is kept as a source."""
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    picture = picture_pdf(varnamo_plan())
+    early = upload(hub, data=picture, name="Banan.pdf")
+    assert early.status_code == 422 and "stationslistorna först" in early.json()["detail"]
+    lists = planning.ImportPreview.model_validate(
+        upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R"), name="lists.zip").json()
+    )
+    hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply")
+    seen = planning.ImportPreview.model_validate(upload(hub, data=picture, name="Banan.pdf").json())
+    assert seen.source.kind == planning.SourceKind.TRACK_PICTURE and seen.report.level == 2
+    assert seen.report.source == seen.source.id and not seen.first
+    draft = planning.Draft.model_validate(
+        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply").json()
+    )
+    assert draft.package is not None
+    codes = {p.id: p.code for p in draft.package.places}
+    gdo_r = next(
+        s for s in draft.package.sections if {codes[s.place_a], codes[s.place_b]} == {"Gdö", "R"}
+    )
+    way = [codes[gdo_r.place_a], *(codes[p.to_place] for p in gdo_r.parts)]
+    assert way in (["Gdö", "Tby", "R"], ["R", "Tby", "Gdö"])
+    assert gdo_r.tracks == "double"
+    facts = {f.ref: f for f in draft.facts}
+    assert facts[f"section:{gdo_r.id}"].certainty == planning.Certainty.SURE
+    assert {s.kind for s in draft.sources} == {
+        planning.SourceKind.STATION_LISTS,
+        planning.SourceKind.TRACK_PICTURE,
+    }
+    drawn = {codes[p] for p in draft.package.display.reference_layout}
+    assert drawn >= {"Mkd", "Lek", "Gdö", "R", "Tby", "Sbg", "Nlu"}
+    assert "Spiten" not in drawn, "Spn or Ste: no guess"
+    assert any(
+        "flera signaturer som kan vara Spiten (Spn eller Ste)" in n for n in seen.report.notes
+    )
+    again = planning.ImportPreview.model_validate(
+        upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R", "Nlu"), name="l2.zip").json()
+    )
+    assert again.report.level == 2, "new lists are read with the picture already added"
+    plan = planning.ImportPreview.model_validate(upload(hub).json())
+    hub.post(f"{API}/meets/{MEET}/sources/{plan.source.id}/apply")
+    kept = planning.ImportPreview.model_validate(upload(hub, data=picture, name="B2.pdf").json())
+    assert kept.report.notes == ["Planeringsfilen har redan banan; banbilden sparas som underlag."]
+    after = planning.Draft.model_validate(
+        hub.post(f"{API}/meets/{MEET}/sources/{kept.source.id}/apply").json()
+    )
+    assert after.package is not None and len(after.package.trains) == 228
+    assert after.report is not None and after.report.verdicts, "the lists' verdicts stay"
+
+
+def test_the_derived_is_confirmed_in_bana(hub: TestClient) -> None:
+    """IMPORT-04, PLAN-02: the planner confirms a derived section or place type, or all at
+    once; a confirmed fact stays confirmed when the lists are read again. Bana gets the track
+    picture to draw under the map."""
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    assert hub.get(f"{API}/meets/{MEET}/picture").status_code == 404
+    lists = station_lists_zip("Mkd", "Lek", "Gdö", "R")
+    for data, name in ((lists, "lists.zip"), (picture_pdf(varnamo_plan()), "Banan.pdf")):
+        seen = planning.ImportPreview.model_validate(upload(hub, data=data, name=name).json())
+        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+    picture = planning.TrackPicture.model_validate(hub.get(f"{API}/meets/{MEET}/picture").json())
+    assert len(picture.points) == 31 and len(picture.links) == 30
+    assert planning.PictureLink(a="Gdö", b="Tby", double=True) in picture.links
+    draft = planning.Draft.model_validate(hub.get(f"{API}/meets/{MEET}").json())
+    assert draft.package is not None
+    assert draft.package.display.reference_layout["l-gdo"] == picture.points["Gdö"]
+    unsure = [f.ref for f in draft.facts if f.certainty == planning.Certainty.UNSURE]
+    kind = "place:l-lek.kind"
+    assert kind in unsure
+    one = save(hub, {"confirm": kind})
+    assert one.status_code == 200, one.text
+    facts = {f.ref: f for f in planning.Draft.model_validate(one.json()).facts}
+    assert facts[kind].certainty == planning.Certainty.CONFIRMED
+    assert [o.source for o in facts[kind].origins][-1] == planning.PLANNER
+    assert len(facts[kind].origins) >= 2, "where it came from is kept"
+    assert save(hub, {"confirm": "place:nowhere"}).status_code == 409
+    every = save(hub, *({"confirm": ref} for ref in unsure if ref != kind))
+    assert every.status_code == 200, every.text
+    after = planning.Draft.model_validate(every.json())
+    assert not [f for f in after.facts if f.certainty == planning.Certainty.UNSURE]
+    again = planning.ImportPreview.model_validate(upload(hub, data=lists, name="l.zip").json())
+    read = planning.Draft.model_validate(
+        hub.post(f"{API}/meets/{MEET}/sources/{again.source.id}/apply").json()
+    )
+    facts = {f.ref: f for f in read.facts}
+    assert facts[kind].certainty == planning.Certainty.CONFIRMED, "kept over a new import"
+
+
+def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> None:
+    """4c2 (IMPORT-05, IMPORT-15): a photo of a list first says how many pages it has to write
+    down; nothing goes to the AI before Skriv av. Without own AI the hub says where to connect
+    it. Written down once, the same page is never sent again."""
+    import hashlib
+
+    from integrationer.ai import drawn
+    from integrationer.tests.fake_ai import KEY, FakeAi, serving
+    from integrationer.tests.test_scanned import transcript
+
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    photo = drawn("1234")  # four digits: never the hub's own probe, which draws three
+
+    def send(transcribe: bool) -> Any:
+        return hub.post(
+            f"{API}/meets/{MEET}/sources",
+            params={"name": "Lekby.png", **({"transcribe": "lists"} if transcribe else {})},
+            content=photo,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+    asked = send(False)
+    assert asked.status_code == 202, asked.text
+    priced = planning.AiPages.model_validate(asked.json())
+    assert priced.model_copy(update={"tokens": 0}) == planning.AiPages(
+        filename="Lekby.png", pages=1, saved=0, model=None
+    )
+    assert priced.tokens > 0, "the price before the AI starts (IMPORT-05)"
+    refused = send(True)
+    assert refused.status_code == 422 and "Den här hubben → AI" in refused.json()["detail"]
+    said = transcript(varnamo_plan(), "Lek", "Lek Lekby")
+    fake = FakeAi(answers={hashlib.sha256(photo).hexdigest(): said})
+    with serving(fake):
+        given = {"format": "chat", "address": fake.address, "model": "en-modell", "key": KEY}
+        assert hub.post("/api/hub/ai", json=given).status_code == 200
+        before = len(fake.asked)
+        written = send(True)
+        assert written.status_code == 201, written.text
+        seen = planning.ImportPreview.model_validate(written.json())
+        assert seen.source.kind == planning.SourceKind.STATION_LISTS
+        assert seen.report.trains > 20 and "som AI har skrivit av" in seen.report.notes[0]
+        assert len(fake.asked) == before + 1
+        assert planning.AiPages.model_validate(send(False).json()).saved == 1
+        again = send(True)
+        assert again.status_code == 201 and len(fake.asked) == before + 1, "kept, not asked again"
+        assert again.json()["report"] == written.json()["report"], "the same page, the same result"
+    applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+    draft = planning.Draft.model_validate(applied.json())
+    assert draft.package is not None
+    facts = {f.ref: f for f in draft.facts}
+    assert facts[f"train:{draft.package.trains[0].id}"].certainty == planning.Certainty.UNSURE
+    picture = upload(hub, data=picture_pdf(varnamo_plan()), name="Banan.pdf")
+    assert picture.status_code == 201, "the saved transcription is read again, without AI"
+
+
+def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) -> None:
+    """4c2 (IMPORT-17): a photo of the track, written down by the hub's own AI as the track
+    picture, builds on the lists as Tellurian's PDF does, and is the background in Bana."""
+    import hashlib
+
+    from integrationer.ai import drawn
+    from integrationer.tests.fake_ai import KEY, FakeAi, serving
+    from integrationer.tests.test_track_picture import photo_transcript
+
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    lists = planning.ImportPreview.model_validate(
+        upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R"), name="lists.zip").json()
+    )
+    hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply")
+    photo = drawn("777", 20)
+
+    def send(kind: str | None) -> Any:
+        return hub.post(
+            f"{API}/meets/{MEET}/sources",
+            params={"name": "Banan.png", **({"transcribe": kind} if kind else {})},
+            content=photo,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+    assert send(None).status_code == 202
+    fake = FakeAi(answers={hashlib.sha256(photo).hexdigest(): photo_transcript(varnamo_plan())})
+    with serving(fake):
+        given = {"format": "claude", "address": fake.address, "model": "m", "key": KEY}
+        assert hub.post("/api/hub/ai", json=given).status_code == 200
+        written = send("picture")
+        assert written.status_code == 201, written.text
+    seen = planning.ImportPreview.model_validate(written.json())
+    assert seen.source.kind == planning.SourceKind.TRACK_PICTURE and seen.report.level == 2
+    draft = planning.Draft.model_validate(
+        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply").json()
+    )
+    assert draft.package is not None
+    codes = {p.id: p.code for p in draft.package.places}
+    gdo_r = next(
+        s for s in draft.package.sections if {codes[s.place_a], codes[s.place_b]} == {"Gdö", "R"}
+    )
+    assert gdo_r.tracks == "double" and len(gdo_r.parts) == 2, "Tjärby from the photo"
+    picture = planning.TrackPicture.model_validate(hub.get(f"{API}/meets/{MEET}/picture").json())
+    assert picture.photo == MapPoint(x=800.0, y=430.8), "260 × 140 pixels, 800 units wide"
+    assert len(picture.points) == 31
+    shown = hub.get(f"{API}/meets/{MEET}/picture/photo")
+    assert shown.status_code == 200 and shown.content == photo
+    assert shown.headers["content-type"] == "image/png"
+
+
+def test_the_graph_as_a_picture_gives_the_lines(hub: TestClient) -> None:
+    """4c2, level 3: the graph written down by the hub's own AI gives the lines in Graf and
+    confirms the sections; it waits for the lists, and is read again without AI."""
+    import hashlib
+
+    from integrationer.ai import drawn
+    from integrationer.tests.fake_ai import KEY, FakeAi, serving
+    from integrationer.tests.test_graph_picture import graph_transcript
+
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    graph = drawn("333", 16)
+
+    def send(name: str = "Grafen.png") -> Any:
+        return hub.post(
+            f"{API}/meets/{MEET}/sources",
+            params={"name": name, "transcribe": "graph"},
+            content=graph,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+    fake = FakeAi(answers={hashlib.sha256(graph).hexdigest(): graph_transcript(varnamo_plan())})
+    with serving(fake):
+        given = {"format": "chat", "address": fake.address, "model": "m", "key": KEY}
+        assert hub.post("/api/hub/ai", json=given).status_code == 200
+        early = send()
+        assert early.status_code == 422 and "stationslistorna först" in early.json()["detail"]
+        lists = planning.ImportPreview.model_validate(
+            upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R"), name="l.zip").json()
+        )
+        hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply")
+        asked = len(fake.asked)
+        seen = planning.ImportPreview.model_validate(send().json())
+        assert len(fake.asked) == asked, "the graph's page was written down already"
+    assert seen.source.kind == planning.SourceKind.GRAPH_PICTURE and seen.report.level == 3
+    draft = planning.Draft.model_validate(
+        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply").json()
+    )
+    assert draft.package is not None and draft.package.display.graph_pages
+    again = planning.ImportPreview.model_validate(
+        upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R", "Nlu"), name="l2.zip").json()
+    )
+    assert again.report.level == 3, "new lists are read with the saved graph"
+
+
+def test_station_lists_as_pdf(hub: TestClient) -> None:
+    """The planning program's lists as PDF: read from the text layer, and the draft built from
+    them as from ODT. A PDF that is neither lists nor a track picture is refused."""
+    hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
+    data = lists_pdf(varnamo_plan(), {"Mkd": "Mkd Munkerød", "Lek": "Lek Lekby"})
+    seen = upload(hub, data=data, name="Stationslistor.pdf")
+    assert seen.status_code == 201, seen.text
+    preview = planning.ImportPreview.model_validate(seen.json())
+    assert preview.source.kind == planning.SourceKind.STATION_LISTS and preview.report.trains > 30
+    other = upload(hub, data=b"%PDF-1.4\n", name="x.pdf")
+    assert other.status_code == 422 and "PDF:en gick inte att läsa" in other.json()["detail"]
+
+
+def varnamo_plan() -> MeetPackage:
+    meet = Meet(id=MEET, name="Värnamo", country="se", timezone="Europe/Stockholm")
+    given = planning.Source(
+        id="u-x", kind=planning.SourceKind.PLANNING_JSON, filename="v", size=1,
+        sha256="a" * 64, level=4, added=datetime(2026, 11, 16, tzinfo=UTC),
+    )  # fmt: skip
+    return planning_json.read(VARNAMO, meet=meet, source=given).package
+
+
+def station_lists_zip(*codes: str) -> bytes:
+    """Lists made from the planning file, in the planning program's format: Lekby's alone, or
+    the places with the given signatures."""
+    meet = Meet(id=MEET, name="Värnamo", country="se", timezone="Europe/Stockholm")
+    kind = planning.SourceKind.PLANNING_JSON
+    given = planning.Source(
+        id="u-x", kind=kind, filename="v", size=1, sha256="a" * 64, level=4,
+        added=datetime(2026, 11, 16, tzinfo=UTC),
+    )  # fmt: skip
+    plan = planning_json.read(VARNAMO, meet=meet, source=given).package
+    names = {p.code: p.name for p in plan.places}
+    return lists_zip(
+        {f"{code} {names[code]}.odt": odt(rows_for(plan, code)) for code in codes or ("Lek",)}
+    )
+
+
+def later_by(clock: str, minutes: int) -> str:
+    total = int(clock[:2]) * 60 + int(clock[3:]) + minutes
+    return f"{total // 60 % 24:02d}:{total % 60:02d}"
+
+
+def test_a_meeting_on_single_track_and_the_double_track_question(planned: TestClient) -> None:
+    """PLAN-35 through the hub: train 538 two minutes later in the grid meets two trains on the
+    single track Nättelund–Mohult. Värnamo asks if it is double track; Nej keeps the question
+    away, and a Struktur error stops publishing."""
+    draft = planning.Draft.model_validate(planned.get(f"{API}/meets/{MEET}").json())
+    assert draft.package is not None
+    train = next(t for t in draft.package.trains if t.id == "t185")
+    later = [
+        {
+            "call": call.id,
+            "field": field,
+            "value": later_by(t, 2),
+        }
+        for call in train.calls
+        for field, t in (("arrival", call.arrival), ("departure", call.departure))
+        if t is not None
+    ]
+    assert save(planned, *later).status_code == 200
+    check = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
+    conflicts = [f for f in check.findings if f.code == "single_track_conflict"]
+    assert len(conflicts) == 2 and all(
+        "Nättelund–Mohult (enkelspår)" in f.message for f in conflicts
+    )
+    [question] = check.double_track
+    assert question.message.startswith("Är det dubbelspår på Nättelund–Mohult?")
+    path = f"{API}/meets/{MEET}/double-track/{question.section}"
+    answer = {"double": False, "fingerprint": question.fingerprint}
+    assert TestClient(planned.app).post(path, json=answer).status_code == 401
+    assert planned.post(path, json=answer).status_code == 200
+    after = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
+    assert after.double_track == [] and len(after.findings) == len(check.findings)
+    assert planned.post(path, json=answer).status_code == 409, "no longer asked"
+
+
+def run_varnamo(hub: TestClient) -> drift.Now:
+    assert hub.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    started = hub.post(DRIFT + "/start", json={"meet": MEET, "version": 1})
+    assert started.status_code == 201, started.text
+    response = hub.get(DRIFT + "/now")
+    return drift.Now.model_validate(response.json())
+
+
+def test_drift_runs_the_published_version(planned: TestClient) -> None:
+    provbanan = planned.post(DRIFT + "/start", json={"version": 1})
+    assert provbanan.status_code == 201
+    code = drift.Joining.model_validate(planned.get(DRIFT + "/connect").json()).code
+    old_box = Tab(planned, "Box Norrby", code)
+    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 2}).status_code == 409
+    seen = run_varnamo(planned)
+    assert (seen.meet_id, seen.name, seen.version) == (MEET, "Värnamo Moduldagar", 1)
+    assert (seen.clock.time, seen.traffic_day) == ("05:00", "mon")
+    assert len(seen.places) == 20, "every place that is not a halt"
+    # Byt träff lets the boxes of the meet before go: they join the new one with its code.
+    assert planned.get("/api/terminal/frame", headers=old_box.headers).status_code == 401
+
+
+def test_a_version_for_a_newer_hub_is_not_run(planned: TestClient, tmp_path: Path) -> None:
+    """GRUND-18: a package can need a newer hub. This one says so and keeps running the version
+    it has; the automation's small corrections pass it by."""
+    run_varnamo(planned)
+    versions = Versions(tmp_path / "planering.sqlite3")
+    package = versions.package(MEET, 1).model_copy(update={"requires_hub": "9.0.0"})
+    later = versions.publish(MEET, package.model_dump_json().encode())
+    refused = planned.post(DRIFT + "/start", json={"meet": MEET, "version": later.number})
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "Versionen kräver Hubben 9.0.0 eller nyare. Den här hubben är 0.1.0."
+    )
+    running = planned.app.state.running  # type: ignore[attr-defined]
+    assert not running.take_small_corrections()
+    assert drift.Now.model_validate(planned.get(DRIFT + "/now").json()).version == 1
+
+
+def test_two_boxes_run_a_varnamo_train(planned: TestClient) -> None:
+    seen = run_varnamo(planned)
+    # The meet starts at 05:00: the night's trains stand where the timetable has them, counted
+    # as arrived (DRIFT-43), and the first train still to run is taken.
+    assert next(item for item in seen.legs if item.train_number == "537").state == "arrived"
+    leg = next(item for item in seen.legs if item.state == "planned")
+    code = drift.Joining.model_validate(planned.get(DRIFT + "/connect").json()).code
+    sender, receiver = Tab(planned, "Box 1", code), Tab(planned, "Box 2", code)
+    for box, place in ((sender, leg.from_place), (receiver, leg.to_place)):
+        assigned = planned.post(
+            DRIFT + "/clients/assign", json={"client_id": box.client_id, "places": [place]}
+        )
+        assert assigned.status_code == 200, assigned.text
+    sender.number(leg.train_number)
+    request = receiver.frame()["lines"][0]
+    assert f"{leg.train_number}?" in request or f"?{leg.train_number}" in request
+    receiver.press("#")  # Klart.
+    sender.press("#")  # Avgång.
+    receiver.press("#")  # Ankomst.
+    assert receiver.frame()["lines"][0].startswith(f"{leg.train_number} ANK")
+    after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
+    done = next(item for item in after.legs if item.leg == leg.leg)
+    assert done.state == "arrived"
+
+
+def test_the_running_meet_survives_a_restart(planned: TestClient, tmp_path: Path) -> None:
+    run_varnamo(planned)
+    again = new_hub(tmp_path)
+    seen = drift.Now.model_validate(again.get(DRIFT + "/now").json())
+    assert (seen.meet_id, seen.version) == (MEET, 1)
+
+
+def test_the_pages_follow_s6_and_the_buttons_need_the_administrator(planned: TestClient) -> None:
+    """Planering is Data · Bana · Graf · Versioner (S6), all in apps/planering; what the pages
+    show is tested there. The hub gives every address under /planering the app."""
+    anonymous = TestClient(planned.app)
+    pages = ("/planering", f"/planering/{MEET}", f"/planering/{MEET}/data")
+    for path in (
+        *pages,
+        f"/planering/{MEET}/bana",
+        f"/planering/{MEET}/graf",
+        f"/planering/{MEET}/versioner",
+    ):
+        page = anonymous.get(path)
+        assert page.status_code == 200 and "Planering" in page.text, path
+        assert "script-src 'self'" in page.headers["content-security-policy"], path
+    for old in ("/static/planering.js", "/static/bana.js", "/static/graf.js"):
+        assert anonymous.get(old).status_code == 404, old  # the old pages are gone
+    # A path out of the folder never gives a file: at most the app's own page.
+    outside = planned.get("/planering/..%2Fx")
+    assert outside.status_code in {200, 404, 422}
+    assert outside.status_code != 200 or "Planering" in outside.text
+
+
+def test_a_run_keeps_its_package_when_the_contracts_gain_a_field(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    """A run belongs to the version as published, so a new contract field with a default (as
+    call.exchange in 4a) does not end the meet that runs."""
+    run_varnamo(planned)
+    plans = Planning(tmp_path / "planering.sqlite3")
+    versions = Versions(tmp_path / "planering.sqlite3")
+    [version] = versions.versions(MEET)
+    running = Running(tmp_path, provbanan.package(), provbanan.package_key(), plans, versions)
+    store = running.store
+    assert store.package_key == version.checksum
+    run_id = store.current()
+    widened = MeetPackage.model_validate({**store.package.model_dump(mode="json"), "later": 1})
+    assert checksum(widened.model_dump(mode="json")) != version.checksum
+    later = PreviewStore(store.path, widened, version=1, package_key=version.checksum, max_runs=64)
+    assert later.current() == run_id
+    assert provbanan.package_key() == checksum(
+        json.loads(
+            (Path(__file__).parents[2] / "contracts/examples/provbanan.meet.json").read_text()
+        )
+    )
+
+
+def test_a_driftändring_becomes_a_proposal_and_drift_sees_the_answer(planned: TestClient) -> None:
+    """Förslag från Drift (4.4, PLAN-03, TRAFIK-16) through the hub: made in Nu, answered in
+    Versioner, seen again in Nu. Släppt before an answer, it is withdrawn."""
+    seen = run_varnamo(planned)
+    first, second, third = [leg.train for leg in seen.legs if leg.state == "planned"][:3]
+    for train in (first, second, third):
+        made = planned.post(
+            DRIFT + "/changes", json={"change": {"kind": "note", "train": train, "text": "Ånglok"}}
+        )
+        assert made.status_code == 200, made.text
+    proposals = planned.get(f"{API}/meets/{MEET}/proposals").json()
+    assert [p["status"] for p in proposals] == ["waiting"] * 3
+    by_train = {p["change"]["train"]: p["id"] for p in proposals}
+    assert (
+        TestClient(planned.app)
+        .post(f"{API}/meets/{MEET}/proposals/{by_train[first]}/take")
+        .status_code
+        == 401
+    )
+    taken = planned.post(f"{API}/meets/{MEET}/proposals/{by_train[first]}/take")
+    assert taken.status_code == 200, taken.text
+    draft = planning.Draft.model_validate(taken.json())
+    assert draft.package is not None
+    assert next(t.note for t in draft.package.trains if t.id == first) == "Ånglok"
+    assert (
+        planned.post(f"{API}/meets/{MEET}/proposals/{by_train[second]}/reject").status_code == 200
+    )
+    assert planned.post(DRIFT + f"/changes/{by_train[third]}/drop").status_code == 200
+    answers = {
+        c.change_id: c.proposal
+        for c in drift.Now.model_validate(planned.get(DRIFT + "/now").json()).changes
+    }
+    assert answers == {
+        by_train[first]: "taken",
+        by_train[second]: "rejected",
+        by_train[third]: "withdrawn",
+    }
+
+
+def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestClient) -> None:
+    """Versionsbyte (TRAFIK-03, DRIFT-29, H4, H66) through the hub: the change the planner took
+    into version 2 falls away at the switch, the one kept stays on top of version 2."""
+    seen = run_varnamo(planned)
+    noted, cancelled = [leg.train for leg in seen.legs if leg.state == "planned"][:2]
+    note = {"change": {"kind": "note", "train": noted, "text": "Ånglok"}}
+    note_id = drift.ChangeMade.model_validate(
+        planned.post(DRIFT + "/changes", json=note).json()["data"]
+    ).change_id
+    cancel = {"change": {"kind": "cancel", "train": cancelled}}
+    cancel_id = drift.ChangeMade.model_validate(
+        planned.post(DRIFT + "/changes", json=cancel).json()["data"]
+    ).change_id
+    assert planned.post(f"{API}/meets/{MEET}/proposals/{note_id}/take").status_code == 200
+    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    anonymous = TestClient(planned.app)
+    assert anonymous.get(DRIFT + "/switch/2").status_code == 401
+    preview = drift.SwitchPreview.model_validate(planned.get(DRIFT + "/switch/2").json())
+    assert {c.change_id: c.included for c in preview.changes} == {note_id: True, cancel_id: False}
+    assert preview.waits_for == []
+    assert anonymous.post(DRIFT + "/switch", json={"version": 2}).status_code == 401
+    switched = planned.post(DRIFT + "/switch", json={"version": 2})
+    assert switched.status_code == 200, switched.text
+    assert drift.DriftEvent.model_validate(switched.json()).kind == drift.EventKind.VERSION_SWITCHED
+    after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
+    assert after.version == 2
+    assert {c.change_id: c.status for c in after.changes} == {
+        note_id: "dropped",
+        cancel_id: "applied",
+    }
+    package = planned.get(DRIFT + "/package").json()
+    trains = {t["id"]: t for t in package["trains"]}
+    assert trains[noted]["note"] == "Ånglok", "from version 2 itself"
+    assert cancelled not in trains, "kept on top of version 2"
+    assert planned.post(DRIFT + "/switch", json={"version": 2}).status_code == 409
+
+
+def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
+    planned: TestClient,
+) -> None:
+    """Små rättelser (F5, DRIFT-31) and Dra tillbaka (PLAN-18, H68) through the hub: a version
+    that only moves times of a train that has not run is taken by the automation's next step;
+    a withdrawn version can no longer be started or switched to, and Nu warns of one that
+    runs."""
+    seen = run_varnamo(planned)
+    started = {leg.train for leg in seen.legs if leg.state != "planned"}
+    train = next(leg.train for leg in seen.legs if leg.train not in started)
+    later = {"change": {"kind": "times", "train": train, "minutes": 5}}
+    made = planned.post(DRIFT + "/changes", json=later)
+    change_id = drift.ChangeMade.model_validate(made.json()["data"]).change_id
+    assert planned.post(f"{API}/meets/{MEET}/proposals/{change_id}/take").status_code == 200
+    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    running: Running = planned.app.state.running  # type: ignore[attr-defined]
+    tick_once(running)
+    after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
+    assert after.version == 2, "taken at once"
+    assert [c.status for c in after.changes] == ["dropped"], "it is in version 2 now"
+    log = planned.get(DRIFT + "/log").json()
+    switched = next(e for e in reversed(log) if e["kind"] == drift.EventKind.VERSION_SWITCHED)
+    assert drift.VersionSwitch.model_validate(switched["data"]).small
+    tick_once(running)
+    assert len(planned.get(DRIFT + "/log").json()) == len(log), "looked at once"
+
+    anonymous = TestClient(planned.app)
+    assert anonymous.post(f"{API}/meets/{MEET}/versions/2/withdraw").status_code == 401
+    withdrawn = planned.post(f"{API}/meets/{MEET}/versions/2/withdraw")
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert planning.Version.model_validate(withdrawn.json()).withdrawn is not None
+    assert planned.post(f"{API}/meets/{MEET}/versions/2/withdraw").status_code == 409
+    assert drift.Now.model_validate(planned.get(DRIFT + "/now").json()).withdrawn, "H68"
+    again = planned.post(DRIFT + "/start", json={"meet": MEET, "version": 2})
+    assert again.status_code == 409 and "tillbakadragen" in again.json()["detail"]
+    assert planned.post(f"{API}/meets/{MEET}/versions/1/withdraw").status_code == 200
+    assert planned.get(DRIFT + "/switch/1").status_code == 409
+    back = planned.post(DRIFT + "/switch", json={"version": 1})
+    assert back.status_code == 409 and "tillbakadragen" in back.json()["detail"]
