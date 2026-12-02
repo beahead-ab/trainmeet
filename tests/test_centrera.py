@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +18,7 @@ from botocore.auth import S3SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
 
-from deploy.centrera import hamta, prov_hink
+from deploy.centrera import hamta, paketera, prov_hink
 
 ROOT = Path(__file__).resolve().parents[1]
 CENTRERA = ROOT / "deploy" / "centrera"
@@ -125,3 +126,51 @@ def test_the_pretend_buckets_signature_is_s3s_own(monkeypatch: pytest.MonkeyPatc
     assert request.headers["X-Amz-Date"] == ours["x-amz-date"]
     assert request.headers["Authorization"] == ours["authorization"]
     assert "provhemlighet" not in json.dumps(ours)
+
+
+def _repo(root: Path) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+    (root / "deploy" / "centrera" / "catalog").mkdir(parents=True)
+    (root / "deploy" / "centrera" / "catalog" / "railpack.json").write_text(
+        json.dumps({"provider": "python", "deploy": {"variables": {"HOME": "/tmp"}}})
+    )
+    (root / "catalog").mkdir()
+    (root / "catalog" / "app.py").write_text("app = None\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("-c", "user.name=Prov", "-c", "user.email=prov@example.org", "commit", "-qm", "Prov")
+    (root / "catalog" / "lokal.txt").write_text("bara här\n")
+
+
+def test_the_build_context_is_the_commit_with_the_configuration_at_the_root(
+    tmp_path: Path,
+) -> None:
+    """What the publishing branch holds and CI builds: the files git has at the commit, the
+    service's configuration as railpack.json, and the commit for /api/version."""
+    repo, target = tmp_path / "repo", tmp_path / "kontext"
+    repo.mkdir()
+    _repo(repo)
+    commit = paketera.package("catalog", target, root=repo)
+    assert re.fullmatch(r"[0-9a-f]{12}", commit)
+    assert (target / "catalog" / "app.py").read_text() == "app = None\n"
+    assert not (target / "catalog" / "lokal.txt").exists()
+    config = json.loads((target / "railpack.json").read_text())
+    assert config["deploy"]["variables"] == {"HOME": "/tmp", "TRAINMEET_COMMIT": commit}
+    assert commit in (target / paketera.BRANCH_NOTE).read_text()
+    with pytest.raises(SystemExit, match="tom"):
+        paketera.package("catalog", target, root=repo)
+    with pytest.raises(SystemExit, match="ingen tjänst"):
+        paketera.package("hub", tmp_path / "annan", root=repo)
+
+
+@pytest.mark.parametrize("service", sorted(SERVICES))
+def test_each_service_with_a_configuration_gets_a_publishing_branch(service: str) -> None:
+    """Every configuration in deploy/centrera is packed, built and published, and nothing else."""
+    assert set(paketera.SERVICES) == set(SERVICES)
+    workflow = (ROOT / ".github" / "workflows" / "tester.yml").read_text(encoding="utf-8")
+    assert f'railpack build "$RUNNER_TEMP/centrera-{service}"' in workflow
+    assert "--config-file deploy/centrera" not in workflow
+    matrix = re.search(r"tjanst: \[([a-z, ]+)\]", workflow)
+    assert matrix is not None and service in matrix[1].split(", ")

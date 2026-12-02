@@ -571,6 +571,7 @@ jobs:
           done
           curl -fsS http://localhost:8081/healthz | grep -qx ok
           curl -fsS http://localhost:8081/api/version | grep -q '"product":"TrainMeet Catalog"'
+          curl -fsS http://localhost:8081/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
           curl -fsS http://localhost:8081/api/version | grep -q '"commit":"${{ github.sha }}"'
           curl -fsS http://localhost:8081/ | grep -q "<title>TrainMeet Catalog</title>"
           curl -fsS http://localhost:8081/fordon | grep -q 'id="root"'
@@ -996,6 +997,7 @@ jobs:
           done
           curl -fsS http://localhost:8086/healthz | grep -qx ok
           curl -fsS http://localhost:8086/api/version | grep -q '"product":"TrainMeet CAD"'
+          curl -fsS http://localhost:8086/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
           curl -fsS http://localhost:8086/api/version | grep -q '"commit":"${{ github.sha }}"'
           curl -fsS http://localhost:8086/ | grep -q "<title>TrainMeet CAD</title>"
           curl -fsS http://localhost:8086/moduler/ny | grep -q 'id="root"'
@@ -1195,19 +1197,24 @@ jobs:
           docker run --rm --privileged -d --name buildkit moby/buildkit:v0.29.0
           for i in $(seq 1 30); do docker exec buildkit buildctl debug workers >/dev/null 2>&1 && break; sleep 1; done
 
-      - name: Bygg Catalog med Railpack
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: >
-          railpack build . --config-file deploy/centrera/catalog/railpack.json
-          --name centrera-catalog --progress plain
+      - name: Byggkontexterna, som i Centreras publiceringsgrenar
+        # Det Centrera bygger ur grenen centrera-<tjänst>: repot vid den här ändringen, med
+        # tjänstens konfiguration som railpack.json i roten (deploy/centrera/paketera.py).
+        run: |
+          for tjanst in catalog cad; do
+            python3 deploy/centrera/paketera.py "$tjanst" "$RUNNER_TEMP/centrera-$tjanst"
+          done
 
-      - name: Bygg CAD med Railpack
+      - name: Bygg Catalog med Railpack, som Centrera
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: >
-          railpack build . --config-file deploy/centrera/cad/railpack.json
-          --name centrera-cad --progress plain
+        # Ingen --config-file: Centreras portal har inget fält för den.
+        run: railpack build "$RUNNER_TEMP/centrera-catalog" --name centrera-catalog --progress plain
+
+      - name: Bygg CAD med Railpack, som Centrera
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: railpack build "$RUNNER_TEMP/centrera-cad" --name centrera-cad --progress plain
 
       - name: PostgreSQL och S3-lagringen
         run: |
@@ -1241,6 +1248,7 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://localhost:8081/healthz >/dev/null 2>&1 && break; sleep 1; done
           curl -fsS http://localhost:8081/healthz | grep -qx ok
           curl -fsS http://localhost:8081/api/version | grep -q '"product":"TrainMeet Catalog"'
+          curl -fsS http://localhost:8081/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
           curl -fsS http://localhost:8081/ | grep -q "<title>TrainMeet Catalog</title>"
           curl -fsS -I http://localhost:8081/fordon | grep -qi "img-src 'self' data: blob: http://127.0.0.1:7070;"
           ACCOUNT=$(curl -fsS http://localhost:8081/api/catalog/1/trial/accounts | jq -r '.[0].id')
@@ -1275,6 +1283,7 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://localhost:8086/healthz >/dev/null 2>&1 && break; sleep 1; done
           curl -fsS http://localhost:8086/healthz | grep -qx ok
           curl -fsS http://localhost:8086/api/version | grep -q '"product":"TrainMeet CAD"'
+          curl -fsS http://localhost:8086/api/version | grep -q "\"commit\":\"$(git rev-parse --short=12 HEAD)\""
           curl -fsS http://localhost:8086/ | grep -q "<title>TrainMeet CAD</title>"
           ACCOUNT=$(curl -fsS http://localhost:8086/api/cad/1/trial/accounts | jq -r '.[0].id')
           curl -fsS -c "$PROV/cad-kakor" -H 'Content-Type: application/json' -d "{\"account\":\"$ACCOUNT\"}" \
@@ -1296,6 +1305,55 @@ jobs:
         if: failure()
         run: |
           for c in catalog cad s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 80 || true; echo "::endgroup::"; done
+
+  # Centreras publiceringsgrenar (ST26): när allt är grönt på main görs grenen centrera-<tjänst>
+  # om ur main, som Centreras portal bygger från roten utan egna inställningar för bygget
+  # (deploy/centrera/README.md). Grenen ändrar inget hos Centrera förrän en tjänst där pekar på
+  # den; som specens grenar centrera-publicering och centrera-hemsida.
+  centrera-grenar:
+    name: Centreras publiceringsgrenar
+    needs: [tester, bilden, catalog, id, tkl, cad, centrera]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        tjanst: [catalog, cad]
+    concurrency:
+      group: centrera-gren-${{ matrix.tjanst }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Gör om grenen centrera-${{ matrix.tjanst }} ur main
+        env:
+          TJANST: ${{ matrix.tjanst }}
+        run: |
+          set -eu
+          gren="centrera-$TJANST"
+          mapp="$RUNNER_TEMP/gren"
+          python3 deploy/centrera/paketera.py "$TJANST" "$RUNNER_TEMP/kontext"
+          if git ls-remote --exit-code origin "refs/heads/$gren" >/dev/null; then
+            git fetch --depth=1 origin "refs/heads/$gren"
+            git worktree add --detach "$mapp" FETCH_HEAD
+          else
+            git worktree add --detach "$mapp" HEAD
+            git -C "$mapp" checkout -q --orphan "$gren"
+          fi
+          git -C "$mapp" rm -rqf --ignore-unmatch .
+          cp -a "$RUNNER_TEMP/kontext/." "$mapp/"
+          git -C "$mapp" add -A
+          if git -C "$mapp" diff --cached --quiet; then
+            echo "$gren är redan som main."
+            exit 0
+          fi
+          git -C "$mapp" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Publicera $TJANST för Centrera från $GITHUB_SHA"
+          git -C "$mapp" push origin "HEAD:refs/heads/$gren"
 
   testmiljon:
     name: Testmiljön

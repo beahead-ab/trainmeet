@@ -10,15 +10,32 @@ mot en egen PostgreSQL och en S3-lagring, vid varje PR.
 
 ## Tjänsterna
 
-| Tjänst | Byggs ur | Railpacks konfiguration | Hälsokontroll |
+| Tjänst | Gren | Katalog | Hälsokontroll |
 | --- | --- | --- | --- |
-| Taggarnas adress (trainmeet.app, #286) | `deploy/centrera/taggar` | `Caddyfile` och `Staticfile` där | `/healthz` |
-| Catalog | repots rot | `deploy/centrera/catalog/railpack.json` | `/healthz` |
-| CAD | repots rot | `deploy/centrera/cad/railpack.json` | `/healthz` |
+| Taggarnas adress (trainmeet.app, #286) | `main` | `deploy/centrera/taggar` | `/healthz` |
+| Catalog | `centrera-catalog` | roten | `/healthz` |
+| CAD | `centrera-cad` | roten | `/healthz` |
 
-Catalog och CAD behöver hela repot (kontrakten, `uv.lock` och webbapparna), så de byggs ur repots
-rot med byggvariabeln `RAILPACK_CONFIG_FILE` satt till konfigurationens sökväg. Porten kommer från
-`PORT`.
+Catalog och CAD behöver hela repot (kontrakten, `uv.lock` och webbapparna), och Centreras portal
+har inget fält för Railpacks `--config-file`. Därför har de var sin publiceringsgren,
+`centrera-<tjänst>`, som jobbet *Centreras publiceringsgrenar* gör om ur `main` när alla
+kontrollerna är gröna där: repot som det är vid ändringen, med tjänstens konfiguration ur
+`deploy/centrera/<tjänst>/railpack.json` som `railpack.json` i roten och ändringen som
+`TRAINMEET_COMMIT` (`deploy/centrera/paketera.py`). Kontrollen *Centreras villkor* bygger samma
+byggkontext ur varje PR, utan `--config-file`, så det som provas är det som Centrera bygger.
+
+I Centreras portal, för varje tjänst:
+
+- **Repo och gren:** `beahead-ab/trainmeet`, grenen i tabellen.
+- **Katalog:** roten (tom, eller `/`).
+- **Byggvariabler:** inga behövs för bygget.
+- **Startkommando:** lämna tomt; det står i `railpack.json`. Vill portalen ha ett, är det
+  `exec /app/.venv/bin/uvicorn <tjänst>.app:app --host 0.0.0.0 --port "${PORT:-8080}" --proxy-headers --no-access-log`,
+  med `catalog` eller `cad` som tjänst.
+- **Port:** den Centrera ger i `PORT`.
+
+Grenarna ändras bara av jobbet; skriv aldrig i dem. Grenen ändrar inget hos Centrera förrän en
+tjänst där pekar på den.
 
 ## Variablerna
 
