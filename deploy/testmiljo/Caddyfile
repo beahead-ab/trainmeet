@@ -63,9 +63,16 @@
 		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
-	respond /admin* 404
-	respond /realms/master* 404
-	@keycloak path /realms/* /resources/*
+	# A handle, not a respond: Caddy runs handle before respond, so a respond here is never
+	# reached. Nor does Keycloak's route ever take the realm master, whatever order Caddy picks.
+	@stangt path /admin* /realms/master*
+	handle @stangt {
+		respond 404
+	}
+	@keycloak {
+		path /realms/* /resources/*
+		not path /realms/master*
+	}
 	handle @keycloak {
 		reverse_proxy id:8080
 	}

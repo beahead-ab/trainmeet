@@ -52,7 +52,7 @@
     "inputs": [
       "..."
     ],
-    "startCommand": "exec /app/.venv/bin/uvicorn catalog.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
+    "startCommand": "/app/.venv/bin/python /app/deploy/centrera/prova.py --start; exec /app/.venv/bin/uvicorn catalog.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
     "variables": {
       "CATALOG_WEB_DIR": "/app/apps/catalog/dist",
       "CATALOG_BACKGROUND_MODEL": "/app/models/u2netp.onnx",
@@ -60,7 +60,7 @@
       "ORT_DISABLE_TELEMETRY": "1",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*",
-      "TRAINMEET_COMMIT": "49e8217e19cd"
+      "TRAINMEET_COMMIT": "a54e09b900d5"
     }
   }
 }
