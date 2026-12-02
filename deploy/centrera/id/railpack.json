@@ -1,0 +1,157 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "provider": "python",
+  "steps": {
+    "extension": {
+      "inputs": [
+        {
+          "image": "maven:3-eclipse-temurin-21"
+        },
+        {
+          "local": true,
+          "include": [
+            "id"
+          ]
+        }
+      ],
+      "variables": {
+        "JAVA_HOME": "/opt/java/openjdk",
+        "MAVEN_ARGS": "-B -q -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.serviceUnavailable=429,503"
+      },
+      "commands": [
+        {
+          "path": "/opt/java/openjdk/bin"
+        },
+        "cd id/email-code && for attempt in 1 2 3 4; do mvn dependency:go-offline && break; test $attempt = 4 && exit 1; sleep $((attempt * 30)); done",
+        "cd id/email-code && mvn package"
+      ],
+      "deployOutputs": []
+    },
+    "keycloak": {
+      "inputs": [
+        {
+          "image": "eclipse-temurin:21-jre"
+        },
+        {
+          "image": "quay.io/keycloak/keycloak:26.8.2",
+          "include": [
+            "/opt/keycloak"
+          ]
+        },
+        {
+          "step": "extension",
+          "include": [
+            "/app/id/email-code/target/trainmeet-email-code.jar"
+          ]
+        }
+      ],
+      "variables": {
+        "JAVA_HOME": "/opt/java/openjdk",
+        "KC_DB": "postgres",
+        "KC_HEALTH_ENABLED": "true",
+        "KC_METRICS_ENABLED": "false",
+        "KC_VAULT": "file",
+        "KC_FEATURES": "passkeys",
+        "KC_CACHE": "local"
+      },
+      "commands": [
+        "cp /app/id/email-code/target/trainmeet-email-code.jar /opt/keycloak/providers/",
+        "/opt/keycloak/bin/kc.sh build",
+        "rm -rf /opt/keycloak/data && ln -s /tmp/keycloak-data /opt/keycloak/data",
+        "chmod -R a+rX /opt/keycloak"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/opt/keycloak"
+          ]
+        }
+      ]
+    },
+    "caddy": {
+      "inputs": [
+        {
+          "image": "caddy:2"
+        }
+      ],
+      "commands": [
+        "mkdir -p /opt/caddy && cp /usr/bin/caddy /opt/caddy/caddy && chmod 0755 /opt/caddy/caddy",
+        "/opt/caddy/caddy version"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/opt/caddy"
+          ]
+        }
+      ]
+    },
+    "web": {
+      "inputs": [
+        {
+          "image": "node:22-slim"
+        },
+        {
+          "local": true,
+          "include": [
+            "package.json",
+            "package-lock.json",
+            "apps",
+            "contracts"
+          ]
+        }
+      ],
+      "commands": [
+        "npm ci --no-audit --no-fund",
+        "npm run check -w apps/design -w apps/id",
+        "npm run test -w apps/design -w apps/id",
+        "npm run build -w apps/id"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/app/apps/id/dist"
+          ]
+        }
+      ]
+    },
+    "install": {
+      "commands": [
+        {
+          "path": "/app/.venv/bin"
+        },
+        "uv sync --locked --no-default-groups --group id --no-install-project"
+      ],
+      "deployOutputs": []
+    },
+    "build": {
+      "commands": [
+        "uv sync --locked --no-default-groups --group id --no-editable"
+      ]
+    }
+  },
+  "deploy": {
+    "inputs": [
+      "...",
+      {
+        "image": "eclipse-temurin:21-jre",
+        "include": [
+          "/opt/java/openjdk"
+        ]
+      }
+    ],
+    "startCommand": "exec /app/.venv/bin/python /app/deploy/centrera/id/start.py",
+    "variables": {
+      "JAVA_HOME": "/opt/java/openjdk",
+      "KC_DB": "postgres",
+      "KC_HEALTH_ENABLED": "true",
+      "KC_METRICS_ENABLED": "false",
+      "KC_VAULT": "file",
+      "KC_FEATURES": "passkeys",
+      "KC_CACHE": "local",
+      "ID_API_WEB_DIR": "/app/apps/id/dist",
+      "ID_API_MIGRATE": "auto",
+      "HOME": "/tmp"
+    }
+  }
+}

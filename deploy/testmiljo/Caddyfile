@@ -1,0 +1,91 @@
+# Caddy framför testhubben, Låtsas-Pi, TKL, Catalog, CAD och TrainMeet ID. Certifikaten hämtas
+# automatiskt från Let's Encrypt när DNS-raderna för HUB_DOMAIN, PI_DOMAIN, TKL_DOMAIN,
+# CATALOG_DOMAIN, CAD_DOMAIN, ID_DOMAIN och TAGS_DOMAIN pekar på servern.
+# Saknas en rad väntar den adressen; de andra fungerar ändå.
+{
+	admin off
+}
+
+(skydd) {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+}
+
+{$HUB_DOMAIN} {
+	import skydd
+	reverse_proxy hub:8080
+}
+
+# Låtsas-Pi (#73): the same hub as a Pi runs it, following the test hub, so that Synk can be
+# tried without hardware.
+{$PI_DOMAIN} {
+	import skydd
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy pi:8080
+}
+
+# TrainMeet TKL i molnet (#76, KLAR-22). Not for the search engines.
+{$TKL_DOMAIN} {
+	import skydd
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy tkl:8090
+}
+
+# TrainMeet Catalog (C35, CAT-218). Catalog sets its own Content-Security-Policy.
+{$CATALOG_DOMAIN} {
+	import skydd
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy catalog:8080
+}
+
+# TrainMeet CAD (#89), the module library. CAD sets its own Content-Security-Policy.
+{$CAD_DOMAIN} {
+	import skydd
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy cad:8080
+}
+
+# TrainMeet ID (#66, #67). Keycloak answers /realms/ and /resources/ and sets its own headers
+# for its pages; its admin pages and management are not reachable from outside. Everything else
+# is ID's API and web app.
+{$ID_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	# A handle, not a respond: Caddy runs handle before respond, so a respond here is never
+	# reached. Nor does Keycloak's route ever take the realm master, whatever order Caddy picks.
+	@stangt path /admin* /realms/master*
+	handle @stangt {
+		respond 404
+	}
+	@keycloak {
+		path /realms/* /resources/*
+		not path /realms/master*
+	}
+	handle @keycloak {
+		reverse_proxy id:8080
+	}
+	handle {
+		reverse_proxy id-api:8080
+	}
+}
+
+# trainmeet.app (C38): the tags' final address answers already. /t/<uid> goes on to Catalog in
+# the test environment until production exists; everything else goes to the website.
+{$TAGS_DOMAIN} {
+	import skydd
+	header X-Robots-Tag "noindex, nofollow"
+	redir /t/* https://{$CATALOG_DOMAIN}{uri} 302
+	redir https://trainmeet.se 302
+}

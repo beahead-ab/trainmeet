@@ -1,0 +1,4425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.drift-1.event.schema.json",
+  "title": "trainmeet.drift-1.event",
+  "$defs": {
+    "Actor": {
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ActorKind"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Actor",
+      "type": "object"
+    },
+    "ActorKind": {
+      "enum": [
+        "client",
+        "dispatcher",
+        "automation",
+        "system",
+        "driver",
+        "loco_lead"
+      ],
+      "title": "ActorKind",
+      "type": "string"
+    },
+    "EventKind": {
+      "enum": [
+        "meet.started",
+        "leader.taken",
+        "clock.started",
+        "clock.stopped",
+        "clock.speed",
+        "clock.jump",
+        "clock.jump_undone",
+        "day.changed",
+        "day.settings",
+        "client.approved",
+        "client.revoked",
+        "client.assigned",
+        "clearance.requested",
+        "clearance.answered",
+        "clearance.cancelled",
+        "clearance.reminded",
+        "clearance.invalidated",
+        "train.departed",
+        "train.arrived",
+        "train.moved_here",
+        "train.track_changed",
+        "train.set_aside",
+        "train.positioned",
+        "train.crew_ready",
+        "line.available",
+        "line.acknowledged",
+        "section.occupancy",
+        "signal.exit",
+        "place.manned",
+        "place.left",
+        "place.taken_back",
+        "automation.set",
+        "place.phone",
+        "transition.begun",
+        "transition.done",
+        "version.switched",
+        "version.waiting",
+        "version.called_off",
+        "change.made",
+        "change.applied",
+        "change.dropped",
+        "service.claimed",
+        "service.released",
+        "service.alarm_cleared",
+        "driver.checked_in",
+        "driver.message",
+        "driver.arrived",
+        "driver.settings",
+        "paper.created",
+        "paper.approved",
+        "paper.rejected",
+        "place.offered",
+        "place.offer_answered",
+        "place.remote",
+        "route.requested",
+        "route.answered",
+        "route.cancelled",
+        "route.released",
+        "route.state",
+        "local_release.requested",
+        "local_release.answered",
+        "local_release.ended",
+        "automat.set",
+        "part.requested",
+        "part.answered",
+        "part.ringing",
+        "part.ring_answered",
+        "ready.moved",
+        "ready.sent"
+      ],
+      "title": "EventKind",
+      "type": "string"
+    },
+    "Weekday": {
+      "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "title": "Weekday",
+      "type": "string"
+    },
+    "MeetStarted": {
+      "additionalProperties": true,
+      "properties": {
+        "traffic_day": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "speed": {
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Speed",
+          "type": "number"
+        },
+        "game_day": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Game Day",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "traffic_day",
+        "speed"
+      ],
+      "title": "MeetStarted",
+      "type": "object"
+    },
+    "LeaderTaken": {
+      "additionalProperties": true,
+      "description": "Ta över i molnet (H8, H9, TRAFIK-08): the hub that followed leads from here, with an epoch\none higher. The clock stands until the dispatcher starts it.",
+      "properties": {
+        "hub_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Hub Name",
+          "type": "string"
+        },
+        "epoch": {
+          "minimum": 1,
+          "title": "Epoch",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hub_name",
+        "epoch"
+      ],
+      "title": "LeaderTaken",
+      "type": "object"
+    },
+    "ClockChanged": {
+      "additionalProperties": true,
+      "properties": {
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "speed": {
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Speed",
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds",
+        "speed"
+      ],
+      "title": "ClockChanged",
+      "type": "object"
+    },
+    "TimeJumped": {
+      "additionalProperties": true,
+      "description": "Tidshopp (H37, F6, DRIFT-32): the open cases are closed and every train is placed where\nthe timetable has it at the new time (DRIFT-43). Nothing is deleted, so it can be undone.",
+      "properties": {
+        "before": {
+          "description": "Klockan före hoppet, sekunder in på speldygnet.",
+          "minimum": 0,
+          "title": "Before",
+          "type": "number"
+        },
+        "seconds": {
+          "description": "Klockan efter hoppet.",
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "closed": {
+          "description": "Klareringarna som stängdes.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Closed",
+          "type": "array"
+        }
+      },
+      "required": [
+        "before",
+        "seconds"
+      ],
+      "title": "TimeJumped",
+      "type": "object"
+    },
+    "TimeJumpUndone": {
+      "additionalProperties": true,
+      "description": "Ångra (F6): everything is as it was before the jump, and the clock shows the time it\nshowed then. The events in between stay in the log.",
+      "properties": {
+        "jump": {
+          "description": "Tidshoppets eller den nya dagens händelsenummer.",
+          "minimum": 1,
+          "title": "Jump",
+          "type": "integer"
+        },
+        "seconds": {
+          "description": "Klockan efter ångrandet, som före hoppet.",
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "kind": {
+          "default": "time",
+          "description": "Tidshopp eller ny dag.",
+          "enum": [
+            "time",
+            "day"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "jump",
+        "seconds"
+      ],
+      "title": "TimeJumpUndone",
+      "type": "object"
+    },
+    "DayChanged": {
+      "additionalProperties": true,
+      "description": "Dygnsskiftet (F7, DRIFT-45): the next game day with its traffic day. The open cases are\nclosed and every train stands where the timetable has it just before the day's first\ndeparture (DRIFT-43). Yesterday's events stay; it can be undone as a time jump (F6).",
+      "properties": {
+        "game_day": {
+          "description": "Det nya speldygnet.",
+          "minimum": 1,
+          "title": "Game Day",
+          "type": "integer"
+        },
+        "traffic_day": {
+          "$ref": "#/$defs/Weekday",
+          "description": "Det nya speldygnets trafikdag."
+        },
+        "before": {
+          "description": "Klockan före, sekunder in på förra speldygnet.",
+          "minimum": 0,
+          "title": "Before",
+          "type": "number"
+        },
+        "seconds": {
+          "description": "Klockan efter, sekunder in på det nya speldygnet.",
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "placed": {
+          "description": "Tiden tågen ställdes efter.",
+          "minimum": 0,
+          "title": "Placed",
+          "type": "number"
+        },
+        "closed": {
+          "description": "Klareringarna som stängdes.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Closed",
+          "type": "array"
+        },
+        "automatic": {
+          "default": false,
+          "description": "Skiftet kom av sig själv, inte från Nu.",
+          "title": "Automatic",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "game_day",
+        "traffic_day",
+        "before",
+        "seconds",
+        "placed"
+      ],
+      "title": "DayChanged",
+      "type": "object"
+    },
+    "DayChangeMode": {
+      "enum": [
+        "manual",
+        "automatic"
+      ],
+      "title": "DayChangeMode",
+      "type": "string"
+    },
+    "DaySettings": {
+      "additionalProperties": true,
+      "description": "Dygnsskiftet (F7): by hand by default, automatic as a choice. The next game day starts\nan hour before its first train, never before midnight, unless a time is set here.",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/DayChangeMode",
+          "default": "manual"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fast tid för dygnsskiftet; tomt betyder en timme före första tåget.",
+          "title": "Time"
+        }
+      },
+      "title": "DaySettings",
+      "type": "object"
+    },
+    "PhoneChanged": {
+      "additionalProperties": true,
+      "description": "A place's game number changed during the meet (H30); the event names the place.",
+      "properties": {
+        "phone": {
+          "anyOf": [
+            {
+              "maxLength": 24,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone"
+        }
+      },
+      "title": "PhoneChanged",
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": true,
+      "description": "Påbörjat och klart (DRIFT-47): a version switch, a time jump, Ångra and a new day are\nwritten between two events. Drift that starts with one begun and not done is locked and\nsays so, until Trafikledningen unlocks it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "version",
+            "jump",
+            "undo",
+            "day"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "unlocked": {
+          "default": false,
+          "description": "Klart för att trafikledningen låste upp.",
+          "title": "Unlocked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Transition",
+      "type": "object"
+    },
+    "VersionSwitch": {
+      "additionalProperties": true,
+      "description": "Drift goes over to another version of the meet (DRIFT-29). The driftändringar dropped\nand those the planner took into the version fall away; the rest stay on top.",
+      "properties": {
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "drop": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Drop",
+          "type": "array"
+        },
+        "included": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Included",
+          "type": "array"
+        },
+        "forced": {
+          "default": false,
+          "title": "Forced",
+          "type": "boolean"
+        },
+        "small": {
+          "default": false,
+          "description": "Små rättelser, tagna direkt: tider och spår för tåg som inte gått (F5).",
+          "title": "Small",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "VersionSwitch",
+      "type": "object"
+    },
+    "CallTime": {
+      "additionalProperties": true,
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "title": "CallTime",
+      "type": "object"
+    },
+    "CancelTrain": {
+      "additionalProperties": true,
+      "description": "Ställ in tåg: the train does not run.",
+      "properties": {
+        "kind": {
+          "const": "cancel",
+          "default": "cancel",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        }
+      },
+      "required": [
+        "train"
+      ],
+      "title": "CancelTrain",
+      "type": "object"
+    },
+    "ChangeDays": {
+      "additionalProperties": true,
+      "description": "Ändrade trafikdagar för ett tåg.",
+      "properties": {
+        "kind": {
+          "const": "days",
+          "default": "days",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        }
+      },
+      "required": [
+        "train",
+        "days"
+      ],
+      "title": "ChangeDays",
+      "type": "object"
+    },
+    "ChangeNumber": {
+      "additionalProperties": true,
+      "description": "Byte av tågnummer: the same train, a new number.",
+      "properties": {
+        "kind": {
+          "const": "number",
+          "default": "number",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        }
+      },
+      "required": [
+        "train",
+        "number"
+      ],
+      "title": "ChangeNumber",
+      "type": "object"
+    },
+    "ChangePlace": {
+      "additionalProperties": true,
+      "description": "Ändrade driftplatser och sträckor: a section closed or opened, or its clearance mode;\nor a place unmanned, left to the automation, or manned again.",
+      "properties": {
+        "kind": {
+          "const": "place",
+          "default": "place",
+          "title": "Kind",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "closed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Closed"
+        },
+        "clearance_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClearanceMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place"
+        },
+        "place_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "manned",
+                "unmanned"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place Kind"
+        }
+      },
+      "title": "ChangePlace",
+      "type": "object"
+    },
+    "ChangeSectionTracks": {
+      "additionalProperties": true,
+      "description": "Enkel eller dubbel sträcka.",
+      "properties": {
+        "kind": {
+          "const": "tracks",
+          "default": "tracks",
+          "title": "Kind",
+          "type": "string"
+        },
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackKind"
+        }
+      },
+      "required": [
+        "section",
+        "tracks"
+      ],
+      "title": "ChangeSectionTracks",
+      "type": "object"
+    },
+    "ChangeTimes": {
+      "additionalProperties": true,
+      "description": "Ändrade tider (tåg och möten): the whole train, or from a call on, moved some minutes;\nor new times for some calls.",
+      "properties": {
+        "kind": {
+          "const": "times",
+          "default": "times",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 0,
+          "description": "Minuter senare, eller tidigare.",
+          "maximum": 720,
+          "minimum": -720,
+          "title": "Minutes",
+          "type": "integer"
+        },
+        "from_call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flytta från avgången här; tomt betyder hela tåget.",
+          "title": "From Call"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/CallTime"
+          },
+          "maxItems": 100,
+          "title": "Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "train"
+      ],
+      "title": "ChangeTimes",
+      "type": "object"
+    },
+    "ChangeTrack": {
+      "additionalProperties": true,
+      "description": "Ändrat planerat spår: another track for a call.",
+      "properties": {
+        "kind": {
+          "const": "track",
+          "default": "track",
+          "title": "Kind",
+          "type": "string"
+        },
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call",
+        "track"
+      ],
+      "title": "ChangeTrack",
+      "type": "object"
+    },
+    "ClearanceMode": {
+      "description": "Klareringsläge. Requested: the receiving place answers. Direct: Drift answers at once\nif the section is free. The meet has one; a section may have the other (decided 1 Nov).",
+      "enum": [
+        "requested",
+        "direct"
+      ],
+      "title": "ClearanceMode",
+      "type": "string"
+    },
+    "ExtraCall": {
+      "additionalProperties": true,
+      "description": "Ett tågbesök i ett tåg efter pappret, som det står på pappret (LOK-13). En tid som inte\ngick att läsa är tom.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        },
+        "stops": {
+          "default": true,
+          "title": "Stops",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "place"
+      ],
+      "title": "ExtraCall",
+      "type": "object"
+    },
+    "ExtraTrain": {
+      "additionalProperties": true,
+      "description": "Extratåg (H12): a copy of a train with a new number and time, or from–to with a\ndeparture time, where Drift fills in the places between. A service run after the paper\nbecomes one when Trafikledningen approves it (LOK-13): with the paper's own calls, and the\npaper it came from, which marks it Efter pappret wherever it shows.",
+      "properties": {
+        "kind": {
+          "const": "extra",
+          "default": "extra",
+          "title": "Kind",
+          "type": "string"
+        },
+        "number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        },
+        "departure": {
+          "description": "Avgången från första driftplatsen.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "Departure",
+          "type": "string"
+        },
+        "copy_of": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tåget som kopieras.",
+          "title": "Copy Of"
+        },
+        "from_place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Place"
+        },
+        "to_place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Place"
+        },
+        "days": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Weekday"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trafikdagarna; tomt betyder kopians dagar, eller alla.",
+          "title": "Days"
+        },
+        "calls": {
+          "description": "Tågbesöken som de står på pappret, för ett tåg efter pappret (LOK-13). Drift fyller då inte i något; departure är den första tiden.",
+          "items": {
+            "$ref": "#/$defs/ExtraCall"
+          },
+          "maxItems": 200,
+          "title": "Calls",
+          "type": "array"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tjänsten efter pappret som tåget kommer från: märkt Efter pappret (LOK-13).",
+          "title": "Paper"
+        }
+      },
+      "required": [
+        "number",
+        "departure"
+      ],
+      "title": "ExtraTrain",
+      "type": "object"
+    },
+    "NoStop": {
+      "additionalProperties": true,
+      "description": "Ej uppehåll: the train passes the place without stopping (genomfart), or stops again.",
+      "properties": {
+        "kind": {
+          "const": "no_stop",
+          "default": "no_stop",
+          "title": "Kind",
+          "type": "string"
+        },
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "stops": {
+          "default": false,
+          "title": "Stops",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "title": "NoStop",
+      "type": "object"
+    },
+    "TrackKind": {
+      "enum": [
+        "single",
+        "double"
+      ],
+      "title": "TrackKind",
+      "type": "string"
+    },
+    "TrainNote": {
+      "additionalProperties": true,
+      "description": "Anmärkning: text that follows the train, or one of its calls. Empty takes it away.",
+      "properties": {
+        "kind": {
+          "const": "note",
+          "default": "note",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "train"
+      ],
+      "title": "TrainNote",
+      "type": "object"
+    },
+    "ChangeMade": {
+      "additionalProperties": true,
+      "description": "A Drift change made from Nu (DRIFT-41). It applies at once, or waits for the trains it\ntouches to be in (H38).",
+      "properties": {
+        "change_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Change Id",
+          "type": "string"
+        },
+        "change": {
+          "discriminator": {
+            "mapping": {
+              "cancel": "#/$defs/CancelTrain",
+              "days": "#/$defs/ChangeDays",
+              "extra": "#/$defs/ExtraTrain",
+              "no_stop": "#/$defs/NoStop",
+              "note": "#/$defs/TrainNote",
+              "number": "#/$defs/ChangeNumber",
+              "place": "#/$defs/ChangePlace",
+              "times": "#/$defs/ChangeTimes",
+              "track": "#/$defs/ChangeTrack",
+              "tracks": "#/$defs/ChangeSectionTracks"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CancelTrain"
+            },
+            {
+              "$ref": "#/$defs/ExtraTrain"
+            },
+            {
+              "$ref": "#/$defs/ChangeTimes"
+            },
+            {
+              "$ref": "#/$defs/ChangePlace"
+            },
+            {
+              "$ref": "#/$defs/ChangeTrack"
+            },
+            {
+              "$ref": "#/$defs/ChangeSectionTracks"
+            },
+            {
+              "$ref": "#/$defs/ChangeDays"
+            },
+            {
+              "$ref": "#/$defs/ChangeNumber"
+            },
+            {
+              "$ref": "#/$defs/NoStop"
+            },
+            {
+              "$ref": "#/$defs/TrainNote"
+            }
+          ],
+          "title": "Change"
+        },
+        "waiting": {
+          "default": false,
+          "title": "Waiting",
+          "type": "boolean"
+        },
+        "forced": {
+          "default": false,
+          "title": "Forced",
+          "type": "boolean"
+        },
+        "train_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tågets nummer när ändringen gjordes, för Logg.",
+          "title": "Train Number"
+        }
+      },
+      "required": [
+        "change_id",
+        "change"
+      ],
+      "title": "ChangeMade",
+      "type": "object"
+    },
+    "ChangeRef": {
+      "additionalProperties": true,
+      "description": "A waiting change that now applies, or a change let go.",
+      "properties": {
+        "change_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Change Id",
+          "type": "string"
+        },
+        "forced": {
+          "default": false,
+          "description": "Tvingad igenom medan tåget var ute (H38).",
+          "title": "Forced",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "change_id"
+      ],
+      "title": "ChangeRef",
+      "type": "object"
+    },
+    "ClearanceRequested": {
+      "additionalProperties": true,
+      "properties": {
+        "clearance_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Clearance Id",
+          "type": "string"
+        },
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "to_place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To Place",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clearance_id",
+        "section",
+        "to_place"
+      ],
+      "title": "ClearanceRequested",
+      "type": "object"
+    },
+    "ClearanceAnswered": {
+      "additionalProperties": true,
+      "properties": {
+        "clearance_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Clearance Id",
+          "type": "string"
+        },
+        "approved": {
+          "title": "Approved",
+          "type": "boolean"
+        },
+        "forward": {
+          "default": false,
+          "description": "Flyttat fram: ett steg glömdes, och Drift gjorde det i samma händelse.",
+          "title": "Forward",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clearance_id",
+        "approved"
+      ],
+      "title": "ClearanceAnswered",
+      "type": "object"
+    },
+    "ClearanceRef": {
+      "additionalProperties": true,
+      "properties": {
+        "clearance_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Clearance Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clearance_id"
+      ],
+      "title": "ClearanceRef",
+      "type": "object"
+    },
+    "ClearanceReminded": {
+      "additionalProperties": true,
+      "description": "A request still unanswered (H39): after 3 minutes and then every 3 minutes, real time.",
+      "properties": {
+        "clearance_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Clearance Id",
+          "type": "string"
+        },
+        "count": {
+          "description": "Vilken påminnelse i ordningen, från 1.",
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clearance_id",
+        "count"
+      ],
+      "title": "ClearanceReminded",
+      "type": "object"
+    },
+    "TrainArrived": {
+      "additionalProperties": true,
+      "description": "The train is in. Without a track it came in on the planned one (old Server 4.9.0).",
+      "properties": {
+        "clearance_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Clearance Id",
+          "type": "string"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Spåret tåget kom in på.",
+          "title": "Track"
+        },
+        "forward": {
+          "default": false,
+          "description": "Flyttat fram: ett steg glömdes, och Drift gjorde det i samma händelse.",
+          "title": "Forward",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clearance_id"
+      ],
+      "title": "TrainArrived",
+      "type": "object"
+    },
+    "TrainMovedHere": {
+      "additionalProperties": true,
+      "description": "FLYTTA HIT: a train nobody sent is placed here, so the game goes on (issue #115).",
+      "properties": {
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        }
+      },
+      "title": "TrainMovedHere",
+      "type": "object"
+    },
+    "TrainSetAside": {
+      "additionalProperties": true,
+      "description": "Ställ undan: a train that ended here is put away, and its track is free.",
+      "properties": {},
+      "title": "TrainSetAside",
+      "type": "object"
+    },
+    "TrackChanged": {
+      "additionalProperties": true,
+      "description": "The call's track now. A train standing there moves with it.",
+      "properties": {
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "title": "TrackChanged",
+      "type": "object"
+    },
+    "FlagSet": {
+      "additionalProperties": true,
+      "description": "Uppställt or föraren på plats, set or taken back. REDO is both, never set itself.",
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "FlagSet",
+      "type": "object"
+    },
+    "LineAvailableSent": {
+      "additionalProperties": true,
+      "description": "Ledig linje: a message to the other end, never a request (old Server v2).",
+      "properties": {
+        "message_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "to_place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To Place",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "section",
+        "to_place"
+      ],
+      "title": "LineAvailableSent",
+      "type": "object"
+    },
+    "LineAcknowledged": {
+      "additionalProperties": true,
+      "properties": {
+        "message_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Message Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "LineAcknowledged",
+      "type": "object"
+    },
+    "ExitSignalAspect": {
+      "enum": [
+        "stop",
+        "proceed",
+        "unknown"
+      ],
+      "title": "ExitSignalAspect",
+      "type": "string"
+    },
+    "ExitSignalSet": {
+      "additionalProperties": true,
+      "description": "Utfartssignalens besked från TKL (signal.exit, DRIFT-10, STV-10), from a station at any\nlevel: the event names the place, and Drift keeps the latest per place and exit, for\nLokföraren's körplan and the neighbour (LOK-08). Only section.occupancy waits for level 3.",
+      "properties": {
+        "exit": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Exit",
+          "type": "string"
+        },
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "aspect": {
+          "$ref": "#/$defs/ExitSignalAspect"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call"
+        }
+      },
+      "required": [
+        "exit",
+        "section",
+        "aspect"
+      ],
+      "title": "ExitSignalSet",
+      "type": "object"
+    },
+    "SectionOccupied": {
+      "additionalProperties": true,
+      "description": "Beläggningen från detekteringen (section.occupancy, DRIFT-10): from a station that\nconnected at level 3, about a section from its place. The event names the place; Drift keeps\nthe latest per section and place, and the section is occupied while any of them says so. It\nstops direct clearance and the automation on the section, and never frees anything by itself\n(DRIFT-16).",
+      "properties": {
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "occupied": {
+          "title": "Occupied",
+          "type": "boolean"
+        },
+        "parts": {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "type": "boolean"
+            }
+          },
+          "title": "Parts",
+          "type": "object"
+        }
+      },
+      "required": [
+        "section",
+        "occupied"
+      ],
+      "title": "SectionOccupied",
+      "type": "object"
+    },
+    "PlaceManned": {
+      "additionalProperties": true,
+      "description": "The first box or TKL that works a place mans it (F14).",
+      "properties": {
+        "client_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Client Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id"
+      ],
+      "title": "PlaceManned",
+      "type": "object"
+    },
+    "LeftBy": {
+      "enum": [
+        "dispatcher",
+        "operator",
+        "lost_contact"
+      ],
+      "title": "LeftBy",
+      "type": "string"
+    },
+    "PlaceLeft": {
+      "additionalProperties": true,
+      "description": "Lämnad till automatiken, until someone takes it back, also over a new day. A\nremote-controlled place that Trafikledningen takes over, or whose controller is out of\ncontact too long (FR30), is no longer remote-controlled; the controller is kept, so that\nTrafikledningen can give it back (FR9).",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/LeftBy"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Id"
+        },
+        "controller": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Den som fjärrstyrde platsen när den lämnades.",
+          "title": "Controller"
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "title": "PlaceLeft",
+      "type": "object"
+    },
+    "PlaceTakenBack": {
+      "additionalProperties": true,
+      "description": "Tagen tillbaka: from the automation, or from afar by the station's own TKL (FR7).",
+      "properties": {
+        "by": {
+          "enum": [
+            "dispatcher",
+            "operator"
+          ],
+          "title": "By",
+          "type": "string"
+        },
+        "client_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "controller": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Den som fjärrstyrde platsen, när den togs tillbaka från fjärr.",
+          "title": "Controller"
+        }
+      },
+      "required": [
+        "by",
+        "client_id"
+      ],
+      "title": "PlaceTakenBack",
+      "type": "object"
+    },
+    "Disturbance": {
+      "enum": [
+        "off",
+        "normal",
+        "disrupted"
+      ],
+      "title": "Disturbance",
+      "type": "string"
+    },
+    "DisturbanceWhere": {
+      "enum": [
+        "both",
+        "station",
+        "line"
+      ],
+      "title": "DisturbanceWhere",
+      "type": "string"
+    },
+    "AutomationSettings": {
+      "additionalProperties": true,
+      "description": "Trafikledningens val för automatiken, med gamla Servers förval (H42).",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Av: automatiken rör ingenting.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "lost_contact_minutes": {
+          "default": 0,
+          "description": "Övertag efter Kontakt saknas; 0 är aldrig.",
+          "enum": [
+            0,
+            2,
+            5,
+            10
+          ],
+          "title": "Lost Contact Minutes",
+          "type": "integer"
+        },
+        "disturbance": {
+          "$ref": "#/$defs/Disturbance",
+          "default": "off"
+        },
+        "where": {
+          "$ref": "#/$defs/DisturbanceWhere",
+          "default": "both"
+        },
+        "seed": {
+          "default": "",
+          "description": "Scenarionyckel.",
+          "maxLength": 40,
+          "title": "Seed",
+          "type": "string"
+        },
+        "stabling": {
+          "default": true,
+          "description": "Undanställning vid slutstationen.",
+          "title": "Stabling",
+          "type": "boolean"
+        },
+        "stabling_minutes": {
+          "default": 5,
+          "description": "Spelminuter.",
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Stabling Minutes",
+          "type": "integer"
+        },
+        "late_stop_minutes": {
+          "default": 2,
+          "description": "Ett försenat tåg står så här länge (spelminuter).",
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Late Stop Minutes",
+          "type": "integer"
+        },
+        "answer_seconds": {
+          "default": 3,
+          "description": "Klartecken efter så här många verkliga sekunder.",
+          "maximum": 30,
+          "minimum": 0,
+          "title": "Answer Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "AutomationSettings",
+      "type": "object"
+    },
+    "ServiceKind": {
+      "enum": [
+        "duty",
+        "train",
+        "paper"
+      ],
+      "title": "ServiceKind",
+      "type": "string"
+    },
+    "ServiceRef": {
+      "additionalProperties": true,
+      "description": "En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ServiceKind"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ServiceRef",
+      "type": "object"
+    },
+    "ServiceClaimed": {
+      "additionalProperties": true,
+      "description": "En förare har tjänsten: tog den själv, eller fick den av trafikledningen eller\nlokledaren (LOK-18, LOK-30). En tjänst har en förare i taget (LOK-40).",
+      "properties": {
+        "driver": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "service": {
+          "$ref": "#/$defs/ServiceRef"
+        },
+        "by": {
+          "default": "driver",
+          "enum": [
+            "driver",
+            "dispatcher",
+            "loco_lead"
+          ],
+          "title": "By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "driver",
+        "service"
+      ],
+      "title": "ServiceClaimed",
+      "type": "object"
+    },
+    "ServiceReleased": {
+      "additionalProperties": true,
+      "description": "Tjänsten är släppt och ledig för nästa (LOK-25). Släppt på linjen står tåget utan\nförare, och trafikledningen får ett larm direkt (LOK-35).",
+      "properties": {
+        "driver": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "service": {
+          "$ref": "#/$defs/ServiceRef"
+        },
+        "by": {
+          "default": "driver",
+          "enum": [
+            "driver",
+            "dispatcher",
+            "loco_lead"
+          ],
+          "title": "By",
+          "type": "string"
+        },
+        "on_line": {
+          "default": false,
+          "description": "Tåget var ute på linjen.",
+          "title": "On Line",
+          "type": "boolean"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sträckan tåget var på.",
+          "title": "Section"
+        },
+        "from_place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Place"
+        },
+        "to_place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Place"
+        },
+        "done": {
+          "default": false,
+          "description": "Framme vid tjänstens slut.",
+          "title": "Done",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "driver",
+        "service"
+      ],
+      "title": "ServiceReleased",
+      "type": "object"
+    },
+    "AlarmCleared": {
+      "additionalProperties": true,
+      "description": "Trafikledningen har tagit hand om tåget utan förare.",
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/ServiceRef"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "title": "AlarmCleared",
+      "type": "object"
+    },
+    "DriverCheckedIn": {
+      "additionalProperties": true,
+      "description": "Förarens egen incheckning på en driftplats (LOK-22). Den styr ingenting; den visas bredvid\ntågets läge enligt Drift. Platsen och tåget står i händelsen.",
+      "properties": {
+        "driver": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServiceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        }
+      },
+      "required": [
+        "driver"
+      ],
+      "title": "DriverCheckedIn",
+      "type": "object"
+    },
+    "DriverMessageKind": {
+      "description": "Förarens färdiga meddelanden till trafikledningen (LOK-23, DRIFT-38).",
+      "enum": [
+        "delayed",
+        "stopped_on_line",
+        "needs_help",
+        "engine_trouble"
+      ],
+      "title": "DriverMessageKind",
+      "type": "string"
+    },
+    "DriverMessageSent": {
+      "additionalProperties": true,
+      "description": "Ett färdigt meddelande till trafikledningen (LOK-23, DRIFT-38). Tåget står i händelsen.",
+      "properties": {
+        "driver": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DriverMessageKind"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServiceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "driver",
+        "kind"
+      ],
+      "title": "DriverMessageSent",
+      "type": "object"
+    },
+    "DriverArrived": {
+      "additionalProperties": true,
+      "description": "Framme (LOK-11, LOK-39): föraren säger att tåget är framme vid tågbesöket i händelsen.\nDet räknas som ankomst bara när trafikspelet valt det och driftplatsen är obemannad.",
+      "properties": {
+        "driver": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "service": {
+          "$ref": "#/$defs/ServiceRef"
+        },
+        "counted": {
+          "default": false,
+          "description": "Räknades som tågets ankomst.",
+          "title": "Counted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "driver",
+        "service"
+      ],
+      "title": "DriverArrived",
+      "type": "object"
+    },
+    "DriverSettings": {
+      "additionalProperties": true,
+      "description": "Vad förarna får se och göra i trafikspelet (LOK-20, LOK-21, LOK-39). Allt är av som\nförval, och bara trafikledningen ändrar det.",
+      "properties": {
+        "reality": {
+          "default": false,
+          "description": "Förarna ser verkligheten: var tåget är enligt stationerna, förseningen och sena mötande tåg.",
+          "title": "Reality",
+          "type": "boolean"
+        },
+        "clearances": {
+          "default": false,
+          "description": "Förarna ser tågklareringens besked: sträckan klar, spåret och att stationen väntar.",
+          "title": "Clearances",
+          "type": "boolean"
+        },
+        "arrival": {
+          "default": false,
+          "description": "Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).",
+          "title": "Arrival",
+          "type": "boolean"
+        }
+      },
+      "title": "DriverSettings",
+      "type": "object"
+    },
+    "PaperEnd": {
+      "additionalProperties": true,
+      "description": "Där tjänsten startar eller slutar, som det står på papprets framsida.",
+      "properties": {
+        "time": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tom när den inte gick att läsa.",
+          "title": "Time"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Driftplatsen i träffen; tom när namnet inte finns där.",
+          "title": "Place"
+        },
+        "place_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Platsen som den står på pappret.",
+          "title": "Place Name"
+        },
+        "unreadable": {
+          "default": false,
+          "description": "Något stod där men gick inte att läsa.",
+          "title": "Unreadable",
+          "type": "boolean"
+        }
+      },
+      "title": "PaperEnd",
+      "type": "object"
+    },
+    "PaperPayer": {
+      "description": "Vem som stod för AI-läsningen (LOK-33).",
+      "enum": [
+        "meet",
+        "driver",
+        "hub"
+      ],
+      "title": "PaperPayer",
+      "type": "string"
+    },
+    "PaperReading": {
+      "additionalProperties": true,
+      "description": "Det AI:n läste på förarens foton av köruppdraget (LOK-29): numret, starten, slutet och\nbolaget som de står på framsidan, tåget och tidtabellen.",
+      "properties": {
+        "number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tjänstens nummer på pappret.",
+          "title": "Number"
+        },
+        "train_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tågnumret på pappret.",
+          "title": "Train Number"
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator"
+        },
+        "start": {
+          "$ref": "#/$defs/PaperEnd"
+        },
+        "end": {
+          "$ref": "#/$defs/PaperEnd"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/PaperRow"
+          },
+          "maxItems": 200,
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "title": "PaperReading",
+      "type": "object"
+    },
+    "PaperRow": {
+      "additionalProperties": true,
+      "description": "En rad i papprets tidtabell, som AI:n läste den. AI föreslår bara: en tid som inte gick\natt läsa är tom och raden märkt, aldrig gissad (LOK-29).",
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Driftplatsen i träffen; tom när namnet inte finns där.",
+          "title": "Place"
+        },
+        "place_name": {
+          "description": "Platsen som den står på pappret.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        },
+        "stops": {
+          "default": true,
+          "description": "Falskt när det står Ej uppehåll.",
+          "title": "Stops",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "unreadable": {
+          "default": false,
+          "description": "En tid stod på raden men gick inte att läsa.",
+          "title": "Unreadable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "place_name"
+      ],
+      "title": "PaperRow",
+      "type": "object"
+    },
+    "PaperCreated": {
+      "additionalProperties": true,
+      "description": "Föraren kör efter pappret (LOK-29): tjänsten saknas i planen, och fotona är lästa. Föraren\nhar tjänsten från nu; trafikledningen får veta och godkänner eller avslår (LOK-13).",
+      "properties": {
+        "paper": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Paper",
+          "type": "string"
+        },
+        "driver": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "reading": {
+          "$ref": "#/$defs/PaperReading"
+        },
+        "pages": {
+          "description": "Sidorna föraren fotade.",
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Pages",
+          "type": "integer"
+        },
+        "paid_by": {
+          "$ref": "#/$defs/PaperPayer"
+        },
+        "cost": {
+          "description": "Tokens som drogs för läsningen.",
+          "minimum": 0,
+          "title": "Cost",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "paper",
+        "driver",
+        "reading",
+        "pages",
+        "paid_by",
+        "cost"
+      ],
+      "title": "PaperCreated",
+      "type": "object"
+    },
+    "PaperApproved": {
+      "additionalProperties": true,
+      "description": "Trafikledningen har godkänt tjänsten (LOK-13): den är nu extratåget i händelsen, och\ntågklarerarna ser det, märkt Efter pappret.",
+      "properties": {
+        "paper": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Paper",
+          "type": "string"
+        },
+        "change_id": {
+          "description": "Driftändringen som satte in tåget.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Change Id",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper",
+        "change_id",
+        "train",
+        "train_number"
+      ],
+      "title": "PaperApproved",
+      "type": "object"
+    },
+    "PaperRejected": {
+      "additionalProperties": true,
+      "description": "Trafikledningen har avslagit tjänsten. Föraren får skälet.",
+      "properties": {
+        "paper": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Paper",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper",
+        "reason"
+      ],
+      "title": "PaperRejected",
+      "type": "object"
+    },
+    "ClientKind": {
+      "enum": [
+        "tkl",
+        "tmbox_app",
+        "dispatch",
+        "remote"
+      ],
+      "title": "ClientKind",
+      "type": "string"
+    },
+    "PlaceOffered": {
+      "additionalProperties": true,
+      "description": "The station's own TKL offers the station (FR8): it stands for a minute (TKL125).",
+      "properties": {
+        "to": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind",
+          "description": "Granne (tkl) eller fjärrställverk (remote)."
+        }
+      },
+      "required": [
+        "to",
+        "kind"
+      ],
+      "title": "PlaceOffered",
+      "type": "object"
+    },
+    "OfferAnswered": {
+      "additionalProperties": true,
+      "description": "The offer is over: taken, which makes the station Fjärrstyrd, declined, run out after a\nminute, or taken back by the station.",
+      "properties": {
+        "to": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To",
+          "type": "string"
+        },
+        "accepted": {
+          "default": false,
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "expired": {
+          "default": false,
+          "description": "Ingen svarade på en minut.",
+          "title": "Expired",
+          "type": "boolean"
+        },
+        "withdrawn": {
+          "default": false,
+          "description": "Stationen tog tillbaka erbjudandet.",
+          "title": "Withdrawn",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "title": "OfferAnswered",
+      "type": "object"
+    },
+    "PlaceRemote": {
+      "additionalProperties": true,
+      "description": "Trafikledningen gives the station to the one who is to remote-control it (FR9).",
+      "properties": {
+        "controller": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Controller",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        }
+      },
+      "required": [
+        "controller",
+        "kind"
+      ],
+      "title": "PlaceRemote",
+      "type": "object"
+    },
+    "RouteRequested": {
+      "additionalProperties": true,
+      "description": "A route asked for from afar, which Hubben has checked against who asks and the catalogue,\nnever the safety (FR11, FR12). The event names the place and who asked.",
+      "properties": {
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "route": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Route",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call"
+        }
+      },
+      "required": [
+        "request_id",
+        "route"
+      ],
+      "title": "RouteRequested",
+      "type": "object"
+    },
+    "Reason": {
+      "enum": [
+        "unsupported_protocol",
+        "unknown_action",
+        "not_approved",
+        "wrong_place",
+        "stale_meet_context",
+        "stale_revision",
+        "no_active_meet",
+        "train_number_required",
+        "unknown_train_number",
+        "ambiguous_train_number",
+        "unknown_call",
+        "unknown_track",
+        "track_occupied",
+        "unknown_section",
+        "channel_occupied",
+        "call_already_requested",
+        "clearance_not_pending",
+        "unknown_clearance",
+        "not_sender",
+        "not_receiver",
+        "train_already_departed",
+        "departure_not_reserved",
+        "invalid_departure",
+        "invalid_arrival",
+        "train_not_departed",
+        "unknown_line_message",
+        "already_acknowledged",
+        "not_level_3",
+        "station_automatic",
+        "automatic_station_manned",
+        "automation_off",
+        "client_not_present",
+        "no_jump_to_undo",
+        "other_game_day",
+        "day_still_running",
+        "unknown_place",
+        "unknown_train",
+        "no_route",
+        "invalid_time",
+        "train_number_taken",
+        "unknown_change",
+        "section_closed",
+        "unknown_version",
+        "same_version",
+        "no_switch_waiting",
+        "drift_locked",
+        "not_locked",
+        "not_leader",
+        "already_leader",
+        "unknown_service",
+        "service_taken",
+        "one_service",
+        "no_service",
+        "unknown_driver",
+        "not_in_service",
+        "unknown_paper",
+        "paper_decided",
+        "paper_no_places",
+        "paper_few_places",
+        "paper_no_times",
+        "paper_no_number",
+        "not_controller",
+        "not_in_catalog",
+        "route_already_requested",
+        "route_not_pending",
+        "offer_not_pending",
+        "offer_pending",
+        "station_not_answering",
+        "place_remote",
+        "no_catalog",
+        "not_station",
+        "unknown_receiver",
+        "no_contact",
+        "conflicting_route",
+        "switch_not_in_control",
+        "area_released",
+        "route_refused",
+        "unknown_automat",
+        "local_area_not_given",
+        "part_request_not_pending",
+        "part_not_ringing",
+        "not_ready_to_send"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "RouteAnswered": {
+      "additionalProperties": true,
+      "description": "The station's interlocking locked the route or said no. With no answer in ten seconds it\nis a no (FR14), and the picture does not change.",
+      "properties": {
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "locked": {
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ställverkets egna ord om nejet.",
+          "title": "Message"
+        },
+        "timed_out": {
+          "default": false,
+          "description": "Stationen svarade inte i tid.",
+          "title": "Timed Out",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request_id",
+        "locked"
+      ],
+      "title": "RouteAnswered",
+      "type": "object"
+    },
+    "RouteRef": {
+      "additionalProperties": true,
+      "properties": {
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "title": "RouteRef",
+      "type": "object"
+    },
+    "RouteBy": {
+      "description": "Who laid a route, or switched an automat (FR33, FR37).",
+      "enum": [
+        "remote",
+        "station",
+        "automat"
+      ],
+      "title": "RouteBy",
+      "type": "string"
+    },
+    "RouteReleased": {
+      "additionalProperties": true,
+      "description": "A route laid from afar or by an automat is no longer locked: after the train, or after it\nwas taken away. Seen in the station's route.state.",
+      "properties": {
+        "route": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Route",
+          "type": "string"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "by": {
+          "$ref": "#/$defs/RouteBy"
+        }
+      },
+      "required": [
+        "route",
+        "by"
+      ],
+      "title": "RouteReleased",
+      "type": "object"
+    },
+    "AutomatOn": {
+      "additionalProperties": true,
+      "description": "A station automat that is switched on, and who switched it on (FR25, FR29).",
+      "properties": {
+        "code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/RouteBy"
+        }
+      },
+      "required": [
+        "code",
+        "by"
+      ],
+      "title": "AutomatOn",
+      "type": "object"
+    },
+    "LocalArea": {
+      "additionalProperties": true,
+      "description": "A local area given to people on the spot (lokal frigivning, TKL44, TKL48, FR39).",
+      "properties": {
+        "code": {
+          "description": "Lokalfrigivningens kod, till exempel L01.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "tracks": {
+          "description": "Stationsspåren i området, för fjärrbilden.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "LocalArea",
+      "type": "object"
+    },
+    "LockedRoute": {
+      "additionalProperties": true,
+      "description": "A catalogue route the station's interlocking holds locked. It stays until the train has\ngone, also when the station is taken back (FR15).",
+      "properties": {
+        "route": {
+          "description": "Tågvägens id i fjärrkatalogen.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Route",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/RouteBy"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Begäran den svarade på.",
+          "title": "Request Id"
+        },
+        "automat": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Automaten som lade den.",
+          "title": "Automat"
+        }
+      },
+      "required": [
+        "route",
+        "by"
+      ],
+      "title": "LockedRoute",
+      "type": "object"
+    },
+    "PartRequest": {
+      "additionalProperties": true,
+      "description": "DRIFT-40, FR50: a part's request (begär väg) that the controller answers instead of the\nclearer, when a station with parts is remote-controlled. The station forwards it, waiting,\nuntil it is answered with part.answer (#36 del d).",
+      "properties": {
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "part": {
+          "description": "Delens id i stationen, som i utsidan när delen är en egen plats.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "text": {
+          "description": "Vad delen begär, som stationen skriver det.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delens namn, som rutan säger det.",
+          "title": "Part Name"
+        },
+        "said": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vägen som rutan säger den, till exempel 52 → 3.",
+          "title": "Said"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
+          "title": "Note"
+        }
+      },
+      "required": [
+        "request_id",
+        "part",
+        "text"
+      ],
+      "title": "PartRequest",
+      "type": "object"
+    },
+    "PartRing": {
+      "additionalProperties": true,
+      "description": "A part ringing whoever controls the station (TKL98), while the station is\nremote-controlled. The station forwards it in route.state until the controller answers\nwith part.ring_answer (#36).",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delens namn, som rutan säger det.",
+          "title": "Part Name"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "När delen började ringa.",
+          "title": "Since"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRing",
+      "type": "object"
+    },
+    "ReadyToSend": {
+      "additionalProperties": true,
+      "description": "FR51: a train ready to send, as the clearer's list shows it, in the plan's order: before\nthe first with a later planned departure, and where the controller or the clearer moved it.",
+      "properties": {
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Part"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delen som anmälde tåget.",
+          "title": "Part Name"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Spåret tåget står på.",
+          "title": "Track"
+        },
+        "moved": {
+          "default": false,
+          "description": "Flyttat i listan, inte i planens ordning.",
+          "title": "Moved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "train_number"
+      ],
+      "title": "ReadyToSend",
+      "type": "object"
+    },
+    "RouteState": {
+      "additionalProperties": true,
+      "description": "route.state: the station at the overview level, whole each time it changes (FR13). The\ncatalogue routes it holds locked and who locked them, those the station or an automat laid\ntoo; the automats that are on; the local areas; and at level 3 the occupied tracks. The parts'\nrequests and the ready list travel here when a station with parts is remote-controlled\n(DRIFT-40).",
+      "properties": {
+        "locked": {
+          "items": {
+            "$ref": "#/$defs/LockedRoute"
+          },
+          "title": "Locked",
+          "type": "array"
+        },
+        "automats": {
+          "items": {
+            "$ref": "#/$defs/AutomatOn"
+          },
+          "title": "Automats",
+          "type": "array"
+        },
+        "local_areas": {
+          "items": {
+            "$ref": "#/$defs/LocalArea"
+          },
+          "title": "Local Areas",
+          "type": "array"
+        },
+        "occupied": {
+          "description": "Belagda stationsspår enligt detekteringen, bara från en station på nivå 3.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Occupied",
+          "type": "array"
+        },
+        "unseen": {
+          "description": "Stationsspår där ställverket inte kan se ett tåg komma in: alla utan detektering, och på nivå 3 de vars spårledningar saknar givare. Där räknas förarens Framme som ankomst när stationen fjärrstyrs (beslut 22 november).",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Unseen",
+          "type": "array"
+        },
+        "part_requests": {
+          "description": "Delarnas begäran, när stationen fjärrstyrs (FR50).",
+          "items": {
+            "$ref": "#/$defs/PartRequest"
+          },
+          "title": "Part Requests",
+          "type": "array"
+        },
+        "rings": {
+          "description": "Delar som ringer den som fjärrstyr, den äldsta först (TKL98, #36).",
+          "items": {
+            "$ref": "#/$defs/PartRing"
+          },
+          "title": "Rings",
+          "type": "array"
+        },
+        "ready_to_send": {
+          "description": "Tåg som är klara att skicka, i avgångstidens ordning (FR51).",
+          "items": {
+            "$ref": "#/$defs/ReadyToSend"
+          },
+          "title": "Ready To Send",
+          "type": "array"
+        },
+        "answered": {
+          "description": "Svaren från den som fjärrstyr som stationen har gjort, med Hubbens nummer ur RemoteHere, så länge Hubben har dem kvar (#36 del d).",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Answered",
+          "type": "array"
+        }
+      },
+      "title": "RouteState",
+      "type": "object"
+    },
+    "LocalReleaseSet": {
+      "additionalProperties": true,
+      "description": "A local area asked for, given or refused, or ended (TKL44, TKL48). asked: the request,\nanswer or end came over the protocol (#36 del b), and the station switches it when it can;\nwithout, it is what the station's route.state showed.",
+      "properties": {
+        "code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "given": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vid svaret: gavs eller nekades.",
+          "title": "Given"
+        },
+        "all_day": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vid begäran: hela dagen.",
+          "title": "All Day"
+        },
+        "asked": {
+          "default": false,
+          "description": "Över protokollet, inte ur stationens läge.",
+          "title": "Asked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "LocalReleaseSet",
+      "type": "object"
+    },
+    "AutomatSet": {
+      "additionalProperties": true,
+      "description": "A station automat switched on or off, by someone or by itself (FR25, FR29). asked: whoever\ncontrols the station decided it with automat.set (#36 del b), and the station switches it;\nwithout, it is what the station's route.state showed.",
+      "properties": {
+        "code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "on": {
+          "title": "On",
+          "type": "boolean"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RouteBy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vem som kopplade in den; tomt när det inte syns i läget."
+        },
+        "asked": {
+          "default": false,
+          "description": "Med automat.set, inte ur stationens läge.",
+          "title": "Asked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "on"
+      ],
+      "title": "AutomatSet",
+      "type": "object"
+    },
+    "PartRequested": {
+      "additionalProperties": true,
+      "description": "A part's request the station forwarded in route.state, while it is remote-controlled\n(FR50). For Logg; the request itself is in the station's route.state.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "part",
+        "request_id",
+        "text"
+      ],
+      "title": "PartRequested",
+      "type": "object"
+    },
+    "PartAnswered": {
+      "additionalProperties": true,
+      "description": "Whoever controls the station approved or refused a part's request (part.answer, FR50).\nKept for the station until its route.state shows it done.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "approve": {
+          "title": "Approve",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "part",
+        "request_id",
+        "approve"
+      ],
+      "title": "PartAnswered",
+      "type": "object"
+    },
+    "PartRinging": {
+      "additionalProperties": true,
+      "description": "A part's ring the station forwarded in route.state, while it is remote-controlled\n(TKL98). For Logg; the ring itself is in the station's route.state.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        },
+        "part_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Part Name"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRinging",
+      "type": "object"
+    },
+    "PartRingAnswered": {
+      "additionalProperties": true,
+      "description": "Whoever controls the station answered a part's ring (part.ring_answer, TKL98). Kept for\nthe station until its route.state shows the part is no longer ringing.",
+      "properties": {
+        "part": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Part",
+          "type": "string"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "PartRingAnswered",
+      "type": "object"
+    },
+    "ReadyChanged": {
+      "additionalProperties": true,
+      "description": "Whoever controls the station moved a train in the list Klara att skicka, or marked it\nSkickat (ready.move, ready.sent, FR51). Kept for the station until its route.state shows it\ndone.",
+      "properties": {
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Den nya platsen; inget vid Skickat.",
+          "title": "To"
+        }
+      },
+      "required": [
+        "train_number"
+      ],
+      "title": "ReadyChanged",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "properties": {
+    "protocol": {
+      "const": "trainmeet.drift/1",
+      "default": "trainmeet.drift/1",
+      "title": "Protocol",
+      "type": "string"
+    },
+    "seq": {
+      "description": "Händelsens nummer i den körande träffen.",
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "epoch": {
+      "description": "Ledarens epok; högre epok vinner.",
+      "minimum": 0,
+      "title": "Epoch",
+      "type": "integer"
+    },
+    "meet_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Meet Id",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "game_day": {
+      "minimum": 1,
+      "title": "Game Day",
+      "type": "integer"
+    },
+    "model_time": {
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "title": "Model Time",
+      "type": "string"
+    },
+    "wall_time": {
+      "format": "date-time",
+      "title": "Wall Time",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/EventKind"
+    },
+    "actor": {
+      "$ref": "#/$defs/Actor"
+    },
+    "message_id": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Kommandots id, för spårbarhet.",
+      "title": "Message Id"
+    },
+    "place": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Place"
+    },
+    "train": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Train"
+    },
+    "call": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Call"
+    },
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    }
+  },
+  "required": [
+    "seq",
+    "epoch",
+    "meet_id",
+    "version",
+    "game_day",
+    "model_time",
+    "wall_time",
+    "kind",
+    "actor"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "meet.started",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/MeetStarted"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "leader.taken",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LeaderTaken"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clock.started",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClockChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clock.stopped",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClockChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clock.speed",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClockChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clock.jump",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TimeJumped"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clock.jump_undone",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TimeJumpUndone"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "day.changed",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DayChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "day.settings",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DaySettings"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.phone",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PhoneChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "transition.begun",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Transition"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "transition.done",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Transition"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "version.switched",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/VersionSwitch"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "version.waiting",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/VersionSwitch"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "change.made",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ChangeMade"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "change.applied",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ChangeRef"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "change.dropped",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ChangeRef"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clearance.requested",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClearanceRequested"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clearance.answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClearanceAnswered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clearance.cancelled",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClearanceRef"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clearance.reminded",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClearanceReminded"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.departed",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClearanceRef"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.arrived",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TrainArrived"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.moved_here",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TrainMovedHere"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.set_aside",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TrainSetAside"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.track_changed",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TrackChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.positioned",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/FlagSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "train.crew_ready",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/FlagSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "clearance.invalidated",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ClearanceRef"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "line.available",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LineAvailableSent"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "line.acknowledged",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LineAcknowledged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "signal.exit",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ExitSignalSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "section.occupancy",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/SectionOccupied"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.manned",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PlaceManned"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.left",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PlaceLeft"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.taken_back",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PlaceTakenBack"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "automation.set",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/AutomationSettings"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "service.claimed",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ServiceClaimed"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "service.released",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ServiceReleased"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "service.alarm_cleared",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/AlarmCleared"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "driver.checked_in",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DriverCheckedIn"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "driver.message",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DriverMessageSent"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "driver.arrived",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DriverArrived"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "driver.settings",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DriverSettings"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "paper.created",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PaperCreated"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "paper.approved",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PaperApproved"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "paper.rejected",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PaperRejected"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.offered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PlaceOffered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.offer_answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/OfferAnswered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "place.remote",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PlaceRemote"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "route.requested",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RouteRequested"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "route.answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RouteAnswered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "route.cancelled",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RouteRef"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "route.released",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RouteReleased"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "route.state",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RouteState"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "local_release.requested",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LocalReleaseSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "local_release.answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LocalReleaseSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "local_release.ended",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LocalReleaseSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "automat.set",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/AutomatSet"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "part.requested",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PartRequested"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "part.answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PartAnswered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "part.ringing",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PartRinging"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "part.ring_answered",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PartRingAnswered"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "ready.moved",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ReadyChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "ready.sent",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ReadyChanged"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "not": {
+            "enum": [
+              "meet.started",
+              "leader.taken",
+              "clock.started",
+              "clock.stopped",
+              "clock.speed",
+              "clock.jump",
+              "clock.jump_undone",
+              "day.changed",
+              "day.settings",
+              "place.phone",
+              "transition.begun",
+              "transition.done",
+              "version.switched",
+              "version.waiting",
+              "change.made",
+              "change.applied",
+              "change.dropped",
+              "clearance.requested",
+              "clearance.answered",
+              "clearance.cancelled",
+              "clearance.reminded",
+              "train.departed",
+              "train.arrived",
+              "train.moved_here",
+              "train.set_aside",
+              "train.track_changed",
+              "train.positioned",
+              "train.crew_ready",
+              "clearance.invalidated",
+              "line.available",
+              "line.acknowledged",
+              "signal.exit",
+              "section.occupancy",
+              "place.manned",
+              "place.left",
+              "place.taken_back",
+              "automation.set",
+              "service.claimed",
+              "service.released",
+              "service.alarm_cleared",
+              "driver.checked_in",
+              "driver.message",
+              "driver.arrived",
+              "driver.settings",
+              "paper.created",
+              "paper.approved",
+              "paper.rejected",
+              "place.offered",
+              "place.offer_answered",
+              "place.remote",
+              "route.requested",
+              "route.answered",
+              "route.cancelled",
+              "route.released",
+              "route.state",
+              "local_release.requested",
+              "local_release.answered",
+              "local_release.ended",
+              "automat.set",
+              "part.requested",
+              "part.answered",
+              "part.ringing",
+              "part.ring_answered",
+              "ready.moved",
+              "ready.sent"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "clearance.requested"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "call": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ]
+      }
+    }
+  ]
+}

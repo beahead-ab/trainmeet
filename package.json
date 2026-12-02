@@ -1,0 +1,27 @@
+{
+  "name": "trainmeet-apps",
+  "private": true,
+  "description": "TrainMeet's web apps (TypeScript, React and Vite): the design system and the apps.",
+  "license": "AGPL-3.0-only",
+  "workspaces": [
+    "apps/design",
+    "apps/hubben",
+    "apps/catalog",
+    "apps/cad",
+    "apps/id",
+    "apps/skarmar",
+    "apps/tmbox-webb",
+    "apps/trafikledning",
+    "apps/planering",
+    "apps/tkl",
+    "apps/lokforaren"
+  ],
+  "scripts": {
+    "check": "npm run check --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

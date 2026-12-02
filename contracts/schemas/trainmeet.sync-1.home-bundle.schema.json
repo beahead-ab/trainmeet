@@ -1,0 +1,4197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.home-bundle.schema.json",
+  "title": "trainmeet.sync-1.home-bundle",
+  "$defs": {
+    "About": {
+      "additionalProperties": true,
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instructions"
+        },
+        "program": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Träffens program, som fasta tider.",
+          "title": "Program"
+        }
+      },
+      "title": "About",
+      "type": "object"
+    },
+    "Alternative": {
+      "additionalProperties": true,
+      "properties": {
+        "value": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "origins": {
+          "items": {
+            "$ref": "#/$defs/Origin"
+          },
+          "title": "Origins",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "title": "Alternative",
+      "type": "object"
+    },
+    "AssemblyLayout": {
+      "additionalProperties": true,
+      "description": "CAD:s anläggning som underlag (K4, CAD-11), as Integrationer read it.",
+      "properties": {
+        "source": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "assembly": {
+          "format": "uuid",
+          "title": "Assembly",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "scale": {
+          "description": "Skalan: H0, N eller 0.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Scale",
+          "type": "string"
+        },
+        "ratio": {
+          "description": "Skalans förhållande: 87 för H0.",
+          "exclusiveMinimum": 0,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "places": {
+          "items": {
+            "$ref": "#/$defs/AssemblyPlace"
+          },
+          "title": "Places",
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/AssemblyLink"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "through": {
+          "items": {
+            "$ref": "#/$defs/AssemblyThrough"
+          },
+          "title": "Through",
+          "type": "array"
+        },
+        "modules": {
+          "default": 0,
+          "description": "Modulerna i anläggningen.",
+          "minimum": 0,
+          "title": "Modules",
+          "type": "integer"
+        },
+        "problems": {
+          "description": "Det CAD:s kontroll fann.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Problems",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "assembly",
+        "name",
+        "revision",
+        "scale",
+        "ratio"
+      ],
+      "title": "AssemblyLayout",
+      "type": "object"
+    },
+    "AssemblyLink": {
+      "additionalProperties": true,
+      "description": "The tracks between two places of the assembly through modules without switches, with\ntheir length along the track.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "a": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "A",
+          "type": "string"
+        },
+        "b": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "B",
+          "type": "string"
+        },
+        "length": {
+          "description": "Längs spåret i modellen, i mm; medel över spåren.",
+          "minimum": 0,
+          "title": "Length",
+          "type": "number"
+        },
+        "tracks": {
+          "description": "Spår bredvid varandra.",
+          "minimum": 1,
+          "title": "Tracks",
+          "type": "integer"
+        },
+        "modules": {
+          "description": "Modulerna emellan, i ordning.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Modules",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "a",
+        "b",
+        "length",
+        "tracks"
+      ],
+      "title": "AssemblyLink",
+      "type": "object"
+    },
+    "AssemblyPlace": {
+      "additionalProperties": true,
+      "description": "A place in the assembly: modules joined to each other that have a switch or are used by a\nstation in TKL (Används i).",
+      "properties": {
+        "id": {
+          "description": "Fast så länge platsens första modul är densamma.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Stationens namn, eller modulernas.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "stations": {
+          "description": "Stationerna i TKL som använder modulerna.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Stations",
+          "type": "array"
+        },
+        "station_ids": {
+          "description": "Samma stationer, med TKL:s egna id:n.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Station Ids",
+          "type": "array"
+        },
+        "modules": {
+          "description": "Modulerna, M-001 Namn.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Modules",
+          "type": "array"
+        },
+        "at": {
+          "$ref": "#/$defs/MapPoint",
+          "description": "Platsens mitt i anläggningen, i mm."
+        },
+        "switches": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Switches",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "modules",
+        "at"
+      ],
+      "title": "AssemblyPlace",
+      "type": "object"
+    },
+    "AssemblyThrough": {
+      "additionalProperties": true,
+      "description": "Through a place, from one link to another: the shortest way along its tracks.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "a": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "A",
+          "type": "string"
+        },
+        "b": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "B",
+          "type": "string"
+        },
+        "length": {
+          "description": "I modellen, i mm.",
+          "minimum": 0,
+          "title": "Length",
+          "type": "number"
+        }
+      },
+      "required": [
+        "place",
+        "a",
+        "b",
+        "length"
+      ],
+      "title": "AssemblyThrough",
+      "type": "object"
+    },
+    "Attachment": {
+      "additionalProperties": true,
+      "description": "A file the package carries, beside the package, with its own checksum.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AttachmentKind"
+        },
+        "filename": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "media_type": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Media Type",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "filename",
+        "media_type",
+        "size",
+        "sha256"
+      ],
+      "title": "Attachment",
+      "type": "object"
+    },
+    "AttachmentKind": {
+      "enum": [
+        "clock_face",
+        "sketch",
+        "overview",
+        "instructions",
+        "other"
+      ],
+      "title": "AttachmentKind",
+      "type": "string"
+    },
+    "Automat": {
+      "additionalProperties": true,
+      "description": "A station automat in the station's own interlocking (FR24). Switched on and off by whoever\ncontrols the station: on the spot when manned, from the remote picture when remote-controlled\n(FR25).",
+      "properties": {
+        "code": {
+          "description": "Koden vid stationsnamnet, till exempel A3, AU21 eller L01. Flera av samma slag skiljs åt med infartssignalens nummer (FR40).",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AutomatKind"
+        },
+        "default": {
+          "type": "boolean",
+          "default": false,
+          "description": "Förvald: stationen kopplar in den själv efter 90 sekunder utan kontakt med den som fjärrstyr (FR29).",
+          "title": "Default"
+        }
+      },
+      "required": [
+        "code",
+        "kind"
+      ],
+      "title": "Automat",
+      "type": "object"
+    },
+    "AutomatKind": {
+      "description": "The station automats (FR24, FR39), as in interlockings 85 and 95.",
+      "enum": [
+        "a1",
+        "a2",
+        "a3",
+        "an",
+        "au",
+        "local_release"
+      ],
+      "title": "AutomatKind",
+      "type": "string"
+    },
+    "BoxSide": {
+      "additionalProperties": true,
+      "properties": {
+        "side": {
+          "$ref": "#/$defs/Side"
+        },
+        "label": {
+          "description": "Det boxen visar för sidan, till exempel Väster.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "side",
+        "label"
+      ],
+      "title": "BoxSide",
+      "type": "object"
+    },
+    "Call": {
+      "additionalProperties": true,
+      "description": "Tågbesök: what Drift keeps track of. A train number alone is never a key (A1).",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planens spårnamn.",
+          "title": "Track"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "day_offset": {
+          "default": 0,
+          "description": "Speldygn efter tågets första.",
+          "maximum": 7,
+          "minimum": 0,
+          "title": "Day Offset",
+          "type": "integer"
+        },
+        "stops": {
+          "default": true,
+          "description": "Falskt för ej uppehåll.",
+          "title": "Stops",
+          "type": "boolean"
+        },
+        "exchange": {
+          "default": true,
+          "description": "Falskt för uppehåll utan utbyte: tåget står men lastar inte.",
+          "title": "Exchange",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "id",
+        "place"
+      ],
+      "title": "Call",
+      "type": "object"
+    },
+    "CallChange": {
+      "additionalProperties": true,
+      "description": "One field of a tågbesök in the draft (PLAN-01): its arrival, its departure or its track.\nEmpty clears it.",
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "field": {
+          "enum": [
+            "arrival",
+            "departure",
+            "track"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "call",
+        "field"
+      ],
+      "title": "CallChange",
+      "type": "object"
+    },
+    "CallTime": {
+      "additionalProperties": true,
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "title": "CallTime",
+      "type": "object"
+    },
+    "CancelTrain": {
+      "additionalProperties": true,
+      "description": "Ställ in tåg: the train does not run.",
+      "properties": {
+        "kind": {
+          "const": "cancel",
+          "default": "cancel",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        }
+      },
+      "required": [
+        "train"
+      ],
+      "title": "CancelTrain",
+      "type": "object"
+    },
+    "Certainty": {
+      "description": "Säkerhet per faktum (import 6).",
+      "enum": [
+        "sure",
+        "likely",
+        "unsure",
+        "confirmed"
+      ],
+      "title": "Certainty",
+      "type": "string"
+    },
+    "ChangeDays": {
+      "additionalProperties": true,
+      "description": "Ändrade trafikdagar för ett tåg.",
+      "properties": {
+        "kind": {
+          "const": "days",
+          "default": "days",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        }
+      },
+      "required": [
+        "train",
+        "days"
+      ],
+      "title": "ChangeDays",
+      "type": "object"
+    },
+    "ChangeNumber": {
+      "additionalProperties": true,
+      "description": "Byte av tågnummer: the same train, a new number.",
+      "properties": {
+        "kind": {
+          "const": "number",
+          "default": "number",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        }
+      },
+      "required": [
+        "train",
+        "number"
+      ],
+      "title": "ChangeNumber",
+      "type": "object"
+    },
+    "ChangePlace": {
+      "additionalProperties": true,
+      "description": "Ändrade driftplatser och sträckor: a section closed or opened, or its clearance mode;\nor a place unmanned, left to the automation, or manned again.",
+      "properties": {
+        "kind": {
+          "const": "place",
+          "default": "place",
+          "title": "Kind",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "closed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Closed"
+        },
+        "clearance_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClearanceMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place"
+        },
+        "place_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "manned",
+                "unmanned"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place Kind"
+        }
+      },
+      "title": "ChangePlace",
+      "type": "object"
+    },
+    "ChangeSectionTracks": {
+      "additionalProperties": true,
+      "description": "Enkel eller dubbel sträcka.",
+      "properties": {
+        "kind": {
+          "const": "tracks",
+          "default": "tracks",
+          "title": "Kind",
+          "type": "string"
+        },
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackKind"
+        }
+      },
+      "required": [
+        "section",
+        "tracks"
+      ],
+      "title": "ChangeSectionTracks",
+      "type": "object"
+    },
+    "ChangeTimes": {
+      "additionalProperties": true,
+      "description": "Ändrade tider (tåg och möten): the whole train, or from a call on, moved some minutes;\nor new times for some calls.",
+      "properties": {
+        "kind": {
+          "const": "times",
+          "default": "times",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 0,
+          "description": "Minuter senare, eller tidigare.",
+          "maximum": 720,
+          "minimum": -720,
+          "title": "Minutes",
+          "type": "integer"
+        },
+        "from_call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flytta från avgången här; tomt betyder hela tåget.",
+          "title": "From Call"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/CallTime"
+          },
+          "maxItems": 100,
+          "title": "Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "train"
+      ],
+      "title": "ChangeTimes",
+      "type": "object"
+    },
+    "ChangeTrack": {
+      "additionalProperties": true,
+      "description": "Ändrat planerat spår: another track for a call.",
+      "properties": {
+        "kind": {
+          "const": "track",
+          "default": "track",
+          "title": "Kind",
+          "type": "string"
+        },
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call",
+        "track"
+      ],
+      "title": "ChangeTrack",
+      "type": "object"
+    },
+    "ClearanceMode": {
+      "description": "Klareringsläge. Requested: the receiving place answers. Direct: Drift answers at once\nif the section is free. The meet has one; a section may have the other (decided 1 Nov).",
+      "enum": [
+        "requested",
+        "direct"
+      ],
+      "title": "ClearanceMode",
+      "type": "string"
+    },
+    "Clock": {
+      "additionalProperties": true,
+      "properties": {
+        "start_time": {
+          "description": "Modelltiden när klockan startar.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "Start Time",
+          "type": "string"
+        },
+        "speed": {
+          "default": 1.0,
+          "description": "Modellminuter per minut.",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Speed",
+          "type": "number"
+        },
+        "styles": {
+          "description": "Klockans stilar: analog, digital eller custom:<urtavlans id>.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Styles",
+          "type": "array"
+        },
+        "stop_reasons": {
+          "description": "Stoppskälen.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Stop Reasons",
+          "type": "array"
+        },
+        "faces": {
+          "description": "Urtavlorna, som bilagor (F13).",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Faces",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start_time"
+      ],
+      "title": "Clock",
+      "type": "object"
+    },
+    "ClockChange": {
+      "additionalProperties": true,
+      "description": "En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).\n\nadd lägger in klockpaketet som bilaga. remove tar bort det och ställer tillbaka\nanalog om den stilen visades. style väljer analog eller custom:<id>.",
+      "properties": {
+        "clock": {
+          "enum": [
+            "add",
+            "remove",
+            "style"
+          ],
+          "title": "Clock",
+          "type": "string"
+        },
+        "face": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face"
+        },
+        "attachment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Klockpaketet, sparat bredvid paketet med sin kontrollsumma."
+        },
+        "style": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "analog eller custom:<urtavlans id>.",
+          "title": "Style"
+        }
+      },
+      "required": [
+        "clock"
+      ],
+      "title": "ClockChange",
+      "type": "object"
+    },
+    "ConfirmChange": {
+      "additionalProperties": true,
+      "description": "Bekräfta (IMPORT-04, PLAN-02): the planner approves what a source gave, as it is. An\nosäker or trolig fact becomes bekräftad, which counts as säker.",
+      "properties": {
+        "confirm": {
+          "description": "Faktumets ref, till exempel section:s-gdo-r.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Confirm",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confirm"
+      ],
+      "title": "ConfirmChange",
+      "type": "object"
+    },
+    "CoupledStation": {
+      "additionalProperties": true,
+      "description": "A station coupled to the place in advance: its outside pinned to a version (H28).",
+      "properties": {
+        "station_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "version": {
+          "description": "Versionen av stationspaketet som gäller.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "outside": {
+          "$ref": "#/$defs/StationOutside"
+        },
+        "track_map": {
+          "additionalProperties": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "description": "Planens spårnamn → stationens spår-id.",
+          "propertyNames": {
+            "maxLength": 500,
+            "minLength": 1
+          },
+          "title": "Track Map",
+          "type": "object"
+        },
+        "exit_map": {
+          "description": "Sträckans id → stationens utfart (H26).",
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            }
+          },
+          "title": "Exit Map",
+          "type": "object"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delen av stationen som driftplatsen är, med delens id i utsidan (PLAN-34). Tomt för stationens egen driftplats.",
+          "title": "Part"
+        }
+      },
+      "required": [
+        "station_id",
+        "version",
+        "outside"
+      ],
+      "title": "CoupledStation",
+      "type": "object"
+    },
+    "DefaultTrack": {
+      "additionalProperties": true,
+      "description": "Standard track per train type and direction at a place (B4).",
+      "properties": {
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "train_type": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt betyder alla tågslag.",
+          "title": "Train Type"
+        },
+        "towards": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt betyder båda riktningarna."
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "title": "DefaultTrack",
+      "type": "object"
+    },
+    "Display": {
+      "additionalProperties": true,
+      "properties": {
+        "graph_order": {
+          "description": "Platserna i grafen.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Graph Order",
+          "type": "array"
+        },
+        "graph_pages": {
+          "items": {
+            "$ref": "#/$defs/GraphPage"
+          },
+          "title": "Graph Pages",
+          "type": "array"
+        },
+        "reference_layout": {
+          "description": "Kartans lägen: där arrangörens karta har driftplatserna (PLAN-26, H69). Styr bara ritningen av banan; en plats utan läge ritas efter sträckorna.",
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "$ref": "#/$defs/MapPoint"
+            }
+          },
+          "title": "Reference Layout",
+          "type": "object"
+        }
+      },
+      "title": "Display",
+      "type": "object"
+    },
+    "Draft": {
+      "additionalProperties": true,
+      "description": "Utkastet: what Planering works on until it is published as a version.",
+      "properties": {
+        "format": {
+          "const": "trainmeet.planning/1",
+          "default": "trainmeet.planning/1",
+          "title": "Format",
+          "type": "string"
+        },
+        "meet": {
+          "$ref": "#/$defs/Meet"
+        },
+        "revision": {
+          "default": 0,
+          "description": "Räknas upp varje gång utkastet sparas (PLAN-38).",
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeetPackage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt tills underlag finns."
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "rulebook": {
+          "$ref": "#/$defs/Rulebook"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "changes": {
+          "description": "Planerarens ändringar, i ordning. De gäller även när underlaget läses om.",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ClockChange"
+              },
+              {
+                "$ref": "#/$defs/PlaceChange"
+              },
+              {
+                "$ref": "#/$defs/SectionTracksChange"
+              },
+              {
+                "$ref": "#/$defs/SectionChange"
+              },
+              {
+                "$ref": "#/$defs/CallChange"
+              },
+              {
+                "$ref": "#/$defs/TrainChange"
+              },
+              {
+                "$ref": "#/$defs/TrainDaysChange"
+              },
+              {
+                "$ref": "#/$defs/ConfirmChange"
+              },
+              {
+                "$ref": "#/$defs/StationChange"
+              },
+              {
+                "$ref": "#/$defs/InstructionsChange"
+              },
+              {
+                "$ref": "#/$defs/RemoteAreaChange"
+              }
+            ]
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "taken": {
+          "description": "Förslagen från Drift som tagits med, i ordning.",
+          "items": {
+            "$ref": "#/$defs/TakenChange"
+          },
+          "title": "Taken",
+          "type": "array"
+        },
+        "let_stand": {
+          "description": "Låt stå i rimlighetskontrollen: avvikelsen och fingeravtrycket (PLAN-36).",
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "type": "string"
+            }
+          },
+          "title": "Let Stand",
+          "type": "object"
+        },
+        "double_track_declined": {
+          "description": "Nej på dubbelspårsfrågan: sträckan och fingeravtrycket av tågen på den.",
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "type": "string"
+            }
+          },
+          "title": "Double Track Declined",
+          "type": "object"
+        },
+        "stations": {
+          "description": "Stationernas utsidor bland underlagen (IMPORT-10).",
+          "items": {
+            "$ref": "#/$defs/StationVersion"
+          },
+          "title": "Stations",
+          "type": "array"
+        },
+        "assembly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssemblyLayout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "CAD:s anläggning bland underlagen (CAD-11, K4)."
+        },
+        "lengths": {
+          "description": "Sträckornas längder ur anläggningen (CAD-11).",
+          "items": {
+            "$ref": "#/$defs/SectionLength"
+          },
+          "title": "Lengths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "meet"
+      ],
+      "title": "Draft",
+      "type": "object"
+    },
+    "DriverLevel": {
+      "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+      "enum": [
+        "easy",
+        "medium",
+        "experienced"
+      ],
+      "title": "DriverLevel",
+      "type": "string"
+    },
+    "Duty": {
+      "additionalProperties": true,
+      "description": "Köruppdrag. Stored from the start (F23); Lokföraren uses them from step 7. The name is\nthe number on the paper's front (LOK-19).",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "legs": {
+          "items": {
+            "$ref": "#/$defs/DutyLeg"
+          },
+          "title": "Legs",
+          "type": "array"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DriverLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32)."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Duty",
+      "type": "object"
+    },
+    "DutyLeg": {
+      "additionalProperties": true,
+      "properties": {
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "from_call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "From Call",
+          "type": "string"
+        },
+        "to_call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To Call",
+          "type": "string"
+        }
+      },
+      "required": [
+        "train",
+        "from_call",
+        "to_call"
+      ],
+      "title": "DutyLeg",
+      "type": "object"
+    },
+    "Exit": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "description": "Utfartens fasta id. Kopplas till en sträcka per träff (H26).",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "side": {
+          "$ref": "#/$defs/Side",
+          "description": "Vilken sida utfarten ligger på."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Till exempel Mot Norrby.",
+          "title": "Name"
+        },
+        "tracks": {
+          "description": "Stationsspåren som når utfarten, vid gränsen.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Tracks",
+          "type": "array"
+        },
+        "signals": {
+          "description": "Signalerna vid gränsen, med sina namn.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Signals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "side"
+      ],
+      "title": "Exit",
+      "type": "object"
+    },
+    "ExtraCall": {
+      "additionalProperties": true,
+      "description": "Ett tågbesök i ett tåg efter pappret, som det står på pappret (LOK-13). En tid som inte\ngick att läsa är tom.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        },
+        "stops": {
+          "default": true,
+          "title": "Stops",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "place"
+      ],
+      "title": "ExtraCall",
+      "type": "object"
+    },
+    "ExtraTrain": {
+      "additionalProperties": true,
+      "description": "Extratåg (H12): a copy of a train with a new number and time, or from–to with a\ndeparture time, where Drift fills in the places between. A service run after the paper\nbecomes one when Trafikledningen approves it (LOK-13): with the paper's own calls, and the\npaper it came from, which marks it Efter pappret wherever it shows.",
+      "properties": {
+        "kind": {
+          "const": "extra",
+          "default": "extra",
+          "title": "Kind",
+          "type": "string"
+        },
+        "number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        },
+        "departure": {
+          "description": "Avgången från första driftplatsen.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "Departure",
+          "type": "string"
+        },
+        "copy_of": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tåget som kopieras.",
+          "title": "Copy Of"
+        },
+        "from_place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Place"
+        },
+        "to_place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Place"
+        },
+        "days": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Weekday"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trafikdagarna; tomt betyder kopians dagar, eller alla.",
+          "title": "Days"
+        },
+        "calls": {
+          "description": "Tågbesöken som de står på pappret, för ett tåg efter pappret (LOK-13). Drift fyller då inte i något; departure är den första tiden.",
+          "items": {
+            "$ref": "#/$defs/ExtraCall"
+          },
+          "maxItems": 200,
+          "title": "Calls",
+          "type": "array"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tjänsten efter pappret som tåget kommer från: märkt Efter pappret (LOK-13).",
+          "title": "Paper"
+        }
+      },
+      "required": [
+        "number",
+        "departure"
+      ],
+      "title": "ExtraTrain",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": true,
+      "description": "What the draft knows about one thing, where it comes from and how sure it is.",
+      "properties": {
+        "ref": {
+          "description": "Vad det gäller: place:p5, section:d16, train:t27, call:c161, eller ett fält som place:p5.phone.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "certainty": {
+          "$ref": "#/$defs/Certainty"
+        },
+        "origins": {
+          "items": {
+            "$ref": "#/$defs/Origin"
+          },
+          "minItems": 1,
+          "title": "Origins",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hur en regel bestämde värdet.",
+          "title": "Note"
+        }
+      },
+      "required": [
+        "ref",
+        "certainty",
+        "origins"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": true,
+      "description": "From the traffic check (Planering): shown, but does not stop publishing.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "code",
+        "message"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "GraphPage": {
+      "additionalProperties": true,
+      "description": "Grafens linje: one sheet of the train graph, the places in order along it.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "places": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Places",
+          "type": "array"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Linjens nummer i planen.",
+          "title": "Number"
+        },
+        "distances": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Avståndet från första platsen, en per plats och i ordning. Tomt: grafen använder den typiska gångtiden.",
+          "title": "Distances"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "places"
+      ],
+      "title": "GraphPage",
+      "type": "object"
+    },
+    "ImportReport": {
+      "additionalProperties": true,
+      "description": "Importrapporten: the level, what the source gave, what rules decided, what was left out.",
+      "properties": {
+        "source": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "level": {
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Level",
+          "type": "integer"
+        },
+        "places": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/PlaceKind"
+          },
+          "title": "Places",
+          "type": "object"
+        },
+        "sections": {
+          "default": 0,
+          "title": "Sections",
+          "type": "integer"
+        },
+        "parts": {
+          "default": 0,
+          "title": "Parts",
+          "type": "integer"
+        },
+        "trains": {
+          "default": 0,
+          "title": "Trains",
+          "type": "integer"
+        },
+        "calls": {
+          "default": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "duties": {
+          "default": 0,
+          "title": "Duties",
+          "type": "integer"
+        },
+        "turns": {
+          "default": 0,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "shunting": {
+          "default": 0,
+          "title": "Shunting",
+          "type": "integer"
+        },
+        "train_types": {
+          "default": 0,
+          "title": "Train Types",
+          "type": "integer"
+        },
+        "notes": {
+          "description": "Vad reglerna bestämde, i klartext.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "left_out": {
+          "description": "Det som inte lästes in, och varför.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Left Out",
+          "type": "array"
+        },
+        "verdicts": {
+          "description": "Stationslistorna prövade mot planeringsfilen, en dom per lista (IMPORT-27).",
+          "items": {
+            "$ref": "#/$defs/ListVerdict"
+          },
+          "title": "Verdicts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "level"
+      ],
+      "title": "ImportReport",
+      "type": "object"
+    },
+    "InstructionsChange": {
+      "additionalProperties": true,
+      "description": "De allmänna instruktionerna som köruppdragen hänvisar till (PLAN-40, LOK-34, LF21): en\ntext per språk, eller en PDF. De står i träffpaketet, texten i about och PDF:en som bilaga,\noch följer med nästa version till Drift och Lokföraren. Tomt tar bort.",
+      "properties": {
+        "instructions": {
+          "enum": [
+            "text",
+            "pdf"
+          ],
+          "title": "Instructions",
+          "type": "string"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "sv",
+          "description": "Textens språk."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "pdf": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "PDF:en, sparad bredvid paketet med sin kontrollsumma."
+        }
+      },
+      "required": [
+        "instructions"
+      ],
+      "title": "InstructionsChange",
+      "type": "object"
+    },
+    "Language": {
+      "enum": [
+        "sv",
+        "en",
+        "da",
+        "nb",
+        "de"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "ListVerdict": {
+      "additionalProperties": true,
+      "description": "Domen för en stationslista mot planeringsfilen (IMPORT-27): rad för rad.",
+      "properties": {
+        "document": {
+          "description": "Listans fil, till exempel Lek Lekby.odt.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Document",
+          "type": "string"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Driftplatsen listan gäller, i planen.",
+          "title": "Place"
+        },
+        "rows": {
+          "description": "Listans rader, ett uppehåll på två rader räknat en gång.",
+          "minimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "agreeing": {
+          "description": "Rader som stämmer med planen.",
+          "minimum": 0,
+          "title": "Agreeing",
+          "type": "integer"
+        },
+        "differences": {
+          "description": "Det som skiljer, i klartext.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Differences",
+          "type": "array"
+        }
+      },
+      "required": [
+        "document",
+        "rows",
+        "agreeing"
+      ],
+      "title": "ListVerdict",
+      "type": "object"
+    },
+    "MapPoint": {
+      "additionalProperties": true,
+      "description": "Where the organiser's map has a place, in the map's own units (PLAN-26).",
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "MapPoint",
+      "type": "object"
+    },
+    "Meet": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "country": {
+          "default": "se",
+          "enum": [
+            "se",
+            "dk",
+            "no",
+            "de"
+          ],
+          "title": "Country",
+          "type": "string"
+        },
+        "timezone": {
+          "default": "Europe/Stockholm",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Timezone",
+          "type": "string"
+        },
+        "first_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Date"
+        },
+        "last_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Date"
+        },
+        "traffic_week": {
+          "$ref": "#/$defs/TrafficWeek"
+        },
+        "clearance_mode": {
+          "$ref": "#/$defs/ClearanceMode",
+          "default": "requested"
+        },
+        "id_meet": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Träffen i TrainMeet ID som träffen hör till (ID10, #78). Rollerna på träffen, Arrangör och Trafikledare, kommer därifrån.",
+          "title": "Id Meet"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "description": "Inställningarna i paketet (en av tre högar, T3). Fylls på när de byggs.",
+          "title": "Settings",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Meet",
+      "type": "object"
+    },
+    "MeetPackage": {
+      "additionalProperties": true,
+      "properties": {
+        "format": {
+          "const": "trainmeet.meet/1",
+          "default": "trainmeet.meet/1",
+          "title": "Format",
+          "type": "string"
+        },
+        "requires_hub": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "pattern": "^\\d+\\.\\d+\\.\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lägsta Hubbversion som kan köra paketet (GRUND-18). Tomt: alla.",
+          "title": "Requires Hub"
+        },
+        "meet": {
+          "$ref": "#/$defs/Meet"
+        },
+        "clock": {
+          "$ref": "#/$defs/Clock"
+        },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
+        "places": {
+          "items": {
+            "$ref": "#/$defs/Place"
+          },
+          "minItems": 1,
+          "title": "Places",
+          "type": "array"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "title": "Sections",
+          "type": "array"
+        },
+        "trains": {
+          "items": {
+            "$ref": "#/$defs/Train"
+          },
+          "title": "Trains",
+          "type": "array"
+        },
+        "duties": {
+          "items": {
+            "$ref": "#/$defs/Duty"
+          },
+          "title": "Duties",
+          "type": "array"
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/Turn"
+          },
+          "title": "Turns",
+          "type": "array"
+        },
+        "shunting": {
+          "items": {
+            "$ref": "#/$defs/Shunting"
+          },
+          "title": "Shunting",
+          "type": "array"
+        },
+        "display": {
+          "$ref": "#/$defs/Display"
+        },
+        "about": {
+          "additionalProperties": {
+            "$ref": "#/$defs/About"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Language"
+          },
+          "title": "About",
+          "type": "object"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "remote_areas": {
+          "description": "Fjärrområdena i planen (TKL87, PLAN-33). Tomt i en plan utan fjärrstyrning.",
+          "items": {
+            "$ref": "#/$defs/RemoteArea"
+          },
+          "title": "Remote Areas",
+          "type": "array"
+        }
+      },
+      "required": [
+        "meet",
+        "clock",
+        "places"
+      ],
+      "title": "MeetPackage",
+      "type": "object"
+    },
+    "NoStop": {
+      "additionalProperties": true,
+      "description": "Ej uppehåll: the train passes the place without stopping (genomfart), or stops again.",
+      "properties": {
+        "kind": {
+          "const": "no_stop",
+          "default": "no_stop",
+          "title": "Kind",
+          "type": "string"
+        },
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "stops": {
+          "default": false,
+          "title": "Stops",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "title": "NoStop",
+      "type": "object"
+    },
+    "Origin": {
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "description": "Underlaget, eller planner för en ändring i Planering.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "at": {
+          "description": "Var i underlaget, till exempel Trains Id 27.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "at"
+      ],
+      "title": "Origin",
+      "type": "object"
+    },
+    "OverviewDrawing": {
+      "additionalProperties": true,
+      "description": "The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to\nright, of the tracks, switches and main signals that are controlled centrally. Every signal\nand switch sits on a horizontal line, as in the remote picture. Tracks no catalogue route\nreaches are left out, and there are no switch numbers, dwarf signals or addresses. Each\ncatalogue route names the pieces and links it lays, in order, so that a locked route can be\ndrawn and the switches' lie seen. Studio makes it from the drawing.",
+      "properties": {
+        "columns": {
+          "description": "Rutnätets bredd i kolumner.",
+          "maximum": 400,
+          "minimum": 1,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "description": "Rutnätets höjd i rader.",
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/OverviewTrack"
+          },
+          "title": "Tracks",
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/OverviewLink"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "signals": {
+          "items": {
+            "$ref": "#/$defs/OverviewSignal"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "exits": {
+          "items": {
+            "$ref": "#/$defs/OverviewExit"
+          },
+          "title": "Exits",
+          "type": "array"
+        },
+        "routes": {
+          "description": "Katalogvägens id → bitarna och strecken den lägger, i ordning.",
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "items": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Routes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "title": "OverviewDrawing",
+      "type": "object"
+    },
+    "OverviewExit": {
+      "additionalProperties": true,
+      "description": "Where a line end leaves the drawing.",
+      "properties": {
+        "exit": {
+          "description": "Utfartens id i utsidan.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Exit",
+          "type": "string"
+        },
+        "row": {
+          "minimum": 0,
+          "title": "Row",
+          "type": "integer"
+        },
+        "column": {
+          "minimum": 0,
+          "title": "Column",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "exit",
+        "row",
+        "column"
+      ],
+      "title": "OverviewExit",
+      "type": "object"
+    },
+    "OverviewLink": {
+      "additionalProperties": true,
+      "description": "A switch as a line between two rows (växeln som streck, FR31, FR36): from a point on one\nrow to a point on another. No number, no address.",
+      "properties": {
+        "id": {
+          "description": "Streckets id i översikten. Aldrig växelns nummer.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "from_row": {
+          "minimum": 0,
+          "title": "From Row",
+          "type": "integer"
+        },
+        "from_column": {
+          "minimum": 0,
+          "title": "From Column",
+          "type": "integer"
+        },
+        "to_row": {
+          "minimum": 0,
+          "title": "To Row",
+          "type": "integer"
+        },
+        "to_column": {
+          "minimum": 0,
+          "title": "To Column",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "from_row",
+        "from_column",
+        "to_row",
+        "to_column"
+      ],
+      "title": "OverviewLink",
+      "type": "object"
+    },
+    "OverviewSignal": {
+      "additionalProperties": true,
+      "description": "A main signal with its number, where it stands and which way it faces. The catalogue's\nroutes start and end at them (FR31). Dwarf signals are never in the overview (FR36).",
+      "properties": {
+        "name": {
+          "description": "Signalens nummer, som i tågvägarna.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "row": {
+          "minimum": 0,
+          "title": "Row",
+          "type": "integer"
+        },
+        "column": {
+          "minimum": 0,
+          "title": "Column",
+          "type": "integer"
+        },
+        "towards": {
+          "$ref": "#/$defs/Side",
+          "description": "Åt vilket håll signalen visar."
+        }
+      },
+      "required": [
+        "name",
+        "row",
+        "column",
+        "towards"
+      ],
+      "title": "OverviewSignal",
+      "type": "object"
+    },
+    "OverviewTrack": {
+      "additionalProperties": true,
+      "description": "A horizontal piece of track in the overview, on one row of the grid.",
+      "properties": {
+        "id": {
+          "description": "Bitens id i översikten. Inte ett nummer eller en adress.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "row": {
+          "description": "Raden, uppifrån och från 0.",
+          "minimum": 0,
+          "title": "Row",
+          "type": "integer"
+        },
+        "start": {
+          "description": "Kolumnen där biten börjar, från vänster och från 0.",
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "description": "Kolumnen där biten slutar, till höger om start.",
+          "minimum": 1,
+          "title": "End",
+          "type": "integer"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stationsspåret biten är, med spårets id i utsidan.",
+          "title": "Track"
+        },
+        "platform": {
+          "default": false,
+          "description": "Biten har plattform.",
+          "title": "Platform",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "row",
+        "start",
+        "end"
+      ],
+      "title": "OverviewTrack",
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": true,
+      "description": "Driftplats: a place from the plan. Sections, calls and protocols point here.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "code": {
+          "description": "Signaturen, till exempel Nby.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/PlaceKind"
+        },
+        "remote_from": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Driftplatsen som fjärrstyr, som planen sa före fjärrområdena. Läses fortfarande; en ny plan pekar på ett fjärrområde (TKL87).",
+          "title": "Remote From"
+        },
+        "remote_area": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fjärrområdet driftplatsen är tänkt att fjärrstyras från: förvalet. Driftformen under träffen avgör (FR49, PLAN-33).",
+          "title": "Remote Area"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Träffens leknummer (H30).",
+          "title": "Phone"
+        },
+        "aliases": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/PlanTrack"
+          },
+          "title": "Tracks",
+          "type": "array"
+        },
+        "default_tracks": {
+          "items": {
+            "$ref": "#/$defs/DefaultTrack"
+          },
+          "title": "Default Tracks",
+          "type": "array"
+        },
+        "station": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoupledStation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "part_of": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stationens driftplats, när platsen är en del av stationen som är egen driftplats: en del som bemannas för sig, kopplad till samma station (PLAN-34, TKL101).",
+          "title": "Part Of"
+        },
+        "instructions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Language"
+          },
+          "title": "Instructions",
+          "type": "object"
+        },
+        "source_ids": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Planens käll-id:n, till exempel för Tellurian.",
+          "title": "Source Ids",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "name",
+        "kind"
+      ],
+      "title": "Place",
+      "type": "object"
+    },
+    "PlaceChange": {
+      "additionalProperties": true,
+      "description": "A change to one place in the draft. Only the fields sent are changed.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone"
+        }
+      },
+      "required": [
+        "place"
+      ],
+      "title": "PlaceChange",
+      "type": "object"
+    },
+    "PlaceKind": {
+      "description": "Platstyp (F2). Set from the plan; Drift may change manned/unmanned during the meet.",
+      "enum": [
+        "manned",
+        "remote",
+        "unmanned",
+        "shadow_yard",
+        "halt"
+      ],
+      "title": "PlaceKind",
+      "type": "string"
+    },
+    "PlanTrack": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "description": "Spårets namn i planen, som tågbesöken använder.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "sort_order": {
+          "default": 0,
+          "title": "Sort Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PlanTrack",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": true,
+      "description": "Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next\nversion. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the\nanswer.",
+      "properties": {
+        "id": {
+          "description": "Driftändringens id i Drift.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "meet": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Meet",
+          "type": "string"
+        },
+        "version": {
+          "description": "Versionen som kördes när ändringen gjordes.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "change": {
+          "discriminator": {
+            "mapping": {
+              "cancel": "#/$defs/CancelTrain",
+              "days": "#/$defs/ChangeDays",
+              "extra": "#/$defs/ExtraTrain",
+              "no_stop": "#/$defs/NoStop",
+              "note": "#/$defs/TrainNote",
+              "number": "#/$defs/ChangeNumber",
+              "place": "#/$defs/ChangePlace",
+              "times": "#/$defs/ChangeTimes",
+              "track": "#/$defs/ChangeTrack",
+              "tracks": "#/$defs/ChangeSectionTracks"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CancelTrain"
+            },
+            {
+              "$ref": "#/$defs/ExtraTrain"
+            },
+            {
+              "$ref": "#/$defs/ChangeTimes"
+            },
+            {
+              "$ref": "#/$defs/ChangePlace"
+            },
+            {
+              "$ref": "#/$defs/ChangeTrack"
+            },
+            {
+              "$ref": "#/$defs/ChangeSectionTracks"
+            },
+            {
+              "$ref": "#/$defs/ChangeDays"
+            },
+            {
+              "$ref": "#/$defs/ChangeNumber"
+            },
+            {
+              "$ref": "#/$defs/NoStop"
+            },
+            {
+              "$ref": "#/$defs/TrainNote"
+            }
+          ],
+          "title": "Change"
+        },
+        "train_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tågets nummer då.",
+          "title": "Train Number"
+        },
+        "made": {
+          "format": "date-time",
+          "title": "Made",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ProposalStatus",
+          "default": "waiting"
+        },
+        "answered": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answered"
+        }
+      },
+      "required": [
+        "id",
+        "meet",
+        "version",
+        "change",
+        "made"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "ProposalStatus": {
+      "description": "Planering's answer to a driftändring (4.4, PLAN-03).",
+      "enum": [
+        "waiting",
+        "taken",
+        "rejected",
+        "withdrawn"
+      ],
+      "title": "ProposalStatus",
+      "type": "string"
+    },
+    "Question": {
+      "additionalProperties": true,
+      "description": "Asked only where a rule is missing or two equal sources disagree (import 3.6).",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "cause": {
+          "description": "Orsaken, som frågorna grupperas efter.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Cause",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/Alternative"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer"
+        }
+      },
+      "required": [
+        "id",
+        "cause",
+        "message"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "ReceiverKind": {
+      "description": "Who may receive the station when it is handed over (FR3, TKL46, TKL47).",
+      "enum": [
+        "neighbours",
+        "remote"
+      ],
+      "title": "ReceiverKind",
+      "type": "string"
+    },
+    "RemoteArea": {
+      "additionalProperties": true,
+      "description": "Fjärrområde in the plan (TKL87, PLAN-04, PLAN-33, FR49): the driftplatser planned to be\nremote-controlled together, in a row along the line that hangs together (FR2). The remote\ninterlocking that runs it is approved for them in Klienter, and each station hands itself\nover during the meet; the plan only gives the default.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Fjärrområdets namn, till exempel Väster.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "places": {
+          "description": "Driftplatserna i ordning längs linjen, som hänger ihop.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Places",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "places"
+      ],
+      "title": "RemoteArea",
+      "type": "object"
+    },
+    "RemoteAreaChange": {
+      "additionalProperties": true,
+      "description": "Ett fjärrområde i utkastet (PLAN-04, PLAN-33, FR49): a name and a row of driftplatser that\nhangs together along the line. Each of them is planned as remote-controlled from the area;\na place taken out of the area is manned again. No name takes the area away.",
+      "properties": {
+        "remote_area": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Remote Area",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fjärrområdets namn, eller tomt.",
+          "title": "Name"
+        },
+        "places": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Places",
+          "type": "array"
+        }
+      },
+      "required": [
+        "remote_area"
+      ],
+      "title": "RemoteAreaChange",
+      "type": "object"
+    },
+    "RemoteRoute": {
+      "additionalProperties": true,
+      "description": "A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own\ntrain routes that may be requested from afar. Shunting routes never are. The catalogue only\nsays what may be asked for; the station's interlocking tries each request as if it had been\nlaid on the spot (FR12).",
+      "properties": {
+        "id": {
+          "description": "Tågvägens fasta id i stationen, till exempel 21-33.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "start": {
+          "description": "Start som i stationens egen tabell: en signal, ett spår eller A1.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "description": "Mål som i stationens egen tabell.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "End",
+          "type": "string"
+        },
+        "exit": {
+          "description": "Linjeänden: utfartens id i utsidan.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Exit",
+          "type": "string"
+        },
+        "track": {
+          "description": "Stationsspåret.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Track",
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/RouteDirection",
+          "description": "in från linjen till spåret, out från spåret mot linjen."
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "end",
+        "exit",
+        "track",
+        "direction"
+      ],
+      "title": "RemoteRoute",
+      "type": "object"
+    },
+    "RouteDirection": {
+      "enum": [
+        "in",
+        "out"
+      ],
+      "title": "RouteDirection",
+      "type": "string"
+    },
+    "Rulebook": {
+      "additionalProperties": true,
+      "description": "Regelboken: the meet's train types. Read by every source; added to by the planner.",
+      "properties": {
+        "train_types": {
+          "items": {
+            "$ref": "#/$defs/TrainTypeRule"
+          },
+          "title": "Train Types",
+          "type": "array"
+        }
+      },
+      "title": "Rulebook",
+      "type": "object"
+    },
+    "Section": {
+      "additionalProperties": true,
+      "description": "Sträcka: the plan's clearance section between two places that clear to each other (F1).\nA train gets clearance once for the whole section, even past halts along it.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "place_a": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place A",
+          "type": "string"
+        },
+        "place_b": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place B",
+          "type": "string"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackKind",
+          "default": "single"
+        },
+        "clearance_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClearanceMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bara om sträckan avviker från träffens grundläge."
+        },
+        "side_at_a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sidan vid place_a (F3)."
+        },
+        "side_at_b": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sidan vid place_b (F3)."
+        },
+        "parts": {
+          "description": "Delsträckorna i ordning från place_a till place_b.",
+          "items": {
+            "$ref": "#/$defs/SectionPart"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "closed": {
+          "default": false,
+          "description": "Stängd: inga tåg klareras över sträckan (DRIFT-41).",
+          "title": "Closed",
+          "type": "boolean"
+        },
+        "source_ids": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "place_a",
+        "place_b"
+      ],
+      "title": "Section",
+      "type": "object"
+    },
+    "SectionChange": {
+      "additionalProperties": true,
+      "description": "A change to one section in the draft. Clearance mode empty follows the meet.",
+      "properties": {
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "clearance_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClearanceMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "section"
+      ],
+      "title": "SectionChange",
+      "type": "object"
+    },
+    "SectionLength": {
+      "additionalProperties": true,
+      "description": "Längden i Bana (CAD-11): a section's length along the track in the model, from CAD's\nassembly: from where the tracks leave one driftplats's modules to where they reach the\nother's, through the places between.",
+      "properties": {
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "length": {
+          "description": "I modellen, i mm.",
+          "exclusiveMinimum": 0,
+          "title": "Length",
+          "type": "number"
+        },
+        "prototype": {
+          "description": "I förebilden, i meter: längden gånger skalan.",
+          "exclusiveMinimum": 0,
+          "title": "Prototype",
+          "type": "number"
+        },
+        "tracks": {
+          "minimum": 1,
+          "title": "Tracks",
+          "type": "integer"
+        },
+        "links": {
+          "description": "Anläggningens spår emellan.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Links",
+          "type": "array"
+        }
+      },
+      "required": [
+        "section",
+        "length",
+        "prototype",
+        "tracks"
+      ],
+      "title": "SectionLength",
+      "type": "object"
+    },
+    "SectionPart": {
+      "additionalProperties": true,
+      "description": "Delsträcka: the physical piece between two places, for map, graph and detection.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "from_place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "From Place",
+          "type": "string"
+        },
+        "to_place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To Place",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from_place",
+        "to_place"
+      ],
+      "title": "SectionPart",
+      "type": "object"
+    },
+    "SectionTracksChange": {
+      "additionalProperties": true,
+      "description": "Enkel- eller dubbelspår for one section in the draft.",
+      "properties": {
+        "section": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Section",
+          "type": "string"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackKind"
+        }
+      },
+      "required": [
+        "section",
+        "tracks"
+      ],
+      "title": "SectionTracksChange",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "A published package carries no structural errors: those stop publishing.",
+      "enum": [
+        "conflict",
+        "observation"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "Shunting": {
+      "additionalProperties": true,
+      "description": "Växlingsuppdrag at a place.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        }
+      },
+      "required": [
+        "id",
+        "place",
+        "name"
+      ],
+      "title": "Shunting",
+      "type": "object"
+    },
+    "Side": {
+      "description": "Which side of a place a section or exit leaves from, as the box shows it.",
+      "enum": [
+        "left",
+        "right"
+      ],
+      "title": "Side",
+      "type": "string"
+    },
+    "Source": {
+      "additionalProperties": true,
+      "description": "Underlag: a file added to the meet. Kept as it came, so it can be read again.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "filename": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "level": {
+          "description": "Underlagsnivån filen ger (import 4).",
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Level",
+          "type": "integer"
+        },
+        "added": {
+          "format": "date-time",
+          "title": "Added",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "filename",
+        "size",
+        "sha256",
+        "level",
+        "added"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "SourceFile": {
+      "additionalProperties": true,
+      "description": "Ett underlag som det kom, med i flytten.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "data": {
+          "description": "Filen i base64.",
+          "title": "Data",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "data"
+      ],
+      "title": "SourceFile",
+      "type": "object"
+    },
+    "SourceKind": {
+      "enum": [
+        "planning_json",
+        "station_lists",
+        "track_picture",
+        "graph_picture",
+        "station_outside",
+        "cad_assembly"
+      ],
+      "title": "SourceKind",
+      "type": "string"
+    },
+    "StationChange": {
+      "additionalProperties": true,
+      "description": "Koppla en station till driftplatsen i förväg (PLAN-05): its outside is pinned in the\nnext version (PLAN-11). Empty station: koppla bort.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "station": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stationens id bland utkastets stationer, eller tomt.",
+          "title": "Station"
+        }
+      },
+      "required": [
+        "place",
+        "station"
+      ],
+      "title": "StationChange",
+      "type": "object"
+    },
+    "StationOutside": {
+      "additionalProperties": true,
+      "description": "The outside of one station. Level 0 stations write tracks and exits as a list (TKL21).",
+      "properties": {
+        "format": {
+          "const": "trainmeet.station-outside/1",
+          "default": "trainmeet.station-outside/1",
+          "title": "Format",
+          "type": "string"
+        },
+        "station_id": {
+          "description": "Stationens id, skapat i TKL Studio.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/StationTrack"
+          },
+          "minItems": 1,
+          "title": "Tracks",
+          "type": "array"
+        },
+        "exits": {
+          "items": {
+            "$ref": "#/$defs/Exit"
+          },
+          "minItems": 1,
+          "title": "Exits",
+          "type": "array"
+        },
+        "sides": {
+          "items": {
+            "$ref": "#/$defs/BoxSide"
+          },
+          "title": "Sides",
+          "type": "array"
+        },
+        "parts": {
+          "description": "Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.",
+          "items": {
+            "$ref": "#/$defs/StationPart"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "remote_routes": {
+          "description": "Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).",
+          "items": {
+            "$ref": "#/$defs/RemoteRoute"
+          },
+          "title": "Remote Routes",
+          "type": "array"
+        },
+        "automats": {
+          "description": "Stationsautomaterna med sina koder (FR24, FR39).",
+          "items": {
+            "$ref": "#/$defs/Automat"
+          },
+          "title": "Automats",
+          "type": "array"
+        },
+        "overview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverviewDrawing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "En enkel ritning av det som styrs centralt, för fjärrbilden (FR31, FR48)."
+        },
+        "remote_receivers": {
+          "description": "Vilket slag som får ta emot stationen: grannar, fjärrställverk eller båda. Tomt: båda. Vilka grannarna är avgörs per träff (H26).",
+          "items": {
+            "$ref": "#/$defs/ReceiverKind"
+          },
+          "title": "Remote Receivers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "station_id",
+        "name",
+        "tracks",
+        "exits"
+      ],
+      "title": "StationOutside",
+      "type": "object"
+    },
+    "StationPart": {
+      "additionalProperties": true,
+      "description": "A part of the station that is its own driftplats in Hubben (TKL101, PLAN-34).",
+      "properties": {
+        "id": {
+          "description": "Delens fasta id i stationen, satt i TKL Studio.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Delens namn, som driftplatsen får i planen.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delens signatur som driftplats. Tomt: namnet används, som när planen saknar en signatur.",
+          "title": "Code"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "StationPart",
+      "type": "object"
+    },
+    "StationTrack": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "description": "Det som står på skärmen, till exempel Spår 1a.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "StationTrack",
+      "type": "object"
+    },
+    "StationVersion": {
+      "additionalProperties": true,
+      "description": "En stations utsida bland utkastets underlag (IMPORT-10). En ny utsida för samma station\nfår nästa nummer; samma utsida igen ändrar inget (IMPORT-31).",
+      "properties": {
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "source": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "outside": {
+          "$ref": "#/$defs/StationOutside"
+        }
+      },
+      "required": [
+        "version",
+        "source",
+        "outside"
+      ],
+      "title": "StationVersion",
+      "type": "object"
+    },
+    "TakenChange": {
+      "additionalProperties": true,
+      "description": "A driftändring taken into the draft. It is laid on again when the sources are read\nagain, after the planner's own changes.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "change": {
+          "discriminator": {
+            "mapping": {
+              "cancel": "#/$defs/CancelTrain",
+              "days": "#/$defs/ChangeDays",
+              "extra": "#/$defs/ExtraTrain",
+              "no_stop": "#/$defs/NoStop",
+              "note": "#/$defs/TrainNote",
+              "number": "#/$defs/ChangeNumber",
+              "place": "#/$defs/ChangePlace",
+              "times": "#/$defs/ChangeTimes",
+              "track": "#/$defs/ChangeTrack",
+              "tracks": "#/$defs/ChangeSectionTracks"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CancelTrain"
+            },
+            {
+              "$ref": "#/$defs/ExtraTrain"
+            },
+            {
+              "$ref": "#/$defs/ChangeTimes"
+            },
+            {
+              "$ref": "#/$defs/ChangePlace"
+            },
+            {
+              "$ref": "#/$defs/ChangeTrack"
+            },
+            {
+              "$ref": "#/$defs/ChangeSectionTracks"
+            },
+            {
+              "$ref": "#/$defs/ChangeDays"
+            },
+            {
+              "$ref": "#/$defs/ChangeNumber"
+            },
+            {
+              "$ref": "#/$defs/NoStop"
+            },
+            {
+              "$ref": "#/$defs/TrainNote"
+            }
+          ],
+          "title": "Change"
+        }
+      },
+      "required": [
+        "id",
+        "change"
+      ],
+      "title": "TakenChange",
+      "type": "object"
+    },
+    "TrackKind": {
+      "enum": [
+        "single",
+        "double"
+      ],
+      "title": "TrackKind",
+      "type": "string"
+    },
+    "TrafficWeek": {
+      "additionalProperties": true,
+      "description": "The planner's default game week (F8). Drift suggests it; the dispatcher may pick another.",
+      "properties": {
+        "start_weekday": {
+          "$ref": "#/$defs/Weekday",
+          "default": "mon"
+        },
+        "days": {
+          "default": 1,
+          "description": "Antal speldygn, Dag 1…N.",
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs_over_midnight": {
+          "default": false,
+          "title": "Runs Over Midnight",
+          "type": "boolean"
+        }
+      },
+      "title": "TrafficWeek",
+      "type": "object"
+    },
+    "Train": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "number": {
+          "description": "Tågnumret, för inmatning och visning.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Number",
+          "type": "string"
+        },
+        "service_key": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Håller isär två tåg med samma nummer samma dag (F9).",
+          "title": "Service Key"
+        },
+        "train_type": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tågslaget.",
+          "title": "Train Type"
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator"
+        },
+        "days": {
+          "description": "Trafikdagarna.",
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        },
+        "manual": {
+          "default": false,
+          "description": "Körs manuellt (F10).",
+          "title": "Manual",
+          "type": "boolean"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/Call"
+          },
+          "minItems": 1,
+          "title": "Calls",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "source_ids": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "days",
+        "calls"
+      ],
+      "title": "Train",
+      "type": "object"
+    },
+    "TrainChange": {
+      "additionalProperties": true,
+      "description": "One field of a train in the draft (PLAN-01): its number or its note. Empty clears the\nnote; a train always has a number.",
+      "properties": {
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "field": {
+          "enum": [
+            "number",
+            "note"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "train",
+        "field"
+      ],
+      "title": "TrainChange",
+      "type": "object"
+    },
+    "TrainDaysChange": {
+      "additionalProperties": true,
+      "description": "A train's days in the draft (PLAN-01).",
+      "properties": {
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "maxItems": 7,
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        }
+      },
+      "required": [
+        "train",
+        "days"
+      ],
+      "title": "TrainDaysChange",
+      "type": "object"
+    },
+    "TrainNote": {
+      "additionalProperties": true,
+      "description": "Anmärkning: text that follows the train, or one of its calls. Empty takes it away.",
+      "properties": {
+        "kind": {
+          "const": "note",
+          "default": "note",
+          "title": "Kind",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "train"
+      ],
+      "title": "TrainNote",
+      "type": "object"
+    },
+    "TrainTypeRule": {
+      "additionalProperties": true,
+      "description": "A train type in the rulebook: the abbreviation trains carry, and what it carries.",
+      "properties": {
+        "code": {
+          "description": "Förkortningen, som tågen visar den: Pt, X, RE.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "names": {
+          "description": "Tågslagens namn i underlaget.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Names",
+          "type": "array"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "enum": [
+                "passengers",
+                "goods",
+                "service"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Resande, gods eller tjänst. Tomt tills en regel finns.",
+          "title": "Content"
+        },
+        "certainty": {
+          "$ref": "#/$defs/Certainty"
+        },
+        "origins": {
+          "items": {
+            "$ref": "#/$defs/Origin"
+          },
+          "minItems": 1,
+          "title": "Origins",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "certainty",
+        "origins"
+      ],
+      "title": "TrainTypeRule",
+      "type": "object"
+    },
+    "Turn": {
+      "additionalProperties": true,
+      "description": "Omlopp: the trains one set of vehicles runs, in order.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "trains": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Trains",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Turn",
+      "type": "object"
+    },
+    "Weekday": {
+      "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "title": "Weekday",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Det som flyttar med hemmet: utkastet, underlagen och förslagen från Drift (H35).",
+  "properties": {
+    "meet": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Meet",
+      "type": "string"
+    },
+    "generation": {
+      "minimum": 1,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "created": {
+      "format": "date-time",
+      "title": "Created",
+      "type": "string"
+    },
+    "draft": {
+      "$ref": "#/$defs/Draft"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceFile"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "title": "Proposals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "meet",
+    "generation",
+    "created",
+    "draft"
+  ],
+  "type": "object"
+}

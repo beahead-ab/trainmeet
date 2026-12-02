@@ -1,0 +1,357 @@
+# Testmiljön på servern, i /srv/trainmeet. Läggs dit av jobbet "Testmiljön" vid varje
+# ändring på main, tillsammans med Caddyfile, catalog-backup.sh, cad-backup.sh och en .env med
+# taggarna, adresserna och hemligheterna (catalog.env, id.env och cad.env). Mejlnyckeln ligger i
+# id-vault/. Hubben, Catalog, CAD och TrainMeet ID delar server och Caddy, men inget annat (C35,
+# CAT-218).
+services:
+  hub:
+    image: trainmeet-hub:${HUB_TAG:?HUB_TAG saknas}
+    restart: unless-stopped
+    environment:
+      TRAINMEET_HUB_NAME: Testhubben
+      TRAINMEET_PREVIEW_DB: /data/provbanan.sqlite3
+      # Only Caddy talks to the hub; trust its X-Forwarded-* headers.
+      FORWARDED_ALLOW_IPS: "*"
+      # Logga in med TrainMeet ID (#78): the client "hub" in the realm, reached inside compose.
+      TRAINMEET_PUBLIC_URL: https://${HUB_DOMAIN}
+      TRAINMEET_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
+      TRAINMEET_ID_INTERNAL: http://id:8080/realms/trainmeet
+      TRAINMEET_ID_SECRET: ${ID_HUB_SECRET}
+      TRAINMEET_ID_API: http://id-api:8080
+      # Anläggning från CAD i importen (#89 del d3, CAD-11): TrainMeet CAD beside it on
+      # compose's network, asked with the planner's own access token from ID (the client hub).
+      # Without it the way in is grey. Never on the Låtsas-Pi: it gets the modules with the
+      # versions (CAD-12).
+      HUB_CAD: http://cad:8080
+      # Tellurian Dispatch i skugga (IMPORT-36): the simulator on 127.0.0.1 inside the hub,
+      # fed from Drift's own clearances with one deliberate difference. Never in production.
+      TRAINMEET_TELLURIAN_SIMULATOR: "1"
+    # Apple's push key (F20): TRAINMEET_APNS_KEY_ID, _TEAM_ID, _TOPIC and _KEY, written by the
+    # deploy from GitHub's secrets. Without it the notices go to the pretend service.
+    env_file:
+      - path: ./hub-push.env
+        required: false
+    volumes:
+      - ./hub-data:/data
+    ports:
+      # Reachable from the server itself for the deploy check, never from outside.
+      - "127.0.0.1:8080:8080"
+
+  # Låtsas-Pi (#73, H64): the same hub, run as a Pi would run it, so that Synk can be tried
+  # without hardware. It calls out to the test hub over compose's own network (Den här hubben
+  # → Molnet, address http://hub:8080), as a Pi calls out to the cloud. Its data is in a volume
+  # of its own; the image makes /data the hub user's.
+  pi:
+    image: trainmeet-hub:${HUB_TAG}
+    restart: unless-stopped
+    environment:
+      TRAINMEET_HUB_NAME: Låtsas-Pi
+      TRAINMEET_PREVIEW_DB: /data/provbanan.sqlite3
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - pi-data:/data
+    ports:
+      - "127.0.0.1:8084:8080"
+
+  # TrainMeet TKL i molnet (#76, KLAR-22, #88): the station with the account in ID, reaching only
+  # the test hub, over the internet as any TKL outside the meet's network, so a code is always
+  # needed.
+  tkl:
+    image: trainmeet-tkl:${HUB_TAG}
+    restart: unless-stopped
+    environment:
+      TKL_MODE: cloud
+      TKL_HUBBAR: https://${HUB_DOMAIN}
+      # TrainMeet ID i TKL (TKL18, #78): the public client "tkl", and the station packages saved
+      # in the test hub (SYNK-30), the first of TKL_HUBBAR.
+      TKL_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
+      TKL_ID_INTERNAL: http://id:8080/realms/trainmeet
+      TKL_PUBLIC_URL: https://${TKL_DOMAIN:-test.tkl.trainmeet.app}
+      # The station belongs to the account (#88, TKL5): on once ID can send its codes, which
+      # up.sh sees by the mail key; off, a station per browser, so nobody is locked out.
+      TKL_KONTO: ${TKL_KONTO:-off}
+      # Studio's Ladda upp ritning (#89 del c4): TrainMeet CAD beside it on compose's network,
+      # asked with the person's own access token from ID. Without it the way in is grey.
+      TKL_CAD: http://cad:8080
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - tkl-data:/data
+    ports:
+      - "127.0.0.1:8085:8090"
+
+  # TrainMeet Catalog's own PostgreSQL. No port outside: only Catalog reaches it, on
+  # compose's own network. The data lives in the volume catalog-db.
+  catalog-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD saknas}
+    volumes:
+      - catalog-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog -d catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  catalog:
+    image: trainmeet-catalog:${CATALOG_TAG:?CATALOG_TAG saknas}
+    restart: unless-stopped
+    # Runs as the deploy user, so it can read the pictures' key in catalog-vault, which only it
+    # may read, and write the pictures on disk when there is no bucket (#51).
+    user: "${HOST_UID}:0"
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+    # The move's pepper (#57, CAT-204): CATALOG_FLYTT_PEPPER, written by the deploy from GitHub's
+    # secret. Without it no waiting fleet from the old TrainCatalog can be claimed.
+    env_file:
+      - path: ./catalog-flytt.env
+        required: false
+    environment:
+      CATALOG_DATABASE_URL: postgresql://catalog:${CATALOG_DB_PASSWORD}@catalog-db:5432/catalog
+      # The database is migrated by up.sh after the backup; Catalog only checks it (CAT-39).
+      CATALOG_MIGRATE: check
+      # The trial login, until TrainMeet ID can send its codes (C21, CAT-214): up.sh turns it
+      # off when ID has its mail key. Only in the test environment.
+      CATALOG_TRIAL_LOGIN: ${CATALOG_TRIAL_LOGIN:?CATALOG_TRIAL_LOGIN saknas}
+      # The login with TrainMeet ID (#66, KONTO-27). The browser goes to ID's address, and
+      # Catalog itself reaches ID next to it.
+      CATALOG_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
+      CATALOG_ID_INTERNAL: http://id:8080/realms/trainmeet
+      CATALOG_ID_SECRET: ${ID_CATALOG_SECRET}
+      CATALOG_PUBLIC_URL: https://${CATALOG_DOMAIN}
+      # ID's API, which Catalog asks about shared fleets at every call (#49, KONTO-34).
+      CATALOG_ID_API: http://id-api:8080
+      # The test environment's tags point here, so they can be tapped here, and simulated tags
+      # try the flows without hardware (CAT-96). Real tags carry trainmeet.app/t/ (C9).
+      # trainmeet.app/t/ once its DNS row points here, else Catalog's own address (C38).
+      CATALOG_TAG_BASE: ${CATALOG_TAG_BASE:?CATALOG_TAG_BASE saknas}
+      CATALOG_SIMULATED_TAGS: "on"
+      # Bilderna (#51, C35, CAT-130): a bucket of their own in Object Storage in Amsterdam, with
+      # a key that only reaches Object Storage, in catalog-vault. Without the bucket the
+      # pictures lie on the server's disk, with links Catalog signs itself.
+      CATALOG_PICTURES_S3_ENDPOINT: ${CATALOG_PICTURES_S3_BUCKET:+https://s3.nl-ams.scw.cloud}
+      CATALOG_PICTURES_S3_BUCKET: ${CATALOG_PICTURES_S3_BUCKET:-}
+      CATALOG_PICTURES_S3_REGION: nl-ams
+      CATALOG_PICTURES_S3_KEY_FILE: ${CATALOG_PICTURES_S3_BUCKET:+/vault/trainmeet_pictures-key}
+      CATALOG_PICTURES_DIR: /pictures
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - ./catalog-vault:/vault:ro
+      - ./catalog-pictures:/pictures
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  # TrainMeet CAD (#89): the module library, with its own PostgreSQL, as Catalog. No port
+  # outside for the database: only CAD reaches it, on compose's own network. Both are in the
+  # profile cad, which up.sh turns on with CAD's secrets in cad.env (CAD_DB_PASSWORD,
+  # CAD_BACKUP_KEY and ID_CAD_SECRET, made by deploy/testmiljo.py), so that the checks that run
+  # this file without CAD need none of its names.
+  cad-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    profiles: ["cad"]
+    environment:
+      POSTGRES_DB: cad
+      POSTGRES_USER: cad
+      POSTGRES_PASSWORD: ${CAD_DB_PASSWORD:-}
+    volumes:
+      - cad-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cad -d cad"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  cad:
+    image: trainmeet-cad:${CAD_TAG:-latest}
+    restart: unless-stopped
+    profiles: ["cad"]
+    # Runs as the deploy user, so it can read the photos' key in cad-vault, which only it may
+    # read, and write the photos on disk when there is no bucket (#89 del c1), as Catalog.
+    user: "${HOST_UID:?HOST_UID saknas}:0"
+    depends_on:
+      cad-db:
+        condition: service_healthy
+    environment:
+      CAD_DATABASE_URL: postgresql://cad:${CAD_DB_PASSWORD:-}@cad-db:5432/cad
+      # The database is migrated by up.sh after the backup; CAD only checks it.
+      CAD_MIGRATE: check
+      # The trial login, as Catalog's: only until TrainMeet ID can send its codes.
+      CAD_TRIAL_LOGIN: ${CAD_TRIAL_LOGIN:-off}
+      # The login with TrainMeet ID, the client "cad" (#89). The browser goes to ID's address,
+      # and CAD itself reaches ID next to it.
+      CAD_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
+      CAD_ID_INTERNAL: http://id:8080/realms/trainmeet
+      CAD_ID_SECRET: ${ID_CAD_SECRET:-}
+      CAD_PUBLIC_URL: https://${CAD_DOMAIN:-test.cad.trainmeet.app}
+      # ID's API, which CAD asks about the clubs and the roles at every call (#67, KONTO-34).
+      CAD_ID_API: http://id-api:8080
+      # The module photos (#89 del c1, CAD-19): CAD's own bucket in Object Storage, never
+      # Catalog's, with a key that only reaches Object Storage, in cad-vault. Without the bucket
+      # the photos lie on the server's disk, with links CAD signs itself.
+      CAD_PHOTOS_S3_ENDPOINT: ${CAD_PHOTOS_S3_BUCKET:+https://s3.nl-ams.scw.cloud}
+      CAD_PHOTOS_S3_BUCKET: ${CAD_PHOTOS_S3_BUCKET:-}
+      CAD_PHOTOS_S3_REGION: nl-ams
+      CAD_PHOTOS_S3_KEY_FILE: ${CAD_PHOTOS_S3_BUCKET:+/vault/trainmeet_photos-key}
+      CAD_PHOTOS_DIR: /photos
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - ./cad-vault:/vault:ro
+      - ./cad-photos:/photos
+    ports:
+      - "127.0.0.1:8086:8080"
+
+  # TrainMeet ID: Keycloak with the code to the email (#66, ID4, ID5), and its own PostgreSQL.
+  id-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${ID_DB_PASSWORD:?ID_DB_PASSWORD saknas}
+    volumes:
+      - id-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  id:
+    image: trainmeet-id:${ID_TAG:?ID_TAG saknas}
+    restart: unless-stopped
+    # Runs as the deploy user, so it can read the mail key in id-vault, which only it may read.
+    user: "${HOST_UID:?HOST_UID saknas}:0"
+    depends_on:
+      id-db:
+        condition: service_healthy
+    # Keycloak takes most of the memory it is given; the server is shared.
+    mem_limit: 900m
+    environment:
+      KC_DB_URL: jdbc:postgresql://id-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${ID_DB_PASSWORD}
+      KC_HOSTNAME: https://${ID_DOMAIN:?ID_DOMAIN saknas}
+      KC_BOOTSTRAP_ADMIN_USERNAME: tm-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${ID_ADMIN_PASSWORD:?ID_ADMIN_PASSWORD saknas}
+      # Scaleway's Transactional Email, from trainmeet.se. The key is in the vault.
+      ID_SMTP_HOST: smtp.tem.scaleway.com
+      ID_SMTP_PORT: "465"
+      ID_SMTP_SSL: "true"
+      ID_SMTP_STARTTLS: "false"
+      ID_SMTP_AUTH: "true"
+      ID_SMTP_USER: ${TEM_PROJECT_ID:-}
+      ID_SMTP_FROM: konto@trainmeet.se
+      ID_CATALOG_SECRET: ${ID_CATALOG_SECRET:?ID_CATALOG_SECRET saknas}
+      ID_CATALOG_URL: https://${CATALOG_DOMAIN}
+      # ID's own web app (#67), a client of its own in the realm.
+      ID_APP_SECRET: ${ID_APP_SECRET:?ID_APP_SECRET saknas}
+      ID_PUBLIC_URL: https://${ID_DOMAIN}
+      # The Hub logs in with ID (#78), a client of its own in the realm.
+      ID_HUB_SECRET: ${ID_HUB_SECRET:?ID_HUB_SECRET saknas}
+      ID_HUB_URL: https://${HUB_DOMAIN}
+      # TKL logs in with ID (#78, TKL18), a public client with PKCE.
+      ID_TKL_URL: https://${TKL_DOMAIN:-test.tkl.trainmeet.app}
+      # CAD logs in with ID (#89), a client of its own in the realm. Without the secret the
+      # realm's update for CAD waits for the next start.
+      ID_CAD_SECRET: ${ID_CAD_SECRET:-}
+      ID_CAD_URL: https://${CAD_DOMAIN:-test.cad.trainmeet.app}
+    volumes:
+      - ./id-vault:/opt/keycloak/vault:ro
+    ports:
+      - "127.0.0.1:8082:8080"
+      - "127.0.0.1:9082:9000"
+
+  # ID's API and web app (#67): clubs, members and the roles per resource, beside Keycloak at
+  # the same address. Its own database, idapi, in ID's PostgreSQL; up.sh makes it.
+  id-api:
+    image: trainmeet-idapi:${ID_TAG}
+    restart: unless-stopped
+    # Reads the mail key in id-vault for the invitations, like Keycloak.
+    user: "${HOST_UID}:0"
+    depends_on:
+      id-db:
+        condition: service_healthy
+    environment:
+      ID_API_DATABASE_URL: postgresql://keycloak:${ID_DB_PASSWORD}@id-db:5432/idapi
+      ID_API_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
+      ID_API_INTERNAL: http://id:8080/realms/trainmeet
+      ID_API_SECRET: ${ID_APP_SECRET}
+      ID_API_PUBLIC_URL: https://${ID_DOMAIN}
+      # The apps that may ask about the roles (KONTO-34): Catalog, the Hub (#78) and CAD (#89).
+      ID_API_APPS: catalog,hub,cad
+      ID_SMTP_HOST: smtp.tem.scaleway.com
+      ID_SMTP_PORT: "465"
+      ID_SMTP_SSL: "true"
+      ID_SMTP_STARTTLS: "false"
+      ID_SMTP_AUTH: "true"
+      ID_SMTP_USER: ${TEM_PROJECT_ID:-}
+      ID_SMTP_FROM: konto@trainmeet.se
+      # Hjälp och fel goes here (KONTO-06, ID9, ID12): a setting, not in the code.
+      ID_SUPPORT_ADDRESS: ${ID_SUPPORT_ADDRESS:-support@trainmeet.se}
+      # The person's file and the removal of an account reach Catalog here (KONTO-31, CAT-193).
+      ID_API_CATALOG: http://catalog:8080
+      ID_SMTP_PASSWORD_FILE: /vault/trainmeet_smtp-password
+      # Mätaren (#79, TOKEN-28, TOKEN-20): TrainMeets AI through Claude in Anthropic's own API,
+      # outside the EU: Sonnet 5.5 reads, Fable 5.2 answers CAD's hard questions (CAD18). The
+      # same key as the web search's (GitHub: ANTHROPIC_API_KEY_SEARCH). Without the key in
+      # id-vault the meter is off and says so. ID_METER_GEO=us reads only in the USA, for 10 %.
+      ID_METER_KEY_FILE: /vault/trainmeet_search-key
+      ID_METER_MODEL: ${ID_METER_MODEL:-claude-sonnet-5-5}
+      ID_METER_MODEL_HARD: ${ID_METER_MODEL_HARD:-claude-fable-5-2}
+      ID_METER_HARD_FACTOR: ${ID_METER_HARD_FACTOR:-4}
+      ID_METER_GEO: ${ID_METER_GEO:-}
+      # Webbsökningen (#53, TOKEN-30, C40): Claude's web search in the same API, only for
+      # Catalog's prototypes. Without the key the web search is not connected, and Catalog says
+      # so (CAT-219).
+      ID_SEARCH_KEY_FILE: /vault/trainmeet_search-key
+      ID_SEARCH_MODEL: ${ID_SEARCH_MODEL:-claude-sonnet-5-5}
+      ID_SEARCH_MAX_USES: ${ID_SEARCH_MAX_USES:-2}
+      ID_SEARCH_TIMEOUT: ${ID_SEARCH_TIMEOUT:-180}
+      # Köpen (#79, TOKEN-02): Stripe's test keys in id-vault. Without them buying is closed, and
+      # a key that is not a test key is never used before MOMS is decided.
+      ID_STRIPE_KEY_FILE: /vault/trainmeet_stripe-key
+      # Ägarsidan (#79, TOKEN-05): the owners' addresses in id-vault, never in the code.
+      ID_OWNERS_FILE: /vault/trainmeet_owners
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - ./id-vault:/vault:ro
+    ports:
+      - "127.0.0.1:8083:8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - hub
+      - catalog
+      - id
+    environment:
+      HUB_DOMAIN: ${HUB_DOMAIN:?HUB_DOMAIN saknas}
+      PI_DOMAIN: ${PI_DOMAIN:?PI_DOMAIN saknas}
+      CATALOG_DOMAIN: ${CATALOG_DOMAIN:?CATALOG_DOMAIN saknas}
+      ID_DOMAIN: ${ID_DOMAIN:?ID_DOMAIN saknas}
+      TAGS_DOMAIN: ${TAGS_DOMAIN:?TAGS_DOMAIN saknas}
+      TKL_DOMAIN: ${TKL_DOMAIN:-test.tkl.trainmeet.app}
+      CAD_DOMAIN: ${CAD_DOMAIN:-test.cad.trainmeet.app}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  tkl-data:
+  caddy-data:
+  caddy-config:
+  catalog-db:
+  cad-db:
+  id-db:
+  pi-data:
