@@ -20,8 +20,9 @@ from contracts.station_model import (
     StationModel,
     SwitchType,
 )
-from contracts.tkl import TklDrawingState
-from tkl.standard import derive, problems
+from contracts.tkl import Panel, PanelAngle, TklDrawingState
+from tkl.standard import derive, lay_out, problems
+from tkl.standard.layout import SHORTENED, STATION_TRACK
 from tkl.studio import rita
 from tkl.studio import ritning as studio
 
@@ -108,3 +109,48 @@ def test_the_engine_lays_out_the_panel_and_the_routes_follow() -> None:
     assert problems(view.model) == []
     routes = derive(view.model)
     assert len([r for r in routes if r.kind.value == "train"]) >= 4
+
+
+def stub_way(panel: Panel, model: StationModel, stop: str) -> list[tuple[float, float]]:
+    """The cells of the station track that ends at the buffer stop, from its switch."""
+    pieces = {p.id: p for p in model.pieces}
+    track = next(
+        t
+        for t in model.station_tracks
+        if any(stop in (pieces[p].start, pieces[p].end) for p in t.pieces)
+    )
+    lines = {line.piece: list(line.cells) for line in panel.lines}
+    nodes = {node.id: node.cell for node in panel.nodes}
+    chain, here, left = [], stop, set(track.pieces)
+    while left:
+        piece = next(p for p in left if here in (pieces[p].start, pieces[p].end))
+        left.discard(piece)
+        here = pieces[piece].start if pieces[piece].end == here else pieces[piece].end
+        chain.append(piece)
+    way = [nodes[here]]
+    for piece in reversed(chain):
+        cells = lines[piece]
+        if cells[0] != way[-1]:
+            cells = cells[::-1]
+        assert cells[0] == way[-1], (piece, cells, way)
+        way.extend(cells[1:])
+    return way
+
+
+def test_the_stub_to_the_buffer_stop_lies_on_its_row_for_a_station_track() -> None:
+    """The numbered station track to the buffer stop leaves its switch, passes a block boundary
+    and ends at the buffer stop. In the engine's proposal, which Rita shows, and in each of its
+    other panels, it leaves its track at once and lies at least 14 cells on its row up to the
+    buffer stop, 8 when the station tracks are shortened (§3.3). Until #243 it ran on the slant
+    with one cell on its row."""
+    made = studio.drawing(example(), "exb", "Exempelby", "plan.pdf")
+    model = made.model
+    stop = next(n.id for n in model.nodes if n.type == NodeType.BUFFER_STOP)
+    panels = [lay_out(model), *(lay_out(model, a, s) for a in PanelAngle for s in (False, True))]
+    for panel in panels:
+        way = stub_way(panel, model, stop)
+        row = way[-1][1]
+        flat = [p for p in way if abs(p[1] - row) < 1e-6]
+        least = SHORTENED if panel.shortened else STATION_TRACK
+        assert max(p[0] for p in flat) - min(p[0] for p in flat) >= least - 1e-6, way
+        assert abs(way[1][1] - way[0][1]) > 1e-6, ("it leaves its track at once", way)
