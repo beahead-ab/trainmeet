@@ -9,8 +9,8 @@ Railpack's own defaults. The check "Centreras villkor" builds exactly the same c
 this from the PR, so what CI tries is what Centrera builds.
 
 Only the files git has at the commit go in (git archive), never what lies beside them in the
-working tree. The commit goes into the image as TRAINMEET_COMMIT, which each service's
-/api/version shows. Only the standard library.
+working tree, and not GitHub's workflows (.github). The commit goes into the image as
+TRAINMEET_COMMIT, which each service's /api/version shows. Only the standard library.
 
     python deploy/centrera/paketera.py <tjänst> <mål> [--ref <commit>]
 """
@@ -27,6 +27,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = ("catalog", "cad")
 BRANCH_NOTE = "CENTRERA.md"
+LEFT_OUT = frozenset({".github"})
+"""Never in a build context: GitHub's workflows are not part of a build, and the job's
+GITHUB_TOKEN may not push a branch that adds or changes them."""
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -45,7 +48,8 @@ def package(service: str, target: Path, ref: str = "HEAD", root: Path = ROOT) ->
     source = f"deploy/centrera/{service}/railpack.json"
     config = json.loads(_git(root, "show", f"{commit}:{source}"))
     with tarfile.open(fileobj=io.BytesIO(_git(root, "archive", "--format=tar", commit))) as tar:
-        tar.extractall(target, filter="data")
+        members = [m for m in tar.getmembers() if m.name.split("/")[0] not in LEFT_OUT]
+        tar.extractall(target, members=members, filter="data")
     config["deploy"].setdefault("variables", {})["TRAINMEET_COMMIT"] = commit
     (target / "railpack.json").write_text(
         json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

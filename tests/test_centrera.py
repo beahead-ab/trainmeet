@@ -138,6 +138,8 @@ def _repo(root: Path) -> None:
     )
     (root / "catalog").mkdir()
     (root / "catalog" / "app.py").write_text("app = None\n")
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "tester.yml").write_text("name: Tester\n")
     git("init", "-q")
     git("add", "-A")
     git("-c", "user.name=Prov", "-c", "user.email=prov@example.org", "commit", "-qm", "Prov")
@@ -156,6 +158,8 @@ def test_the_build_context_is_the_commit_with_the_configuration_at_the_root(
     assert re.fullmatch(r"[0-9a-f]{12}", commit)
     assert (target / "catalog" / "app.py").read_text() == "app = None\n"
     assert not (target / "catalog" / "lokal.txt").exists()
+    # GitHub's workflows are no part of a build, and the job's token may not push them.
+    assert not (target / ".github").exists()
     config = json.loads((target / "railpack.json").read_text())
     assert config["deploy"]["variables"] == {"HOME": "/tmp", "TRAINMEET_COMMIT": commit}
     assert commit in (target / paketera.BRANCH_NOTE).read_text()
