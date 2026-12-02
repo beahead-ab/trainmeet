@@ -1226,6 +1226,8 @@ jobs:
             -e ROOT_ACCESS_KEY="$S3_NYCKEL" -e ROOT_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
             versity/versitygw:v1.9.0 --port 127.0.0.1:7070 posix /data
           for i in $(seq 1 30); do docker exec db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          # Versity S3 Gateway lyssnar först en stund efter att containern har startat.
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:7070/ && break; sleep 1; done
           docker exec db psql -qU postgres -c 'CREATE DATABASE catalog' -c 'CREATE DATABASE cad'
           for hink in tm-bilder tm-foton; do
             python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 "$hink" us-east-1 \
