@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.catalog-1.transfer-request.schema.json",
+  "title": "trainmeet.catalog-1.transfer-request",
+  "additionalProperties": true,
+  "description": "Offer the vehicle to a new owner. Exactly one of `to` and `email`. The address is never\nstored (CAT-216).",
+  "properties": {
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The new owner's account, as the trial login lists it. Not oneself.",
+      "title": "To"
+    },
+    "email": {
+      "default": "",
+      "description": "The new owner's e-mail address. Never stored: only a keyed hash, until the person logs in with that verified address in TrainMeet ID.",
+      "maxLength": 254,
+      "title": "Email",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version"
+  ],
+  "type": "object"
+}

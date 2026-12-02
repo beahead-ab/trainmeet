@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.catalog-1.transfer-offer.schema.json",
+  "title": "trainmeet.catalog-1.transfer-offer",
+  "$defs": {
+    "VehicleKind": {
+      "description": "The kinds of vehicle (CAT-54).",
+      "enum": [
+        "locomotive",
+        "freight_wagon",
+        "passenger_coach",
+        "multiple_unit",
+        "other"
+      ],
+      "title": "VehicleKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "What the new owner sees before accepting: the mini card and who offers. Never the note,\nthe place, the model, the DCC address or the tag (CAT-100, CAT-216).",
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "from_name": {
+      "title": "From Name",
+      "type": "string"
+    },
+    "litt": {
+      "title": "Litt",
+      "type": "string"
+    },
+    "number": {
+      "title": "Number",
+      "type": "string"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VehicleKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "operator": {
+      "title": "Operator",
+      "type": "string"
+    },
+    "scale": {
+      "title": "Scale",
+      "type": "string"
+    },
+    "thumbnail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The main picture's thumbnail, or null without pictures.",
+      "title": "Thumbnail"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "from_name",
+    "litt",
+    "number",
+    "kind",
+    "operator",
+    "scale",
+    "created_at"
+  ],
+  "type": "object"
+}

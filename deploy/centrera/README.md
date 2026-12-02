@@ -1,0 +1,180 @@
+# TrainMeet hos Centrera
+
+Centrera är produktionsmiljön för nästa generation (ST26). Centrera bygger varje tjänst med
+Railpack ur det här repot och kör den som en container: som uid 10001, med bara `/tmp` skrivbar
+och flyktig, med PostgreSQL (Supabase) och S3-lagring bredvid, och med hemligheterna som
+variabler. Den gamla testmiljön hos Scaleway (`deploy/testmiljo/`) rörs inte av det här.
+
+Kontrollen *Centreras villkor* bygger tjänsterna här med Railpack och startar dem på samma villkor,
+mot en egen PostgreSQL och en S3-lagring, vid varje PR.
+
+## Tjänsterna
+
+| Tjänst | Gren | Katalog | Hälsokontroll |
+| --- | --- | --- | --- |
+| Taggarnas adress (trainmeet.app, #286) | `main` | `deploy/centrera/taggar` | `/healthz` |
+| Catalog | `centrera-catalog` | roten | `/healthz` |
+| CAD | `centrera-cad` | roten | `/healthz` |
+| TrainMeet ID | `centrera-id` | roten | `/healthz` |
+| Hubben | `centrera-hub` | roten | `/healthz` |
+| Låtsas-Pi:n (#73) | `centrera-hub`, en tjänst till | roten | `/healthz` |
+| TKL i molnet | `centrera-tkl` | roten | `/healthz` |
+
+Catalog och CAD behöver hela repot (kontrakten, `uv.lock` och webbapparna), och Centreras portal
+har inget fält för Railpacks `--config-file`. Därför har de var sin publiceringsgren,
+`centrera-<tjänst>`, som jobbet *Centreras publiceringsgrenar* gör om ur `main` när alla
+kontrollerna är gröna där: repot som det är vid ändringen, med tjänstens konfiguration ur
+`deploy/centrera/<tjänst>/railpack.json` som `railpack.json` i roten och ändringen som
+`TRAINMEET_COMMIT` (`deploy/centrera/paketera.py`). Kontrollen *Centreras villkor* bygger samma
+byggkontext ur varje PR, utan `--config-file`, så det som provas är det som Centrera bygger.
+
+I Centreras portal, för varje tjänst:
+
+- **Repo och gren:** `beahead-ab/trainmeet`, grenen i tabellen.
+- **Katalog:** roten (tom, eller `/`).
+- **Byggvariabler:** inga behövs för bygget.
+- **Startkommando:** lämna tomt; det står i `railpack.json`. Vill portalen ha ett, är det
+  `exec /app/.venv/bin/uvicorn <tjänst>.app:app --host 0.0.0.0 --port "${PORT:-8080}" --proxy-headers --no-access-log`,
+  med `catalog` eller `cad` som tjänst, och för ID
+  `exec /app/.venv/bin/python /app/deploy/centrera/id/start.py`. Hubbens och TKL:s står i
+  `deploy/centrera/hub/railpack.json` och `deploy/centrera/tkl/railpack.json`.
+- **Port:** den Centrera ger i `PORT`.
+
+Grenarna ändras bara av jobbet; skriv aldrig i dem. Grenen ändrar inget hos Centrera förrän en
+tjänst där pekar på den.
+
+TrainMeet ID är tre program i en container, på en adress som `test.id.trainmeet.app`: Keycloak
+med vårt tillägg och realmen, ID:s API med webbappen, och Caddy framför dem på `PORT`
+(`deploy/centrera/id/start.py` och `Caddyfile`). Keycloak och API:t lyssnar bara inne i
+containern, så Keycloaks administration och realmen master nås inte utifrån. Hemligheterna
+kommer som variabler och skrivs vid start till ett valv i `/tmp`, som bara containerns användare
+kan läsa; de tas ur miljön för de tre programmen. `/healthz` svarar `ok` först när både Keycloak
+och API:t är redo. Keycloaks cache är lokal: ID körs som en instans.
+
+## Variablerna
+
+Sätts hos Centrera, aldrig i repot. Namnen står i `catalog/settings.py` och `cad/settings.py`.
+Portalen skapar inga apphemligheter själv: hemligheterna (lösenord, klienthemligheter, nycklar)
+levereras av Centrera som referenser till appen, och resten sätts som vanliga variabler.
+
+**Lagringen.** Centreras egen S3-lagring (ObjectStore) har en HTTPS-adress och regionen
+`se-sto-4`. Varje tjänst får en egen nyckel från Centrera, som bara når tjänstens egen hink.
+Portalens visningsbara S3-nycklar används aldrig av apparna: de når hela organisationens
+lagring, också säkerhetskopiorna.
+
+**Catalog**
+
+- `CATALOG_DATABASE_URL`: PostgreSQL. Direktanslutningen; Catalog använder sessionens
+  inställningar och lås, som en pool i transaktionsläge inte släpper igenom.
+- `CATALOG_PUBLIC_URL`, `CATALOG_ID_ISSUER`, `CATALOG_ID_SECRET` och `CATALOG_ID_API`: inloggningen
+  med TrainMeet ID och ID:s API.
+- `CATALOG_TAG_BASE`: taggarnas adress, `https://trainmeet.app/t/` när den pekar hit (C38).
+- `CATALOG_PICTURES_S3_ENDPOINT`, `_BUCKET`, `_REGION` (`se-sto-4`), `_ACCESS_KEY` och
+  `_SECRET_KEY`: hinken för bilderna, med Catalogs egen nyckel. Adressen får ha en sökväg, som
+  Supabase Storages `https://<värd>/storage/v1/s3`. Utan hink kan bilderna inte sparas här,
+  eftersom bara `/tmp` går att skriva.
+- `CATALOG_FLYTT_PEPPER`: för flytten från gamla TrainCatalog (CAT-204).
+- Bara i en testmiljö: `CATALOG_TRIAL_LOGIN=on` och `CATALOG_SIMULATED_TAGS=on`.
+
+**CAD**
+
+- `CAD_DATABASE_URL`: PostgreSQL, direktanslutningen, som Catalogs.
+- `CAD_PUBLIC_URL`, `CAD_ID_ISSUER`, `CAD_ID_SECRET` och `CAD_ID_API`.
+- `CAD_PHOTOS_S3_ENDPOINT`, `_BUCKET`, `_REGION` (`se-sto-4`), `_ACCESS_KEY` och `_SECRET_KEY`:
+  CAD:s egen hink och nyckel, aldrig Catalogs.
+
+**TrainMeet ID**
+
+- `ID_PUBLIC_URL`: ID:s adress, till exempel `https://id.trainmeet.app`. Keycloaks
+  `KC_HOSTNAME` och API:ts adress om inget annat sägs.
+- `KC_DB_URL` (`jdbc:postgresql://<värd>:5432/<databas>?sslmode=require`), `KC_DB_USERNAME` och
+  `KC_DB_PASSWORD`: Keycloaks databas. `ID_API_DATABASE_URL`: ID:s API:s, en annan databas.
+  Båda direktanslutningen, inte en pool i transaktionsläge.
+- `KC_BOOTSTRAP_ADMIN_USERNAME` och `KC_BOOTSTRAP_ADMIN_PASSWORD`: första starten.
+- Klienterna i realmen: `ID_APP_SECRET`, `ID_CATALOG_SECRET`, `ID_CATALOG_URL`, `ID_HUB_SECRET`,
+  `ID_HUB_URL`, `ID_CAD_SECRET`, `ID_CAD_URL` och `ID_TKL_URL`.
+- `ID_API_CATALOG`: Catalogs adress, för personens fil och när ett konto tas bort.
+  `ID_SUPPORT_ADDRESS`: dit Hjälp och fel går.
+- Mejlen: `ID_SMTP_HOST`, `ID_SMTP_PORT`, `ID_SMTP_SSL`, `ID_SMTP_STARTTLS`, `ID_SMTP_AUTH`,
+  `ID_SMTP_USER`, `ID_SMTP_FROM` och `ID_SMTP_PASSWORD`. Se *Mejlen* nedan.
+- Valvet, alla frivilliga: `ID_SMTP_PASSWORD`, `ID_ANTHROPIC_KEY` (mätaren och webbsökningen,
+  TK18 och C40), `ID_STRIPE_KEY` (Stripes testnycklar, två rader, TOKEN-02) och `ID_OWNERS`
+  (ägarnas adresser, TOKEN-05). Utan en nyckel är den delen avstängd och säger det.
+- Som i testmiljön: `ID_METER_MODEL`, `ID_METER_MODEL_HARD`, `ID_METER_HARD_FACTOR`,
+  `ID_METER_GEO`, `ID_SEARCH_MODEL`, `ID_SEARCH_MAX_USES` och `ID_SEARCH_TIMEOUT`.
+
+Databaserna migreras när tjänsten startar (`CATALOG_MIGRATE=auto`, `CAD_MIGRATE=auto` och
+`ID_API_MIGRATE=auto` i konfigurationerna; Keycloak sköter sin egen). Säkerhetskopiorna tas av
+databasens plattform, och varje tjänst behöver sin egen databas.
+
+**Hubben, Låtsas-Pi:n och TKL**
+
+Hubben och TKL sparar i SQLite. Hos Centrera ligger filerna i `/tmp/data`, som speglas till en
+hink och läses tillbaka när containern startar (`deploy/centrera/spegla.py`): varje minut när
+något har ändrats, och en sista gång när Centrera stoppar containern. Går hinken inte att läsa
+vid start, startar tjänsten inte, så att en tom tjänst aldrig skriver över den senaste kopian.
+Bara en container åt gången per kopia; i värsta fall förloras det som ändrats sedan förra
+kopian, om containern stoppas utan förvarning.
+
+- `CENTRERA_DATA_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY` och `_SECRET_KEY`: hinken för
+  kopiorna, en egen, aldrig Catalogs eller CAD:s. Utan hink försvinner datan vid omstart, och
+  loggen säger det.
+- `CENTRERA_DATA_NAME`: kopians namn, `hubben` och `tkl` om inget annat sägs. Låtsas-Pi:n är en
+  tjänst till ur grenen `centrera-hub` med `CENTRERA_DATA_NAME=latsas-pi` och
+  `TRAINMEET_HUB_NAME=Låtsas-Pi`.
+- Hubben: `TRAINMEET_HUB_NAME`, `TRAINMEET_PUBLIC_URL`, `TRAINMEET_ID_ISSUER`,
+  `TRAINMEET_ID_SECRET`, `TRAINMEET_ID_API`, `HUB_CAD`, och Apples pushnyckel
+  `TRAINMEET_APNS_KEY_ID`, `_TEAM_ID`, `_TOPIC` och `_KEY` (F20), som i testmiljön.
+- TKL: `TKL_HUBBAR`, `TKL_ID_ISSUER`, `TKL_PUBLIC_URL`, `TKL_KONTO` och `TKL_CAD`.
+
+## Mejlen
+
+Centrera har ingen egen mejltjänst, och Supabase Auth har inget SMTP-relä för andra. ID skickar
+därför sina mejl, koderna från Keycloak och ID:s egna, genom den mejlväg som redan är godkänd:
+Scaleways Transactional Email från trainmeet.se, över SMTP. Samma inställningar som i
+testmiljön (`deploy/testmiljo/compose.yaml`): värden `smtp.tem.scaleway.com`, porten 465 med
+TLS, användaren projektets id och lösenordet nyckeln (`TEM_SECRET_KEY` i GitHub). Det är kvar
+hos Scaleway tills en annan mejlväg har beslutats.
+
+Om Centrera stänger port 465 ut svarar Transactional Email också på 2465 med TLS, och på 587
+och 2587 (`ID_SMTP_SSL=false` och `ID_SMTP_STARTTLS=true`), enligt Scaleways sida om SMTP.
+*Prova vägarna* nedan säger vilka portar som nås. Nås ingen, är mejlen en driftsblockerare: då
+går det inte att logga in med en kod till e-posten hos Centrera.
+
+## Prova vägarna
+
+PostgreSQL hos Centrera nås inte utifrån, bara från containrarna. Med variabeln
+`CENTRERA_PROVA=on` provar varje tjänst sina vägar ut när den startar och skriver i loggen vad
+som nås (`deploy/centrera/prova.py`): databaserna med en SELECT och om sessionen håller, hinken
+med en signerad HEAD, mejlserverns inloggning utan att skicka något, och de andra tjänsternas
+adresser. Bara variablernas namn och vad som hände skrivs, aldrig ett värde eller en adress.
+Raderna börjar med `Prova vägarna:` och slutar med `allt nås` eller `något nås inte`. Tjänsten
+startar som vanligt efteråt. Ta bort variabeln när vägarna är provade.
+
+Provet är verktyget för listan nedan; det är inte gjort hos Centrera förrän loggen där säger
+`allt nås`.
+
+## Inte verifierat hos Centrera
+
+Kontrollen *Centreras villkor* provar tjänsterna på Centreras villkor, men mot en egen
+PostgreSQL och en egen S3-lagring på GitHubs maskin. Det här är driftsberoenden tills de har
+provats hos Centrera:
+
+- **PostgreSQL direkt från containern.** Centreras PostgreSQL nås inte utifrån, bara från
+  containrarna. Att tjänsterna når den, med direktanslutningen och sessionens lås, är inte
+  provat.
+- **Lagringen med tjänsternas egna nycklar** i `se-sto-4`, och att de signerade adresserna fungerar
+  i webbläsaren.
+- **Mejlen ut.** Att Centrera släpper ut SMTP till Transactional Email på någon av portarna, och
+  att koderna kommer fram.
+- **Den återlästa datan.** Att Hubbens, Låtsas-Pi:ns och TKL:s kopior läses tillbaka ur
+  Centreras hink när Centrera startar om en container, och att Centrera stoppar med SIGTERM och
+  väntar tills den sista kopian är skriven.
+- **En instans per tjänst.** Keycloaks cache och spegeln förutsätter att Centrera kör en
+  container åt gången för ID, Hubben, Låtsas-Pi:n och TKL, och att den får minne nog för
+  Keycloak (900 MB i testmiljön).
+- **Fronten.** Tjänsterna litar på `X-Forwarded-*` från den som anropar dem, eftersom de bara ska
+  nås genom Centreras front. Att ingen annan väg in finns är inte provat.
+- **Bilderna från testmiljön.** Catalogs och CAD:s hinkar hos Scaleway hade 0 objekt den
+  2 december, men bilderna kan ligga på serverns disk (`catalog-pictures` och `cad-photos` i
+  `/srv/trainmeet`, när hinken inte används). Inget flyttas förrän flytten av data är beslutad.

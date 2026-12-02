@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "provider": "python",
+  "steps": {
+    "web": {
+      "inputs": [
+        {
+          "image": "node:22-slim"
+        },
+        {
+          "local": true,
+          "include": [
+            "package.json",
+            "package-lock.json",
+            "apps",
+            "contracts"
+          ]
+        }
+      ],
+      "commands": [
+        "npm ci --no-audit --no-fund",
+        "npm run check -w apps/design -w apps/cad",
+        "npm run test -w apps/design -w apps/cad",
+        "npm run build -w apps/cad"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/app/apps/cad/dist"
+          ]
+        }
+      ]
+    },
+    "install": {
+      "commands": [
+        {
+          "path": "/app/.venv/bin"
+        },
+        "uv sync --locked --no-default-groups --group cad --no-install-project"
+      ],
+      "deployOutputs": []
+    },
+    "build": {
+      "commands": [
+        "uv sync --locked --no-default-groups --group cad --no-editable"
+      ]
+    }
+  },
+  "deploy": {
+    "inputs": [
+      "..."
+    ],
+    "startCommand": "/app/.venv/bin/python /app/deploy/centrera/prova.py --start; exec /app/.venv/bin/uvicorn cad.app:app --host 0.0.0.0 --port \"${PORT:-8080}\" --proxy-headers --no-access-log",
+    "variables": {
+      "CAD_WEB_DIR": "/app/apps/cad/dist",
+      "CAD_MIGRATE": "auto",
+      "HOME": "/tmp",
+      "FORWARDED_ALLOW_IPS": "*"
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "provider": "python",
+  "steps": {
+    "web": {
+      "inputs": [
+        {
+          "image": "node:22-slim"
+        },
+        {
+          "local": true,
+          "include": [
+            "package.json",
+            "package-lock.json",
+            "apps",
+            "contracts",
+            "tkl"
+          ]
+        }
+      ],
+      "commands": [
+        "npm ci --no-audit --no-fund",
+        "npm run check -w apps/design -w apps/tkl",
+        "npm run test -w apps/design -w apps/tkl",
+        "npm run build -w apps/tkl"
+      ],
+      "deployOutputs": [
+        {
+          "include": [
+            "/app/apps/tkl/dist"
+          ]
+        }
+      ]
+    },
+    "install": {
+      "commands": [
+        {
+          "path": "/app/.venv/bin"
+        },
+        "uv sync --locked --no-default-groups --group tkl --no-install-project"
+      ],
+      "deployOutputs": []
+    },
+    "build": {
+      "commands": [
+        "uv sync --locked --no-default-groups --group tkl --no-editable"
+      ]
+    }
+  },
+  "deploy": {
+    "aptPackages": [
+      "...",
+      "libhidapi-libusb0"
+    ],
+    "inputs": [
+      "..."
+    ],
+    "startCommand": "/app/.venv/bin/python /app/deploy/centrera/prova.py --start; exec /app/.venv/bin/python /app/deploy/centrera/spegla.py -- /app/.venv/bin/uvicorn tkl.app:from_environment --factory --host 0.0.0.0 --port \"${PORT:-8090}\" --proxy-headers",
+    "variables": {
+      "TKL_WEB_DIR": "/app/apps/tkl/dist",
+      "TKL_DATA_DIR": "/tmp/data",
+      "TKL_MODE": "cloud",
+      "CENTRERA_DATA_DIR": "/tmp/data",
+      "CENTRERA_DATA_NAME": "tkl",
+      "HOME": "/tmp",
+      "FORWARDED_ALLOW_IPS": "*",
+      "TRAINMEET_COMMIT": "a54e09b900d5"
+    }
+  }
+}

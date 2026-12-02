@@ -1,0 +1,34 @@
+# Kontrakten
+
+Den enda vägen mellan TrainMeets delar. Ingen del använder en annan dels inre kod; alla läser kontrakten här.
+
+| Kontrakt | Modell | Vad |
+| --- | --- | --- |
+| Träffpaketet, `trainmeet.meet/1` | `meet.py` | Allt som behövs för att köra en träff. Exempel: `examples/provbanan.meet.json`. |
+| Stationens utsida, `trainmeet.station-outside/1` | `station_outside.py` | Det TKL Studio publicerar om en station. Exempel: `examples/asen.station-outside.json`. |
+| Stationsprotokollet, `trainmeet.station/1` | `station.py` | För klienter som ritar sin egen skärm: TKL, TMBox iPhone, fjärrställverket och trafikledningens vyer. Anslutning och godkännande med nyckel, kommandon, ögonblicksbilden och händelserna. Fjärrstyrningen (#36): att lämna över och ta tillbaka en station, fjärrtågvägarna, stationens läge i `route.state` och fjärrbildens översikt. |
+| Terminalprotokollet, 16×2-profilen | `terminal.py` | För TMBoxar: Drift ritar bilden och boxen skickar knapptryck. Exakt gamla Servers profil, över MQTT för fysiska boxar och HTTP för TMBox web. |
+| Driftens API, `trainmeet.drift/1` | `drift.py` | För trafikledningen och skärmarna: starta, klockan, lista, godkänna och tilldela klienter samt händelseloggen. |
+| Skälen | `reasons.py` | Varför Drift sa nej, med texten för varje skäl. |
+| Catalogs API, `trainmeet.catalog/1` | `catalog.py` | TrainMeet Catalogs version, inloggning och provinloggning (#48). Fordonet, minikortet, taggen, uppslaget och förebilden kommer med sina steg. Egen [OpenAPI](catalog.openapi.json) och egna [TypeScript-typer](catalog.d.ts), eftersom Catalog är en egen tjänst. |
+| CAD:s API, `trainmeet.cad/1` | `cad.py` | TrainMeet CAD, modulbiblioteket (#89): modulen med versioner och historik, skala och norm, gavlar och gavelprofiler, synlighet, spårgrafen till Studio; Ritningens ändringar, Att kolla, växeltyperna, utjämningen och Lås mått (del b); Ladda upp ritning, ritningsavläsningen till Studio (del c4); Anläggningar, skarvarna och Till TKL Studio med Används i (del d2). Egen [OpenAPI](cad.openapi.json) och egna [TypeScript-typer](cad.d.ts), eftersom CAD är en egen tjänst. |
+| Förarnas API, `trainmeet.driver/1` | `driver.py` | För Lokföraren och trafikledningens sida Förare: kom in med QR-koden, tjänsterna, ta och släpp, körplanen, incheckning, Framme, meddelanden, klockan och tågens läge, lämna träffen, och tjänster efter pappret som trafikledningen godkänner eller avslår (LOK-13). Adresserna under `/api/drift/1/drivers`; Förarnas val av vems tokens som läser pappret under `/api/planering/1/meets/{meet}/paper-reading`. Det föraren gör är drifthändelser i `drift.py`. |
+| Synken | `SKISSER.md` | Skiss. Skrivs färdigt i steg 5. |
+
+Varje modul börjar med sina adresser och sina regler. Generatorn skapar JSON-schemana i `schemas/` och [OpenAPI](openapi.json) för HTTP och SSE. Apparna kan importera de genererade [TypeScript-typerna](types.d.ts).
+
+Orden står i [ORDLISTA.md](ORDLISTA.md).
+
+## Reglerna
+
+- **Modellerna är källan.** JSON-schemana skapas ur dem med `uv run python -m contracts.generate`. Testerna blir röda om ett schema inte stämmer med sin modell.
+- Kör sedan `npx --yes openapi-typescript@7.10.1 contracts/openapi.json -o contracts/types.d.ts` , `npx --yes openapi-typescript@7.10.1 contracts/catalog.openapi.json -o contracts/catalog.d.ts`, `npx --yes openapi-typescript@7.10.1 contracts/id.openapi.json -o contracts/id.d.ts` och `npx --yes openapi-typescript@7.10.1 contracts/cad.openapi.json -o contracts/cad.d.ts` för att uppdatera klienttyperna.
+- **Okända fält sparas och ignoreras**, så att en äldre läsare aldrig går sönder på en nyare skrivare.
+- **Nya fält läggs till utan nytt nummer.** Tas ett fält bort, eller ändras vad det betyder, får formatet nytt nummer (`trainmeet.meet/2`).
+- **Id:n är stabila mellan versioner.** En driftplats, sträcka, ett tåg och ett tågbesök behåller sitt id.
+- **Strukturfel stoppar publicering.** Ett paket där något pekar på något som inte finns går inte att läsa in. Trafikkontrollens konflikter och iakttagelser står i `findings` och stoppar inte.
+- **Ändras ett kontrakt ändras alla som använder det i samma PR.**
+
+## Provbanan
+
+Exemplet är den påhittade provbanan för steg 2. Den har fyra driftplatser i rad (Norrby, Åsen, Mellanå, Sjövik) med var sitt leknummer och hållplatsen Lövhult på dubbelspåret mellan Åsen och Mellanå. Mellanå–Sjövik har direktklarering. Tio tåg går en måndag, fem åt varje håll. Åsens station är kopplad i förväg med sin utsida.
