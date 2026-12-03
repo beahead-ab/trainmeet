@@ -2,12 +2,15 @@
 
 Första hårdvarudagen (H64): en Pi och två stationer hemma, med boxar, en TKL och TMBox-appen, i en timme utan internet. Casper och Claude gör provet tillsammans. Varje steg säger vad som ska hända; det som inte händer skrivs i ärende 77.
 
+Omstarten, lasten och telefonens kvittens provas var för sig (A–D nedan), så att det ena inte stör det andra. Allt körs på en provträff, aldrig på en riktig träff, och lasten går bara mot Pi:n på träffens nät: skripten vägrar adresser utanför träffens nät och den här datorn.
+
 ## Före provet
 
-- En Raspberry Pi 4 eller 5 med hubben installerad (`README.md` i den här mappen) och en träff publicerad i molnhubben, som Pi:n har kopplats till och följer (SYNK-08).
+- En Raspberry Pi 4 eller 5 med hubben installerad (`README.md` i den här mappen) och en provträff publicerad i molnhubben, som Pi:n har kopplats till och följer (SYNK-08).
 - Två TMBoxar: en med ESP8266 och en med ESP32 (BOX-24).
-- En dator med TKL (`uv run python -m tkl`) och en telefon med TMBox-appen.
-- En dator med det här repot för belastningsprovet.
+- En dator med TKL (`uv run python -m tkl`) och en iPhone med TMBox-appen och notiser påslagna.
+- En dator med det här repot (`uv sync`) på träffens nät, för A och B.
+- Kontrollerna "Tester" och "Pi-paketet" är gröna på den version Pi:n kör. "Tester" provar redan utan hårdvara omstarten med strömmen bruten (`tests/test_hemmaprovet.py`) och kvittensen från notisen genom reläet (`hub/tests/test_relay.py`).
 
 ## Provet
 
@@ -15,21 +18,45 @@ Första hårdvarudagen (H64): en Pi och två stationer hemma, med boxar, en TKL 
 2. **Boxarna** hittar Pi:n själva och hamnar under Väntar i Klienter. Ge dem var sin driftplats (BOX-04, BOX-10).
 3. **TKL** hittar Pi:n under Inställningar › Anslutning och ansluter utan kod. Godkänn den i Klienter. Svara på Hubbens fråga om utfarterna om den kommer (KLAR-13, H26).
 4. **Klarera** ett tåg från en box till TKL: TKL ger klart, boxen avgår, TKL trycker Ankommit (KLAR-26).
-5. **Telefonen** ansluter med appen och godkänns. Begär klart till telefonens plats och ge klart från notisen på låsskärmen, först på träffens nät och sedan med internet påslaget, genom reläet (BOXIOS-18).
-6. **Dra ur nätet på den ena boxen.** Den andra fortsätter utan att vänta (BOX-24, H73).
-7. **Starta om Pi:n mitt i.** Träffen står kvar, klockan står still tills den startas, och boxarna, TKL och telefonen kommer tillbaka av sig själva (SYNK-25).
-8. **Belastningen** (SYNK-29): kör samtidigt i en timme från datorn på träffens nät:
+5. **Dra ur nätet på den ena boxen.** Den andra fortsätter utan att vänta (BOX-24, H73).
+6. **Skärmarna** (SKARM-10, SKARM-14). Installationen slår på dem som förval. Båda HDMI-utgångarna visar helskärm. De ansluter själva, utan träffens kod, och syns under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2. De får var sin vy i Klienter. Skärmlåset låses upp med hubbens PIN. Kontrollera att utgångarna heter HDMI-A-1 och HDMI-A-2. Namnen står i `/etc/trainmeet/skarmar`.
 
-   ```sh
-   uv run python -m deploy.belastning --hub http://trainmeet.local --pin <PIN> \
-       --clients 30 --boxes 40 --phones 100 --seconds 3600 --report-every 300 --strict
-   ```
+### A. Omstart utan nät (DRIFT-18, H33)
 
-   Läget skrivs var femte minut. Inget fel, och 99 av 100 svar inom en sekund. De simulerade klienterna godkänns under Klienter som riktiga, så kör provet på en provträff.
+1. Träffen går med klockan igång, och en box har en begäran som väntar.
+2. Kör `uv run python -m deploy.hemmaprovet fore --hub http://trainmeet.local --pin <PIN>`. Läget skrivs i `hemmaprov-omstart.json`, utan namn och nycklar.
+3. Dra ur strömmen till Pi:n, vänta tio sekunder och sätt i den igen.
+4. Kör `uv run python -m deploy.hemmaprovet efter --hub http://trainmeet.local --pin <PIN>`. Den väntar på Pi:n. Alla rader ska ha ✓, och sista raden är "Träffen står kvar efter omstarten".
+5. Boxarna visar bilden igen, och TKL och telefonen har kontakt utan ny kod. Skärmarna visar sina vyer.
+6. Starta klockan under Nu.
 
-9. **Skärmarna** (SKARM-10, SKARM-14). Installationen slår på dem som förval. Båda HDMI-utgångarna visar helskärm. De ansluter själva, utan träffens kod, och syns under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2. De får var sin vy i Klienter och visar den igen efter en omstart av Pi:n. Skärmlåset låses upp med hubbens PIN. Kontrollera att utgångarna heter HDMI-A-1 och HDMI-A-2. Namnen står i `/etc/trainmeet/skarmar`.
+Klockan stannar på senast sparade tid (H33), alltså vid Drifts senaste händelse före strömavbrottet. `efter` skriver hur långt det är.
+
+### B. En timme med last (SYNK-29)
+
+Kör lasten för sig, inte under A: en omstart mitt i ger fel i provet.
+
+```sh
+uv run python -m deploy.belastning --hub http://trainmeet.local --pin <PIN> \
+    --clients 30 --boxes 40 --phones 100 --seconds 3600 --report-every 300 --strict
+```
+
+Läget skrivs var femte minut. Provet går igenom när Drift inte ger något fel och 99 av 100 svar kommer inom en sekund, på varje rad. De simulerade klienterna godkänns under Klienter som riktiga, så kör provet på en provträff. Skriv sista läget i ärende 77.
+
+### C. iPhone-kvittens på träffens nät (BOXIOS-18)
+
+1. Telefonen är på träffens wifi, och appen är ansluten och godkänd för en driftplats.
+2. Lås telefonen. Begär klart till telefonens plats från TKL eller en box på grannstationen.
+3. Notisen kommer på låsskärmen. Tryck Ge klart i notisen. Grannstationen ser klart inom några sekunder.
+
+### D. iPhone-kvittens genom reläet (BOXIOS-18, SYNK-11)
+
+1. Sätt i internet till Pi:n igen. Den hittar molnhubben själv.
+2. Stäng av wifi på telefonen, så att den går på mobildata.
+3. Begär klart till telefonens plats igen. Notisen går från Pi:n genom molnet.
+4. Tryck Ge klart i notisen. Svaret går genom reläet till Pi:n, och grannstationen ser klart.
 
 ## Efteråt
 
-- Sätt i internet igen och se att molnhubben följer det Pi:n gjorde (SYNK-14).
-- Skriv resultatet i ärende 77, med belastningsprovets sista läge.
+- Se att molnhubben följer det Pi:n gjorde (SYNK-14).
+- Skriv resultatet i ärende 77: raderna från `efter`, belastningsprovets sista läge och hur C och D gick.
