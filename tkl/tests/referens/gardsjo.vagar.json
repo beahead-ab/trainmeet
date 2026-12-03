@@ -1,8 +1,8 @@
 {
  "station": "gardsjo",
- "about": "Gårdsjö, nivå 2: 40 tågvägar och 20 växlingsvägar ur referenssidan ref/gardsjo/stallverk.html.",
+ "about": "Gårdsjö, nivå 2: 44 tågvägar och 20 växlingsvägar ur referenssidan ref/gardsjo/stallverk.html, som sedan 3 december får vägarna ur motorn (RS14).",
  "counts": {
-  "train": 40,
+  "train": 44,
   "shunting": 20
  },
  "routes": [
@@ -461,6 +461,17 @@
    }
   },
   {
+   "start": "33",
+   "end": "Spår 32",
+   "kind": "train",
+   "switches": {
+    "131": "+",
+    "132": "+",
+    "133": "+",
+    "136": "+"
+   }
+  },
+  {
    "start": "35",
    "end": "41",
    "kind": "train",
@@ -493,6 +504,17 @@
     "136": "-",
     "151": "-",
     "152": "-"
+   }
+  },
+  {
+   "start": "35",
+   "end": "Spår 32",
+   "kind": "train",
+   "switches": {
+    "131": "+",
+    "132": "+",
+    "133": "+",
+    "136": "-"
    }
   },
   {
@@ -663,6 +685,16 @@
    }
   },
   {
+   "start": "64",
+   "end": "Spår 31",
+   "kind": "train",
+   "switches": {
+    "111": "+",
+    "112": "-",
+    "113": "-"
+   }
+  },
+  {
    "start": "66",
    "end": "42",
    "kind": "train",
@@ -699,62 +731,17 @@
     "112": "+",
     "113": "+"
    }
-  }
- ],
- "exceptions": [
-  {
-   "side": "engine",
-   "kind": "train",
-   "start": "33",
-   "end": "Spår 32",
-   "switches": {
-    "131": "+",
-    "132": "+",
-    "133": "+",
-    "136": "+"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 33 når stoppbocken Spår 32 utan någon huvudsignal emellan. Referensen (sidans skript) har bara växlingsvägar hit."
   },
   {
-   "side": "engine",
-   "kind": "train",
-   "start": "35",
-   "end": "Spår 32",
-   "switches": {
-    "131": "+",
-    "132": "+",
-    "133": "+",
-    "136": "-"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 35 når stoppbocken Spår 32 utan någon huvudsignal emellan. Referensen (sidans skript) har bara växlingsvägar hit."
-  },
-  {
-   "side": "engine",
-   "kind": "train",
-   "start": "64",
-   "end": "Spår 31",
-   "switches": {
-    "111": "+",
-    "112": "-",
-    "113": "-"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 64 når stoppbocken Spår 31 utan någon huvudsignal emellan. Referensen (sidans skript) har bara växlingsvägar hit."
-  },
-  {
-   "side": "engine",
-   "kind": "train",
    "start": "66",
    "end": "Spår 31",
+   "kind": "train",
    "switches": {
     "111": "+",
     "112": "-",
     "113": "+"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 66 når stoppbocken Spår 31 utan någon huvudsignal emellan. Referensen (sidans skript) har bara växlingsvägar hit."
+   }
   }
- ]
+ ],
+ "exceptions": []
 }
