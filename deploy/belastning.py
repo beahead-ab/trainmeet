@@ -10,7 +10,9 @@ med ett läge var femte minut, från en dator på träffens nät:
         --clients 30 --boxes 40 --phones 100 --seconds 3600 --report-every 300 --strict
 
 With --start it starts the hub's meet with Provbanan first. Never run it against a meet that is
-on: the clients it makes are approved under Klienter like real ones. Each station client
+on: the clients it makes are approved under Klienter like real ones. It runs only against a hub
+on the meet's network or on this computer (an address ending in .local, localhost or a private
+IP address), never against the cloud or production (#77). Each station client
 fetches its snapshot every other second and looks up a train now and then; each box fetches
 its frame every second. With --import FILE --meet MEET the file is imported into the meet
 over and over at the same time, to see that an import never holds Drift up (DRIFT-20). At the
@@ -24,6 +26,7 @@ ever written out.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import random
 import sys
@@ -35,7 +38,33 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from threading import Event, Lock, Thread
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
+
+NOT_HERE = (
+    "{what} körs bara mot en hubb på träffens nät eller på den här datorn, aldrig mot molnet "
+    "eller produktionen. Adressen ska sluta på .local, vara localhost eller en privat IP-adress, "
+    "inte {host}."
+)
+
+
+def on_the_meets_network(address: str) -> bool:
+    """A hub on the meet's network or on this computer: an address ending in .local (the Pi is
+    trainmeet.local), localhost, or a private, loopback or link-local IP address. The cloud and
+    production have none of these (#77: no load against production)."""
+    host = (urlsplit(address).hostname or "").lower().rstrip(".")
+    if host == "localhost" or host.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip.is_link_local
+
+
+def must_be_on_the_meets_network(address: str, what: str) -> None:
+    if not on_the_meets_network(address):
+        host = urlsplit(address).hostname or address
+        raise SystemExit(NOT_HERE.format(what=what, host=host))
 
 
 @dataclass
@@ -239,6 +268,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Avsluta med fel om Drift gav ett enda fel, eller om p99 är över en sekund.",
     )
     args = parser.parse_args(argv)
+    must_be_on_the_meets_network(args.hub, "Belastningsprovet")
     tally = Tally()
     hub = Hub(args.hub, tally)
     admin = _must(hub.call("POST", "/api/hub/login", {"pin": args.pin}), "Logga in")["session_key"]

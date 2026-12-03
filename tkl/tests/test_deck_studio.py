@@ -590,6 +590,35 @@ def test_a_key_that_asks_once_more_and_holds_that_are_holds() -> None:
 # --- Studio, Deck (SD46, SD35, SD36): one deck's settings on this computer -------------------
 
 
+def test_a_brightness_saved_while_the_view_is_drawn_reaches_the_deck(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Found by the virtual XL (#86 del b): Studio saved the brightness while a view of the deck
+    was drawn. The view, drawn with the old brightness, was kept under the new revision, so the
+    deck waited for a change it already had and stayed at 70 until something else changed."""
+    client = tkl(tmp_path)
+    assert set_up(client).status_code == 201
+    with_model(client)
+    deck(client, "skarm-1", "15")
+    store = client.app.state.store  # type: ignore[attr-defined]
+    deviations = store.deck_deviations
+
+    def studio_saves_meanwhile(slot: str) -> Any:
+        monkeypatch.setattr(store, "deck_deviations", deviations)
+        settings = store.deck(slot, "skarm-1")
+        store.save_deck(slot, settings.model_copy(update={"brightness": 40}))
+        return deviations(slot)
+
+    monkeypatch.setattr(store, "deck_deviations", studio_saves_meanwhile)
+    pressed = client.post(f"{API}/deck/skarm-1/press", json={"key": 0})
+    drawn = TklDeckView.model_validate(pressed.json())
+    assert drawn.settings.brightness == 70, "drawn before Studio's change"
+    waited = client.get(f"{API}/deck/skarm-1/wait", params={"after": drawn.revision, "seconds": 0})
+    assert waited.json()["changed"], "the change saved meanwhile is a new revision"
+    again = TklDeckView.model_validate(client.get(f"{API}/deck/skarm-1").json())
+    assert (again.settings.brightness, again.revision) == (40, waited.json()["revision"])
+
+
 def test_a_decks_settings_blinka_and_glom_deck(tmp_path: Path) -> None:
     client = tkl(tmp_path)
     assert set_up(client).status_code == 201

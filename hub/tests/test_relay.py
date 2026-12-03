@@ -7,6 +7,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from itertools import pairwise
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any
@@ -215,3 +216,101 @@ def test_a_hub_that_stops_fetching_is_not_connected(monkeypatch: pytest.MonkeyPa
     later = time.monotonic() + relay_module.GONE + 1
     monkeypatch.setattr(time, "monotonic", lambda: later)
     assert not relay.connected("pi")
+
+
+def leg_to(pi: TestClient) -> tuple[str, str, str, str]:
+    """A train's leg between two manned places with a section between them: its departure
+    call, the section, and the two places."""
+    package = pi.get(DRIFT + "/package").json()
+    manned_places = {p["id"] for p in package["places"] if p["kind"] == "manned"}
+    sections = {frozenset((s["place_a"], s["place_b"])): s["id"] for s in package["sections"]}
+    for train in package["trains"]:
+        stops = [c for c in train["calls"] if c["place"] in manned_places]
+        for here, there in pairwise(stops):
+            section = sections.get(frozenset((here["place"], there["place"])))
+            if section and here["place"] != there["place"]:
+                return here["id"], section, here["place"], there["place"]
+    raise AssertionError("no leg between two manned places")
+
+
+def test_the_phone_outside_the_meets_network_gives_klart_from_the_notice_through_the_relay(
+    cloud: TestClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Hemmaprovet (#77, BOXIOS-18): the notice goes from the Pi through the cloud, and Ge klart
+    on it comes back to the Pi through the relay, with the notice's own context and revision."""
+    from hub.push import Pusher, Senders
+
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    call, section, near_place, phone_place = leg_to(pi)
+    code = pi.get(DRIFT + "/connect").json()["code"]
+    # The station before, on the meet's network, as a TKL.
+    wants = {"kind": "tkl", "name": "TKL", "software": "TKL 0.1.0", "wants": [near_place]}
+    tkl = pi.post(STATION + "/connect", json={**wants, "code": code}).json()["client_id"]
+    approval = {"client_id": tkl, "places": [near_place]}
+    assert pi.post(DRIFT + "/clients/approve", json=approval).status_code == 200
+    at_tkl = {"Authorization": "Bearer " + pi.get(f"{STATION}/connect/{tkl}").json()["key"]}
+    # The phone, outside: through the cloud, approved on the Pi.
+    sent: list[sync.Push] = []
+    cloud_senders: Senders = cloud.app.state.pusher.sender  # type: ignore[attr-defined]
+    keeps = cloud_senders.fake.send
+
+    def keep(pushes: list[sync.Push]) -> None:
+        sent.extend(pushes)
+        keeps(pushes)
+
+    cloud_senders.fake.send = keep  # type: ignore[method-assign]
+    base = f"/relay/{hub_id(pi)}{STATION}"
+    pusher: Pusher = pi.app.state.pusher  # type: ignore[attr-defined]
+    assert pusher.sender.name == "cloud"
+    with relaying(pi, cloud):
+        far = connect(cloud, base, code, phone_place)
+        approved = {"client_id": far.client_id, "places": [phone_place]}
+        assert pi.post(DRIFT + "/clients/approve", json=approved).status_code == 200
+        key = cloud.get(f"{base}/connect/{far.client_id}").json()["key"]
+        phone = {"Authorization": f"Bearer {key}"}
+        token = {"token": "ef" * 32}
+        assert cloud.put(f"{base}/push", json=token, headers=phone).status_code == 204
+        pusher.round()  # the run is seen: from now on
+        snapshot = pi.get(f"{STATION}/places/{near_place}", headers=at_tkl).json()
+        request = {
+            "message_id": "begar-hemma-1",
+            "client_id": tkl,
+            "place": near_place,
+            "context": snapshot["context"],
+            "action": "clearance.request",
+            "payload": {"call": call, "section": section, "clearance_id": "c-hemma"},
+        }
+        asked = pi.post(STATION + "/commands", json=request, headers=at_tkl)
+        assert station.Reply.model_validate(asked.json()).status == station.ReplyStatus.ACCEPTED
+        # The Pi has no key to Apple: the notice goes to the cloud, which sends it on.
+        assert pusher.round() == 1
+        [push] = [p for p in sent if p.notice.kind == station.EventKind.CLEARANCE_REQUESTED]
+        notice = push.notice
+        assert (push.token.token, notice.place, notice.clearance_id) == (
+            "ef" * 32,
+            phone_place,
+            "c-hemma",
+        )
+        [shown] = cloud.get("/api/hub/push").json()["recent"]
+        assert (shown["kind"], shown["device"]) == ("clearance.requested", "…" + "ef" * 3)
+        # Ge klart from the lock screen: the notice's context and revision, through the relay.
+        answer = {
+            "message_id": "ge-klart-hemma-1",
+            "client_id": far.client_id,
+            "place": phone_place,
+            "context": notice.context.model_dump(mode="json"),
+            "action": "clearance.response",
+            "payload": {"clearance_id": notice.clearance_id, "approved": True},
+        }
+        if notice.expected_revision is not None:
+            answer["expected_revision"] = notice.expected_revision.model_dump(mode="json")
+        given = cloud.post(f"{base}/commands", json=answer, headers=phone)
+        assert given.status_code == 200, given.text
+        reply = station.Reply.model_validate(given.json())
+        assert reply.status == station.ReplyStatus.ACCEPTED, reply.message
+    # On the Pi the request is answered: the TKL before sees klart.
+    [clearance] = [
+        c for c in pi.get(DRIFT + "/now").json()["clearances"] if c["clearance_id"] == "c-hemma"
+    ]
+    assert clearance["status"] == station.ClearanceStatus.APPROVED.value

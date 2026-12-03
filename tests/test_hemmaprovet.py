@@ -1,0 +1,198 @@
+"""Hemmaprovet (#77): omstarten mitt i träffen och spärren mot produktionen, utan hårdvara.
+
+The hub runs here as a process of its own, as on the Pi, and is killed as when the power goes:
+no shutdown of any kind. Then it starts again on the same files, and `efter` finds the meet as
+`fore` left it."""
+
+from __future__ import annotations
+
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from deploy import belastning, hemmaprovet
+from deploy.belastning import Hub, Tally, _must, on_the_meets_network
+
+PIN = "482915"
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_only_a_hub_on_the_meets_network_or_this_computer() -> None:
+    for near in (
+        "http://trainmeet.local",
+        "http://trainmeet.local:8080/",
+        "http://localhost:8080",
+        "http://127.0.0.1:8097",
+        "http://192.168.1.20",
+        "http://10.0.0.5",
+        "http://172.20.0.2",
+        "http://[::1]:8080",
+        "http://[fe80::1]",
+    ):
+        assert on_the_meets_network(near), near
+    for far in (
+        "https://test.hub.trainmeet.app",
+        "https://hub.trainmeet.app",
+        "https://trainmeet.app",
+        "http://51.15.20.30",
+        "http://8.8.8.8",
+        "http://trainmeet.local.example.com",
+        "",
+    ):
+        assert not on_the_meets_network(far), far
+
+
+@pytest.mark.parametrize("main", [belastning.main, hemmaprovet.main])
+def test_no_load_and_no_restart_check_against_production(main: Any) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(
+            ["--hub", "https://test.hub.trainmeet.app", "--pin", PIN]
+            + (["efter"] if main is hemmaprovet.main else [])
+        )
+    said = str(stopped.value.code)
+    assert "aldrig mot molnet eller produktionen" in said and "test.hub.trainmeet.app" in said
+    assert PIN not in said
+
+
+def test_what_must_be_the_same_after_the_restart() -> None:
+    before: dict[str, Any] = {
+        "meet": "provbanan",
+        "version": 1,
+        "traffic_day": "mon",
+        "game_day": 1,
+        "clock": {"time": "06:10", "seconds": 22200, "running": False},
+        "clearances": ["c-101"],
+        "clients": [["c1", "tkl", ["nby"]], ["c2", "tmbox_app", ["asn"]]],
+    }
+    after = {**before, "clock": {**before["clock"]}}
+    assert all(ok for ok, _ in hemmaprovet.compare(before, after))
+    running = {**after, "clock": {**after["clock"], "running": True}}
+    assert [line for ok, line in hemmaprovet.compare(before, running) if not ok] == [
+        "Klockan står still på 06:10 tills någon startar den."
+    ]
+    lost = {**after, "clients": [["c1", "tkl", ["nby"]], ["c2", "tmbox_app", ["nby"]]]}
+    assert [line for ok, line in hemmaprovet.compare(before, lost) if not ok] == [
+        "0 godkända klienter saknas och 1 har bytt driftplats."
+    ]
+    other = {**after, "version": 2, "clearances": []}
+    assert len([ok for ok, _ in hemmaprovet.compare(before, other) if not ok]) == 2
+    # A clock that ran before stops at Drift's last event: its time and the clearances may
+    # differ, and are only told.
+    ran = {**before, "clock": {**before["clock"], "running": True}}
+    later = {**after, "clock": {**after["clock"], "seconds": 22000}, "clearances": []}
+    assert all(ok for ok, _ in hemmaprovet.compare(ran, later))
+
+
+def free_port() -> int:
+    with socket.socket() as found:
+        found.bind(("127.0.0.1", 0))
+        return int(found.getsockname()[1])
+
+
+@contextmanager
+def pi_hub(data: Path, port: int) -> Iterator[subprocess.Popen[bytes]]:
+    """The hub as on the Pi (deploy/pi/hub.env), without Mosquitto."""
+    env = {
+        **os.environ,
+        "TRAINMEET_PREVIEW_DB": str(data / "provbanan.sqlite3"),
+        "TRAINMEET_HUB_NAME": "Pi:n",
+        "TRAINMEET_TMBOX_ANNOUNCE": "0",
+        "PYTHONUNBUFFERED": "1",
+    }
+    env.pop("TRAINMEET_MQTT_HOST", None)
+    log = (data / "hubb.log").open("ab")
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "hub.app:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=ROOT,
+        env=env,
+        stdout=log,
+        stderr=log,
+    )
+    try:
+        hub = Hub(f"http://127.0.0.1:{port}", Tally())
+        hemmaprovet.wait_for(hub, 60)
+        yield process
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        log.close()
+
+
+def power_cut(process: subprocess.Popen[bytes]) -> None:
+    """As when the plug is pulled: SIGKILL, nothing gets to finish."""
+    process.send_signal(signal.SIGKILL)
+    process.wait(timeout=10)
+
+
+def command(hub: Hub, key: str, client: str, place: str, action: str, **payload: Any) -> None:
+    snapshot = _must(hub.call("GET", f"/api/station/1/places/{place}", key=key), "Bilden")
+    sent = {
+        "message_id": f"{action}-{place}",
+        "client_id": client,
+        "place": place,
+        "context": snapshot["context"],
+        "action": action,
+        "payload": payload,
+    }
+    reply = _must(hub.call("POST", "/api/station/1/commands", sent, key), action)
+    assert reply["status"] == "accepted", reply
+
+
+def test_the_meet_stands_after_a_power_cut_in_the_middle(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    port = free_port()
+    address = f"http://127.0.0.1:{port}"
+    saved = tmp_path / "omstart.json"
+    hub = Hub(address, Tally())
+    with pi_hub(tmp_path, port) as first:
+        _must(hub.call("POST", "/api/hub/setup", {"name": "Pi:n", "pin": PIN}), "Hubben")
+        admin = hemmaprovet.login(hub, PIN)
+        _must(hub.call("POST", "/api/drift/1/start", {"version": 1}, admin), "Träffen")
+        code = _must(hub.call("GET", "/api/drift/1/connect", key=admin), "Koden")["code"]
+        [tkl] = belastning.station_clients(hub, admin, code, ["nby"], 1, "tkl", "TKL")
+        [phone] = belastning.station_clients(hub, admin, code, ["asn"], 1, "tmbox_app", "Telefon")
+        request = {"call": "t101-nby", "section": "s-nby-asn", "clearance_id": "c-101"}
+        command(hub, tkl.key, tkl.client_id, "nby", "clearance.request", **request)
+        _must(hub.call("POST", "/api/drift/1/clock", {"action": "start"}, admin), "Klockan")
+        time.sleep(1.5)
+        assert hemmaprovet.main(["fore", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
+        power_cut(first)
+    with pi_hub(tmp_path, port) as second:
+        assert hemmaprovet.main(["efter", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
+        said = capsys.readouterr().out
+        assert "✗" not in said and "✓ Klockan står still" in said, said
+        assert "✓ Alla 2 godkända klienter finns kvar med sina driftplatser." in said
+        assert "Träffen står kvar efter omstarten." in said and PIN not in said
+        # The phone comes back by itself: its key is good after the restart.
+        seen = hub.call("GET", f"/api/station/1/places/{phone.place}", key=phone.key)
+        assert seen[0] == 200 and "c-101" in str(seen[1])
+        # Again with the clock stopped: then the time and the clearance stand exactly.
+        assert hemmaprovet.main(["fore", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
+        power_cut(second)
+    with pi_hub(tmp_path, port):
+        assert hemmaprovet.main(["efter", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
+        said = capsys.readouterr().out
+        assert "✓ Klockan står där den stod före omstarten" in said, said
+        assert "✓ Alla öppna klareringar finns kvar (1)." in said
+    assert "c-101" in str(saved.read_text(encoding="utf-8"))
+    assert phone.key not in saved.read_text(encoding="utf-8")
