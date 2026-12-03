@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { Action, CallHere, Clearance, Outside, Question, Snapshot, View } from "./api";
 import type { Happening } from "./handelser";
 import { SOUND_NAMES, type Sounds } from "./ljud";
-import { allows, blocks, nameOf, SIDE, trains } from "./niva0";
+import { allows, blocks, DRIVER, driverSaid, nameOf, SIDE, trains } from "./niva0";
 
 export type Send = (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => void;
 
@@ -115,6 +115,19 @@ function TrackChoice({ call, outside, busy, onSend }: { call: CallHere; outside:
   );
 }
 
+/** The driver's latest word about the train (KLAR-27, LF10): from Drift, never from TMBox. */
+function DriverSaid({ snapshot, trainNumber }: { snapshot: Snapshot; trainNumber: string | null | undefined }) {
+  const said = driverSaid(snapshot, trainNumber);
+  if (!said) return null;
+  return (
+    <p className="forare">
+      <span className="chip gul" title="Från förarens app, genom Drift">
+        Föraren {said.model_time}: {DRIVER[said.kind]}
+      </span>
+    </p>
+  );
+}
+
 export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; outside: Outside | null; busy: boolean; onSend: Send }) {
   const { coming, atStation, left, next } = trains(snapshot);
   return (
@@ -132,6 +145,7 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
               <span className="tm-fyll" />
               {call ? <TrackChoice call={call} outside={outside} busy={busy} onSend={onSend} /> : null}
             </div>
+            <DriverSaid snapshot={snapshot} trainNumber={train.train_number} />
             <p className="liten">
               Avgick {train.departed_at.slice(0, 5)}
               {call?.arrival ? ` · ankomst ${call.arrival.slice(0, 5)} enligt tidtabellen` : ""}
@@ -161,6 +175,7 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
               <span className="tm-fyll" />
               <TrackChoice call={call} outside={outside} busy={busy} onSend={onSend} />
             </div>
+            <DriverSaid snapshot={snapshot} trainNumber={call.train_number} />
             <p className="liten">
               {call.departure ? `Avgår ${call.departure.slice(0, 5)} enligt tidtabellen` : "Tåget slutar här"}
               {call.departure_state === "requested" ? " · klarering begärd" : ""}
@@ -196,6 +211,7 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
               <span className="tm-fyll" />
               <span className="chip">På linjen</span>
             </div>
+            <DriverSaid snapshot={snapshot} trainNumber={train.train_number} />
             <p className="liten">Försvinner härifrån när {to} tagit emot det.</p>
           </div>
         ))
