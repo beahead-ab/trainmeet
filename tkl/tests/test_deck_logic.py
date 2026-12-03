@@ -7,7 +7,7 @@ and 2. Nothing here names a real station (RS13).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from contracts import station
 from contracts.common import Side
@@ -425,6 +425,20 @@ def test_the_lock_shows_only_the_clock() -> None:
     assert shown == [(7, "06:10")], "the clock where Larm och klocka is"
     s.press(deck, 0)
     assert s.hands.calls == [] and not s.selection.chosen
+
+
+def test_the_clock_is_read_again_when_it_turns_the_minute() -> None:
+    """SD15: Larm och klocka shows the clock at rest, and the deck reads its view again when the
+    minute turns, not when the next wait runs out. Found by the virtual XL (#86 del b): the key
+    stood a minute behind TKL's own picture for up to 25 seconds."""
+    s = provbanan()
+    deck = s.deck(DeckModelId.XL)
+    still = logic.view(deck, s.selection, s.world())
+    assert any(f.type == "clock" for f in still.keys) and still.refresh_ms == 15000
+    turning = logic.view(deck, s.selection, replace(s.world(), minute_in=12.5))
+    assert turning.refresh_ms == 12550, "50 ms after the minute has turned"
+    soon = logic.view(deck, s.selection, replace(s.world(), minute_in=0.05))
+    assert soon.refresh_ms == 200, "never more often than five times a second"
 
 
 def test_a_hold_is_six_tenths_of_a_second() -> None:

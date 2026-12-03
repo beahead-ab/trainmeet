@@ -3197,14 +3197,22 @@ def create_app(
             return (last[0], last[1], drift) if last else (None, None, drift)
         return snapshot, store.remember(found, snapshot), drift
 
-    def deck_clock(snapshot: station.Snapshot | None, heard: datetime | None) -> str:
-        """The game clock from Hubben, run on since it was heard; else the computer's (SD15)."""
+    def deck_clock(
+        snapshot: station.Snapshot | None, heard: datetime | None
+    ) -> tuple[str, float | None]:
+        """The game clock from Hubben, run on since it was heard; else the computer's (SD15).
+        With it, the seconds until it turns to its next minute, None while it stands still."""
         if snapshot is None or heard is None:
-            return datetime.now().astimezone().strftime("%H:%M")
+            now = datetime.now().astimezone()
+            return now.strftime("%H:%M"), 60 - now.second - now.microsecond / 1_000_000
         c = snapshot.clock
         passed = (datetime.now(UTC) - heard).total_seconds() if c.running else 0.0
-        minutes = int((c.seconds + passed * c.speed) // 60)
-        return f"{(minutes // 60) % 24:02d}:{minutes % 60:02d}"
+        seconds = c.seconds + passed * c.speed
+        minutes = int(seconds // 60)
+        shown = f"{(minutes // 60) % 24:02d}:{minutes % 60:02d}"
+        if not c.running or c.speed <= 0:
+            return shown, None
+        return shown, (60 - seconds % 60) / c.speed
 
     def deck_seen(found: str, made: Connection, place: str) -> station.Snapshot | None:
         """A place's snapshot for the deck, at most DECK_FRESH seconds old, else the last."""
@@ -3254,6 +3262,7 @@ def create_app(
             made = None
         snapshot, heard, drift = deck_snapshot(found) if not locked else (None, None, False)
         here = store.station_of(found)
+        clock, minute_in = deck_clock(snapshot, heard)
         world = deck_logic.World(
             plant=plant,
             geo=geo,
@@ -3261,7 +3270,8 @@ def create_app(
             snapshot=snapshot,
             drift=drift,
             locked=locked,
-            time=deck_clock(snapshot, heard),
+            time=clock,
+            minute_in=minute_in,
             station=here.name if here is not None else "",
             favourites=deck_service.favourites(store, found, plant).shown,
             daily_kept=deck_service.todays(store, found, snapshot, plant, geo),

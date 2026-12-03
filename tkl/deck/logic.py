@@ -239,6 +239,8 @@ class World:
     """Connected to a real meet: Ankommit, never Kör (SD28)."""
     locked: bool = False
     time: str = ""
+    minute_in: float | None = None
+    """Seconds until `time` turns to its next minute; None while the clock stands still."""
     station: str = ""
     favourites: list[TklDeckRoute] = field(default_factory=list)
     daily_kept: list[Daily] | None = None
@@ -491,6 +493,10 @@ def view(deck: Deck, selection: Selection, world: World) -> TklDeckView:
         # The no on the strip for three seconds (SD18), where the deck has one.
         said = deck.message[:60]
         flashing.append(deck.said_at + FLASH_SECONDS)
+    if world.minute_in is not None and (profile.grid.info or any(f.type == "clock" for f in faces)):
+        # Larm och klocka and Neo's info line turn with the minute (SD15, SD34): read again
+        # then, not when the next wait runs out.
+        flashing.append(world.now + world.minute_in)
     refresh = int(max(200, (min(flashing) - world.now) * 1000 + 50)) if flashing else 15000
     return TklDeckView(
         settings=deck.settings,
