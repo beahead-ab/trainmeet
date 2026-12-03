@@ -171,12 +171,13 @@ type Listed<K extends keyof RawSnapshot> = { [Key in K]-?: NonNullable<RawSnapsh
 /** The snapshot with its lists always there: the hub always sends them, the schema has defaults. */
 export type CallHere = RawCall & { allowed_actions: NonNullable<RawCall["allowed_actions"]> };
 export type Snapshot = RawSnapshot &
-  Listed<"sections" | "on_the_way" | "have_left" | "clearances" | "line_messages" | "neighbours" | "all_places" | "questions"> & { calls: CallHere[] };
+  Listed<"sections" | "on_the_way" | "have_left" | "clearances" | "line_messages" | "neighbours" | "all_places" | "questions" | "driver_messages"> & { calls: CallHere[] };
 export type View = RawView & { snapshot: Snapshot | null };
 export type Clearance = Schemas["trainmeet.tkl-1.view.Clearance"];
 export type SectionHere = Schemas["trainmeet.tkl-1.view.SectionHere"];
 export type TrainOnSection = Schemas["trainmeet.tkl-1.view.TrainOnSection"];
 export type Neighbour = Schemas["trainmeet.tkl-1.view.Neighbour"];
+export type DriverMessage = Schemas["trainmeet.tkl-1.view.DriverMessageHere"];
 export type Question = Schemas["trainmeet.tkl-1.view.ExitQuestion"];
 export type Command = Schemas["trainmeet.tkl-1.command"];
 export type Reply = Schemas["trainmeet.station-1.reply"];
@@ -196,6 +197,7 @@ export function full(snapshot: RawSnapshot): Snapshot {
     neighbours: snapshot.neighbours ?? [],
     all_places: snapshot.all_places ?? [],
     questions: snapshot.questions ?? [],
+    driver_messages: snapshot.driver_messages ?? [],
   };
 }
 

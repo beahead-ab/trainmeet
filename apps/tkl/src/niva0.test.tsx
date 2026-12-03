@@ -5,7 +5,7 @@ import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
 import { readSounds } from "./ljud";
-import { blocks, clockAt, revisionOf, trains } from "./niva0";
+import { blocks, clockAt, driverSaid, revisionOf, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
 import { Stallverket } from "./Stallverket";
 import { FROM_MODEL, problems, Studio, withTrack } from "./Studio";
@@ -65,6 +65,7 @@ const base: Snapshot = {
   ],
   automatic: false,
   questions: [],
+  driver_messages: [],
 };
 
 const calls: CallHere[] = base.calls;
@@ -151,6 +152,42 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(html).toContain("Vilken utfart går mot Åsen?");
     expect(html).toContain(">AU · Åsen uppspår<");
     expect(html).toContain(">AN<");
+  });
+});
+
+describe("Förarnas meddelanden (KLAR-27, LF10)", () => {
+  const told: Snapshot = {
+    ...base,
+    driver_messages: [
+      { kind: "delayed", train: "t102", train_number: "102", model_time: "06:07", seq: 41 },
+      { kind: "needs_help", train: "t102", train_number: "102", model_time: "06:11", seq: 44 },
+      { kind: "engine_trouble", train: "t101", train_number: "101", model_time: "06:09", seq: 43 },
+    ],
+  };
+
+  it("shows the driver's latest word on the train's card, here and on its way here", () => {
+    expect(driverSaid(told, "102")?.kind).toBe("needs_help");
+    expect(driverSaid(told, "101")?.kind).toBe("engine_trouble");
+    expect(driverSaid(told, "4501")).toBeUndefined();
+    expect(driverSaid(told, null)).toBeUndefined();
+    const html = renderToStaticMarkup(
+      <Stallverket view={{ snapshot: told, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(html).toContain(">Föraren 06:11: Behöver hjälp<");
+    expect(html).toContain(">Föraren 06:09: Loket krånglar<");
+    expect(html).not.toContain("Försenad");
+    const plain = renderToStaticMarkup(
+      <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(plain).not.toContain("Föraren");
+  });
+
+  it("writes each new message once in Händelser, without a sound of its own", () => {
+    const first = happenings(base, { ...told, driver_messages: told.driver_messages.slice(0, 1) });
+    expect(first.map((h) => [h.text, h.sound])).toEqual([["Föraren på 102: Försenad", undefined]]);
+    const more = happenings({ ...told, driver_messages: told.driver_messages.slice(0, 1) }, told);
+    expect(more.map((h) => h.text)).toEqual(["Föraren på 102: Behöver hjälp", "Föraren på 101: Loket krånglar"]);
+    expect(happenings(told, told)).toEqual([]);
   });
 });
 
