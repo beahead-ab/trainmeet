@@ -2,7 +2,7 @@
 // snapshot alone. TKL owns no clearance and no timetable (KLAR-09): it shows what the snapshot
 // says and offers what `allowed_actions` allows, nothing else. These are pure functions, so the
 // screen and its tests read the same thing.
-import type { Action, CallHere, Clearance, Neighbour, Outside, SectionHere, Snapshot, TrainOnSection } from "./api";
+import type { Action, CallHere, Clearance, DriverMessage, Neighbour, Outside, SectionHere, Snapshot, TrainOnSection } from "./api";
 
 export const SIDE: Record<string, string> = { left: "Väster", right: "Öster" };
 export const TRACKS: Record<string, string> = { single: "enkelspår", double: "dubbelspår" };
@@ -12,6 +12,25 @@ export function nameOf(snapshot: Snapshot, place: string | null | undefined): st
   if (!place) return "";
   const found = [snapshot.place, ...snapshot.all_places, ...snapshot.neighbours].find((n) => n.place === place);
   return found?.name ?? place;
+}
+
+/** Förarnas meddelanden (KLAR-27, LF10), in the words of the driver's app and Drift's Förare. */
+export const DRIVER: Record<DriverMessage["kind"], string> = {
+  delayed: "Försenad",
+  stopped_on_line: "Står på linjen",
+  needs_help: "Behöver hjälp",
+  engine_trouble: "Loket krånglar",
+};
+
+/** The driver's latest word about a train here, on its way here or just left. Drift sends only
+ * those of the last 30 game minutes, and never to TMBox (DRIFT-38). */
+export function driverSaid(snapshot: Snapshot, trainNumber: string | null | undefined): DriverMessage | undefined {
+  if (!trainNumber) return undefined;
+  let latest: DriverMessage | undefined;
+  for (const message of snapshot.driver_messages) {
+    if (message.train_number === trainNumber && (!latest || message.seq > latest.seq)) latest = message;
+  }
+  return latest;
 }
 
 export function allows(call: CallHere | undefined, action: Action): boolean {
