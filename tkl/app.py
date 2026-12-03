@@ -3197,14 +3197,22 @@ def create_app(
             return (last[0], last[1], drift) if last else (None, None, drift)
         return snapshot, store.remember(found, snapshot), drift
 
-    def deck_clock(snapshot: station.Snapshot | None, heard: datetime | None) -> str:
-        """The game clock from Hubben, run on since it was heard; else the computer's (SD15)."""
+    def deck_clock(
+        snapshot: station.Snapshot | None, heard: datetime | None
+    ) -> tuple[str, float | None]:
+        """The game clock from Hubben, run on since it was heard; else the computer's (SD15).
+        With it, the seconds until it turns to its next minute, None while it stands still."""
         if snapshot is None or heard is None:
-            return datetime.now().astimezone().strftime("%H:%M")
+            now = datetime.now().astimezone()
+            return now.strftime("%H:%M"), 60 - now.second - now.microsecond / 1_000_000
         c = snapshot.clock
         passed = (datetime.now(UTC) - heard).total_seconds() if c.running else 0.0
-        minutes = int((c.seconds + passed * c.speed) // 60)
-        return f"{(minutes // 60) % 24:02d}:{minutes % 60:02d}"
+        seconds = c.seconds + passed * c.speed
+        minutes = int(seconds // 60)
+        shown = f"{(minutes // 60) % 24:02d}:{minutes % 60:02d}"
+        if not c.running or c.speed <= 0:
+            return shown, None
+        return shown, (60 - seconds % 60) / c.speed
 
     def deck_seen(found: str, made: Connection, place: str) -> station.Snapshot | None:
         """A place's snapshot for the deck, at most DECK_FRESH seconds old, else the last."""
@@ -3254,6 +3262,7 @@ def create_app(
             made = None
         snapshot, heard, drift = deck_snapshot(found) if not locked else (None, None, False)
         here = store.station_of(found)
+        clock, minute_in = deck_clock(snapshot, heard)
         world = deck_logic.World(
             plant=plant,
             geo=geo,
@@ -3261,7 +3270,8 @@ def create_app(
             snapshot=snapshot,
             drift=drift,
             locked=locked,
-            time=deck_clock(snapshot, heard),
+            time=clock,
+            minute_in=minute_in,
             station=here.name if here is not None else "",
             favourites=deck_service.favourites(store, found, plant).shown,
             daily_kept=deck_service.todays(store, found, snapshot, plant, geo),
@@ -3277,8 +3287,12 @@ def create_app(
             raise HTTPException(401, "Lås upp TKL med PIN-koden.")
         return found, store.station_locked(found) or not store.unlocked(found, session)
 
-    def deck_signature(found: str, serial: str, workplace: str) -> tuple[object, ...]:
-        selection = room.selection(found, workplace)
+    def deck_signature(found: str, serial: str, settings: TklDeckSettings) -> tuple[object, ...]:
+        """What the deck's revision follows. `settings` are the ones the view is drawn from, and
+        a view takes its signature before it reads anything else: a change saved while a view is
+        drawn, such as the brightness from Studio, gives the next look a new revision, and the
+        view is drawn again instead of kept as the new one (#86 del b)."""
+        selection = room.selection(found, settings.workplace)
         reached = store.connection(found)
         # Every place's latest snapshot: the shunter's train key reads the part's too (#87).
         heard = tuple(
@@ -3296,7 +3310,7 @@ def create_app(
             store.station_locked(found),
             store.deck_deviations_body(found),
             room.blinking(found, serial),
-            settings.model_dump_json() if (settings := store.deck(found, serial)) else None,
+            settings.model_dump_json(),
         )
 
     def deck_picture(world: deck_logic.World, panel: Any) -> deck_render.Picture | None:
@@ -3415,6 +3429,7 @@ def create_app(
                 settings.grid, settings.model, deck_remote.stations(seen.fjarr), mine
             )
 
+        seen = deck_signature(found, serial, settings)
         world = world_now(locked)
         with room.lock:
             kept = room.decks.get((found, serial))
@@ -3423,13 +3438,14 @@ def create_app(
                 deck_remote.carry(kept, deck)
             if act is not None and not locked:
                 act(deck, world)
+                seen = deck_signature(found, serial, deck.settings)
                 world = world_now(locked or store.station_locked(found))
                 # A station taken or given back changes the pages: the deck follows at once.
                 before = deck
                 deck = room.deck(found, settings, profile_of(world), None, deck_remote.open_deck)
                 if before is not deck:
                     deck_remote.carry(before, deck)
-            room.revision(found, serial, deck_signature(found, serial, deck.settings.workplace))
+            room.revision(found, serial, seen)
             shown = Shown(deck_render.stamp(deck_remote.view(deck, world), None), None)
             room.keep(found, serial, shown)
             return shown
@@ -3450,6 +3466,7 @@ def create_app(
         role = settings.role
         if remote_role(found, role):
             return remote_deck_view(found, serial, locked, settings, remote_act)
+        seen = deck_signature(found, serial, settings)
         world, panel = deck_world(found, locked, role)
         # The owner's profile of the deck's size (SD40), the default when the owner changed none;
         # a part's deck has the shunter's, Bangård, and never the tågklarerare's modes (#87).
@@ -3467,9 +3484,10 @@ def create_app(
                 act(deck, selection, world)
                 if deck.settings != settings:
                     store.save_deck(found, deck.settings)
+                seen = deck_signature(found, serial, deck.settings)
                 locked = locked or store.station_locked(found)
                 world, _ = deck_world(found, locked, role)
-            room.revision(found, serial, deck_signature(found, serial, deck.settings.workplace))
+            room.revision(found, serial, seen)
             view = deck_logic.view(deck, selection, world)
             picture = deck_picture(world, panel) if any(f.tile for f in view.keys) else None
             shown = Shown(deck_render.stamp(view, picture), picture)
@@ -3504,7 +3522,7 @@ def create_app(
         settings = store.deck(found, serial)
         if settings is None:
             raise HTTPException(404, "Decket finns inte här.")
-        revision = room.revision(found, serial, deck_signature(found, serial, settings.workplace))
+        revision = room.revision(found, serial, deck_signature(found, serial, settings))
         kept = room.kept_view(found, serial, revision)
         if kept is not None and kept.view.locked == locked:
             return kept
@@ -3585,7 +3603,7 @@ def create_app(
             settings = store.deck(found, serial)
             if settings is None:
                 raise HTTPException(404, "Decket finns inte här.")
-            return room.revision(found, serial, deck_signature(found, serial, settings.workplace))
+            return room.revision(found, serial, deck_signature(found, serial, settings))
 
         def gone(self, serial: str) -> None:
             room.unlink(LOCAL, serial)
@@ -3854,7 +3872,9 @@ def create_app(
         room.heard(found, serial)
         waited = 0.0
         while True:
-            signature = await run_in_threadpool(deck_signature, found, serial, settings.workplace)
+            # The settings as they are now: Studio may change them while the deck waits.
+            settings = await run_in_threadpool(store.deck, found, serial) or settings
+            signature = await run_in_threadpool(deck_signature, found, serial, settings)
             revision = room.revision(found, serial, signature)
             if revision != after or waited >= seconds:
                 return TklWait(revision=revision, changed=revision != after).model_dump(mode="json")

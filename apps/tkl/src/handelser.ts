@@ -2,7 +2,7 @@
 // station, so TKL writes its own journal from what changes between two snapshots, as the old TKL
 // did (trainmeet-clearance, journal rows from a poll). The time is the meet's clock.
 import type { Snapshot } from "./api";
-import { nameOf } from "./niva0";
+import { DRIVER, nameOf } from "./niva0";
 
 export type Happening = { id: string; time: string; text: string; sound?: Sound };
 export type Sound = "request" | "coming" | "alarm";
@@ -64,6 +64,10 @@ export function happenings(before: Snapshot | null, now: Snapshot): Happening[] 
     } else if (was.track !== c.track && c.track) {
       add(key("track", c.call), `${c.train_number} till spår ${c.track}`);
     }
+  }
+  const said = new Set(before.driver_messages.map((m) => m.seq));
+  for (const m of [...now.driver_messages].sort((a, b) => a.seq - b.seq)) {
+    if (!said.has(m.seq)) add(key("driver", m.seq), `Föraren på ${m.train_number ?? "ett tåg"}: ${DRIVER[m.kind]}`);
   }
   const lines = new Set(before.line_messages.map((m) => m.message_id));
   for (const m of now.line_messages) {

@@ -110,7 +110,11 @@ label.kryss input {
   border-color: #1f7a3a;
   color: #fff;
 }
-.tm-chip.gul {
+.forare {
+  margin: 4px 0 2px;
+}
+.tm-chip.gul,
+.chip.gul {
   background: #f0b429;
   border-color: #f0b429;
   color: #241a00;

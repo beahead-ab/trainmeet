@@ -476,6 +476,34 @@ jobs:
             PROV_CAD_FORE="$RUNNER_TEMP/cad-fore.json" PROV_CAD_EFTER="$RUNNER_TEMP/cad-efter.json" \
             PROV_CAD_MATBILDER="$RUNNER_TEMP/cad-matbilder" node apps/tkl/e2e/ladda-upp.mjs
 
+      # Ett riktigt Stream Deck XL med WebHID (#86 del b, SD50), utan hårdvara: TKL ur bilden i
+      # molnläget, som test.tkl.trainmeet.app, och ett virtuellt XL i stället för USB som talar XL:s
+      # eget protokoll (apps/tkl/e2e/virtuellt-xl.js). Anslut Stream Deck, alla 32 knappar som TKL
+      # ritar dem, tryck och håll in från XL:et, ljusstyrkan från Studio, Ingen kontakt och tillbaka,
+      # urdraget och isatt igen, en omladdning och ett XL som ett annat program håller
+      # (apps/tkl/e2e/virtuellt-xl.mjs). XL:ets framsida sparas i varje steg.
+      - name: Ett virtuellt Stream Deck XL med WebHID (#86 del b)
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_TKL: http://127.0.0.1:8098
+          PROV_BILDER: ${{ runner.temp }}/tkl/virtuellt-xl
+        run: |
+          docker run -d --name tkl-xl -p 127.0.0.1:8098:8090 -e TKL_HUBBAR=https://hub.invalid trainmeet-tkl:prov
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8098/healthz >/dev/null 2>&1 && break
+            sleep 1
+          done
+          node apps/tkl/e2e/virtuellt-xl.mjs
+
+      - name: XL:ets framsida i varje steg
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tkl-virtuellt-xl
+          path: ${{ runner.temp }}/tkl/virtuellt-xl
+          if-no-files-found: ignore
+
       - name: TKL:s skärmbilder om något gick fel
         if: failure()
         uses: actions/upload-artifact@v6
@@ -494,6 +522,7 @@ jobs:
           docker logs tkl-fjarr || true
           docker logs tkl-granne || true
           docker logs tkl-station || true
+          docker logs tkl-xl || true
           cat "$RUNNER_TEMP/hubb.log" || true
 
       # Hubben körs genom uv och håller uv:s cache låst. Den stängs av före jobbets egen städning,

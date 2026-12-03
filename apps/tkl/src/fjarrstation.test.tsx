@@ -49,6 +49,7 @@ function snapshot(more: Partial<Snapshot> = {}): Snapshot {
     neighbours: [],
     all_places: [],
     questions: [],
+    driver_messages: [],
     mode: "manned",
     remote: { controllable: true, controller: null, offer: null, receivers: [remoteInterlocking, neighbour], controller_silent: null, routes: [], route_state: null },
     ...more,

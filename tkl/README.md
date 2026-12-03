@@ -45,7 +45,7 @@ I Ställverket har Foto knappen *Mätbilden under*, av från början. Den gälle
 
 En lokal TKL sköter sina Stream Deck själv över USB (SD50). Decket fungerar då utan att någon flik är öppen, och i alla webbläsare. TKL letar efter deck var tredje sekund, så ett deck kan kopplas in och ur när som helst. Varje deck känns igen på sitt serienummer och får förvalet för sin modell. I Ställverket står det *Decket sköts av TKL över USB* i rutan Stream Deck.
 
-TKL i molnet öppnar aldrig USB. Där kopplas ett deck in i Chrome eller Edge med knappen *Anslut Stream Deck* i rutan Stream Deck (WebHID). Bilderna på knapparna ritas av TKL i båda fallen, så decket ser likadant ut.
+TKL i molnet öppnar aldrig USB. Där kopplas ett deck in i Chrome eller Edge med knappen *Anslut Stream Deck* i rutan Stream Deck (WebHID). Bilderna på knapparna ritas av TKL i båda fallen, så decket ser likadant ut. Ett deck som dras ur och sätts i igen kopplas in av sig självt, som över USB, utom när man har tryckt *Koppla från*. Webbläsarprovet `apps/tkl/e2e/virtuellt-xl.mjs` provar vägen med ett virtuellt XL som talar XL:s eget protokoll, utan hårdvara; läsbarheten och hur knapparna känns provas på ett riktigt XL (SD58).
 
 Ingen modell är provad med ett riktigt deck än, så alla står som *Inte provad* (SD58). Stäng Elgatos eget program om det är igång; det håller annars decket.
 
