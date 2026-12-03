@@ -395,26 +395,81 @@ export async function fetchPixels(path: string): Promise<Pixels> {
  * while TKL is locked, and goes on when it is opened again (SD30). */
 export const bridges = new Map<string, Bridge>();
 
-type HidNavigator = Navigator & { hid?: { addEventListener: (type: "disconnect", listener: () => void) => void } };
+/** The decks the user let go with Koppla från: one plugged in again stays let go until Anslut. */
+const released = new Set<string>();
+
+type HidEvents = { addEventListener: (type: "connect" | "disconnect", listener: () => void) => void };
+type HidNavigator = Navigator & { hid?: HidEvents };
 
 /** WebHID is in Chrome and Edge, over https. */
 export function hasHid(given: Navigator | undefined = typeof navigator === "undefined" ? undefined : navigator): boolean {
   return !!given && "hid" in given && !!(given as HidNavigator).hid;
 }
 
-let watching = false;
+/** The decks the browser already allows, opened (@elgato-stream-deck/webhid's getStreamDecks). One
+ * that is open here already, or that another program holds, is left out. */
+export type AllowedDecks = () => Promise<HidDeck[]>;
+
+const allowedDecks: AllowedDecks = async () => {
+  const library = await import("@elgato-stream-deck/webhid");
+  return (await library.getStreamDecks().catch(() => [])) as HidDeck[];
+};
+
+type Watch = { api: BridgeApi; onChange: (bridge: Bridge) => void; allowed: AllowedDecks };
+let watching: Watch | null = null;
+const watched = new WeakSet<object>();
+
+/** Follows the decks as they are plugged in and out, as TKL does over USB (SD50, tkl/deck/usb.py):
+ * a deck that goes is let go, and one the browser allows that is plugged in again is opened again
+ * by itself, without Anslut Stream Deck. The latest view's way of telling about a change is used. */
+export function watch(api: BridgeApi, onChange: (bridge: Bridge) => void, allowed: AllowedDecks = allowedDecks, hid: HidEvents | undefined = typeof navigator === "undefined" ? undefined : (navigator as HidNavigator).hid): void {
+  if (!hid) return;
+  watching = { api, onChange, allowed };
+  if (watched.has(hid)) return;
+  watched.add(hid);
+  hid.addEventListener("disconnect", () => {
+    for (const bridge of bridges.values()) void bridge.check();
+  });
+  hid.addEventListener("connect", () => void pluggedIn());
+}
+
+/** A deck was plugged in: the decks the browser allows that are not open here are opened. */
+export async function pluggedIn(): Promise<string[]> {
+  const now = watching;
+  if (!now) return [];
+  const found = await now.allowed();
+  return found.length ? connect(found, now.api, now.onChange, { again: true }) : [];
+}
+
+/** Koppla från: the deck is let go here and on TKL's server, and stays so until Anslut. */
+export async function release(serial: string): Promise<void> {
+  released.add(serial);
+  await bridges.get(serial)?.close();
+  bridges.delete(serial);
+}
+
+/** What the panel says when the browser could not open a deck: Chrome's own words without their
+ * full stop, and that Elgato's own program may hold it. */
+export function notConnected(error: unknown): string {
+  const given = (error as { message?: unknown } | null)?.message;
+  const said = (typeof given === "string" ? given : String(error ?? "")).trim().replace(/[.\s]+$/, "");
+  return `Stream Deck gick inte att koppla in${said ? `: ${said}` : ""}. Stäng Elgatos eget program om det håller decket.`;
+}
 
 /** Opens each deck the user chose, or the ones the browser already allows, unless it is open
- * here already; says how each went. */
-export async function connect(decks: HidDeck[], api: BridgeApi, onChange: (bridge: Bridge) => void): Promise<string[]> {
-  if (!watching && hasHid()) {
-    watching = true;
-    (navigator as HidNavigator).hid?.addEventListener("disconnect", () => {
-      for (const bridge of bridges.values()) void bridge.check();
-    });
-  }
+ * here already; says how each went. With `again`, a deck plugged in again: one the user let go
+ * with Koppla från is closed and left out. */
+export async function connect(decks: HidDeck[], api: BridgeApi, onChange: (bridge: Bridge) => void, { again = false } = {}): Promise<string[]> {
+  if (hasHid()) watch(api, onChange);
   const said: string[] = [];
   for (const deck of decks) {
+    if (again && released.size) {
+      const serial = serialOf(await deck.getSerialNumber().catch(() => ""), deck.modelInfo.id);
+      if (released.has(serial)) {
+        await deck.close().catch(() => {});
+        continue;
+      }
+    }
     const bridge = new Bridge(deck, api, onChange);
     try {
       const how = await bridge.start();
@@ -422,6 +477,7 @@ export async function connect(decks: HidDeck[], api: BridgeApi, onChange: (bridg
         said.push(`${bridge.name}: ${OWNED}`);
         continue;
       }
+      released.delete(bridge.serial);
       const before = bridges.get(bridge.serial);
       if (before && before !== bridge) await before.close();
       bridges.set(bridge.serial, bridge);
