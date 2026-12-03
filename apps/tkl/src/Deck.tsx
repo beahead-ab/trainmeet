@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type WheelEvent } from "react";
 import { api, type DeckFace, type DeckModel, type Decks, type DeckTile, type DeckView, type Panel } from "./api";
 import { facesOf, Holds, KEY, keyStyle, PLAN_COLOURS, readDeck, RELAY_DARK, RELAY_TRACK, REMOTE_ROLE, saveDeck, serialFor, soundOf, textSize, type Stored } from "./deck";
-import { bridges, connect, fetchPixels, hasHid, NOT_HERE, OWNED, type Bridge, type BridgeApi, type HidDeck } from "./deckhid";
+import { bridges, connect, fetchPixels, hasHid, notConnected, NOT_HERE, OWNED, release as letGo, watch, type Bridge, type BridgeApi, type HidDeck } from "./deckhid";
 import { tone } from "./ljud";
 import type { Drawing } from "./stallverk";
 import "./deck.css";
@@ -326,7 +326,11 @@ export function DeckPanel({ screen, plan, initial, role = null }: { screen: numb
   const [decks, setDecks] = useState<Decks | null>(null);
   const [said, setSaid] = useState<string[]>([]);
   const [, redraw] = useState(0);
-  const changed = () => redraw((n) => n + 1);
+  // A deck let go, or unplugged, no longer is what the last line said: the row shows what is in.
+  const changed = (bridge?: Bridge) => {
+    if (bridge?.closed) setSaid([]);
+    redraw((n) => n + 1);
+  };
 
   useEffect(() => {
     // The decks TKL owns over USB, and a deck the browser already allows is opened again.
@@ -334,6 +338,8 @@ export function DeckPanel({ screen, plan, initial, role = null }: { screen: numb
     void api.decks().then(setDecks).catch(() => {});
     if (reopened || !hasHid()) return;
     reopened = true;
+    // A deck the browser allows that is plugged in later is opened by itself, as over USB.
+    watch(hidApi, changed);
     void (async () => {
       const library = await import("@elgato-stream-deck/webhid");
       const found = await library.getStreamDecks().catch(() => []);
@@ -348,12 +354,11 @@ export function DeckPanel({ screen, plan, initial, role = null }: { screen: numb
       if (chosen.length) setSaid(await connect(chosen as HidDeck[], hidApi, changed));
       setDecks(await api.decks().catch(() => decks));
     } catch (error) {
-      setSaid([`Stream Deck gick inte att koppla in: ${error instanceof Error ? error.message : String(error)}. Stäng Elgatos eget program om det håller decket.`]);
+      setSaid([notConnected(error)]);
     }
   };
   const release = async (serial: string) => {
-    await bridges.get(serial)?.close();
-    bridges.delete(serial);
+    await letGo(serial);
     changed();
   };
 

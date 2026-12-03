@@ -45,7 +45,7 @@ import {
 } from "./api";
 import { DeckKey as DeckKeyFace, hidApi } from "./Deck";
 import { REMOTE_ROLE } from "./deck";
-import { connect, hasHid, NOT_HERE, OWNED, type HidDeck } from "./deckhid";
+import { connect, hasHid, notConnected, NOT_HERE, OWNED, type HidDeck } from "./deckhid";
 import { PanelView } from "./Sparplan";
 import {
   ACTION_NAMES,
@@ -1141,7 +1141,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
       if (found.length) setHidSaid(await connect(found as HidDeck[], hidApi, readDecks));
       readDecks();
     } catch (error) {
-      setHidSaid([`Stream Deck gick inte att koppla in: ${message(error, "")}. Stäng Elgatos eget program om det håller decket.`]);
+      setHidSaid([notConnected(error)]);
     }
   };
 
