@@ -60,7 +60,7 @@
       "ORT_DISABLE_TELEMETRY": "1",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*",
-      "TRAINMEET_COMMIT": "fbf5c4c5d618"
+      "TRAINMEET_COMMIT": "9977e69ff75f"
     }
   }
 }
