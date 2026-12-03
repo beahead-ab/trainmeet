@@ -2,13 +2,15 @@
 // the bridge opens the deck on TKL's server with its serial number and model, fills the keys
 // from TKL's pictures and only those whose face changed, sends a press, a hold, the dials, the
 // strip and Neo's touch points, says Ingen kontakt without TKL (SD21), never opens a deck TKL
-// owns over USB, and lets go when the deck is unplugged. Where the browser has no WebHID a short
-// line says so. A made-up station; nothing here names a real one (RS13).
+// owns over USB, lets go when the deck is unplugged and opens it again by itself when it is
+// plugged in again, unless the user let it go with Koppla från. Where the browser has no WebHID a
+// short line says so, and a deck that does not open says why in one sentence. A made-up station;
+// nothing here names a real one (RS13).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DeckFace, DeckModelId, DeckOpen, Decks, DeckView } from "./api";
 import { HidRow, modelName } from "./Deck";
-import { Bridge, gridOf, MODELS, NOT_HERE, serialOf, type BridgeApi, type HidDeck, type Pixels } from "./deckhid";
+import { Bridge, bridges, connect, gridOf, MODELS, NOT_HERE, notConnected, pluggedIn, release, serialOf, watch, type BridgeApi, type HidDeck, type Pixels } from "./deckhid";
 
 type Control = Record<string, unknown> & { type: string; index: number };
 
@@ -294,6 +296,52 @@ describe("Stream Deck with WebHID (#86 del b, SD50)", () => {
     again.deck.closed = true;
     await again.bridge.check();
     expect(again.bridge.closed).toBe(true);
+  });
+
+  it("opens a deck plugged in again by itself, as over USB, but not one let go with Koppla från (SD50)", async () => {
+    const api = new FakeApi();
+    const hid = new EventTarget();
+    let plugged: FakeDeck[] = [];
+    const changes: boolean[] = [];
+    watch(api, (b) => changes.push(b.closed), async () => plugged as unknown as HidDeck[], hid as never);
+    const settle = () => new Promise((done) => setTimeout(done, 0));
+    // Plugged in: the browser allows it, so it opens without Anslut Stream Deck.
+    plugged = [new FakeDeck("xl", "SD0007")];
+    hid.dispatchEvent(new Event("connect"));
+    for (let i = 0; i < 20 && !bridges.get("SD0007"); i++) await settle();
+    expect(api.opened.map(([serial]) => serial)).toEqual(["SD0007"]);
+    expect(plugged[0]!.filled.length).toBe(32);
+    // Unplugged: the deck no longer answers, and TKL is told.
+    plugged[0]!.closed = true;
+    hid.dispatchEvent(new Event("disconnect"));
+    for (let i = 0; i < 20 && !bridges.get("SD0007")?.closed; i++) await settle();
+    expect(bridges.get("SD0007")?.closed).toBe(true);
+    expect(api.calls).toContain("close SD0007");
+    expect(changes.at(-1)).toBe(true);
+    // In again: open again.
+    plugged = [new FakeDeck("xl", "SD0007")];
+    expect(await pluggedIn()).toEqual(["Fake xl är inkopplat med WebHID."]);
+    expect(api.opened.length).toBe(2);
+    // Koppla från: let go, and a deck plugged in afterwards does not bring it back.
+    await release("SD0007");
+    expect(bridges.has("SD0007")).toBe(false);
+    const again = new FakeDeck("xl", "SD0007");
+    plugged = [again];
+    expect(await pluggedIn()).toEqual([]);
+    expect(api.opened.length).toBe(2);
+    expect(again.closed).toBe(true);
+    // Anslut Stream Deck opens it again, and then a plug-in does too.
+    expect(await connect([new FakeDeck("xl", "SD0007")] as unknown as HidDeck[], api, () => {})).toEqual(["Fake xl är inkopplat med WebHID."]);
+    expect(api.opened.length).toBe(3);
+    await release("SD0007");
+  });
+
+  it("says in one sentence why a deck did not open, and that Elgato's program may hold it", () => {
+    const held = Object.assign(new Error("Failed to open the device."), { name: "NotAllowedError" });
+    expect(notConnected(held)).toBe("Stream Deck gick inte att koppla in: Failed to open the device. Stäng Elgatos eget program om det håller decket.");
+    expect(notConnected(new Error(""))).toBe("Stream Deck gick inte att koppla in. Stäng Elgatos eget program om det håller decket.");
+    expect(notConnected("Ingen enhet")).toBe("Stream Deck gick inte att koppla in: Ingen enhet. Stäng Elgatos eget program om det håller decket.");
+    expect(notConnected(held)).not.toContain("..");
   });
 
   it("reads a deck TKL does not know by its grid (SD53), and the models and serials", async () => {
