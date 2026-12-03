@@ -63,6 +63,19 @@ def test_no_load_and_no_restart_check_against_production(main: Any) -> None:
     assert PIN not in said
 
 
+def test_the_guide_has_the_pi_online_before_the_phones_notice() -> None:
+    """A Pi has no key to Apple's push: its notices go through the cloud hub (synk/push.py), so
+    the phone's notice in C comes only once the Pi has internet again. The guide once put the
+    internet back first in D, after C."""
+    guide = (ROOT / "deploy" / "pi" / "HEMMAPROVET.md").read_text(encoding="utf-8")
+    c = guide.index("### C.")
+    d = guide.index("### D.")
+    online = guide.index("Sätt i internet till Pi:n igen")
+    notice = guide.index("Notisen kommer på låsskärmen")
+    assert c < online < notice < d
+    assert "/api/hub/push" in guide[: guide.index("## Provet")]
+
+
 def test_what_must_be_the_same_after_the_restart() -> None:
     before: dict[str, Any] = {
         "meet": "provbanan",
