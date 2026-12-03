@@ -154,6 +154,26 @@ startar som vanligt efteråt. Ta bort variabeln när vägarna är provade.
 Provet är verktyget för listan nedan; det är inte gjort hos Centrera förrän loggen där säger
 `allt nås`.
 
+## Flytten av datan
+
+Catalogs och CAD:s data flyttas med `deploy/flytta.py`: databasen med pg_dump och pg_restore,
+och filerna ur en mapp eller en hink till en hink, med samma nycklar. Var datan finns läses ur
+miljön (`FLYTT_FRAN_*` och `FLYTT_TILL_*`, se filens början) och skrivs aldrig ut.
+
+    uv run python -m deploy.flytta kopiera catalog
+    uv run python -m deploy.flytta jamfor catalog
+
+- Källan fryses först: tjänsten stoppas. `kopiera` stoppar om källan ändras under kopian.
+- Målet ska vara tomt; inget skrivs över. Filerna kopieras och tas aldrig bort i källan.
+- `jamfor` jämför varje tabell rad för rad, sekvenserna, migrationen och varje fil byte för byte.
+- Tillbaka går samma väg åt andra hållet, till en ny tom databas vid källan; den gamla döps om
+  och sparas. Det som skrevs efter flytten följer med.
+
+Kontrollen *Centreras villkor* flyttar provets Catalog dit och tillbaka med Catalogs bild, en
+databas som ägs av en roll utan superanvändare och en egen hink. Verktyget behöver nå både
+källans och målets databas; Centreras PostgreSQL nås bara inifrån containrarna, så hur
+återläsningen görs hos Centrera är inte bestämt (se listan nedan).
+
 ## Inte verifierat hos Centrera
 
 Kontrollen *Centreras villkor* provar tjänsterna på Centreras villkor, men mot en egen
@@ -175,6 +195,8 @@ provats hos Centrera:
   Keycloak (900 MB i testmiljön).
 - **Fronten.** Tjänsterna litar på `X-Forwarded-*` från den som anropar dem, eftersom de bara ska
   nås genom Centreras front. Att ingen annan väg in finns är inte provat.
+- **Flytten in.** En väg för `pg_restore` in i tjänstens databas hos Centrera, och samma
+  huvudversion av PostgreSQL som testmiljöns (17) eller nyare.
 - **Bilderna från testmiljön.** Catalogs och CAD:s hinkar hos Scaleway hade 0 objekt den
   2 december, men bilderna kan ligga på serverns disk (`catalog-pictures` och `cad-photos` i
   `/srv/trainmeet`, när hinken inte används). Inget flyttas förrän flytten av data är beslutad.
