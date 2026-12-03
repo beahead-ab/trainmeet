@@ -1,10 +1,11 @@
 """Moves a service's data, its PostgreSQL database and its files, from one place to another, and
 compares the two afterwards (ST26: from Scaleway's test environment to Centrera). Made for
 Catalog and CAD, which keep their files under the same keys in a folder or in an S3 bucket
-(catalog/pictures.py, cad/store.py). The way back is the same command the other way.
+(catalog/pictures.py, cad/store.py), and for TrainMeet ID's two databases, Keycloak's and ID's
+API's, which have no files. The way back is the same command the other way.
 
-    uv run python -m deploy.flytta kopiera catalog
-    uv run python -m deploy.flytta jamfor catalog
+    uv run python -m deploy.flytta kopiera <catalog | cad | keycloak | idapi>
+    uv run python -m deploy.flytta jamfor <catalog | cad | keycloak | idapi>
 
 Where the data is comes from the environment, never from the command line, and is never
 written out: not an address, a name or a secret.
@@ -12,7 +13,7 @@ written out: not an address, a name or a secret.
 FLYTT_FRAN_DATABASE_URL, FLYTT_TILL_DATABASE_URL
                     The source's and the target's database, postgresql://...
 FLYTT_FRAN_FILER, FLYTT_TILL_FILER
-                    The files in a folder; or, without it, a bucket in
+                    Catalog's and CAD's files in a folder; or, without it, a bucket in
 FLYTT_FRAN_S3_ENDPOINT, _BUCKET, _REGION, _ACCESS_KEY and _SECRET_KEY (and FLYTT_TILL_S3_...)
 FLYTT_PG_DOCKER     An image with pg_dump and pg_restore of the source's major version, such as
                     postgres:17-alpine, when the machine's own are older. Run with the host's
@@ -55,8 +56,28 @@ from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
 from psycopg import sql
 
-MIGRATIONS: Final = {"catalog": "catalog_migration", "cad": "cad_migration"}
-"""The services that can be moved, and the table that says which migration their database has."""
+
+@dataclass(frozen=True)
+class Service:
+    migration: str
+    """The table that says which migration the database has."""
+    files: bool
+    """Whether the service keeps files under KEY beside its database."""
+    counted: bool = False
+    """The migration is the number of change sets in the table (Keycloak's Liquibase log),
+    not its highest version."""
+
+
+SERVICES: Final = {
+    "catalog": Service("catalog_migration", files=True),
+    "cad": Service("cad_migration", files=True),
+    # TrainMeet ID: Keycloak's own database, which Keycloak migrates itself with Liquibase, and
+    # ID's API's (id/migrate.py). Keycloak must be stopped while it is copied: it writes the
+    # sessions all the time.
+    "keycloak": Service("databasechangelog", files=False, counted=True),
+    "idapi": Service("id_migration", files=False),
+}
+"""The services whose data can be moved."""
 
 KEY: Final = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{32}"
@@ -198,6 +219,19 @@ class Bucket:
             raise Stopped(f"Hinken tog inte emot en fil (HTTP {answer.status_code}).")
 
 
+class NoFiles:
+    """A service without files, such as TrainMeet ID: nothing to list, fetch or put."""
+
+    def keys(self) -> tuple[set[str], int]:
+        return set(), 0
+
+    def get(self, key: str) -> bytes | None:
+        return None
+
+    def put(self, key: str, data: bytes) -> None:
+        raise Stopped("Tjänsten har inga filer.")
+
+
 # --- The places ----------------------------------------------------------------------------------
 
 
@@ -212,12 +246,15 @@ class Place:
         return f"Place({self.name!r})"
 
 
-def place(env: Mapping[str, str], side: str) -> Place:
-    """The source (FRAN) or the target (TILL), from the environment."""
+def place(env: Mapping[str, str], side: str, files: bool = True) -> Place:
+    """The source (FRAN) or the target (TILL), from the environment; the files only for a
+    service that has them."""
     name = {"FRAN": "Källan", "TILL": "Målet"}[side]
     url = env.get(f"FLYTT_{side}_DATABASE_URL", "").strip()
     if not url.startswith(("postgresql://", "postgres://")):
         raise Stopped(f"FLYTT_{side}_DATABASE_URL saknas eller är inte en PostgreSQL-adress.")
+    if not files:
+        return Place(name, url, NoFiles())
     folder = env.get(f"FLYTT_{side}_FILER", "").strip()
     if folder:
         return Place(name, url, Folder(Path(folder)))
@@ -379,12 +416,11 @@ def fingerprint(conn: psycopg.Connection[tuple[object, ...]], service: str) -> F
         row = conn.execute(query).fetchone()
         assert row is not None
         sequences[str(name)] = (int(str(row[0])), bool(row[1]))
-    table = MIGRATIONS[service]
+    kind = SERVICES[service]
     migration = 0
-    if table in found:
-        query = sql.SQL("SELECT coalesce(max(version), 0) FROM public.{}").format(
-            sql.Identifier(table)
-        )
+    if kind.migration in found:
+        what = "count(*)" if kind.counted else "coalesce(max(version), 0)"
+        query = sql.SQL("SELECT " + what + " FROM public.{}").format(sql.Identifier(kind.migration))
         row = conn.execute(query).fetchone()
         migration = int(str(row[0])) if row else 0
     return Fingerprint(found, sequences, migration)
@@ -417,8 +453,9 @@ def say(line: str) -> None:
 def copy(service: str, source: Place, target: Place, env: Mapping[str, str]) -> None:
     """The database and the files from the frozen source to the empty target."""
     with connect(source.database_url) as src, connect(target.database_url) as dst:
-        if MIGRATIONS[service] not in tables(src):
-            raise Stopped(f"Källan har ingen {MIGRATIONS[service]}: är det rätt databas?")
+        kind = SERVICES[service]
+        if kind.migration not in tables(src):
+            raise Stopped(f"Källan har ingen {kind.migration}: är det rätt databas?")
         present = tables(dst)
         if present:
             raise Stopped(
@@ -429,8 +466,8 @@ def copy(service: str, source: Place, target: Place, env: Mapping[str, str]) -> 
         keys_before, others = source.files.keys()
         rows = sum(count for count, _ in before.tables.values())
         say(
-            f"Källan: {len(before.tables)} tabeller, {rows} rader, migration {before.migration}, "
-            f"{len(keys_before)} filer."
+            f"Källan: {len(before.tables)} tabeller, {rows} rader, migration {before.migration}"
+            + (f", {len(keys_before)} filer." if kind.files else ".")
         )
         if others:
             say(f"Källan har {others} andra filer, som inte är tjänstens; de flyttas inte.")
@@ -455,7 +492,8 @@ def copy(service: str, source: Place, target: Place, env: Mapping[str, str]) -> 
                 continue
             target.files.put(key, data)
             copied += 1
-        say(f"Filerna: {copied} kopierade, {skipped} fanns redan i målet med samma innehåll.")
+        if kind.files:
+            say(f"Filerna: {copied} kopierade, {skipped} fanns redan i målet med samma innehåll.")
 
         after = fingerprint(src, service)
         keys_after, _ = source.files.keys()
@@ -473,8 +511,9 @@ def compare(service: str, source: Place, target: Place) -> list[str]:
     with connect(source.database_url) as src, connect(target.database_url) as dst:
         a = fingerprint(src, service)
         b = fingerprint(dst, service)
-        named_source = named_keys(src)
-        named_target = named_keys(dst)
+        files = SERVICES[service].files
+        named_source = named_keys(src) if files else set()
+        named_target = named_keys(dst) if files else set()
     if set(a.tables) != set(b.tables):
         only_a = sorted(set(a.tables) - set(b.tables))
         only_b = sorted(set(b.tables) - set(a.tables))
@@ -491,6 +530,8 @@ def compare(service: str, source: Place, target: Place) -> list[str]:
         differences.append(f"Migrationen: {a.migration} i källan, {b.migration} i målet.")
     rows = sum(count for count, _ in a.tables.values())
     say(f"Databasen: {len(a.tables)} tabeller och {rows} rader jämförda, migration {a.migration}.")
+    if not files:
+        return differences
 
     keys_source, _ = source.files.keys()
     keys_target, _ = target.files.keys()
@@ -533,13 +574,14 @@ def compare(service: str, source: Place, target: Place) -> list[str]:
 
 def main(argv: list[str], env: Mapping[str, str] | None = None) -> int:
     source_env = os.environ if env is None else env
-    if len(argv) != 3 or argv[1] not in ("kopiera", "jamfor") or argv[2] not in MIGRATIONS:
+    if len(argv) != 3 or argv[1] not in ("kopiera", "jamfor") or argv[2] not in SERVICES:
         print(__doc__, file=sys.stderr)
         return 2
     command, service = argv[1], argv[2]
     try:
-        source = place(source_env, "FRAN")
-        target = place(source_env, "TILL")
+        files = SERVICES[service].files
+        source = place(source_env, "FRAN", files)
+        target = place(source_env, "TILL", files)
         if command == "kopiera":
             copy(service, source, target, source_env)
         differences = compare(service, source, target)

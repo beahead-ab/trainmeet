@@ -1362,6 +1362,7 @@ jobs:
           JOBB=$(curl -fsS -b "$PROV/cad-kakor" -F 'data={"name":"Fotomodul","scale":"H0","kind":"straight","width":480};type=application/json' \
             -F "images=@$PROV/rak.jpg;type=image/jpeg" http://localhost:8086/api/cad/1/photos)
           echo "$JOBB" | jq -e '.state == "corners" and .corners.found and (.photos | length) == 1' >/dev/null
+          echo "$JOBB" | jq -r .id > "$PROV/cad-jobb"
           ORIGINAL=$(echo "$JOBB" | jq -r '.photos[0].url')
           case "$ORIGINAL" in http://127.0.0.1:7070/tm-foton/*) ;; *) echo "Fotot ligger inte i hinken." >&2; exit 1;; esac
           curl -fsS -o "$PROV/original.jpg" "$ORIGINAL"
@@ -1483,6 +1484,87 @@ jobs:
           uv run python -m id.prov_inloggning http://127.0.0.1:8083 "$PROV/mejl.txt" \
             "$(cat "$PROV/catalog-hemlighet")" http://localhost:8091 --catalog --id-app=http://localhost:8083
 
+      # Provflytten av CAD och ID (ST26), med deploy/flytta.py som Catalogs nedan: CAD med databasen
+      # och fotona, ID med Keycloaks och ID:s API:s databaser. Målens databaser ägs av en roll som
+      # inte är superanvändare, som hos Supabase. Bara provets syntetiska data.
+      - name: Provflytt av CAD och ID
+        env:
+          FLYTT_PG_DOCKER: postgres:17-alpine
+        run: |
+          umask 077
+          openssl rand -hex 16 > "$PROV/flytt-losen"
+          echo "::add-mask::$(cat "$PROV/flytt-losen")"
+          docker exec db psql -qU postgres \
+            -c "CREATE ROLE flytt LOGIN NOSUPERUSER PASSWORD '$(cat "$PROV/flytt-losen")'" \
+            -c 'CREATE DATABASE cad_flytt OWNER flytt' -c 'CREATE DATABASE keycloak_flytt OWNER flytt' \
+            -c 'CREATE DATABASE idapi_flytt OWNER flytt'
+          python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 tm-flytt-foton us-east-1 \
+            "$S3_NYCKEL" "$PROV/s3-hemlighet"
+          BAS="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432"
+          TILL="postgresql://flytt:$(cat "$PROV/flytt-losen")@127.0.0.1:5432"
+          # flytta <tjänst> <från-databas> <till-databas> [<från-hink> <till-hink>]: platserna som
+          # variabler, aldrig som argument. ID har inga filer och läser inga hinkar.
+          flytta() {
+            FLYTT_FRAN_DATABASE_URL="$2" FLYTT_TILL_DATABASE_URL="$3" \
+            FLYTT_FRAN_S3_BUCKET="${4:-}" FLYTT_TILL_S3_BUCKET="${5:-}" \
+            FLYTT_FRAN_S3_ENDPOINT=http://127.0.0.1:7070 FLYTT_TILL_S3_ENDPOINT=http://127.0.0.1:7070 \
+            FLYTT_FRAN_S3_REGION=us-east-1 FLYTT_TILL_S3_REGION=us-east-1 \
+            FLYTT_FRAN_S3_ACCESS_KEY="$S3_NYCKEL" FLYTT_TILL_S3_ACCESS_KEY="$S3_NYCKEL" \
+            FLYTT_FRAN_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            FLYTT_TILL_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+              uv run python -m deploy.flytta kopiera "$1" | tee "$PROV/flytt-$1.log"
+            grep -qx "Lika: målet har allt källan har." "$PROV/flytt-$1.log"
+          }
+
+          # CAD: källan fryses och flyttas, och CAD:s bild på målet lämnar ut samma foto ur målets hink.
+          docker stop cad >/dev/null
+          flytta cad "$BAS/cad" "$TILL/cad_flytt" tm-foton tm-flytt-foton
+          docker run -d --name cad-mal --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8087 \
+            -e CAD_DATABASE_URL="$TILL/cad_flytt" -e CAD_TRIAL_LOGIN=on \
+            -e CAD_PHOTOS_S3_ENDPOINT=http://127.0.0.1:7070 \
+            -e CAD_PHOTOS_S3_BUCKET=tm-flytt-foton -e CAD_PHOTOS_S3_REGION=us-east-1 \
+            -e CAD_PHOTOS_S3_ACCESS_KEY="$S3_NYCKEL" \
+            -e CAD_PHOTOS_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" centrera-cad >/dev/null
+          for i in $(seq 1 60); do curl -fsS http://localhost:8087/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://localhost:8087/healthz | grep -qx ok
+          KONTO=$(curl -fsS http://localhost:8087/api/cad/1/trial/accounts | jq -r '.[0].id')
+          curl -fsS -c "$PROV/cad-kakor-mal" -H 'Content-Type: application/json' -d "{\"account\":\"$KONTO\"}" \
+            http://localhost:8087/api/cad/1/trial/login >/dev/null
+          FOTO=$(curl -fsS -b "$PROV/cad-kakor-mal" "http://localhost:8087/api/cad/1/photos/$(cat "$PROV/cad-jobb")" \
+            | jq -r '.photos[0].url')
+          case "$FOTO" in http://127.0.0.1:7070/tm-flytt-foton/*) ;; *) echo "Fotot ligger inte i målets hink." >&2; exit 1;; esac
+          curl -fsS -o "$PROV/original-mal.jpg" "$FOTO"
+          cmp "$PROV/original.jpg" "$PROV/original-mal.jpg"
+
+          # ID: Keycloak stoppas (den skriver sessionerna hela tiden), båda databaserna flyttas,
+          # och ID startas med samma inställningar mot målen. Realmen kommer ur den flyttade
+          # databasen med samma signeringsnycklar, så utfärdade inloggningar gäller, och
+          # inloggningen med en kod till e-posten går igenom ID och in i Catalog.
+          curl -fsS http://127.0.0.1:8083/realms/trainmeet/protocol/openid-connect/certs \
+            | jq -S '[.keys[].kid]' > "$PROV/nycklar-fore.json"
+          docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' id \
+            | grep -vE '^(KC_DB_URL|KC_DB_USERNAME|KC_DB_PASSWORD|ID_API_DATABASE_URL)=|^$' > "$PROV/id-mal.env"
+          {
+            echo "KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/keycloak_flytt"
+            echo "KC_DB_USERNAME=flytt"
+            echo "KC_DB_PASSWORD=$(cat "$PROV/flytt-losen")"
+            echo "ID_API_DATABASE_URL=$TILL/idapi_flytt"
+          } >> "$PROV/id-mal.env"
+          docker stop id >/dev/null
+          flytta keycloak "$BAS/keycloak" "$TILL/keycloak_flytt"
+          flytta idapi "$BAS/idapi" "$TILL/idapi_flytt"
+          docker run -d --name id-mal --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=512m,mode=1777 --env-file "$PROV/id-mal.env" centrera-id >/dev/null
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8083/healthz >/dev/null 2>&1 && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8083/healthz | grep -qx ok
+          docker logs id-mal 2>&1 | grep -qx "Prova vägarna: allt nås."
+          curl -fsS http://127.0.0.1:8083/realms/trainmeet/protocol/openid-connect/certs \
+            | jq -S '[.keys[].kid]' > "$PROV/nycklar-efter.json"
+          cmp "$PROV/nycklar-fore.json" "$PROV/nycklar-efter.json"
+          uv run python -m id.prov_inloggning http://127.0.0.1:8083 "$PROV/mejl.txt" \
+            "$(cat "$PROV/catalog-hemlighet")" http://localhost:8091 --catalog
+
       # Provflytten (ST26): Catalogs databas och bilder flyttas med deploy/flytta.py från provets
       # Catalog till en egen databas och hink, som en flytt från Scaleway till Centrera, och
       # tillbaka med det som skrevs efter flytten. Målets databas ägs av en roll som inte är
@@ -1492,11 +1574,8 @@ jobs:
           FLYTT_PG_DOCKER: postgres:17-alpine
         run: |
           umask 077
-          openssl rand -hex 16 > "$PROV/flytt-losen"
-          echo "::add-mask::$(cat "$PROV/flytt-losen")"
-          docker exec db psql -qU postgres \
-            -c "CREATE ROLE flytt LOGIN NOSUPERUSER PASSWORD '$(cat "$PROV/flytt-losen")'" \
-            -c 'CREATE DATABASE catalog_flytt OWNER flytt'
+          # Rollen flytt är gjord av provflytten av CAD och ID ovan.
+          docker exec db psql -qU postgres -c 'CREATE DATABASE catalog_flytt OWNER flytt'
           python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 tm-flytt us-east-1 \
             "$S3_NYCKEL" "$PROV/s3-hemlighet"
           KALLA="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432/catalog"
@@ -1568,7 +1647,7 @@ jobs:
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
-          for c in catalog catalog-mal cad hub tkl id catalog-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
+          for c in catalog catalog-mal cad cad-mal hub tkl id id-mal catalog-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
           cat "$PROV/postlada.log" || true
 
       # Mejlservern körs genom uv och håller uv:s cache låst; den stängs före jobbets städning.
