@@ -1483,10 +1483,92 @@ jobs:
           uv run python -m id.prov_inloggning http://127.0.0.1:8083 "$PROV/mejl.txt" \
             "$(cat "$PROV/catalog-hemlighet")" http://localhost:8091 --catalog --id-app=http://localhost:8083
 
+      # Provflytten (ST26): Catalogs databas och bilder flyttas med deploy/flytta.py från provets
+      # Catalog till en egen databas och hink, som en flytt från Scaleway till Centrera, och
+      # tillbaka med det som skrevs efter flytten. Målets databas ägs av en roll som inte är
+      # superanvändare, som hos Supabase. Bara provets syntetiska data.
+      - name: Provflytt av Catalog, dit och tillbaka
+        env:
+          FLYTT_PG_DOCKER: postgres:17-alpine
+        run: |
+          umask 077
+          openssl rand -hex 16 > "$PROV/flytt-losen"
+          echo "::add-mask::$(cat "$PROV/flytt-losen")"
+          docker exec db psql -qU postgres \
+            -c "CREATE ROLE flytt LOGIN NOSUPERUSER PASSWORD '$(cat "$PROV/flytt-losen")'" \
+            -c 'CREATE DATABASE catalog_flytt OWNER flytt'
+          python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 tm-flytt us-east-1 \
+            "$S3_NYCKEL" "$PROV/s3-hemlighet"
+          KALLA="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432/catalog"
+          MAL="postgresql://flytt:$(cat "$PROV/flytt-losen")@127.0.0.1:5432/catalog_flytt"
+          # flytta <från-databas> <från-hink> <till-databas> <till-hink> <kommando>: platserna
+          # som variabler, aldrig som argument.
+          flytta() {
+            FLYTT_FRAN_DATABASE_URL="$1" FLYTT_FRAN_S3_BUCKET="$2" \
+            FLYTT_TILL_DATABASE_URL="$3" FLYTT_TILL_S3_BUCKET="$4" \
+            FLYTT_FRAN_S3_ENDPOINT=http://127.0.0.1:7070 FLYTT_TILL_S3_ENDPOINT=http://127.0.0.1:7070 \
+            FLYTT_FRAN_S3_REGION=us-east-1 FLYTT_TILL_S3_REGION=us-east-1 \
+            FLYTT_FRAN_S3_ACCESS_KEY="$S3_NYCKEL" FLYTT_TILL_S3_ACCESS_KEY="$S3_NYCKEL" \
+            FLYTT_FRAN_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            FLYTT_TILL_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+              uv run python -m deploy.flytta "$5" catalog
+          }
+          catalog() { # <namn> <port> <databas> <hink>
+            docker run -d --name "$1" --network host --user 10001:10001 --read-only \
+              --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT="$2" -e CATALOG_DATABASE_URL="$3" \
+              -e CATALOG_TRIAL_LOGIN=on -e CATALOG_PICTURES_S3_ENDPOINT=http://127.0.0.1:7070 \
+              -e CATALOG_PICTURES_S3_BUCKET="$4" -e CATALOG_PICTURES_S3_REGION=us-east-1 \
+              -e CATALOG_PICTURES_S3_ACCESS_KEY="$S3_NYCKEL" \
+              -e CATALOG_PICTURES_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" centrera-catalog >/dev/null
+            for i in $(seq 1 60); do curl -fsS "http://localhost:$2/healthz" >/dev/null 2>&1 && break; sleep 1; done
+            curl -fsS "http://localhost:$2/healthz" | grep -qx ok
+          }
+          logga_in() { # <port> <kakfil>
+            KONTO=$(curl -fsS "http://localhost:$1/api/catalog/1/trial/accounts" | jq -r '.[0].id')
+            curl -fsS -c "$2" -H 'Content-Type: application/json' -d "{\"account\":\"$KONTO\"}" \
+              "http://localhost:$1/api/catalog/1/trial/login" >/dev/null
+          }
+          # Källan fryses: Catalog stoppas, så att inget skrivs medan den kopieras.
+          docker stop catalog catalog-id >/dev/null
+          flytta "$KALLA" tm-bilder "$MAL" tm-flytt kopiera | tee "$PROV/flytt.log"
+          grep -qx "Lika: målet har allt källan har." "$PROV/flytt.log"
+          # Ett mål som inte är tomt skrivs aldrig över.
+          if flytta "$KALLA" tm-bilder "$MAL" tm-flytt kopiera > "$PROV/igen.log"; then exit 1; fi
+          grep -q "Målet är inte tomt" "$PROV/igen.log"
+          # Catalogs bild på målet: samma fordon, och bilden hämtas ur målets hink.
+          catalog catalog-mal 8092 "$MAL" tm-flytt
+          logga_in 8092 "$PROV/kakor-mal"
+          FORDON=$(curl -fsS -b "$PROV/kakor-mal" "http://localhost:8092/api/catalog/1/vehicles" \
+            | jq -r '.vehicles[] | select(.litt == "Hbis") | .id')
+          test -n "$FORDON"
+          TUMME=$(curl -fsS -b "$PROV/kakor-mal" "http://localhost:8092/api/catalog/1/vehicles/$FORDON/pictures" \
+            | jq -r '.[0].thumb_url')
+          case "$TUMME" in http://127.0.0.1:7070/tm-flytt/*) ;; *) echo "Bilden ligger inte i målets hink." >&2; exit 1;; esac
+          curl -fsS -o /dev/null "$TUMME"
+          # Efter bytet skrivs nytt i målet; sedan fryses det och allt går tillbaka.
+          curl -fsS -b "$PROV/kakor-mal" -H 'Content-Type: application/json' \
+            -d '{"status":"ready","kind":"freight_wagon","litt":"Efter flytten","number":"21 74 245 2 254-8"}' \
+            http://localhost:8092/api/catalog/1/vehicles > "$PROV/efter.json"
+          curl -fsS -b "$PROV/kakor-mal" -H 'Content-Type: image/png' --data-binary @"$PROV/bild.png" \
+            "http://localhost:8092/api/catalog/1/vehicles/$(jq -r .id "$PROV/efter.json")/pictures" >/dev/null
+          docker stop catalog-mal >/dev/null
+          # Källans databas döps om och sparas; en ny, tom tar emot återgången.
+          docker exec db psql -qU postgres -c 'ALTER DATABASE catalog RENAME TO catalog_fore_aterflytt' \
+            -c 'CREATE DATABASE catalog'
+          flytta "$MAL" tm-flytt "$KALLA" tm-bilder kopiera | tee "$PROV/tillbaka.log"
+          grep -qx "Lika: målet har allt källan har." "$PROV/tillbaka.log"
+          grep -Eq "^Filerna: [1-9][0-9]* kopierade" "$PROV/tillbaka.log"
+          # Källans Catalog igen, med det som skrevs i målet efter flytten.
+          docker rm catalog >/dev/null
+          catalog catalog 8081 "$KALLA" tm-bilder
+          logga_in 8081 "$PROV/kakor-tillbaka"
+          curl -fsS -b "$PROV/kakor-tillbaka" "http://localhost:8081/api/catalog/1/vehicles" \
+            | jq -e '[.vehicles[].litt] | index("Efter flytten") != null' >/dev/null
+
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
-          for c in catalog cad hub tkl id catalog-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
+          for c in catalog catalog-mal cad hub tkl id catalog-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
           cat "$PROV/postlada.log" || true
 
       # Mejlservern körs genom uv och håller uv:s cache låst; den stängs före jobbets städning.
