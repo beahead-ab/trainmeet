@@ -2,7 +2,7 @@
 
 Första hårdvarudagen (H64): en Pi och två stationer hemma, med boxar, en TKL och TMBox-appen, i en timme utan internet. Casper och Claude gör provet tillsammans. Varje steg säger vad som ska hända; det som inte händer skrivs i ärende 77.
 
-Omstarten, lasten och telefonens kvittens provas var för sig (A–D nedan), så att det ena inte stör det andra. Allt körs på en provträff, aldrig på en riktig träff, och lasten går bara mot Pi:n på träffens nät: skripten vägrar adresser utanför träffens nät och den här datorn.
+Omstarten, lasten och telefonens kvittens provas var för sig (A–D nedan), så att det ena inte stör det andra. Grundprovet, A och B görs utan internet. Telefonens notis i C och D behöver internet till Pi:n, eftersom Pi:n inte har någon nyckel till Apples push: notiserna går från Pi:n genom molnhubben till Apple (F20, SYNK-05). Allt körs på en provträff, aldrig på en riktig träff, och lasten går bara mot Pi:n på träffens nät: skripten vägrar adresser utanför träffens nät och den här datorn.
 
 ## Före provet
 
@@ -10,6 +10,7 @@ Omstarten, lasten och telefonens kvittens provas var för sig (A–D nedan), så
 - Två TMBoxar: en med ESP8266 och en med ESP32 (BOX-24).
 - En dator med TKL (`uv run python -m tkl`) och en iPhone med TMBox-appen och notiser påslagna.
 - En dator med det här repot (`uv sync`) på träffens nät, för A och B.
+- Molnhubben har Apples push-nyckel. Logga in på molnhubben med dess PIN och öppna `/api/hub/push`: `"service": "apns"` betyder att nyckeln finns, `"fake"` att notiserna bara hamnar i den låtsade tjänsten och aldrig når telefonen. Nyckeln läggs ut med testmiljön; se `deploy/testmiljo/compose.yaml`.
 - Kontrollerna "Tester" och "Pi-paketet" är gröna på den version Pi:n kör. "Tester" provar redan utan hårdvara omstarten med strömmen bruten (`tests/test_hemmaprovet.py`) och kvittensen från notisen genom reläet (`hub/tests/test_relay.py`).
 
 ## Provet
@@ -45,13 +46,14 @@ Läget skrivs var femte minut. Provet går igenom när Drift inte ger något fel
 
 ### C. iPhone-kvittens på träffens nät (BOXIOS-18)
 
-1. Telefonen är på träffens wifi, och appen är ansluten och godkänd för en driftplats.
-2. Lås telefonen. Begär klart till telefonens plats från TKL eller en box på grannstationen.
-3. Notisen kommer på låsskärmen. Tryck Ge klart i notisen. Grannstationen ser klart inom några sekunder.
+1. Sätt i internet till Pi:n igen. Den hittar molnhubben själv. Utan internet kommer ingen notis: den går från Pi:n genom molnhubben till Apple. Svaret från notisen går däremot direkt till Pi:n på träffens nät.
+2. Telefonen är på träffens wifi, och appen är ansluten och godkänd för en driftplats.
+3. Lås telefonen. Begär klart till telefonens plats från TKL eller en box på grannstationen.
+4. Notisen kommer på låsskärmen. Tryck Ge klart i notisen. Grannstationen ser klart inom några sekunder.
 
 ### D. iPhone-kvittens genom reläet (BOXIOS-18, SYNK-11)
 
-1. Sätt i internet till Pi:n igen. Den hittar molnhubben själv.
+1. Pi:n har kvar internet från C.
 2. Stäng av wifi på telefonen, så att den går på mobildata.
 3. Begär klart till telefonens plats igen. Notisen går från Pi:n genom molnet.
 4. Tryck Ge klart i notisen. Svaret går genom reläet till Pi:n, och grannstationen ser klart.
