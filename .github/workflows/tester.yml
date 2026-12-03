@@ -1517,21 +1517,23 @@ jobs:
           }
 
           # CAD: källan fryses och flyttas, och CAD:s bild på målet lämnar ut samma foto ur målets hink.
+          # Port 8096: Hubben har kvar 8087.
           docker stop cad >/dev/null
           flytta cad "$BAS/cad" "$TILL/cad_flytt" tm-foton tm-flytt-foton
           docker run -d --name cad-mal --network host --user 10001:10001 --read-only \
-            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8087 \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8096 \
             -e CAD_DATABASE_URL="$TILL/cad_flytt" -e CAD_TRIAL_LOGIN=on \
             -e CAD_PHOTOS_S3_ENDPOINT=http://127.0.0.1:7070 \
             -e CAD_PHOTOS_S3_BUCKET=tm-flytt-foton -e CAD_PHOTOS_S3_REGION=us-east-1 \
             -e CAD_PHOTOS_S3_ACCESS_KEY="$S3_NYCKEL" \
             -e CAD_PHOTOS_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" centrera-cad >/dev/null
-          for i in $(seq 1 60); do curl -fsS http://localhost:8087/healthz >/dev/null 2>&1 && break; sleep 1; done
-          curl -fsS http://localhost:8087/healthz | grep -qx ok
-          KONTO=$(curl -fsS http://localhost:8087/api/cad/1/trial/accounts | jq -r '.[0].id')
+          for i in $(seq 1 60); do curl -fsS http://localhost:8096/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://localhost:8096/healthz | grep -qx ok
+          curl -fsS http://localhost:8096/api/version | grep -q '"product":"TrainMeet CAD"'
+          KONTO=$(curl -fsS http://localhost:8096/api/cad/1/trial/accounts | jq -r '.[0].id')
           curl -fsS -c "$PROV/cad-kakor-mal" -H 'Content-Type: application/json' -d "{\"account\":\"$KONTO\"}" \
-            http://localhost:8087/api/cad/1/trial/login >/dev/null
-          FOTO=$(curl -fsS -b "$PROV/cad-kakor-mal" "http://localhost:8087/api/cad/1/photos/$(cat "$PROV/cad-jobb")" \
+            http://localhost:8096/api/cad/1/trial/login >/dev/null
+          FOTO=$(curl -fsS -b "$PROV/cad-kakor-mal" "http://localhost:8096/api/cad/1/photos/$(cat "$PROV/cad-jobb")" \
             | jq -r '.photos[0].url')
           case "$FOTO" in http://127.0.0.1:7070/tm-flytt-foton/*) ;; *) echo "Fotot ligger inte i målets hink." >&2; exit 1;; esac
           curl -fsS -o "$PROV/original-mal.jpg" "$FOTO"
