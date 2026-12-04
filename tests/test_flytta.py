@@ -179,3 +179,25 @@ def test_compare_finds_a_changed_row_and_a_file_left_behind(
     differences = flytta.compare("catalog", source, target)
     assert any(line.startswith("picture: 2 rader i källan, 2 i målet") for line in differences)
     assert "1 filer har annat innehåll i målet än i källan." in differences
+
+
+def test_id_has_no_files_and_keycloak_counts_its_change_sets(
+    tmp_path: Path, databases: tuple[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    for url in databases:
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("CREATE TABLE databasechangelog (id text PRIMARY KEY)")
+            conn.execute("INSERT INTO databasechangelog VALUES ('1.0.0'), ('2.1.0'), ('26.0.0')")
+    env = {"FLYTT_FRAN_DATABASE_URL": databases[0], "FLYTT_TILL_DATABASE_URL": databases[1]}
+    source = flytta.place(env, "FRAN", files=False)
+    target = flytta.place(env, "TILL", files=False)
+    assert isinstance(source.files, flytta.NoFiles)
+    with flytta.connect(databases[0]) as conn:
+        assert flytta.fingerprint(conn, "keycloak").migration == 3
+    assert flytta.compare("keycloak", source, target) == []
+    assert "Filerna" not in capsys.readouterr().out
+    # Without its change sets it is not Keycloak's database.
+    with psycopg.connect(databases[0], autocommit=True) as conn:
+        conn.execute("DROP TABLE databasechangelog")
+    with pytest.raises(flytta.Stopped, match="databasechangelog"):
+        flytta.copy("keycloak", source, target, {})
