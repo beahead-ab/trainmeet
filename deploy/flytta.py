@@ -246,6 +246,17 @@ class Place:
         return f"Place({self.name!r})"
 
 
+def _allowed_endpoint(endpoint: str) -> bool:
+    """https, or http to this machine or to the platform's own cluster (*.svc.cluster.local),
+    where Centrera's containers reach its storage."""
+    if endpoint.startswith("https://"):
+        return True
+    host = endpoint.removeprefix("http://").split("/", 1)[0].split(":", 1)[0]
+    return endpoint.startswith("http://") and (
+        host in ("127.0.0.1", "localhost") or host.endswith(".svc.cluster.local")
+    )
+
+
 def place(env: Mapping[str, str], side: str, files: bool = True) -> Place:
     """The source (FRAN) or the target (TILL), from the environment; the files only for a
     service that has them."""
@@ -264,7 +275,7 @@ def place(env: Mapping[str, str], side: str, files: bool = True) -> Place:
     missing = [f"{prefix}_{part}" for part, value in values.items() if not value]
     if missing:
         raise Stopped(f"{name} har varken FLYTT_{side}_FILER eller {', '.join(missing)}.")
-    if not values["ENDPOINT"].startswith(("https://", "http://127.0.0.1", "http://localhost")):
+    if not _allowed_endpoint(values["ENDPOINT"]):
         raise Stopped(f"{prefix}_ENDPOINT ska vara en https-adress.")
     bucket = Bucket(*(values[part] for part in names))
     return Place(name, url, bucket)

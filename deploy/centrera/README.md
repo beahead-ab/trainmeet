@@ -141,6 +141,16 @@ och 2587 (`ID_SMTP_SSL=false` och `ID_SMTP_STARTTLS=true`), enligt Scaleways sid
 *Prova vägarna* nedan säger vilka portar som nås. Nås ingen, är mejlen en driftsblockerare: då
 går det inte att logga in med en kod till e-posten hos Centrera.
 
+**Byte av mejltjänst.** ID binds inte till Scaleway: en annan mejltjänst med SMTP tas i bruk med
+bara inställningarna (`ID_SMTP_HOST`, `_PORT`, `_SSL`, `_STARTTLS`, `_USER` och `_FROM`) och
+lösenordet i valvet, och en omstart. Keycloak har kvar den mejlserver den fick första gången i
+databasen, också efter en flytt av databasen, men tillägget lägger in den som står i `ID_SMTP_*`
+varje gång Keycloak startar (`MailServer` i `id/email-code`); lösenordet stannar i valvet. Kontrollen
+*ID:s bild* byter till en mejlserver med STARTTLS på en annan port och en ny inloggning, stänger den
+gamla och loggar in med en kod och en inbjudan genom den nya. Avsändaren `konto@trainmeet.se`
+kräver att den nya tjänsten får skicka för trainmeet.se (SPF och DKIM i DNS), vilket hör till
+bytet och inte till koden.
+
 ## Prova vägarna
 
 PostgreSQL hos Centrera nås inte utifrån, bara från containrarna. Med variabeln
@@ -188,7 +198,12 @@ provats hos Centrera:
   containrarna. Att tjänsterna når den, med direktanslutningen och sessionens lås, är inte
   provat.
 - **Lagringen med tjänsternas egna nycklar** i `se-sto-4`, och att de signerade adresserna fungerar
-  i webbläsaren.
+  i webbläsaren. Enligt Centreras hjälp (4 december) når containrarna lagringen internt över http
+  (`http://s3.<tenant>.svc.cluster.local:9000`), och utgående trafik är stängd som standard.
+  Catalog och CAD ger webbläsaren signerade adresser till hinkens egen adress, så de behöver den
+  publika https-adressen: antingen öppnar Centrera vägen dit från containrarna, eller så signerar
+  tjänsterna med den publika adressen och hämtar internt, vilket är en kodändring. Flytten
+  (`deploy/flytta.py`) tar den interna adressen, eftersom bara den själv läser och skriver.
 - **Mejlen ut.** Att Centrera släpper ut SMTP till Transactional Email på någon av portarna, och
   att koderna kommer fram.
 - **Den återlästa datan.** Att Hubbens, Låtsas-Pi:ns och TKL:s kopior läses tillbaka ur
@@ -200,7 +215,10 @@ provats hos Centrera:
 - **Fronten.** Tjänsterna litar på `X-Forwarded-*` från den som anropar dem, eftersom de bara ska
   nås genom Centreras front. Att ingen annan väg in finns är inte provat.
 - **Flytten in.** En väg för `pg_restore` in i tjänstens databas hos Centrera, och samma
-  huvudversion av PostgreSQL som testmiljöns (17) eller nyare.
+  huvudversion av PostgreSQL som testmiljöns (17) eller nyare. Centreras hjälp (4 december) säger
+  att `psql`, `pg_dump` och `supabase db push` inte fungerar utifrån; de vägar in den nämner är
+  Studios SQL-redigerare, CSV-import och REST-API:t. Portalens Återställ skriver över hela
+  tenantens databas och är ingen väg för en tjänst. Versionen står inte i portalen eller hjälpen.
 - **Bilderna från testmiljön.** Catalogs och CAD:s hinkar hos Scaleway hade 0 objekt den
   2 december, men bilderna kan ligga på serverns disk (`catalog-pictures` och `cad-photos` i
   `/srv/trainmeet`, när hinken inte används). Inget flyttas förrän flytten av data är beslutad.
