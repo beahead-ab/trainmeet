@@ -66,12 +66,16 @@ public class EmailCodeAuthenticatorFactory implements AuthenticatorFactory {
     @Override
     public void init(Config.Scope config) {}
 
-    /** Brings an existing realm up to date when Keycloak has started (RealmUpdates). */
+    /**
+     * Brings an existing realm up to date when Keycloak has started (RealmUpdates), and lets its
+     * mail server follow the environment (MailServer).
+     */
     @Override
     public void postInit(KeycloakSessionFactory factory) {
         factory.register(event -> {
             if (event instanceof PostMigrationEvent) {
                 RealmUpdates.apply(factory);
+                MailServer.apply(factory);
             }
         });
     }
