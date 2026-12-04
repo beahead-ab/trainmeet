@@ -156,21 +156,25 @@ Provet är verktyget för listan nedan; det är inte gjort hos Centrera förrän
 
 ## Flytten av datan
 
-Catalogs och CAD:s data flyttas med `deploy/flytta.py`: databasen med pg_dump och pg_restore,
-och filerna ur en mapp eller en hink till en hink, med samma nycklar. Var datan finns läses ur
-miljön (`FLYTT_FRAN_*` och `FLYTT_TILL_*`, se filens början) och skrivs aldrig ut.
+Catalogs, CAD:s och ID:s data flyttas med `deploy/flytta.py`: databasen med pg_dump och
+pg_restore, och Catalogs och CAD:s filer ur en mapp eller en hink till en hink, med samma nycklar.
+ID har två databaser, Keycloaks och ID:s API:s, och inga filer. Var datan finns läses ur miljön
+(`FLYTT_FRAN_*` och `FLYTT_TILL_*`, se filens början) och skrivs aldrig ut.
 
-    uv run python -m deploy.flytta kopiera catalog
+    uv run python -m deploy.flytta kopiera catalog      (eller cad, keycloak, idapi)
     uv run python -m deploy.flytta jamfor catalog
 
-- Källan fryses först: tjänsten stoppas. `kopiera` stoppar om källan ändras under kopian.
+- Källan fryses först: tjänsten stoppas, för ID också Keycloak, som skriver sessionerna hela
+  tiden. `kopiera` stoppar om källan ändras under kopian.
 - Målet ska vara tomt; inget skrivs över. Filerna kopieras och tas aldrig bort i källan.
 - `jamfor` jämför varje tabell rad för rad, sekvenserna, migrationen och varje fil byte för byte.
 - Tillbaka går samma väg åt andra hållet, till en ny tom databas vid källan; den gamla döps om
   och sparas. Det som skrevs efter flytten följer med.
 
 Kontrollen *Centreras villkor* flyttar provets Catalog dit och tillbaka med Catalogs bild, en
-databas som ägs av en roll utan superanvändare och en egen hink. Verktyget behöver nå både
+databas som ägs av en roll utan superanvändare och en egen hink. CAD flyttas dit och lämnar ut
+samma foto ur målets hink. ID flyttas med Keycloak stoppad, startar med samma signeringsnycklar
+ur den flyttade databasen, och inloggningen med en kod till e-posten går igenom in i Catalog. Verktyget behöver nå både
 källans och målets databas; Centreras PostgreSQL nås bara inifrån containrarna, så hur
 återläsningen görs hos Centrera är inte bestämt (se listan nedan).
 
