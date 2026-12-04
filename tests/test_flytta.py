@@ -54,6 +54,11 @@ def test_the_places_come_from_the_environment_and_no_value_is_written_out(
     assert isinstance(flytta.place(env, "TILL").files, flytta.Bucket)
     with pytest.raises(flytta.Stopped, match="https"):
         flytta.place(env | {"FLYTT_TILL_S3_ENDPOINT": "http://s3.example"}, "TILL")
+    # Centrera's containers reach the storage only inside the cluster, over http (ST26).
+    inside = env | {"FLYTT_TILL_S3_ENDPOINT": "http://s3.prov.svc.cluster.local:9000"}
+    assert isinstance(flytta.place(inside, "TILL").files, flytta.Bucket)
+    with pytest.raises(flytta.Stopped, match="https"):
+        flytta.place(env | {"FLYTT_TILL_S3_ENDPOINT": "http://a.svc.cluster.local.example"}, "TILL")
     with pytest.raises(flytta.Stopped, match="FLYTT_FRAN_DATABASE_URL"):
         flytta.place({"FLYTT_FRAN_DATABASE_URL": "mysql://x"}, "FRAN")
 

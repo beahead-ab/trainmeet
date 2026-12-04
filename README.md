@@ -108,7 +108,7 @@ På träffens nät hittar TKL hubben själv med DNS-SD (`_tmbox._tcp`, samma som
 
 ### TrainMeet ID på egen dator
 
-TrainMeet ID är [Keycloak](https://www.keycloak.org/) med ett eget tillägg i `id/email-code`: inloggning och nytt konto med en kod till e-posten, utan lösenord, passkey som tillval, och inloggningssidorna i TrainMeets utseende på svenska och engelska (#66). Realmen ligger i `id/realm/trainmeet.json` och läses in första gången Keycloak startar; den har inga hemligheter, bara platshållare som fylls från miljön. Lösenordet till mejlservern läses ur Keycloaks valv, en fil.
+TrainMeet ID är [Keycloak](https://www.keycloak.org/) med ett eget tillägg i `id/email-code`: inloggning och nytt konto med en kod till e-posten, utan lösenord, passkey som tillval, och inloggningssidorna i TrainMeets utseende på svenska och engelska (#66). Realmen ligger i `id/realm/trainmeet.json` och läses in första gången Keycloak startar; den har inga hemligheter, bara platshållare som fylls från miljön. Lösenordet till mejlservern läses ur Keycloaks valv, en fil. Mejlservern följer `ID_SMTP_*` varje gång Keycloak startar, så en annan mejltjänst tas i bruk med bara inställningarna (se *Mejlen* i `deploy/centrera/README.md`).
 
 Keycloak läser realmfilen bara när realmen inte finns. Ändras filen läggs därför också en numrerad uppdatering i `id/email-code/src/main/java/app/trainmeet/id/RealmUpdates.java`, och numret i filens `trainmeetVersion` höjs. Uppdateringen körs en gång när Keycloak startar mot en realm som redan finns, som i testmiljön. Testerna i `id/tests` ser till att filen och uppdateringen säger samma sak.
 
