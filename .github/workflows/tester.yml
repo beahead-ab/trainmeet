@@ -834,12 +834,58 @@ jobs:
           uv run python -m id.prov_inloggning http://127.0.0.1:8080 "$RUNNER_TEMP/mejl.txt" \
             prov-hemlighet http://localhost:8001 --tkl-moln=http://127.0.0.1:8090
 
+      # Byte av mejltjänst (flytten från Scaleway): bara inställningar och lösenordet i valvet ändras.
+      # Den nya mejlservern kräver STARTTLS på en annan port och en annan inloggning, som de flesta
+      # mejltjänster på 587, med ett certifikat från provets egen CA. Den gamla stängs, så en kod
+      # som går dit kommer aldrig fram. Keycloak har kvar den första mejlservern i databasen, och
+      # följer ID_SMTP_* när den startar om (id/email-code, MailServer).
+      - name: Byt mejltjänst med bara inställningar, STARTTLS och en ny inloggning
+        run: |
+          T="$RUNNER_TEMP/tls"
+          mkdir -p "$T"
+          printf '[req]\ndistinguished_name=dn\nx509_extensions=ca\nprompt=no\n[dn]\nCN=Provets CA\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > "$T/ca.cnf"
+          printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\nauthorityKeyIdentifier=keyid\nsubjectKeyIdentifier=hash\n' > "$T/server.ext"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$T/ca.key" -out "$T/ca.pem" -days 1 -config "$T/ca.cnf"
+          openssl req -newkey rsa:2048 -nodes -keyout "$T/server.key" -out "$T/server.csr" -subj "/CN=localhost"
+          openssl x509 -req -in "$T/server.csr" -CA "$T/ca.pem" -CAkey "$T/ca.key" -CAcreateserial \
+            -out "$T/server.pem" -days 1 -extfile "$T/server.ext"
+          chmod a+r "$T/ca.pem"
+          FORE=$(grep -c '^TO' "$RUNNER_TEMP/mejl.txt")
+          pkill -f "id/postlada.py" || true
+          LOSEN=$(openssl rand -hex 16)
+          printf '%s' "$LOSEN" > "$RUNNER_TEMP/valv/trainmeet_smtp-password"
+          POSTLADA_ANVANDARE=ny-tjanst POSTLADA_LOSENORD="$LOSEN" POSTLADA_CERT="$T/server.pem" POSTLADA_NYCKEL="$T/server.key" \
+            nohup uvx --from aiosmtpd python id/postlada.py "$RUNNER_TEMP/mejl-ny.txt" 2587 > "$RUNNER_TEMP/postlada-ny.log" 2>&1 &
+          for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/2587) 2>/dev/null && break; sleep 1; done
+          NY="ID_SMTP_HOST=localhost ID_SMTP_PORT=2587 ID_SMTP_SSL=false ID_SMTP_STARTTLS=true ID_SMTP_USER=ny-tjanst"
+          # Samma inställningar som förut, utom mejlservern; Keycloak litar på provets CA.
+          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' id | grep -v '^ID_SMTP_\|^$' > "$RUNNER_TEMP/id.env"
+          printf '%s\n' $NY ID_SMTP_FROM=konto@trainmeet.se ID_SMTP_AUTH=true KC_TRUSTSTORE_PATHS=/tls/ca.pem >> "$RUNNER_TEMP/id.env"
+          docker rm -f id
+          docker run -d --name id --network host -v "$RUNNER_TEMP/valv:/opt/keycloak/vault:ro" -v "$T/ca.pem:/tls/ca.pem:ro" \
+            --env-file "$RUNNER_TEMP/id.env" trainmeet-id:prov
+          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' id-api | grep -v '^ID_SMTP_\|^$' > "$RUNNER_TEMP/id-api.env"
+          printf '%s\n' $NY ID_SMTP_AUTH=true ID_SMTP_PASSWORD_FILE=/vault/trainmeet_smtp-password SSL_CERT_FILE=/tls/ca.pem >> "$RUNNER_TEMP/id-api.env"
+          docker rm -f id-api
+          docker run -d --name id-api --network host -v "$RUNNER_TEMP/valv:/vault:ro" -v "$T/ca.pem:/tls/ca.pem:ro" \
+            --env-file "$RUNNER_TEMP/id-api.env" --user "$(id -u):0" \
+            trainmeet-idapi:prov uvicorn id.app:app --host 127.0.0.1 --port 8002 --no-access-log
+          for i in $(seq 1 120); do curl -fsS http://127.0.0.1:9000/health/ready >/dev/null 2>&1 && break; sleep 2; done
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8002/healthz >/dev/null 2>&1 && break; sleep 1; done
+          docker logs id 2>&1 | grep -q "skickar nu mejl genom mejlservern i ID_SMTP_"
+          uv run python -m id.prov_inloggning http://127.0.0.1:8080 "$RUNNER_TEMP/mejl-ny.txt" \
+            prov-hemlighet http://localhost:8001 --catalog --id-app=http://localhost:8002
+          # Koderna och ID:s API:s inbjudan kom till den nya; ingenting gick till den gamla.
+          grep -q '^SUBJECT .*bjuder in dig' "$RUNNER_TEMP/mejl-ny.txt"
+          test "$(grep -c '^TO' "$RUNNER_TEMP/mejl.txt")" = "$FORE"
+
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
           docker logs id 2>&1 | tail -100 || true
           docker logs id-api 2>&1 | tail -50 || true
           cat "$RUNNER_TEMP/postlada.log" || true
+          cat "$RUNNER_TEMP/postlada-ny.log" || true
           cat "$RUNNER_TEMP/catalog.log" || true
           cat "$RUNNER_TEMP/hubb.log" || true
           cat "$RUNNER_TEMP/tkl.log" || true
