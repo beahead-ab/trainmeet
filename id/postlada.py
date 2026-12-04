@@ -3,8 +3,10 @@
     uvx --from aiosmtpd python id/postlada.py <fil> [port]
 
 Med POSTLADA_ANVANDARE och POSTLADA_LOSENORD i miljön kräver den inloggning, som Scaleways
-mejlserver, så att provet visar att ID läser lösenordet ur sitt valv. Används av kontrollen
-"ID:s bild" och lokalt, tillsammans med id/prov_inloggning.py.
+mejlserver, så att provet visar att ID läser lösenordet ur sitt valv. Med POSTLADA_CERT och
+POSTLADA_NYCKEL (PEM) kräver den STARTTLS före inloggningen och mejlet, som de flesta
+mejltjänster på port 587, så att provet visar att ID kan byta till en sådan bara med inställningar.
+Används av kontrollen "ID:s bild" och lokalt, tillsammans med id/prov_inloggning.py.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
+import ssl
 import sys
 from email import message_from_bytes
 from email.message import EmailMessage
@@ -51,14 +54,19 @@ async def main(out: str, port: int) -> None:
     from aiosmtpd.controller import Controller  # type: ignore[import-not-found]
 
     user, password = os.environ.get("POSTLADA_ANVANDARE"), os.environ.get("POSTLADA_LOSENORD")
-    login: dict[str, Any] = {}
+    cert, key = os.environ.get("POSTLADA_CERT"), os.environ.get("POSTLADA_NYCKEL")
+    options: dict[str, Any] = {}
+    if cert and key:
+        context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+        context.load_cert_chain(cert, key)
+        options = {"tls_context": context, "require_starttls": True}
     if user and password:
-        login = {
+        options |= {
             "authenticator": inloggning(user, password),
             "auth_required": True,
-            "auth_require_tls": False,
+            "auth_require_tls": bool(options),
         }
-    Controller(Postlada(out), hostname="127.0.0.1", port=port, **login).start()
+    Controller(Postlada(out), hostname="127.0.0.1", port=port, **options).start()
     await asyncio.Event().wait()
 
 
