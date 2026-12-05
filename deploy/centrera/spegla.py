@@ -27,6 +27,12 @@ stood still for longer than the lease between that read and its write could stil
 over the new one, which only a bucket with conditional writes could stop. The first start with
 the lease, after one without, must also stop the old container first: the old one has none.
 
+The last copy is tried again, with longer and longer pauses, for CENTRERA_DATA_STOP_SECONDS after
+the stop. Only a saved last copy releases the lease. When it cannot be saved the handover has
+failed: the lease says so, and frees the copy for the next container, which starts from the last
+copy that was saved and writes in its log that the old container's last changes are missing.
+The old one then never ends with 0.
+
 CENTRERA_DATA_DIR        The data folder, in /tmp, for example /tmp/data.
 CENTRERA_DATA_NAME       The copy's name in the bucket, for example hubben: hubben.tar.gz.
 CENTRERA_DATA_S3_ENDPOINT, _BUCKET, _REGION, _ACCESS_KEY and _SECRET_KEY
@@ -34,6 +40,9 @@ CENTRERA_DATA_S3_ENDPOINT, _BUCKET, _REGION, _ACCESS_KEY and _SECRET_KEY
                          command runs as is, and the log says that the data is lost at restart.
 CENTRERA_DATA_SECONDS    How often, default 60. The lease is renewed as often, and taken over
                          after three times as long without a renewal.
+CENTRERA_DATA_STOP_SECONDS
+                         How long the last copy is tried after the stop, default 20: within
+                         the 30 seconds the container has after SIGTERM.
 HOSTNAME                 The container's name, which Docker and Kubernetes set.
 
 Only the standard library. A key or an address is never written out.
@@ -207,12 +216,18 @@ class Lease:
             value = {}
         return status, data, value if isinstance(value, dict) else {}
 
-    def _body(self, released: bool = False) -> bytes:
-        body = {"holder": self.holder, "beat": self.beat, "ttl": self.ttl, "released": released}
+    def _body(self, released: bool = False, failed: bool = False) -> bytes:
+        body = {
+            "holder": self.holder,
+            "beat": self.beat,
+            "ttl": self.ttl,
+            "released": released,
+            "failed": failed,
+        }
         return json.dumps(body).encode()
 
-    def _put(self, released: bool = False) -> bool:
-        return self.bucket.put(self.object, self._body(released)) == 200
+    def _put(self, released: bool = False, failed: bool = False) -> bool:
+        return self.bucket.put(self.object, self._body(released, failed)) == 200
 
     def acquire(self, stopping: Callable[[], bool]) -> bool:
         """Waits until this container may write the copy; False if it is stopped first. A
@@ -231,7 +246,9 @@ class Lease:
             waited = time.monotonic() - since
             holder = str(current.get("holder", "")) if current else ""
             ttl = _seconds(current.get("ttl") if current else None, self.ttl)
-            if current is None or current.get("released") is True:
+            if current is not None and current.get("failed") is True:
+                why = "förra containern kunde inte spara sin sista kopia"
+            elif current is None or current.get("released") is True:
                 why = "ledigt"
             elif holder.split("/")[0] == self.host:
                 why = "förra processen i samma container är borta"
@@ -258,6 +275,12 @@ class Lease:
             time.sleep(settle)
             if self.holds():
                 print(f"Spegla: låset {self.object} taget ({why}).", flush=True)
+                if current is not None and current.get("failed") is True:
+                    print(
+                        "Spegla: överlämnandet misslyckades. Tjänsten startar med den senaste "
+                        "sparade kopian, utan förra containerns sista ändringar.",
+                        flush=True,
+                    )
                 return True
             seen = b""
             time.sleep(poll)
@@ -281,6 +304,17 @@ class Lease:
         if self._put(released=True):
             print(f"Spegla: låset {self.object} släppt.", flush=True)
 
+    def fail(self) -> None:
+        """After a last copy that could not be saved: the lease says so, and is free."""
+        if self._put(released=True, failed=True):
+            print(f"Spegla: låset {self.object} säger att den sista kopian saknas.", flush=True)
+        else:
+            print(
+                f"Spegla: låset {self.object} kunde inte heller skrivas; nästa container tar "
+                f"över när det inte har förnyats på {self.ttl:.0f} s.",
+                flush=True,
+            )
+
 
 def _seconds(value: object, fallback: float) -> float:
     if isinstance(value, int | float) and 0 < value < 86_400:
@@ -303,17 +337,29 @@ class Mirror:
         self.sent = hashlib.sha256(snapshot(self.folder)).hexdigest()
         print(f"Spegla: {len(files)} filer lästa ur {self.object}.", flush=True)
 
-    def send(self) -> None:
+    def send(self) -> bool:
+        """Whether the bucket now has the folder as it is."""
         data = snapshot(self.folder)
         digest = hashlib.sha256(data).hexdigest()
         if digest == self.sent:
-            return
+            return True
         status = self.bucket.put(self.object, data)
         if status == 200:
             self.sent = digest
             print(f"Spegla: kopian {self.object} sparad ({len(data)} byte).", flush=True)
-        else:
-            print(f"Spegla: kopian kunde inte sparas ({status or 'ingen kontakt'}).", flush=True)
+            return True
+        print(f"Spegla: kopian kunde inte sparas ({status or 'ingen kontakt'}).", flush=True)
+        return False
+
+    def send_last(self, deadline: float) -> bool:
+        """The last copy, tried again until it is saved or the deadline has passed."""
+        pause = 0.5
+        while not self.send():
+            if time.monotonic() + pause > deadline:
+                return False
+            time.sleep(pause)
+            pause = min(pause * 2, 4.0)
+        return True
 
 
 def main(argv: list[str]) -> int:
@@ -331,15 +377,18 @@ def main(argv: list[str]) -> int:
     if not name.replace("-", "").isalnum():
         raise SystemExit("CENTRERA_DATA_NAME saknas eller har andra tecken än a–z, 0–9 och -.")
     seconds = float(source.get("CENTRERA_DATA_SECONDS", "") or 60)
+    stop_seconds = float(source.get("CENTRERA_DATA_STOP_SECONDS", "") or 20)
     host = source.get("HOSTNAME", "").strip() or socket.gethostname()
     lease = Lease(bucket, name, 3 * seconds, host)
     mirror = Mirror(folder, bucket, name)
     child: subprocess.Popen[bytes] | None = None
     stopping = False
+    stopped: float | None = None
 
     def stop(signum: int, _frame: FrameType | None) -> None:
-        nonlocal stopping
+        nonlocal stopping, stopped
         stopping = True
+        stopped = stopped or time.monotonic()
         if child is not None and child.poll() is None:
             child.send_signal(signum)
 
@@ -384,9 +433,16 @@ def main(argv: list[str]) -> int:
             if held is not None:
                 break
             time.sleep(1)
-        if held:
-            mirror.send()
+        if held and mirror.send_last((stopped or time.monotonic()) + stop_seconds):
             lease.release()
+        elif held:
+            taken = True
+            print(
+                "Spegla: överlämnandet misslyckades: den sista kopian kunde inte sparas på "
+                f"{stop_seconds:.0f} s, och ändringarna sedan förra kopian finns inte i hinken.",
+                flush=True,
+            )
+            lease.fail()
         else:
             taken = True
             print(

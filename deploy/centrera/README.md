@@ -120,7 +120,11 @@ plattformen den gamla gå tills den nya svarar, står uppdateringen still, så d
 stoppas först (Recreate). En container som stoppas utan förvarning släpper inte låset; den nya
 tar det när det inte har förnyats på tre gånger `CENTRERA_DATA_SECONDS`, och i värsta fall
 förloras det som ändrats sedan förra kopian. Första starten med låset, efter en version utan,
-ska också ske med den gamla stoppad. Provet: `tests/test_spegla_omstart.py`.
+ska också ske med den gamla stoppad. Den sista kopian provas igen i upp till
+`CENTRERA_DATA_STOP_SECONDS` sekunder (20 om inget annat sägs), och bara en sparad sista kopia
+släpper låset. Går den inte att spara säger låset att överlämnandet misslyckades: den gamla
+slutar med en annan kod än 0, och den nya startar med den senaste sparade kopian och skriver i
+loggen att den gamlas sista ändringar saknas. Provet: `tests/test_spegla_omstart.py`.
 
 - `CENTRERA_DATA_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY` och `_SECRET_KEY`: hinken för
   kopiorna, en egen, aldrig Catalogs eller CAD:s. Utan hink försvinner datan vid omstart, och

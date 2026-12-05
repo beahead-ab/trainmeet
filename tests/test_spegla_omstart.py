@@ -93,6 +93,8 @@ def describe(name: str, data: bytes) -> tuple[frozenset[str] | None, str]:
     if name == COPY:
         return rows(data), ""
     lease = json.loads(data)
+    if lease.get("failed"):
+        return None, "misslyckad"
     return None, "släppt" if lease["released"] else f"slag {lease['beat']}"
 
 
@@ -581,32 +583,98 @@ def test_a_paused_container_whose_lease_was_taken_writes_nothing_more(
     assert "en annan container har tagit hubben.lease" in old.output()
 
 
-@pytest.mark.parametrize("times", [1, -1], ids=["overgaende", "bestaende"])
-def test_a_last_copy_that_could_not_be_saved_is_handed_over_as_saved_today(
-    s3: S3, instances: list[Instance], tmp_path: Path, times: int
+def test_a_last_copy_saved_on_a_second_try_is_handed_over(
+    s3: S3, instances: list[Instance], tmp_path: Path
 ) -> None:
-    """The bucket refuses the old container's last copy, once (övergående) or every time
-    (bestående). Today the old one does not try again, releases the lease as after a saved copy
-    and ends with 0; the new one takes the lease as free and reads the copy before the change."""
+    """The bucket refuses the old container's last copy once. The old one tries again, and only
+    then releases the lease; the new one reads the last change."""
     s3.seed(tmp_path, ["forsta"])
     old = start(instances, "A", s3, tmp_path, seconds=30)
     old.wait_ready()
     last = marker("sista")
     old.write(last)
-    s3.fail("A", COPY, times)
+    s3.fail("A", COPY, 1)
     assert old.stop() == 0
     new = start(instances, "B", s3, tmp_path, seconds=30)
     new.wait_ready()
 
-    refused = s3.failed("A")
-    assert len(refused) == 1 and refused[0].rows == frozenset({"forsta", last})
-    assert s3.puts("A") == []
-    assert refused[0].at < s3.released("A").at < s3.taken("B").at
-    assert s3.first("B", "GET").rows == frozenset({"forsta"})
-    assert new.rows() == frozenset({"forsta"})
+    refused, saved = s3.failed("A"), s3.puts("A")
+    assert len(refused) == 1 and len(saved) == 1
+    assert refused[0].rows == saved[0].rows == frozenset({"forsta", last})
+    read = s3.first("B", "GET")
+    assert refused[0].at < saved[0].at < s3.released("A").at < s3.taken("B").at < read.at
+    assert read.rows == frozenset({"forsta", last})
+    assert new.rows() == frozenset({"forsta", last})
     assert "kopian kunde inte sparas (503)" in old.output()
-    assert "låset hubben.lease släppt" in old.output()
     assert "låset hubben.lease taget (ledigt)" in new.output()
+
+
+def test_a_last_copy_that_cannot_be_saved_is_not_handed_over_as_saved(
+    s3: S3, instances: list[Instance], tmp_path: Path
+) -> None:
+    """The bucket refuses every last copy. The old one tries for CENTRERA_DATA_STOP_SECONDS,
+    never releases the lease as saved, marks the handover as failed and ends with 1. The new
+    one takes over at once, says that the last changes are missing, and reads the copy before
+    them: the change is lost, and nothing claims otherwise."""
+    s3.seed(tmp_path, ["forsta"])
+    stop = {"CENTRERA_DATA_STOP_SECONDS": "2"}
+    old = start(instances, "A", s3, tmp_path, seconds=30, extra=stop)
+    old.wait_ready()
+    last = marker("sista")
+    old.write(last)
+    s3.fail("A", COPY, -1)
+    assert old.stop() == 1
+    new = start(instances, "B", s3, tmp_path, seconds=30)
+    new.wait_ready()
+
+    refused = s3.failed("A")
+    assert len(refused) >= 2 and all(e.rows == frozenset({"forsta", last}) for e in refused)
+    assert s3.puts("A") == []
+    leases = [e.detail for e in s3.puts("A", LEASE)]
+    assert leases[-1] == "misslyckad" and "släppt" not in leases
+    failed = s3.puts("A", LEASE)[-1]
+    taken, read = s3.taken("B"), s3.first("B", "GET")
+    assert refused[-1].at < failed.at < taken.at < read.at
+    assert taken.at - failed.at < 5, "över direkt, inte när låset har gått ut efter 90 s"
+    assert read.rows == frozenset({"forsta"})
+    assert new.rows() == frozenset({"forsta"})
+    assert rows(s3.get(COPY) or b"") == frozenset({"forsta"})
+    assert "överlämnandet misslyckades: den sista kopian kunde inte sparas" in old.output()
+    assert "låset hubben.lease släppt" not in old.output()
+    assert "taget (förra containern kunde inte spara sin sista kopia)" in new.output()
+    assert "överlämnandet misslyckades. Tjänsten startar med den senaste" in new.output()
+
+
+def test_a_bucket_that_stays_unwritable_leaves_the_lease_to_run_out(
+    s3: S3, instances: list[Instance], tmp_path: Path
+) -> None:
+    """The bucket refuses all the old container's writes, the copy and the lease, from just
+    before its last change. It cannot mark the handover as failed either: it ends with 1, and
+    the new one waits until the lease runs out, takes it as stopped, never as free, and reads
+    the last copy that was saved."""
+    s3.seed(tmp_path, ["forsta"])
+    stop = {"CENTRERA_DATA_STOP_SECONDS": "1"}
+    old = start(instances, "A", s3, tmp_path, seconds=0.5, extra=stop)
+    old.wait_ready()
+    wait(lambda: len(s3.puts("A", LEASE)) >= 2, 10, "A förnyar låset")
+    s3.fail("A", COPY, -1)
+    s3.fail("A", LEASE, -1)
+    last = marker("sista")
+    old.write(last)
+    time.sleep(0.6)
+    assert old.stop() == 1
+    beat = s3.puts("A", LEASE)[-1]
+    new = start(instances, "B", s3, tmp_path, seconds=0.5)
+    new.wait_ready()
+
+    assert s3.puts("A") == [] and beat.detail.startswith("slag")
+    assert all(e.rows == frozenset({"forsta", last}) for e in s3.failed("A"))
+    assert s3.failed("A", LEASE)[-1].detail == "misslyckad"
+    assert s3.taken("B").at - beat.at >= 1.5
+    assert new.rows() == frozenset({"forsta"})
+    assert "kunde inte heller skrivas" in old.output()
+    assert "den förra containern antas stoppad" in new.output()
+    assert "taget (ledigt)" not in new.output()
 
 
 def test_a_lease_that_cannot_be_read_stops_the_start() -> None:
