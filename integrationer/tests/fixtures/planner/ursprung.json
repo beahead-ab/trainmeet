@@ -36,6 +36,17 @@
       "program": "exportera/planner-1.10.0.cs"
     },
     {
+      "fil": "parkering-1.10.0.json",
+      "sha256": "9177c6f9e223c373e8fd087b68cdadac2809c71c44c927703afb31ef4961a5b2",
+      "schemaversion": 7,
+      "planner": "1.10.0",
+      "modell": "Tellurian.Trains.Models.Timetables 1.1.5",
+      "kod": "som planner-1.10.0.json; kryssrutan Uppställningsspår? är OperationLocationsTab.SetTrackParking i v1.10.0",
+      "laser": "planner-1.10.0.json",
+      "andrar": "Sörviks spår 3 (Svk, id 13), som redan har tågens uppehåll, markeras som parkeringsspår",
+      "program": "exportera/planner-1.10.0-parkering.cs"
+    },
+    {
       "fil": "varnamo-1.10.0.json.gz",
       "sha256": "647c0e41bc100daf880cf0d96fe0cf78ba93f9ad954f6becfad6e502e761dc6f",
       "schemaversion": 7,

@@ -193,6 +193,7 @@ class Published:
     version: planning.Version
     package: MeetPackage
     now: drift.Now
+    drift: MeetPackage
 
 
 def publish_planner_file(tmp_path: Path, name: str) -> Published:
@@ -259,14 +260,18 @@ def publish_planner_file(tmp_path: Path, name: str) -> Published:
     now = drift.Now.model_validate(anonymous.get(DRIFT + "/now").json())
     assert (now.meet_id, now.name, now.version) == (PROVBANA, "Planners provbana", 1)
     assert (now.clock.time, now.traffic_day, len(now.places)) == ("05:00", "mon", 4)
+    # The package Drift goes by once it runs: version 1, with no driftändringar on top yet.
+    running = MeetPackage.model_validate(anonymous.get(DRIFT + "/package").json())
+    assert running == package
     for seen in (
         hub.get(meet).json(),
         read_back,
         json.loads(exported.content),
         anonymous.get(DRIFT + "/now").json(),
+        anonymous.get(DRIFT + "/package").json(),
     ):
         assert without_people(seen)
-    return Published(preview, draft, check, version, package, now)
+    return Published(preview, draft, check, version, package, now, running)
 
 
 def test_planners_old_and_current_file_publish_the_same_version(tmp_path: Path) -> None:
@@ -299,6 +304,68 @@ def test_planners_old_and_current_file_publish_the_same_version(tmp_path: Path) 
     ]
     for field in ("clock", "places", "legs", "traffic_day", "game_day"):
         assert getattr(new.now, field) == getattr(old.now, field), field
+
+
+def test_a_parking_track_from_planner_keeps_its_trains_in_drift(tmp_path: Path) -> None:
+    """Planner 1.10.0 marks Sörvik's track 3, where trains already stop, as a parking track
+    (Uppställningsspår?, parkering-1.10.0.json). In the version Drift runs the track keeps its
+    name, place and order, and every train and shunting move on it keeps the track. The mark is
+    the planner's and is not read: Drift has no rule of its own for a parking track, so the
+    version is the one without the mark, byte for byte."""
+    plan = json.loads((FIXTURE / "planner" / "parkering-1.10.0.json").read_bytes())
+    timetable = plan["plan"]["timetable"]
+    [mark] = timetable["stationTrackPlanning"]
+    assert mark["isParking"] is True
+    location = next(
+        place
+        for place in timetable["layout"]["operationLocations"]
+        if place["id"] == mark["locationId"]
+    )
+    track = next(t for t in location["tracks"] if t["id"] == mark["trackId"])
+    assert (location["signature"], track["designation"], track["isScheduled"]) == ("Svk", "3", True)
+    scheduled = sorted(
+        (t for t in location["tracks"] if t["isScheduled"]), key=lambda t: t["displayOrder"]
+    )
+    # What the file itself has on the track: every call, by train number.
+    in_file = sorted(
+        train["number"]
+        for train in timetable["trains"]
+        for call in train["calls"]
+        if call["trackId"] == track["id"]
+    )
+    assert in_file == [201, 202, 301, 901, 901]
+
+    plain = publish_planner_file(tmp_path / "utan", "planner-1.10.0.json")
+    parked = publish_planner_file(tmp_path / "parkering", "parkering-1.10.0.json")
+    assert parked.version.checksum == plain.version.checksum
+    assert parked.package == plain.package and parked.drift == plain.drift
+    assert parked.check == plain.check
+    for field in ("clock", "places", "legs", "traffic_day", "game_day"):
+        assert getattr(parked.now, field) == getattr(plain.now, field), field
+
+    running = parked.drift
+    [sorvik] = [place for place in running.places if place.code == location["signature"]]
+    assert [(t.name, t.sort_order) for t in sorvik.tracks] == [
+        (t["designation"], order) for order, t in enumerate(scheduled)
+    ]
+    trains_on_it = [
+        train.number
+        for train in running.trains
+        for call in train.calls
+        if call.place == sorvik.id and call.track == track["designation"]
+    ]
+    shunting_on_it = [
+        move.name
+        for move in running.shunting
+        if move.place == sorvik.id and f"spår {track['designation']}," in (move.description or "")
+    ]
+    assert sorted(trains_on_it) == ["201", "202", "301"]
+    assert shunting_on_it == ["GB 901", "GB 901"]
+    assert len(trains_on_it) + len(shunting_on_it) == len(in_file)
+    # Nothing anywhere says parking: the mark is not support for parking or shunting rules.
+    for seen in (parked.draft, parked.check, parked.package, parked.drift, parked.now):
+        words = seen.model_dump_json().casefold()
+        assert "park" not in words and "uppställ" not in words
 
 
 def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:

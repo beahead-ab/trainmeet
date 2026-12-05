@@ -100,6 +100,13 @@ for mapp in "${gemensamt[@]}" \
 done
 kompilera "$hit/planner-1.10.0.cs" "$aktuell" "$ref11"
 cp "$arb/net11.runtimeconfig.json" "$aktuell/Spara.runtimeconfig.json"
+# Samma modell, och kryssrutan Uppställningsspår? innan programmet sparar.
+parkera="$arb/1.10.0-parkering"
+mkdir -p "$parkera"
+cp "$aktuell"/*.dll "$parkera"
+rm "$parkera/Spara.dll"
+kompilera "$hit/planner-1.10.0-parkering.cs" "$parkera" "$ref11"
+cp "$arb/net11.runtimeconfig.json" "$parkera/Spara.runtimeconfig.json"
 
 # --- Källan, och varje version sparar den ------------------------------------------------------
 python3 "$planner/kalla.py" > "$arb/kalla.json"
@@ -108,6 +115,12 @@ for version in 1.7.1 1.10.0; do
     DOTNET_ROOT="$dotnet11" "$dotnet11/dotnet" "$arb/$version/Spara.dll" \
         "$ut/planner-1.4.7.json" "$ut/planner-$version.json"
 done
+
+# --- Parkeringsspåret: 1.10.0 öppnar sin egen fil, markerar Sörviks spår 3 och sparar -----------
+# Spåret har redan tågens uppehåll (301, 201, 202 och 901). Ett eget exemplar, inte en av
+# versionerna ovan: planner-*.json är bara det programmen sparar oförändrat.
+DOTNET_ROOT="$dotnet11" "$dotnet11/dotnet" "$parkera/Spara.dll" \
+    "$ut/planner-1.10.0.json" "$ut/parkering-1.10.0.json" Svk 3
 
 # --- Värnamo, som 1.10.0 sparar den ------------------------------------------------------------
 # Den anonymiserade filen (../varnamo.json.gz) fick tomma listor utan $id när deltagarna och

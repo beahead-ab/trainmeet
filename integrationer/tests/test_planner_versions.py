@@ -32,6 +32,8 @@ OLD = PLANNER / "planner-1.4.7.json"
 EXPORTS = sorted(PLANNER.glob("planner-*.json"))
 VARNAMO_OLD = FIXTURES / "varnamo.json.gz"
 VARNAMO_NEW = PLANNER / "varnamo-1.10.0.json.gz"
+#: Planner 1.10.0's own file with one timetabled track marked as a parking track.
+PARKING = PLANNER / "parkering-1.10.0.json"
 MON_WED_FRI = [Weekday.MON, Weekday.WED, Weekday.FRI]
 #: Everything personal in the invented plan: participants, the owner, vehicle contributions.
 PEOPLE = ("Provperson", "Provägare", "motorvagnen", "Egen X11", "1101", "Lånas av")
@@ -134,6 +136,30 @@ def test_varnamo_saved_by_planner_1_10_gives_the_same_import() -> None:
         12,
         31,
     )
+
+
+def test_a_parking_track_is_read_as_the_track_it_is() -> None:
+    """Planner 1.10.0 marked Sörvik's track 3, which trains already use, as a parking track
+    (Uppställningsspår?) and saved: the file differs only by the mark, and the import is the
+    same as without it. The track and the calls on it are kept; the mark itself is not read."""
+    plain = json.loads((PLANNER / "planner-1.10.0.json").read_bytes())
+    parked = json.loads(PARKING.read_bytes())
+    marks = parked["plan"]["timetable"].pop("stationTrackPlanning")
+    assert marks == [{"locationId": 5, "trackId": 13, "isParking": True}]
+    assert plain["plan"]["timetable"].pop("stationTrackPlanning") == []
+    assert parked == plain
+    result, without = from_file(PARKING), from_file(PLANNER / "planner-1.10.0.json")
+    assert without_version(result) == without_version(without)
+    sorvik = next(place for place in result.package.places if place.code == "Svk")
+    assert [track.name for track in sorvik.tracks] == ["1", "2", "3"]
+    on_it = sorted(
+        (train.number, train.operator)
+        for train in result.package.trains
+        for call in train.calls
+        if call.place == sorvik.id and call.track == "3"
+    )
+    assert on_it == [("201", "GB"), ("202", "GB"), ("301", "GB")]
+    assert "park" not in result.model_dump_json().casefold()
 
 
 # --- What the import gives, from each file ------------------------------------------------------

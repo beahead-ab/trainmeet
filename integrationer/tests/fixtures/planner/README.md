@@ -12,6 +12,11 @@ slag som hålls isär:
   - `planner-1.10.0.json`: Planner 1.10.0 öppnar den gamla exporten och sparar (schemaversion 7).
   - `varnamo-1.10.0.json.gz`: Värnamo Moduldagar (`../varnamo.json.gz`, organisatörens fil,
     anonymiserad) öppnad och sparad av Planner 1.10.0.
+- **Parkeringsspåret** är ett eget exemplar, `parkering-1.10.0.json`: Planner 1.10.0 öppnar
+  `planner-1.10.0.json`, markerar Sörviks spår 3 som parkeringsspår (kryssrutan Uppställningsspår?
+  på fliken Driftplatser) och sparar. Spåret har redan uppehåll för tågen 301, 201, 202 och 901.
+  Det enda som skiljer filerna åt är raden i tidtabellens `stationTrackPlanning`. Det heter inte
+  `planner-*.json`, så det räknas inte till versionerna ovan.
 
 `ursprung.json` säger för varje fil vilken programversion, modell och källkod som skrev den och
 vad den läste, med filens sha256 (för den packade Värnamofilen innehållets). Testerna kontrollerar
@@ -19,7 +24,7 @@ att filerna och källan inte har ändrats sedan dess.
 
 ## Så gjordes de
 
-`exportera/exportera.sh` gör om alla fyra från grunden och ger samma bytes. Varje program i
+`exportera/exportera.sh` gör om alla fem från grunden och ger samma bytes. Varje program i
 `exportera/` gör det programmet gör när man öppnar en fil och väljer Spara till disk, med den
 version av modellen som programmet byggdes med, hämtad från NuGet:
 
@@ -37,13 +42,14 @@ Ingen har klickat Spara till disk i programmet. Planner är en Blazor WebAssembl
 I den miljö proven gjordes i (5 december 2026) gick den varken att bygga eller att öppna:
 .NET 11:s SDK och wasm-verktygen hämtas från Microsofts nedladdningsserver
 (builds.dotnet.microsoft.com), och appen ligger på Azure Static Web Apps (azurestaticapps.net,
-enligt programmets arbetsflöde för utläggning). Miljöns nätspärr nekade båda. Bara 1.10.0 ligger
-ute, så de äldre versionerna hade ändå fått göras ur källkoden. I stället kördes biblioteksanropen
-som programmets Öppna och Spara till disk gör, ur samma modell som programmet byggdes med, på en
-riktig .NET-körtid. Det som webbläsarappen gör med planen mellan öppna och spara ingår alltså
-inte. En export ur appen själv (öppna `planner-1.4.7.json`, Spara till disk) kan läggas här som
-`planner-<version>-appen.json`; `test_planner_versions.py` läser varje `planner-*.json` och kräver
-samma resultat.
+enligt programmets arbetsflöde för utläggning). Miljöns nätspärr nekade båda, och samma kväll
+igen (proxyn svarade 403 på båda). Spärren kringgicks inte, och ingen annans fil användes. Bara
+1.10.0 ligger ute, så de äldre versionerna hade ändå fått göras ur källkoden. I stället kördes
+biblioteksanropen som programmets Öppna och Spara till disk gör, ur samma modell som programmet
+byggdes med, på en riktig .NET-körtid. Det som webbläsarappen gör med planen mellan öppna och
+spara ingår alltså inte. En export ur appen själv (öppna `planner-1.4.7.json`, Spara till disk)
+kan läggas här som `planner-<version>-appen.json`; `test_planner_versions.py` läser varje
+`planner-*.json` och kräver samma resultat.
 
 ## Det som proven visade
 
@@ -59,3 +65,8 @@ samma resultat.
 - Värnamos anonymiserade fil hade tomma listor utan `$id` där deltagarna och fordonsbidragen togs
   bort, och dem läser programmet inte. `exportera.sh` ger dem nästa lediga `$id`, som programmet
   självt skriver en tom lista, innan 1.10.0 öppnar filen.
+- Ett parkeringsspår (från Planner 1.10.0, modellen 1.1.5) står i tidtabellens
+  `stationTrackPlanning` med driftplatsens och spårets id och `isParking`. Spåret självt och
+  tågens uppehåll på det ändras inte. Importen läser inte markeringen: spåret och tågens
+  spårreferenser blir som utan den, och Drift har ingen egen regel för uppställningsspår (att
+  ordningen inte bedöms och att vagnar växlas undan).
