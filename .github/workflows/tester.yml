@@ -1471,6 +1471,16 @@ jobs:
         with:
           enable-cache: true
 
+      # En rullande omstart: en ny container startar medan den gamla går. Två riktiga spegla.py
+      # mot S3-lagringen, i en ny hink, med ordningen på anropen utskriven: den nya väntar på
+      # låset tills den gamla har sparat sin sista ändring, och bara en skriver kopian åt gången
+      # (tests/test_spegla_omstart.py, som också körs mot en hink i minnet i Tester).
+      - name: Hubbens och TKL:s kopia vid en vanlig och en rullande omstart, mot S3-lagringen
+        run: |
+          uv sync --locked
+          PROV_S3_ENDPOINT=http://127.0.0.1:7070 PROV_S3_ACCESS_KEY="$S3_NYCKEL" \
+            PROV_S3_SECRET_FILE="$PROV/s3-hemlighet" uv run pytest tests/test_spegla_omstart.py -rA -s
+
       - name: ID som uid 10001 med bara /tmp skrivbar, och inloggningen med en kod till e-posten
         run: |
           uv sync --locked
