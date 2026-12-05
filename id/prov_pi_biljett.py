@@ -1,16 +1,17 @@
 """Provar biljetten för inloggning på träffens Pi utan internet, mot riktiga ID (#78).
 
     python -m id.prov_pi_biljett fore <ID> <mejlfil> <ID:s webbapp> <molnhubb> <Pi> <tillstånd>
-    python -m id.prov_pi_biljett utan <Pi> <tillstånd> <molnhubb> <ID>
-    python -m id.prov_pi_biljett igen <ID> <mejlfil> <Pi> <tillstånd> <molnhubb>
+    python -m id.prov_pi_biljett bort <tillstånd>
+    python -m id.prov_pi_biljett utan <tillstånd>
+    python -m id.prov_pi_biljett igen <tillstånd>
 
-Kraven: KONTO-11 (logga in på Pi:n utan internet), KONTO-37 (biljetten i 30 dagar, och en roll som
-tas bort i ID gäller på Pi:n tills biljetten går ut eller personen loggar in med internet igen),
-KONTO-19 och H56 (engångskoden, sex siffror, en gång, 15 minuter) och KONTO-27 (Hubben loggar in
-med ID). Hubben är riktig på båda sidor: en molnhubb som är ID:s klient hub och en Pi som följer
-den. ID är riktiga Keycloak med tillägget för koden till e-posten och ID:s eget API, som skriver
-under biljetten. Mejlen läses ur filen som den låtsade mejlservern (id/postlada.py) skriver; inget
-skickas på riktigt, och alla konton är påhittade.
+Kraven: KONTO-11 (logga in på Pi:n utan internet), KONTO-37 och ID8 (biljetten i 30 dagar, och en
+roll som tas bort i ID gäller på Pi:n tills biljetten går ut eller Pi:n får internet), KONTO-19 och
+H56 (engångskoden, sex siffror, en gång, 15 minuter) och KONTO-27 (Hubben loggar in med ID). Hubben
+är riktig på båda sidor: en molnhubb som är ID:s klient hub och en Pi som följer den. ID är riktiga
+Keycloak med tillägget för koden till e-posten och ID:s eget API, som skriver under biljetten.
+Mejlen läses ur filen som den låtsade mejlservern (id/postlada.py) skriver; inget skickas på
+riktigt, och alla konton är påhittade.
 
 fore, med internet:
   1. Kim gör en klubb och en träff i ID:s webbapp, bjuder in Sara med mejl, och Sara svarar ja och
@@ -19,19 +20,21 @@ fore, med internet:
      lägger in Värnamos planeringsfil, publicerar och ger en kod för Pi:n.
   3. Pi:n startas första gången med PIN, kopplas med koden, hämtar versionen och startar träffen.
   4. Sara loggar in med TrainMeet ID på Pi:n, genom molnhubben och ID, och får en biljett.
-  5. Kim tar bort Saras roll i ID, som säger det direkt; Pi:n släpper in med biljetten.
-  Tillståndet (kakorna för Pi:n och Sara i ID) sparas i filen.
 
-utan, när molnhubben, ID:s API och Keycloak är stoppade (nätet draget):
-  6. Sara loggar in igen på Pi:n med biljetten och kör träffen, fast rollen är borta i ID.
+bort, när molnhubben är stoppad och Pi:n alltså saknar internet, men ID svarar:
+  5. Kim tar bort Saras roll i ID. Pi:n kan inte veta det, och Sara kör träffen med biljetten.
+
+utan, när också ID:s API och Keycloak är stoppade:
+  6. Sara loggar in igen på Pi:n med bara biljetten och kör träffen.
   7. Sara släpper in en ny person med en engångskod, som gäller en gång.
-  8. En biljett med ändrad underskrift släpper inte in någon, och Logga ut glömmer biljetten.
+  8. En biljett med ändrad underskrift släpper inte in någon.
 
-igen, när allt är startat igen:
-  9. Sara loggar in med internet igen och får en ny biljett, utan rollen: Pi:n släpper inte
-     längre in henne i Drift.
+igen, när allt är startat igen och Pi:n har hört molnhubben:
+  9. Pi:n frågar ID genom molnhubben, och Saras roll är borta utan ny inloggning (ID8).
+ 10. Logga ut glömmer biljetten, och en ny inloggning med internet ger en biljett utan rollen.
 
-Körs lokalt och av kontrollen "ID:s bild".
+Tillståndet (adresserna och kakorna) sparas mellan delarna i tillståndsfilen. Körs lokalt och av
+kontrollen "ID:s bild".
 """
 
 from __future__ import annotations
@@ -243,31 +246,21 @@ def fore(base: str, mails: Path, id_app: str, cloud: str, pi: str, state: Path) 
     check(owner.get(f"{DRIFT}/let-in").status_code == 200, "Pi:ns administratör ser inte listan.")
     print(f"4. Sara inloggad på Pi:n med biljett i 30 dagar för Pi:n {hub_id[:8]}…: ok")
 
-    # 5. Kim tar bort Saras roll i ID (KONTO-37). ID säger det direkt, som molnhubben frågar (C35).
-    grants = kim.app.get(f"/api/id/1/meets/{id_meet}").json()["grants"]
-    [grant] = [g["id"] for g in grants if g["person"]["id"] == sara and g["role"] == "dispatcher"]
-    check(kim.app.delete(f"/api/id/1/grants/{grant}").status_code == 200, "Rollen togs inte bort.")
-    mine = sara_id_app.app.get("/api/id/1/meets").json()
-    check(
-        [(m["name"], m["roles"]) for m in mine] == [("Piträffen", [])],
-        f"ID säger fortfarande att Sara har rollen: {mine}",
-    )
-    check(info(on_pi)["may_run"] is True, "Pi:n släppte rollen innan biljetten gick ut.")
-    print("5. Rollen borttagen i ID; Pi:n släpper in med biljetten tills vidare (KONTO-37): ok")
-
-    # Webbläsaren stängs: bara biljetten finns kvar, inte inloggningen.
-    on_pi.cookies.delete(SESSION)
-    check(info(on_pi)["logged_in"] is False, "Inloggningen finns kvar utan kaka.")
     state.write_text(
         json.dumps(
             {
+                "base": base,
+                "mails": str(mails),
+                "id_app": id_app,
+                "cloud": cloud,
                 "pi": pi,
                 "meet": meet,
                 "id_meet": id_meet,
-                "hub_id": hub_id,
+                "sara": sara,
+                "sara_address": sara_address,
                 "sara_pi": jar(on_pi),
                 "sara_id": jar(sara_id_app.id.client),
-                "sara_address": sara_address,
+                "kim_app": jar(kim.app),
                 "owner": jar(owner),
             }
         ),
@@ -283,98 +276,135 @@ def unreachable(url: str) -> bool:
     return False
 
 
-def utan(pi: str, state: Path, cloud: str, base: str) -> None:
+def client(url: str, cookies: list[dict[str, str]] | None = None) -> httpx.Client:
+    made = httpx.Client(base_url=origin(url), follow_redirects=False, timeout=20)
+    unjar(made, cookies or [])
+    return made
+
+
+def link_is(owner: httpx.Client, up: bool) -> None:
+    """Waits until the Pi has heard from its cloud hub (up), or noticed that it does not answer."""
+    for _ in range(120):
+        [seen] = owner.get("/api/hub/cloud").json()
+        if (seen["problem"] is None) == up:
+            return
+        time.sleep(1)
+    raise ProvFel("Pi:n märkte aldrig att molnhubben " + ("svarar." if up else "är borta."))
+
+
+def bort(state: Path) -> None:
+    """5. The Pi without internet, ID still up: the role taken back in ID holds on the Pi."""
     kept = json.loads(state.read_text(encoding="utf-8"))
-    check(unreachable(cloud + "/api/hub"), "Molnhubben svarar fortfarande: nätet är inte draget.")
-    check(unreachable(base + "/realms/trainmeet"), "ID svarar fortfarande: nätet är inte draget.")
-    on_pi = httpx.Client(base_url=origin(pi), follow_redirects=False, timeout=20)
-    unjar(on_pi, kept["sara_pi"])
+    check(unreachable(kept["cloud"] + "/api/hub"), "Molnhubben svarar fortfarande.")
+    owner = client(kept["pi"], kept["owner"])
+    link_is(owner, up=False)
+    kim = client(kept["id_app"], kept["kim_app"])
+    grants = kim.get(f"/api/id/1/meets/{kept['id_meet']}").json()["grants"]
+    [grant] = [
+        g["id"] for g in grants if g["person"]["id"] == kept["sara"] and g["role"] == "dispatcher"
+    ]
+    check(kim.delete(f"/api/id/1/grants/{grant}").status_code == 200, "Rollen togs inte bort.")
+    on_pi = client(kept["pi"], kept["sara_pi"])
+    check(info(on_pi)["may_run"] is True, "Pi:n utan internet släppte rollen före biljetten.")
+    print("5. Utan internet på Pi:n: rollen borttagen i ID, Sara kör med biljetten (KONTO-37): ok")
+
+
+def utan(state: Path) -> None:
+    kept = json.loads(state.read_text(encoding="utf-8"))
+    check(unreachable(kept["cloud"] + "/api/hub"), "Molnhubben svarar fortfarande.")
+    check(unreachable(kept["base"] + "/realms/trainmeet"), "ID svarar fortfarande.")
+    # 6. Logga in igen, from a browser with only the ticket (KONTO-11, KONTO-37).
+    on_pi = client(kept["pi"], [c for c in kept["sara_pi"] if c["name"] == TICKET])
     before = info(on_pi)
     check(before["logged_in"] is False, "Inloggad före Logga in igen.")
     check(before["ticket_name"] == "Provare Sara", f"Pi:n erbjuder inte Logga in igen: {before}")
-
-    # 6. Logga in igen utan internet, med rollen från biljetten (KONTO-11, KONTO-37).
     again = on_pi.post("/api/hub/id/again")
     check(again.status_code == 200, f"Logga in igen svarade {again.status_code}: {again.text}")
     now = info(on_pi)
     check(now["logged_in"] is True and now["person"] == "Provare Sara", f"Inte inloggad: {now}")
     check(now["may_run"] is True, "Utan internet kör Sara inte träffen.")
     check(now["admin"] is False, "Biljetten gav Pi:ns inställningar.")
-    check(
-        on_pi.get("/api/hub/cloud").status_code in (401, 403), "Biljetten nådde Pi:ns molnkoppling."
-    )
+    check(on_pi.get("/api/hub/cloud").status_code in (401, 403), "Biljetten nådde molnet.")
     print("6. Utan internet: Logga in igen med biljetten, och Sara kör träffen: ok")
 
-    # 7. Engångskoden utan internet (H56, KONTO-19): sex siffror, en gång, i 15 minuter.
+    # 7. Engångskoden (H56, KONTO-19): sex siffror, en gång, i 15 minuter.
     given = on_pi.post(f"{DRIFT}/codes", json={"name": "Station Sjövik"})
     check(given.status_code == 201, f"Ge en kod svarade {given.status_code}: {given.text}")
     code = given.json()["code"]
     check(len(code) == 6 and code.isdigit(), "Koden är inte sex siffror.")
     left = datetime.fromisoformat(given.json()["expires"]) - datetime.now(UTC)
     check(14 * 60 < left.total_seconds() <= 15 * 60, f"Koden gäller inte i 15 minuter: {left}.")
-    guest = httpx.Client(base_url=origin(pi), follow_redirects=False, timeout=20)
-    check(
-        guest.post("/api/hub/login/code", json={"code": code}).status_code == 200, "Koden nekades."
-    )
+    guest = client(kept["pi"])
+    check(guest.post("/api/hub/login/code", json={"code": code}).status_code == 200, "Nekad.")
     seen = info(guest)
     check(seen["meet_role"] == "dispatcher" and seen["may_run"] is True, f"Insläppt: {seen}")
-    other = httpx.Client(base_url=origin(pi), follow_redirects=False, timeout=20)
+    other = client(kept["pi"])
     check(
         other.post("/api/hub/login/code", json={"code": code}).status_code == 401,
         "Samma kod gällde två gånger.",
     )
     print("7. Utan internet: engångskoden släpper in en gång: ok")
 
-    # 8. En ändrad biljett släpper inte in, och Logga ut glömmer biljetten.
+    # 8. En ändrad biljett släpper inte in.
     ticket = cookie(on_pi, TICKET)
     assert ticket is not None
     head, body, signature = ticket.split(".")
-    forged = httpx.Client(base_url=origin(pi), follow_redirects=False, timeout=20)
+    forged = client(kept["pi"])
     forged.cookies.set(TICKET, f"{head}.{body}.{signature[::-1]}", path="/api/hub")
     check(forged.post("/api/hub/id/again").status_code == 401, "En ändrad biljett släppte in.")
-    out = on_pi.post("/api/hub/logout")
-    check(out.status_code == 200, f"Logga ut svarade {out.status_code}.")
-    unjar(on_pi, [])
-    check(
-        on_pi.post("/api/hub/id/again").status_code == 401, "Biljetten fanns kvar efter Logga ut."
-    )
-    check(info(on_pi)["ticket_name"] is None, "Pi:n erbjuder Logga in igen efter Logga ut.")
-    print("8. En ändrad biljett nekas, och Logga ut glömmer biljetten: ok")
+    print("8. Utan internet: en ändrad biljett nekas: ok")
+    kept["sara_pi"] = jar(on_pi)
+    state.write_text(json.dumps(kept), encoding="utf-8")
 
 
-def igen(base: str, mails: Path, pi: str, state: Path, cloud: str) -> None:
-    """9. With internet again: a new ticket, without the role ID took back."""
+def igen(state: Path) -> None:
     kept = json.loads(state.read_text(encoding="utf-8"))
-    browser = Webbläsare(base, [pi, cloud])
+    owner = client(kept["pi"], kept["owner"])
+    link_is(owner, up=True)
+    # 9. With internet the Pi asks ID through the cloud: the role is gone, without a new login.
+    on_pi = client(kept["pi"], kept["sara_pi"])
+    now = info(on_pi)
+    check(now["logged_in"] is True, f"Saras inloggning från del 6 är borta: {now}")
+    check(now["may_run"] is False, "Med internet kör Sara träffen fast rollen är borta i ID (ID8).")
+    check(on_pi.get(f"{DRIFT}/clients").status_code in (401, 403), "Drift släppte in Sara.")
+    print("9. Med internet igen: Saras roll är borta på Pi:n utan ny inloggning (ID8): ok")
+
+    # 10. Logga ut glömmer biljetten; en ny inloggning med internet ger en biljett utan rollen.
+    check(on_pi.post("/api/hub/logout").status_code == 200, "Logga ut gick inte.")
+    unjar(on_pi, [])
+    check(on_pi.post("/api/hub/id/again").status_code == 401, "Biljetten fanns kvar.")
+    mails = Path(kept["mails"])
+    browser = Webbläsare(kept["base"], [kept["pi"], kept["cloud"]])
     unjar(browser.id.client, kept["sara_id"])
     seen = mail_count(mails)
-    page = browser.open("/api/hub/id/login", pi)
-    if browser.last != origin(pi):
+    page = browser.open("/api/hub/id/login", kept["pi"])
+    if browser.last != origin(kept["pi"]):
         # Keycloak kept no session over the restart: the code to the e-mail, as anyone.
         check("Skicka en kod" in page.text, "ID:s sida kom inte.")
         sent = browser.id.post(page.text, {"email": kept["sara_address"], "send": "1"})
         code, seen = code_from(mails, kept["sara_address"], seen)
         back = browser.id.post(sent.text, {"code": code})
         check(back.status_code == 302, f"ID skickade inte tillbaka: {back.status_code}.")
-        page = browser.open(back.headers["location"], pi)
-        check(browser.last == origin(pi), f"Inloggningen slutade inte på Pi:n: {browser.last}.")
-        print("   (Keycloak hade glömt inloggningen över omstarten: en ny kod till e-posten.)")
-    now = info(browser.site(pi))
-    check(now["logged_in"] is True and now["person"] == "Provare Sara", f"Inte inloggad: {now}")
-    claims = claims_of(cookie(browser.site(pi), TICKET) or "")
+        browser.open(back.headers["location"], kept["pi"])
+        check(browser.last == origin(kept["pi"]), "Inloggningen slutade inte på Pi:n.")
+    fresh = info(browser.site(kept["pi"]))
+    check(fresh["logged_in"] is True and fresh["person"] == "Provare Sara", f"{fresh}")
+    claims = claims_of(cookie(browser.site(kept["pi"]), TICKET) or "")
     check(claims["roles"] == {kept["id_meet"]: []}, f"Rollerna i nya biljetten: {claims['roles']}")
-    check(now["may_run"] is False, "Med internet igen kör Sara träffen fast rollen är borta.")
-    print("9. Med internet igen: ny biljett utan rollen, och Sara kör inte längre träffen: ok")
+    check(fresh["may_run"] is False, "Den nya biljetten ger rollen.")
+    print("10. Logga ut glömmer biljetten, och nya biljetten har inte rollen: ok")
 
 
 def main(argv: list[str]) -> int:
     try:
         if argv[1:2] == ["fore"]:
             fore(argv[2], Path(argv[3]), argv[4], argv[5], argv[6], Path(argv[7]))
+        elif argv[1:2] == ["bort"]:
+            bort(Path(argv[2]))
         elif argv[1:2] == ["utan"]:
-            utan(argv[2], Path(argv[3]), argv[4], argv[5])
+            utan(Path(argv[2]))
         elif argv[1:2] == ["igen"]:
-            igen(argv[2], Path(argv[3]), argv[4], Path(argv[5]), argv[6])
+            igen(Path(argv[2]))
         else:
             print(__doc__)
             return 2

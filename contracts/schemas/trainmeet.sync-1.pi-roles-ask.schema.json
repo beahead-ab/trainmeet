@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.pi-roles-ask.schema.json",
+  "title": "trainmeet.sync-1.pi-roles-ask",
+  "additionalProperties": true,
+  "description": "Pi:n med internet frågar molnhubben vilka roller ID ger nu den som loggade in med\nbiljetten (KONTO-37, ID8). Biljetten visar vem och för vilken Pi. Skrivs aldrig i loggen.",
+  "properties": {
+    "ticket": {
+      "maxLength": 4000,
+      "title": "Ticket",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ticket"
+  ],
+  "type": "object"
+}

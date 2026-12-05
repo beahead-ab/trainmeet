@@ -57959,6 +57959,43 @@
         ],
         "title": "PiTicket",
         "type": "object"
+      },
+      "trainmeet.sync-1.pi-roles-ask": {
+        "additionalProperties": true,
+        "description": "Pi:n med internet frågar molnhubben vilka roller ID ger nu den som loggade in med\nbiljetten (KONTO-37, ID8). Biljetten visar vem och för vilken Pi. Skrivs aldrig i loggen.",
+        "properties": {
+          "ticket": {
+            "maxLength": 4000,
+            "title": "Ticket",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket"
+        ],
+        "title": "PiRolesAsk",
+        "type": "object"
+      },
+      "trainmeet.sync-1.pi-roles": {
+        "additionalProperties": true,
+        "description": "Rollerna nu, per träff i ID som i biljetten: en roll som tagits bort i ID gäller inte\nlängre på Pi:n när den har internet (KONTO-37, ID8).",
+        "properties": {
+          "roles": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Roles",
+            "type": "object"
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "title": "PiRoles",
+        "type": "object"
       }
     },
     "securitySchemes": {

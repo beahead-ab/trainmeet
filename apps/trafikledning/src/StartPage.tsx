@@ -207,7 +207,7 @@ export function IdLogIn({
   failedText = "Inloggningen med TrainMeet ID gick inte. Försök igen.",
   ticketName = null,
   againLabel = (name: string) => `Logga in igen som ${name}`,
-  againNote = "Utan internet: biljetten från TrainMeet ID gäller i 30 dagar på den här Pi:n.",
+  againNote = "Utan internet: biljetten från TrainMeet ID gäller i 30 dagar på den här Pi:n. En roll som tas bort i TrainMeet ID gäller här tills biljetten går ut eller Pi:n får internet.",
   onAgain,
 }: {
   label?: string;

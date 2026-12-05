@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from hub.tests.test_id_login import INTERNAL, ISSUER, PUBLIC, SECRET
 from hub.tests.test_id_roles import AUTUMN, PretendIdApi
 from hub.tests.test_planering import API, DRIFT, MEET, upload
 from hub.tests.test_synk import SYNC, follow, link, set_up, wire
+from synk.follower import Unreachable
 
 ID_API = "http://id-api:8080"
 ID_PUBLIC = "https://id.example.test"
@@ -103,17 +105,40 @@ def cloud(tmp_path: Path, pretend: PretendIdTickets) -> TestClient:
     return client
 
 
+@dataclass
+class Internet:
+    """The Pi's internet: on, or pulled, so that its calls to the cloud do not get through."""
+
+    up: bool = True
+
+
 @pytest.fixture
-def pi(cloud: TestClient, tmp_path: Path) -> TestClient:
+def internet() -> Internet:
+    return Internet()
+
+
+@pytest.fixture
+def pi(cloud: TestClient, tmp_path: Path, internet: Internet) -> TestClient:
     """The meet's Pi, linked to the cloud, with the version and the meet started."""
+    through = wire(cloud)
+
+    def call(
+        method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout: float
+    ) -> tuple[int, bytes]:
+        if not internet.up:
+            raise Unreachable("Nätet är draget.")
+        return through(method, url, headers, body, timeout)
+
     made = create_app(
-        BuildInfo(version="0.1.0"), preview_db=tmp_path / "pi" / "p.db", sync_call=wire(cloud)
+        BuildInfo(version="0.1.0"), preview_db=tmp_path / "pi" / "p.db", sync_call=call
     )
     owner = set_up(TestClient(made, base_url=PI, follow_redirects=False), "Pi:n")
     assert link(owner, cloud).status_code == 200
     follow(owner)
     started = owner.post(f"{DRIFT}/start", json={"meet": MEET, "version": 1})
     assert started.status_code == 201, started.text
+    # Each check asks ID again here, instead of every 30 seconds.
+    made.state.roles_from_id.fresh = 0.0
     return owner
 
 
@@ -166,13 +191,14 @@ def test_logged_in_on_the_pi_through_the_cloud_with_the_roles_from_id(
 
 
 def test_without_internet_the_ticket_lets_the_person_in_again(
-    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets, internet: Internet
 ) -> None:
     pretend.roles = {str(AUTUMN): ["dispatcher"]}
     ticket = log_in_on_the_pi(pi, cloud, pretend).cookies.get(TICKET_COOKIE)
-    # No internet now: ID does not answer, and the Pi checks the ticket with the keys it has,
-    # calling no one. The browser has only its ticket.
+    # No internet now: neither ID nor the cloud answers, and the Pi checks the ticket with the
+    # keys it has, calling no one. The browser has only its ticket.
     pretend.answering = False
+    internet.up = False
     asked = len(pretend.asked)
     later = browser(pi, PI)
     later.cookies.set(TICKET_COOKIE, str(ticket), path="/api/hub")
@@ -243,3 +269,65 @@ def test_a_hub_without_a_cloud_has_no_login_with_id(tmp_path: Path) -> None:
     assert alone.get("/api/hub").json()["id_login"] is False
     assert alone.get("/api/hub/id/login", follow_redirects=False).status_code == 404
     assert alone.post("/api/hub/id/again").status_code == 401
+
+
+def test_a_role_taken_back_in_id_holds_on_the_pi_until_it_has_internet(
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets, internet: Internet
+) -> None:
+    """KONTO-37, ID8: the role holds until the ticket runs out or the Pi has internet, and
+    what ID said then is kept, so the old ticket does not bring the role back offline."""
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    on_pi = log_in_on_the_pi(pi, cloud, pretend)
+    ticket = str(on_pi.cookies.get(TICKET_COOKIE))
+    assert on_pi.get(f"{DRIFT}/clients").status_code == 200
+    # The internet goes, and ID takes the role back: the Pi cannot know, and the ticket holds.
+    internet.up = False
+    pretend.roles = {str(AUTUMN): []}
+    assert on_pi.get(f"{DRIFT}/clients").status_code == 200
+    assert on_pi.get("/api/hub").json()["may_run"] is True
+    # The internet comes back: the Pi asks through the cloud, and the role is gone, without a
+    # new login.
+    internet.up = True
+    assert on_pi.get("/api/hub").json()["may_run"] is False
+    assert on_pi.get(f"{DRIFT}/clients").status_code in (401, 403)
+    # Without internet again, Logga in igen with the same old ticket does not bring it back.
+    internet.up = False
+    later = browser(pi, PI)
+    later.cookies.set(TICKET_COOKIE, ticket, path="/api/hub")
+    assert later.post("/api/hub/id/again").status_code == 200
+    assert later.get("/api/hub").json()["may_run"] is False
+    # ID gives the role back, and the Pi with internet sees it.
+    internet.up = True
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    assert later.get("/api/hub").json()["may_run"] is True
+
+
+def test_only_the_pi_with_its_ticket_asks_for_the_roles_now(
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets
+) -> None:
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    on_pi = log_in_on_the_pi(pi, cloud, pretend)
+    ticket = str(on_pi.cookies.get(TICKET_COOKIE))
+    key = pi.app.state.follower.links.reaches()[0].key  # type: ignore[attr-defined]
+    as_pi = {"Authorization": f"Bearer {key}", "TrainMeet-Sync": "trainmeet.sync/1"}
+    asked = f"{SYNC}/meets/{MEET}/id-roles"
+    answer = cloud.post(asked, json={"ticket": ticket}, headers=as_pi)
+    assert answer.status_code == 200, answer.text
+    assert sync.PiRoles.model_validate(answer.json()).roles == {str(AUTUMN): ["dispatcher"]}
+    assert cloud.post(asked, json={"ticket": ticket}).status_code == 401, "without the Pi's key"
+    hub_id = pi.app.state.follower.links.hub_id()  # type: ignore[attr-defined]
+    person = {"person": pretend.subject, "hub": hub_id, "meets": [str(AUTUMN)]}
+    stranger = ec.generate_private_key(ec.SECP256R1())
+    bad = {
+        "another Pi": pretend.sign({**person, "hub": "en-annan-pi"}),
+        "run out": pretend.sign(person, exp=int(time.time()) - 3600),
+        "not ID's key": jwt.encode(
+            {"sub": pretend.subject, "aud": "trainmeet-hub:" + hub_id, "iss": ID_PUBLIC},
+            stranger,
+            algorithm="ES256",
+            headers={"kid": "b1"},
+        ),
+        "no ticket": "inte.en.biljett",
+    }
+    for why, wrong in bad.items():
+        assert cloud.post(asked, json={"ticket": wrong}, headers=as_pi).status_code == 401, why
