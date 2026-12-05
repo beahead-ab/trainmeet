@@ -10,6 +10,8 @@ import gzip
 import io
 import json
 import zipfile
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,7 @@ from hub.build_info import BuildInfo
 from hub.running import Running
 from hub.tests.test_tmbox_web import Tab
 from integrationer import planning_json
+from integrationer.tests.test_planner_versions import PEOPLE
 from integrationer.tests.test_station_lists import lists_pdf, lists_zip, odt, rows_for
 from integrationer.tests.test_track_picture import picture_pdf
 from planering.store import Planning
@@ -51,9 +54,11 @@ def hub(tmp_path: Path) -> TestClient:
     return client
 
 
-def upload(hub: TestClient, data: bytes = VARNAMO, name: str = "Värnamo.json.gz") -> Any:
+def upload(
+    hub: TestClient, data: bytes = VARNAMO, name: str = "Värnamo.json.gz", meet: str = MEET
+) -> Any:
     return hub.post(
-        f"{API}/meets/{MEET}/sources",
+        f"{API}/meets/{meet}/sources",
         params={"name": name},
         content=data,
         headers={"Content-Type": "application/octet-stream"},
@@ -149,6 +154,151 @@ def test_planners_current_file_gives_the_same_draft(planned: TestClient, tmp_pat
     newer["schemaVersion"] = 8
     refused = upload(hub, json.dumps(newer).encode(), "Nyare.json")
     assert refused.status_code == 422 and "nyare version" in refused.json()["detail"]
+
+
+PROVBANA = "planners-provbana"
+#: The people's fields in Planner's plan: participants, vehicle contributions and owners.
+PERSON_FIELDS = frozenset(
+    {"participants", "participantid", "vehiclecontributions", "contributors", "dccaddress", "owner"}
+)
+
+
+def words(value: Any) -> Iterator[str]:
+    """Every key and every value in a JSON value, as text."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from words(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from words(item)
+    elif value is not None:
+        yield str(value)
+
+
+def without_people(value: Any) -> bool:
+    """Neither a person's field nor anything the invented plan says about its people."""
+    found = list(words(value))
+    keys = {word.casefold() for word in found}
+    return not keys & PERSON_FIELDS and not [w for w in PEOPLE if any(w in x for x in found)]
+
+
+@dataclass
+class Published:
+    """What one hub made of one of Planner's files: the draft, the check, version 1 and Drift."""
+
+    preview: planning.ImportPreview
+    draft: planning.Draft
+    check: planning.Check
+    version: planning.Version
+    package: MeetPackage
+    now: drift.Now
+
+
+def publish_planner_file(tmp_path: Path, name: str) -> Published:
+    """The invented plan (integrationer/tests/fixtures/planner) in a hub of its own, as the
+    planner does it: Ny träff, Lägg till underlag, Lägg in, the check, Publicera, and Drift."""
+    tmp_path.mkdir()
+    hub = new_hub(tmp_path)
+    anonymous = TestClient(hub.app)
+    assert hub.post("/api/hub/setup", json={"name": "Hubben", "pin": PIN}).status_code == 201
+    created = hub.post(
+        API + "/meets",
+        json={"name": "Planners provbana", "first_date": "2027-03-12", "last_date": "2027-03-14"},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["meet"]["id"] == PROVBANA
+    data = (FIXTURE / "planner" / name).read_bytes()
+    assert not without_people(json.loads(data)), "the file has the people the import leaves out"
+    uploaded = upload(hub, data, "Provbanan.json", meet=PROVBANA)
+    assert uploaded.status_code == 201, uploaded.text
+    preview = planning.ImportPreview.model_validate(uploaded.json())
+    assert preview.first and preview.report.level == 4
+    added = (preview.trains, preview.places, preview.sections, preview.lines)
+    assert [kind.added for kind in added] == [6, 6, 3, 1]
+    meet = f"{API}/meets/{PROVBANA}"
+    assert planning.Draft.model_validate(hub.get(meet).json()).package is None
+    assert hub.post(f"{meet}/sources/{preview.source.id}/apply").status_code == 200
+    draft = planning.Draft.model_validate(hub.get(meet).json())
+    assert draft.package is not None and draft.questions == []
+    # Kontrollen: only that the factory is used by no section and no train (it is shunted to).
+    check = planning.Check.model_validate(hub.get(f"{meet}/check").json())
+    assert [(f.code, f.message) for f in check.findings] == [
+        ("unused_places", "1 driftplats används varken av en sträcka eller av något tåg: Fabriken.")
+    ]
+    assert (check.blocking, check.double_track, check.deviations) == ([], [], [])
+    published = hub.post(f"{meet}/versions")
+    assert published.status_code == 201, published.text
+    version = planning.Version.model_validate(published.json())
+    assert (version.number, version.conflicts, version.observations) == (1, 0, 1)
+    again = hub.post(f"{meet}/versions")
+    assert again.status_code == 409 and "samma som version 1" in again.json()["detail"]
+    assert [v["number"] for v in anonymous.get(f"{meet}/versions").json()] == [1]
+    # Version 1 read back, as Drift runs it, and as anyone may export it.
+    read_back = anonymous.get(f"{meet}/versions/1").json()
+    package = MeetPackage.model_validate(read_back)
+    assert checksum(read_back) == version.checksum, "the package as published, whole"
+    assert package.meet.id == PROVBANA and len(package.findings) == 1
+    kinds = ("trains", "places", "sections", "duties", "turns", "shunting")
+    counts = {kind: len(getattr(package, kind)) for kind in kinds}
+    assert counts == {
+        "trains": 6,
+        "places": 6,
+        "sections": 3,
+        "duties": 3,
+        "turns": 2,
+        "shunting": 3,
+    }
+    assert anonymous.get(f"{meet}/versions/2").status_code == 404
+    exported = anonymous.get(f"{meet}/export/paket", params={"version": 1})
+    assert MeetPackage.model_validate_json(exported.content) == package
+    # The file itself stays the administrator's underlag; only the package goes on.
+    assert anonymous.get(f"{meet}/export/underlag").status_code == 401
+    started = hub.post(DRIFT + "/start", json={"meet": PROVBANA, "version": 1})
+    assert started.status_code == 201, started.text
+    now = drift.Now.model_validate(anonymous.get(DRIFT + "/now").json())
+    assert (now.meet_id, now.name, now.version) == (PROVBANA, "Planners provbana", 1)
+    assert (now.clock.time, now.traffic_day, len(now.places)) == ("05:00", "mon", 4)
+    for seen in (
+        hub.get(meet).json(),
+        read_back,
+        json.loads(exported.content),
+        anonymous.get(DRIFT + "/now").json(),
+    ):
+        assert without_people(seen)
+    return Published(preview, draft, check, version, package, now)
+
+
+def test_planners_old_and_current_file_publish_the_same_version(tmp_path: Path) -> None:
+    """Acceptance on the invented plan, saved by Planner 1.4.7 and by 1.10.0 (schema 7) and
+    each published from a hub of its own: the same version, byte for byte, the same check, the
+    same Drift, and no person in any of it."""
+    old = publish_planner_file(tmp_path / "1.4.7", "planner-1.4.7.json")
+    new = publish_planner_file(tmp_path / "1.10.0", "planner-1.10.0.json")
+    assert new.version.checksum == old.version.checksum
+    assert new.version.model_dump(exclude={"published"}) == old.version.model_dump(
+        exclude={"published"}
+    )
+    assert new.package == old.package and new.check == old.check
+    assert new.draft.package == old.draft.package
+    # Every fact the same, pointing at the same place in its own file (each file is a source).
+    assert [s.id for s in new.draft.sources] == [new.preview.source.id]
+    assert new.preview.source.id != old.preview.source.id
+    assert [(f.ref, f.certainty, [o.at for o in f.origins]) for f in new.draft.facts] == [
+        (f.ref, f.certainty, [o.at for o in f.origins]) for f in old.draft.facts
+    ]
+    assert [(r.code, r.names, r.content, r.certainty) for r in new.draft.rulebook.train_types] == [
+        (r.code, r.names, r.content, r.certainty) for r in old.draft.rulebook.train_types
+    ]
+    for kind in ("trains", "places", "sections", "lines"):
+        assert getattr(new.preview, kind) == getattr(old.preview, kind), kind
+    assert new.draft.report is not None and old.draft.report is not None
+    only_new = [n for n in new.draft.report.notes if n not in old.draft.report.notes]
+    assert only_new == [
+        "Planen har planeringsprogrammets format med schemaversion 7, som Planner 1.8–1.10 sparar."
+    ]
+    for field in ("clock", "places", "legs", "traffic_day", "game_day"):
+        assert getattr(new.now, field) == getattr(old.now, field), field
 
 
 def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:
