@@ -6,6 +6,7 @@ Värnamo Moduldagar is the key (H54).
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import zipfile
@@ -118,6 +119,36 @@ def test_files_that_are_not_a_plan_are_refused(planned: TestClient) -> None:
     assert upload(planned, b"", "plan.json").status_code == 422
     missing = planned.post(f"{API}/meets/nowhere/sources", params={"name": "a.json"}, content=b"{}")
     assert missing.status_code == 404
+
+
+def test_planners_current_file_gives_the_same_draft(planned: TestClient, tmp_path: Path) -> None:
+    """Planner 1.8–1.10 save the plan in an envelope with schema version 7. Värnamo, opened and
+    saved by Planner 1.10.0's own model code, gives the same draft as the old file."""
+    (tmp_path / "ny").mkdir()
+    hub = new_hub(tmp_path / "ny")
+    assert hub.post("/api/hub/setup", json={"name": "Hubben", "pin": PIN}).status_code == 201
+    created = hub.post(
+        API + "/meets",
+        json={"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "last_date": "2026-11-01"},
+    )
+    assert created.status_code == 201, created.text
+    current = (FIXTURE / "planner" / "varnamo-1.10.0.json.gz").read_bytes()
+    response = upload(hub, current, "Värnamo Moduldagar.json.gz")
+    assert response.status_code == 201, response.text
+    source = response.json()["source"]["id"]
+    assert hub.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
+    old, new = (
+        planning.Draft.model_validate(client.get(f"{API}/meets/{MEET}").json())
+        for client in (planned, hub)
+    )
+    assert new.package == old.package and new.questions == old.questions == []
+    assert new.report is not None and old.report is not None
+    assert (new.report.trains, new.report.calls, new.report.duties) == (228, 1366, 141)
+    assert "schemaversion 7" in " ".join(new.report.notes)
+    newer = json.loads(gzip.decompress(current))
+    newer["schemaVersion"] = 8
+    refused = upload(hub, json.dumps(newer).encode(), "Nyare.json")
+    assert refused.status_code == 422 and "nyare version" in refused.json()["detail"]
 
 
 def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:
