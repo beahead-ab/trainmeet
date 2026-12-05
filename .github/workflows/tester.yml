@@ -879,6 +879,33 @@ jobs:
           grep -q '^SUBJECT .*bjuder in dig' "$RUNNER_TEMP/mejl-ny.txt"
           test "$(grep -c '^TO' "$RUNNER_TEMP/mejl.txt")" = "$FORE"
 
+      # Pi:ns biljett (#78, KONTO-11, KONTO-37): en Pi följer molnhubben ovan, och en trafikledare
+      # loggar in på Pi:n genom molnhubben och riktiga ID. Sedan dras nätet: molnhubben, ID:s API
+      # och Keycloak stoppas, och Pi:n släpper in med biljetten och engångskoden. Rollen som togs
+      # bort i ID gäller på Pi:n tills personen loggar in med internet igen.
+      - name: Pi:ns biljett utan internet, mot riktiga ID
+        run: |
+          MOLN="TRAINMEET_PREVIEW_DB=$RUNNER_TEMP/hubb/provbanan.sqlite3 TRAINMEET_ID_ISSUER=http://127.0.0.1:8080/realms/trainmeet TRAINMEET_ID_SECRET=hub-hemlighet TRAINMEET_PUBLIC_URL=http://localhost:8003 TRAINMEET_ID_API=http://127.0.0.1:8002"
+          mkdir -p "$RUNNER_TEMP/pi"
+          TRAINMEET_PREVIEW_DB="$RUNNER_TEMP/pi/provbanan.sqlite3" \
+            nohup uv run uvicorn hub.app:app --port 8005 --no-access-log > "$RUNNER_TEMP/pi.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8005/api/hub >/dev/null 2>&1 && break; sleep 1; done
+          uv run python -m id.prov_pi_biljett fore http://127.0.0.1:8080 "$RUNNER_TEMP/mejl-ny.txt" \
+            http://localhost:8002 http://localhost:8003 http://127.0.0.1:8005 "$RUNNER_TEMP/pi-biljett.json"
+          pkill -f "uvicorn hub.app:app --port 8003"
+          docker stop id id-api
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8003/api/hub >/dev/null 2>&1 || break; sleep 1; done
+          pkill -9 -f "uvicorn hub.app:app --port 8003" || true
+          uv run python -m id.prov_pi_biljett utan http://127.0.0.1:8005 "$RUNNER_TEMP/pi-biljett.json" \
+            http://localhost:8003 http://127.0.0.1:8080
+          docker start id id-api
+          env $MOLN nohup uv run uvicorn hub.app:app --port 8003 --no-access-log >> "$RUNNER_TEMP/hubb.log" 2>&1 &
+          for i in $(seq 1 120); do curl -fsS http://127.0.0.1:9000/health/ready >/dev/null 2>&1 && break; sleep 2; done
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8002/healthz >/dev/null 2>&1 && break; sleep 1; done
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8003/api/hub >/dev/null 2>&1 && break; sleep 1; done
+          uv run python -m id.prov_pi_biljett igen http://127.0.0.1:8080 "$RUNNER_TEMP/mejl-ny.txt" \
+            http://127.0.0.1:8005 "$RUNNER_TEMP/pi-biljett.json" http://localhost:8003
+
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
@@ -888,6 +915,7 @@ jobs:
           cat "$RUNNER_TEMP/postlada-ny.log" || true
           cat "$RUNNER_TEMP/catalog.log" || true
           cat "$RUNNER_TEMP/hubb.log" || true
+          cat "$RUNNER_TEMP/pi.log" || true
           cat "$RUNNER_TEMP/tkl.log" || true
           cat "$RUNNER_TEMP/tkl-moln.log" || true
 
