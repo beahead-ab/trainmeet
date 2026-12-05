@@ -303,6 +303,7 @@ def create_app(
             pi_offers=lambda: with_id is None and bool(links.reaches()),
             pi_finish=pi_finish,
             ticket_name=pi_login.ticket_name(login, links),
+            attach_ticket=pi_login.attach_ticket(login, links),
             tokens_of=tokens.shown if tokens is not None else None,
         )
     )

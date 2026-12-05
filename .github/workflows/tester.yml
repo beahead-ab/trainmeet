@@ -906,6 +906,47 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8003/api/hub >/dev/null 2>&1 && break; sleep 1; done
           uv run python -m id.prov_pi_biljett igen "$RUNNER_TEMP/pi-biljett.json"
 
+      # Uppgraderingen av Pi:n (#300, KONTO-37, ID8): molnhubben och Pi:n kör föregående revision
+      # när trafikledaren loggar in på Pi:n, och den revisionen sparade biljetten bara i
+      # webbläsaren. Pi:n uppgraderas till den här revisionen och kopplas från, rollen tas bort i
+      # ID, och när molnhubben är tillbaka på den här revisionen är rollen borta på den öppna
+      # sidan, utan ny inloggning. Nästa sidladdning visar biljetten, och Pi:n frågar ID med den.
+      - name: Uppgradering av Pi:n med en inloggad trafikledare, mot riktiga ID
+        env:
+          FORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          case "$FORE" in ""|0000000000000000000000000000000000000000)
+            git fetch -q --depth=2 origin "$GITHUB_SHA"; FORE=$(git rev-parse "$GITHUB_SHA~1");;
+          esac
+          git fetch -q --depth=1 origin "$FORE"
+          git worktree add -q --detach "$RUNNER_TEMP/fore" "$FORE"
+          (cd "$RUNNER_TEMP/fore" && uv sync --frozen --quiet)
+          echo "Föregående revision $(git -C "$RUNNER_TEMP/fore" rev-parse --short HEAD), den här $(git rev-parse --short HEAD)"
+          mkdir -p "$RUNNER_TEMP/uppg/moln" "$RUNNER_TEMP/uppg/pi"
+          MOLN="TRAINMEET_PREVIEW_DB=$RUNNER_TEMP/uppg/moln/provbanan.sqlite3 TRAINMEET_ID_ISSUER=http://127.0.0.1:8080/realms/trainmeet TRAINMEET_ID_SECRET=hub-hemlighet TRAINMEET_PUBLIC_URL=http://localhost:8003 TRAINMEET_ID_API=http://127.0.0.1:8002"
+          PI="TRAINMEET_PREVIEW_DB=$RUNNER_TEMP/uppg/pi/provbanan.sqlite3"
+          stop() {
+            pkill -f "uvicorn hub.app:app --port $1" || true
+            for i in $(seq 1 20); do curl -fsS "http://127.0.0.1:$1/api/hub" >/dev/null 2>&1 || break; sleep 1; done
+            pkill -9 -f "uvicorn hub.app:app --port $1" || true
+          }
+          start() {
+            (cd "$1" && env $2 nohup uv run uvicorn hub.app:app --port "$3" --no-access-log >> "$RUNNER_TEMP/$4.log" 2>&1 &)
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$3/api/hub" >/dev/null 2>&1 && return 0; sleep 1; done
+            echo "Hubben på $3 startade inte."; return 1
+          }
+          stop 8003; stop 8005
+          start "$RUNNER_TEMP/fore" "$MOLN" 8003 uppg-moln
+          start "$RUNNER_TEMP/fore" "$PI" 8005 uppg-pi
+          uv run python -m id.prov_pi_uppgradering fore http://127.0.0.1:8080 "$RUNNER_TEMP/mejl-ny.txt" \
+            http://localhost:8002 http://localhost:8003 http://127.0.0.1:8005 "$RUNNER_TEMP/uppg.json"
+          stop 8005
+          start "$GITHUB_WORKSPACE" "$PI" 8005 uppg-pi
+          stop 8003
+          uv run python -m id.prov_pi_uppgradering efter "$RUNNER_TEMP/uppg.json"
+          start "$GITHUB_WORKSPACE" "$MOLN" 8003 uppg-moln
+          uv run python -m id.prov_pi_uppgradering igen "$RUNNER_TEMP/uppg.json"
+
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
@@ -916,6 +957,8 @@ jobs:
           cat "$RUNNER_TEMP/catalog.log" || true
           cat "$RUNNER_TEMP/hubb.log" || true
           cat "$RUNNER_TEMP/pi.log" || true
+          cat "$RUNNER_TEMP/uppg-moln.log" || true
+          cat "$RUNNER_TEMP/uppg-pi.log" || true
           cat "$RUNNER_TEMP/tkl.log" || true
           cat "$RUNNER_TEMP/tkl-moln.log" || true
 

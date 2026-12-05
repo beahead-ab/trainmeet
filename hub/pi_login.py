@@ -18,6 +18,9 @@ through the cloud hub it follows (Synk, SYNK-02), which is ID's client:
    gives the person now (ID8, C35). A role taken back in ID thus holds on the Pi until the ticket
    runs out or the Pi has internet (KONTO-37), and what ID said is kept, so that it does not come
    back with the old ticket when the internet goes.
+6. A session from a revision before the Pi kept the ticket has it only in the browser. With
+   internet its ticket's roles no longer count, since the Pi cannot ask ID for them; at the next
+   page load the browser shows the ticket at /api/hub, and the Pi asks ID with it (#300).
 
 Never a ticket, a key or a token in the log.
 """
@@ -355,29 +358,43 @@ class RolesFromId:
         self.call = call
         self.fresh = self.FRESH
         self._asked: dict[str, float] = {}
+        self.started = datetime.now(UTC)
 
     def online(self, meet: str) -> bool:
+        """Heard from the cloud lately, and since the hub started: what the Pi heard before a
+        restart, such as an upgrade, does not say that it has internet now."""
         now = datetime.now(UTC)
         return any(
             c.meet == meet
             and c.problem is None
             and c.heard is not None
+            and c.heard > self.started
             and now - c.heard < self.HEARD
             for c in self.links.clouds({})
         )
 
     def __call__(self, token: str | None) -> None:
+        if token is None:
+            return
         ticket = self.login.session_ticket(token)
-        person = self.login.person(token)
-        if ticket is None or person is None or token is None:
+        unkept = self.login.unkept_ticket_roles(token) if ticket is None else None
+        if ticket is None and not unkept:
             return
         now = time.monotonic()
-        if now - self._asked.get(token, -self.fresh - 1) < self.fresh:
+        if ticket is not None and now - self._asked.get(token, -self.fresh - 1) < self.fresh:
             return
         reaches = self.links.reaches()
         running = self.meet_now()
         reach = next((r for r in reaches if r.meet == running), reaches[0] if reaches else None)
         if reach is None or not self.online(reach.meet):
+            return
+        if ticket is None:
+            # From before the Pi kept the ticket (#300): with internet, roles it cannot ask ID
+            # for do not count, until the browser shows the ticket (attach_ticket).
+            self.login.drop_unkept_ticket_roles(token)
+            return
+        person = self.login.person(token)
+        if person is None:
             return
         if len(self._asked) > 1000:
             self._asked = {t: at for t, at in self._asked.items() if now - at < self.fresh}
@@ -394,6 +411,23 @@ class RolesFromId:
             LOGGER.warning("Molnhubben svarade %s på rollerna från ID.", status)
             return
         self.login.roles_from_id(person.id, PiRoles.model_validate_json(answer).roles)
+
+
+def attach_ticket(login: LocalLogin, links: Links) -> Callable[[str | None, str | None], None]:
+    """On the Pi, at /api/hub: the ticket the browser shows goes with its person's session, when
+    the session began on a revision before the Pi kept the ticket (#300). From then on the Pi
+    can ask ID for the session while it has internet (ID8)."""
+
+    def attach(token: str | None, ticket: str | None) -> None:
+        if not token or not ticket or login.unkept_ticket_roles(token) is None:
+            return
+        try:
+            checked = check_ticket(ticket, login.id_keys(), links.hub_id())
+        except TicketRefused:
+            return
+        login.attach_ticket(token, checked.person.id, checked.roles, ticket, checked.issued)
+
+    return attach
 
 
 def ticket_name(login: LocalLogin, links: Links) -> Callable[[str | None], str | None]:

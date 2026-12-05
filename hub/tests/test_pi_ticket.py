@@ -8,8 +8,10 @@ with an ES256 key of its own, as ID does (id/tickets.py).
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,7 @@ from hub import id_login
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.hubben import TICKET_COOKIE
+from hub.local import LocalLogin
 from hub.tests.test_id_login import INTERNAL, ISSUER, PUBLIC, SECRET
 from hub.tests.test_id_roles import AUTUMN, PretendIdApi
 from hub.tests.test_planering import API, DRIFT, MEET, upload
@@ -331,3 +334,75 @@ def test_only_the_pi_with_its_ticket_asks_for_the_roles_now(
     }
     for why, wrong in bad.items():
         assert cloud.post(asked, json={"ticket": wrong}, headers=as_pi).status_code == 401, why
+
+
+def internet_is(up: bool, internet: Internet, pi: TestClient) -> None:
+    """The internet goes or comes, and the Pi's follower notices it at its next call."""
+    internet.up = up
+    if up:
+        follow(pi)
+    else:
+        with pytest.raises(Unreachable):
+            follow(pi)
+
+
+def as_before_the_upgrade(pi: TestClient) -> None:
+    """The Pi's file as the revision before #300 left it: the sessions from a ticket have the
+    person and the ticket's roles, but no ticket, which was only in the browser. The new
+    revision then starts on the file and adds the column, empty (hub/local.py)."""
+    path = pi.app.state.roles_from_id.login.path  # type: ignore[attr-defined]
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("ALTER TABLE session DROP COLUMN ticket")
+        db.commit()
+    LocalLogin(path, "Pi:n")
+
+
+def test_a_dispatcher_logged_in_before_the_upgrade_loses_a_role_taken_back_with_internet(
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets, internet: Internet
+) -> None:
+    """KONTO-37, ID8 over an upgrade: Sara logged in on the revision before, and her page stays
+    open. Its calls to Drift carry only the session; the ticket goes only to /api/hub."""
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    open_page = log_in_on_the_pi(pi, cloud, pretend)
+    # Upgraded and disconnected: the session from before holds, without a new login.
+    as_before_the_upgrade(pi)
+    internet_is(False, internet, pi)
+    assert open_page.get(f"{DRIFT}/clients").status_code == 200
+    # ID takes the role back: the Pi cannot know, and the ticket holds.
+    pretend.roles = {str(AUTUMN): []}
+    assert open_page.get(f"{DRIFT}/clients").status_code == 200
+    # Connected again: the role is gone, without a new login and without a new page.
+    internet_is(True, internet, pi)
+    assert open_page.get(f"{DRIFT}/clients").status_code == 403
+    # Disconnected again, it does not come back.
+    internet_is(False, internet, pi)
+    assert open_page.get(f"{DRIFT}/clients").status_code == 403
+    # The next page load brings the ticket: with internet the Pi asks ID, which still says no,
+    # and then yes when ID gives the role back.
+    internet_is(True, internet, pi)
+    assert open_page.get("/api/hub").json()["may_run"] is False
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    assert open_page.get("/api/hub").json()["may_run"] is True
+    assert open_page.get(f"{DRIFT}/clients").status_code == 200
+
+
+def test_a_dispatcher_logged_in_before_the_upgrade_gets_the_role_from_id_at_the_next_page_load(
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets, internet: Internet
+) -> None:
+    """Without internet the Pi keeps the ticket's roles for a session from before the upgrade
+    (KONTO-37). With internet it cannot ask ID for that session until the browser has shown the
+    ticket again, at the next page load: until then the role is not taken on trust, and the page
+    load asks ID, with no new login."""
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    open_page = log_in_on_the_pi(pi, cloud, pretend)
+    as_before_the_upgrade(pi)
+    internet_is(False, internet, pi)
+    assert open_page.get(f"{DRIFT}/clients").status_code == 200
+    internet_is(True, internet, pi)
+    assert open_page.get(f"{DRIFT}/clients").status_code == 403
+    seen = contract.HubInfo.model_validate(open_page.get("/api/hub").json())
+    assert (seen.logged_in, seen.person, seen.may_run) == (True, "Provare Ett", True)
+    assert open_page.get(f"{DRIFT}/clients").status_code == 200
+    # From then on, the session has its ticket and follows ID like any other.
+    pretend.roles = {str(AUTUMN): []}
+    assert open_page.get(f"{DRIFT}/clients").status_code == 403

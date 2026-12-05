@@ -266,6 +266,17 @@ def _hash_pin(pin: str, salt: bytes) -> bytes:
     return hashlib.scrypt(pin.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
 
 
+def _after_seen(
+    db: sqlite3.Connection, person: str, roles: dict[str, list[str]], issued: datetime | None
+) -> dict[str, list[str]]:
+    """A ticket's roles, with what ID said later, while the Pi had internet, going first: a role
+    taken back does not come back with an older ticket when the internet goes (ID8)."""
+    seen = db.execute("SELECT roles, at FROM ticket_seen WHERE person=?", (person,)).fetchone()
+    if seen is not None and issued is not None and float(seen[1]) > issued.timestamp():
+        return {**roles, **json.loads(seen[0])}
+    return roles
+
+
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -728,17 +739,61 @@ class LocalLogin:
         What ID said later, while the Pi had internet, goes before an older ticket's roles: a
         role taken back does not come back when the internet goes (ID8)."""
         with self._transaction() as db:
-            seen = db.execute(
-                "SELECT roles, at FROM ticket_seen WHERE person=?", (person.id,)
-            ).fetchone()
-            if seen is not None and issued is not None and float(seen[1]) > issued.timestamp():
-                roles = {**roles, **json.loads(seen[0])}
+            roles = _after_seen(db, person.id, roles, issued)
             token = self._new_session(db, PERSON, name=person.name)
             db.execute(
                 "UPDATE session SET person=?, ticket_roles=?, ticket=? WHERE token_hash=?",
                 (person.id, json.dumps(roles), ticket, _token_hash(token)),
             )
         return token
+
+    def unkept_ticket_roles(self, token: str | None) -> dict[str, list[str]] | None:
+        """The roles of a session on the Pi from a ticket that the Pi did not keep: the session
+        began on a revision before the Pi kept its ticket (#300), and the ticket is only in the
+        browser. None for any other session."""
+        if not token or len(token) > 120:
+            return None
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT ticket_roles FROM session WHERE token_hash=? AND expires>? "
+                "AND ticket IS NULL AND ticket_roles IS NOT NULL",
+                (_token_hash(token), _now().timestamp()),
+            ).fetchone()
+        if row is None:
+            return None
+        held: dict[str, list[str]] = json.loads(row[0])
+        return held
+
+    def drop_unkept_ticket_roles(self, token: str) -> None:
+        """On the Pi with internet: the roles of a session whose ticket the Pi did not keep no
+        longer count, since the Pi cannot ask ID for them (KONTO-37, ID8). Not even when the
+        internet goes again, until the browser shows the ticket (attach_ticket)."""
+        with self._transaction() as db:
+            db.execute(
+                "UPDATE session SET ticket_roles='{}' WHERE token_hash=? AND ticket IS NULL "
+                "AND ticket_roles IS NOT NULL",
+                (_token_hash(token),),
+            )
+
+    def attach_ticket(
+        self, token: str, person: str, roles: dict[str, list[str]], ticket: str, issued: datetime
+    ) -> None:
+        """On the Pi: the ticket the browser shows, for its person's session from a ticket that
+        the Pi did not keep (#300). The roles as at a login with the ticket, and what ID said
+        later goes first (ID8). Then the Pi can ask ID for the session while it has internet."""
+        with self._transaction() as db:
+            found = db.execute(
+                "SELECT 1 FROM session WHERE token_hash=? AND expires>? AND person=? "
+                "AND ticket IS NULL AND ticket_roles IS NOT NULL",
+                (_token_hash(token), _now().timestamp(), person),
+            ).fetchone()
+            if found is None:
+                return
+            roles = _after_seen(db, person, roles, issued)
+            db.execute(
+                "UPDATE session SET ticket=?, ticket_roles=? WHERE token_hash=?",
+                (ticket, json.dumps(roles), _token_hash(token)),
+            )
 
     def session_ticket(self, token: str | None) -> str | None:
         """The ticket the session on the Pi began with, if any."""
