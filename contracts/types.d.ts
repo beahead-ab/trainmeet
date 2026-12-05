@@ -29396,6 +29396,30 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PiRolesAsk
+         * @description Pi:n med internet frågar molnhubben vilka roller ID ger nu den som loggade in med
+         *     biljetten (KONTO-37, ID8). Biljetten visar vem och för vilken Pi. Skrivs aldrig i loggen.
+         */
+        "trainmeet.sync-1.pi-roles-ask": {
+            /** Ticket */
+            ticket: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PiRoles
+         * @description Rollerna nu, per träff i ID som i biljetten: en roll som tagits bort i ID gäller inte
+         *     längre på Pi:n när den har internet (KONTO-37, ID8).
+         */
+        "trainmeet.sync-1.pi-roles": {
+            /** Roles */
+            roles: {
+                [key: string]: string[];
+            };
+        } & {
+            [key: string]: unknown;
+        };
     };
     responses: never;
     parameters: never;
