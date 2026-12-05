@@ -120,6 +120,9 @@ class S3:
     lock: threading.Lock = field(default_factory=threading.Lock)
     started: float = field(default_factory=time.monotonic)
     servers: dict[str, ThreadingHTTPServer] = field(default_factory=dict)
+    faults: dict[tuple[str, str], int] = field(default_factory=dict)
+    """Writes that fail with 503 before they reach the bucket, per container and object: how
+    many more, or -1 for every one."""
 
     @property
     def bucket(self) -> str:
@@ -174,8 +177,28 @@ class S3:
         else:
             self.objects[COPY] = spegla.snapshot(folder)
 
+    def fail(self, who: str, name: str, times: int) -> None:
+        """The container's next writes of the object fail, as an S3 server that is briefly
+        unavailable (times) or stays so (-1)."""
+        with self.lock:
+            self.faults[(who, name)] = times
+        self.note(who, f"S3 felar för {name}: {'alltid' if times < 0 else f'{times} gång'}")
+
+    def _faulted(self, who: str, name: str) -> bool:
+        with self.lock:
+            left = self.faults.get((who, name), 0)
+            if left:
+                self.faults[(who, name)] = left - 1 if left > 0 else left
+            return left != 0
+
     def puts(self, who: str, name: str = COPY) -> list[Event]:
         return [e for e in self.events if e.who == who and e.what == "PUT" and e.name == name]
+
+    def failed(self, who: str, name: str = COPY) -> list[Event]:
+        """The container's writes of the object that the bucket did not keep."""
+        return [
+            e for e in self.events if e.who == who and e.what.startswith("PUT (") and e.name == name
+        ]
 
     def writes(self, who: str) -> list[Event]:
         """Every write by the container, the copy and the lease."""
@@ -245,6 +268,10 @@ def _handler(s3: S3, who: str) -> type[BaseHTTPRequestHandler]:
         def do_PUT(self) -> None:
             name = self.path.split("/", 2)[-1]
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            if s3._faulted(who, name):
+                s3.note(who, "PUT (503, påhittat fel)", name, *describe(name, body))
+                self._answer(503, b"<Error><Code>SlowDown</Code></Error>")
+                return
             if s3.upstream:
                 status, data = self._upstream(body)
             else:
@@ -288,7 +315,15 @@ def wait(condition: object, timeout: float, what: str) -> None:
 class Instance:
     """One container: spegla.py, which starts the synthetic program."""
 
-    def __init__(self, name: str, s3: S3, tmp: Path, seconds: float, closing: float = 0) -> None:
+    def __init__(
+        self,
+        name: str,
+        s3: S3,
+        tmp: Path,
+        seconds: float,
+        closing: float = 0,
+        extra: dict[str, str] | None = None,
+    ) -> None:
         self.name, self.s3 = name, s3
         self.dir = tmp / name
         self.dir.mkdir()
@@ -313,6 +348,7 @@ class Instance:
             "PROV_INKORG": str(self.inbox),
             "PROV_REDO": str(self.ready_file),
             "PROV_STANG": str(closing),
+            **(extra or {}),
         }
         self.log = (self.dir / "spegla.log").open("w")
         s3.note(name, "startar")
@@ -379,9 +415,15 @@ def instances(s3: S3, tmp_path: Path) -> Iterator[list[Instance]]:
 
 
 def start(
-    started: list[Instance], name: str, s3: S3, tmp: Path, seconds: float, closing: float = 0
+    started: list[Instance],
+    name: str,
+    s3: S3,
+    tmp: Path,
+    seconds: float,
+    closing: float = 0,
+    extra: dict[str, str] | None = None,
 ) -> Instance:
-    instance = Instance(name, s3, tmp, seconds, closing)
+    instance = Instance(name, s3, tmp, seconds, closing, extra)
     started.append(instance)
     return instance
 
@@ -537,6 +579,34 @@ def test_a_paused_container_whose_lease_was_taken_writes_nothing_more(
     assert frozen not in new.rows()
     assert rows(s3.get(COPY) or b"") == frozenset({"forsta", before, after})
     assert "en annan container har tagit hubben.lease" in old.output()
+
+
+@pytest.mark.parametrize("times", [1, -1], ids=["overgaende", "bestaende"])
+def test_a_last_copy_that_could_not_be_saved_is_handed_over_as_saved_today(
+    s3: S3, instances: list[Instance], tmp_path: Path, times: int
+) -> None:
+    """The bucket refuses the old container's last copy, once (övergående) or every time
+    (bestående). Today the old one does not try again, releases the lease as after a saved copy
+    and ends with 0; the new one takes the lease as free and reads the copy before the change."""
+    s3.seed(tmp_path, ["forsta"])
+    old = start(instances, "A", s3, tmp_path, seconds=30)
+    old.wait_ready()
+    last = marker("sista")
+    old.write(last)
+    s3.fail("A", COPY, times)
+    assert old.stop() == 0
+    new = start(instances, "B", s3, tmp_path, seconds=30)
+    new.wait_ready()
+
+    refused = s3.failed("A")
+    assert len(refused) == 1 and refused[0].rows == frozenset({"forsta", last})
+    assert s3.puts("A") == []
+    assert refused[0].at < s3.released("A").at < s3.taken("B").at
+    assert s3.first("B", "GET").rows == frozenset({"forsta"})
+    assert new.rows() == frozenset({"forsta"})
+    assert "kopian kunde inte sparas (503)" in old.output()
+    assert "låset hubben.lease släppt" in old.output()
+    assert "låset hubben.lease taget (ledigt)" in new.output()
 
 
 def test_a_lease_that_cannot_be_read_stops_the_start() -> None:
