@@ -14,6 +14,12 @@ A station may be divided into parts (delställverk, TKL97–TKL103): a fixed are
 operator, its border switches and their owner, its switch streets and the routes out it may
 request. The interlocking is still one, and locks every route.
 
+A junction or a halt on the line near the station (förgrening or hållplats, TKL78, STUDIO-28)
+is drawn in the same panel and run by the station's TKL. It is its own driftplats, a linjeplats
+or a hållplats. A train route from a station track may end on the right leg, or at the halt, and
+not further out: beyond it, clearance to the next station applies. The routes are still derived,
+not stored.
+
 Never stored: train routes, shunting routes, lever positions and conflicts. tkl/standard derives
 them from the model (STD-07). The panel's layout is derived too, until the owner redraws the
 track plan; then the plan is stored here as `panel` (STD-25, TKL81).
@@ -324,6 +330,59 @@ class StationTrack(Contract):
         description="Spårets fasta id i utsidan, när det ska vara ett annat än det korta namnet. "
         "Behåller id:t när spåret byter namn.",
     )
+
+
+class LinePlaceKind(StrEnum):
+    """What a place on the line near the station is (TKL78)."""
+
+    JUNCTION = "junction"  # förgrening: driftplatsen är en linjeplats
+    HALT = "halt"  # hållplats
+
+
+class LineLeg(Contract):
+    """One leg of a junction. An outward train route that takes it ends here.
+
+    `approach` is the piece the train arrives on, so a route going the other way, in from the
+    line, is not cut short. `position` is the junction switch's position for this leg: + straight,
+    - diverging.
+    """
+
+    name: Text = Field(description="Benets namn, som en tågväg utan signal slutar på.")
+    node: Name = Field(description="Noden där tågvägen ut slutar.")
+    approach: Name = Field(description="Spårbiten tåget kommer på, ut mot benet.")
+    position: Position
+
+
+class LinePlace(Contract):
+    """A junction or a halt on the line near the station (TKL78, STUDIO-28).
+
+    It lies in the station's panel and the station's TKL runs it. It is its own driftplats in
+    Hubben: a junction is a linjeplats, a halt is a hållplats. A train route from a station track
+    ends on the leg the switches take, or at the halt, and does not go on; clearance applies
+    further out. Shunting routes are not cut.
+    """
+
+    id: Id = Field(description="Driftplatsens id. Fast.")
+    name: Text = Field(description="Namnet, som driftplatsen får.")
+    kind: LinePlaceKind
+    code: Text | None = Field(
+        default=None,
+        description="Signaturen. Tomt: namnet används, som när planen saknar en signatur.",
+    )
+    switch: Name | None = Field(
+        default=None, description="Förgreningens växel. En hållplats har ingen."
+    )
+    legs: list[LineLeg] = Field(
+        default_factory=list,
+        description="Förgreningens två ben, ett i + och ett i -. En hållplats har inga.",
+    )
+    node: Name | None = Field(
+        default=None, description="Hållplatsens nod. En förgrening har ingen."
+    )
+    approach: Name | None = Field(
+        default=None, description="Spårbiten tåget kommer på ut mot hållplatsen."
+    )
+    origin: Origin | None = None
 
 
 class LineExit(Contract):
@@ -641,6 +700,11 @@ class StationModel(Contract):
     track_circuits: list[TrackCircuit] = Field(default_factory=list)
     station_tracks: list[StationTrack] = Field(default_factory=list)
     line_exits: list[LineExit] = Field(default_factory=list)
+    line_places: list[LinePlace] = Field(
+        default_factory=list,
+        description="Förgreningar och hållplatser på linjen nära stationen, i samma panel, som "
+        "stationens TKL styr. Var och en är en egen driftplats (TKL78, STUDIO-28).",
+    )
     turntables: list[Turntable] = Field(default_factory=list)
     functions: list[PanelFunction] = Field(default_factory=list)
     parts: list[StationPart] = Field(
