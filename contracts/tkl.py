@@ -671,6 +671,7 @@ class TklObjectKind(StrEnum):
     CIRCUIT = "circuit"
     LEVER = "lever"
     EXIT = "exit"
+    LINE_PLACE = "line_place"  # förgrening eller hållplats (TKL78)
 
 
 class TklObjectRef(Contract):

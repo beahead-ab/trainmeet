@@ -13,6 +13,8 @@ import type {
   Drawing,
   Lever,
   LineExit,
+  LineLeg,
+  LinePlace,
   Model,
   ModelNode,
   NodeType,
@@ -37,7 +39,7 @@ export type Cell = [number, number];
 type Known<T> = { [K in keyof T as string extends K ? never : K]: T[K] };
 export type Track = Omit<Known<PlanTrack>, "via" | "joints"> & { via: Cell[]; joints: number[] };
 export type FullPlan = Omit<Known<Plan>, "tracks" | "signals" | "track_names"> & { tracks: Track[]; signals: Record<string, Placement>; track_names: TrackName[] };
-type Listed = "basis" | "switches" | "derailers" | "levers" | "signals" | "track_circuits" | "station_tracks" | "line_exits" | "turntables" | "functions" | "panel";
+type Listed = "basis" | "switches" | "derailers" | "levers" | "signals" | "track_circuits" | "station_tracks" | "line_exits" | "line_places" | "turntables" | "functions" | "panel";
 export type FullModel = Omit<Known<Model>, Listed> & {
   basis: string[];
   switches: Switch[];
@@ -47,6 +49,7 @@ export type FullModel = Omit<Known<Model>, Listed> & {
   track_circuits: TrackCircuit[];
   station_tracks: StationTrack[];
   line_exits: LineExit[];
+  line_places: LinePlace[];
   turntables: NonNullable<Model["turntables"]>;
   functions: NonNullable<Model["functions"]>;
   panel: FullPlan;
@@ -83,6 +86,7 @@ export function full(drawing: Drawing): FullDrawing {
       track_circuits: m.track_circuits ?? [],
       station_tracks: m.station_tracks ?? [],
       line_exits: m.line_exits ?? [],
+      line_places: m.line_places ?? [],
       turntables: m.turntables ?? [],
       functions: m.functions ?? [],
       panel: {
@@ -714,6 +718,7 @@ function withoutSwitch(model: FullModel, sw: Switch): FullModel {
     ...model,
     switches: model.switches.filter((s) => s !== sw),
     levers: dropParts(model.levers, gone),
+    line_places: model.line_places.filter((p) => p.switch !== sw.number),
     nodes: typed(model.nodes, sw.node, "joint"),
   };
 }
@@ -768,7 +773,8 @@ function slip(model: FullModel, node: string, type: SwitchType): FullModel {
   const sw = model.switches.find((s) => s.node === node)!;
   if (type === "crossing") {
     const switches = model.switches.map((s) => (s === sw ? { ...s, type, parts: [], paths: pairs.map((between) => ({ between, positions: {} })) } : s));
-    return { ...withoutParts(model, sw), switches, nodes: typed(model.nodes, node, "crossing") };
+    const plain = { ...withoutParts(model, sw), switches, nodes: typed(model.nodes, node, "crossing") };
+    return { ...plain, line_places: plain.line_places.filter((p) => p.switch !== sw.number) };
   }
   const n = sw.type === "crossing" ? nextSwitchNumber(model) : Number.parseInt(sw.parts?.[0]?.number ?? "", 10) || nextSwitchNumber(model);
   const one = String(n);
@@ -787,17 +793,16 @@ function slip(model: FullModel, node: string, type: SwitchType): FullModel {
     paths: ways.map(([x, y, p, q]) => ({ between: [x, y] as [string, string], positions: { [one]: p, [two]: q } })),
     origin: sw.origin,
   };
-  return { ...model, switches: model.switches.map((s) => (s === sw ? made : s)), nodes: typed(model.nodes, node, "switch") };
+  const withSlip = { ...model, switches: model.switches.map((s) => (s === sw ? made : s)), nodes: typed(model.nodes, node, "switch") };
+  return { ...withSlip, line_places: withSlip.line_places.filter((p) => p.switch !== sw.number) };
 }
 
 function withoutParts(model: FullModel, sw: Switch): FullModel {
   return { ...model, levers: dropParts(model.levers, new Set(partsOf(sw))) };
 }
 
-/** Signal: at a node or on a track, of a type from the catalogue, applying in a direction.
- * Its approach is the track the trains come on; it is named after track and direction. */
-export function placeSignal(d: FullDrawing, at: Cell, type: SignalType, facing: Facing, lamps: number | null = null): { drawing: FullDrawing; name: string } {
-  const { model, node } = pointAt(d.model, at, false);
+/** The piece a train arrives on when the object applies `facing`: the track on the other side. */
+function approachToward(model: FullModel, node: string, facing: Facing): string {
   const g = geometry(model);
   const towards: [number, number] = facing === "east" ? [1, -0.001] : [-1, 0.001];
   let approach: string | null = null;
@@ -809,7 +814,16 @@ export function placeSignal(d: FullDrawing, at: Cell, type: SignalType, facing: 
       approach = piece;
     }
   }
-  if (!approach) throw new RitaError(`Inget spår leder hit ${facing === "east" ? "västerifrån" : "österifrån"}: signalen behöver ett spår som tåget kommer på.`);
+  if (!approach) throw new RitaError(`Inget spår leder hit ${facing === "east" ? "västerifrån" : "österifrån"}.`);
+  return approach;
+}
+
+/** Signal: at a node or on a track, of a type from the catalogue, applying in a direction.
+ * Its approach is the track the trains come on; it is named after track and direction. */
+export function placeSignal(d: FullDrawing, at: Cell, type: SignalType, facing: Facing, lamps: number | null = null): { drawing: FullDrawing; name: string } {
+  const { model, node } = pointAt(d.model, at, false);
+  const g = geometry(model);
+  const approach = approachToward(model, node, facing);
   const name = signalName(model, g, type, approach, facing);
   const signal: Signal = { name, type, lamps: type === "hsi" ? lamps : null, node, approach, planned: false, address: null, origin: originFor(model) };
   const kind = model.nodes.find((n) => n.id === node)?.type;
@@ -884,6 +898,11 @@ function renameNode(model: FullModel, from: string, to: string): FullModel {
     derailers: model.derailers.map((x) => ({ ...x, node: swap(x.node) })),
     signals: model.signals.map((s) => ({ ...s, node: swap(s.node) })),
     line_exits: model.line_exits.map((e) => ({ ...e, node: swap(e.node) })),
+    line_places: model.line_places.map((p) => ({
+      ...p,
+      node: p.node ? swap(p.node) : p.node,
+      legs: (p.legs ?? []).map((l) => ({ ...l, node: swap(l.node) })),
+    })),
     functions: model.functions.map((f) => ({ ...f, at: f.at ? swap(f.at) : f.at })),
     panel: {
       ...model.panel,
@@ -903,6 +922,133 @@ export function placeLineExit(d: FullDrawing, at: Cell): { drawing: FullDrawing;
   const id = nextExitId(model);
   const line: LineExit = { id, node, neighbour: null, tracks: [], signals: [], outside_id: null, origin: originFor(model) };
   return { drawing: { ...d, model: { ...model, line_exits: [...model.line_exits, line], nodes: typed(model.nodes, node, "line_exit") } }, id };
+}
+
+const TRAIN_ENDS = new Set(["hsi", "hdvsi", "stop_lamp"]);
+
+/** Where an outward train route stops on one leg: the first signal facing the train, or the
+ * last point before the line when there is one. A leg that runs straight into the line has
+ * nowhere to stop (TKL78). */
+function legEnd(model: FullModel, sw: Switch, position: "+" | "-"): { node: string; approach: string; exitId: string | null } {
+  const pieceId = position === "+" ? sw.straight : sw.diverging;
+  if (!pieceId) throw new RitaError(`Växel ${sw.number} saknar ${position === "+" ? "rakt" : "avvikande"} ben.`);
+  const pieces = new Map(model.pieces.map((p) => [p.id, p]));
+  const kindOf = new Map(model.nodes.map((n) => [n.id, n.type]));
+  const touching = new Map<string, string[]>();
+  for (const piece of model.pieces) for (const node of [piece.start, piece.end]) touching.set(node, [...(touching.get(node) ?? []), piece.id]);
+  let cursor = sw.node;
+  let piece = pieceId;
+  let last: { node: string; approach: string } | null = null;
+  const seen = new Set<string>();
+  for (let guard = 0; guard < 40; guard++) {
+    if (seen.has(piece)) break;
+    seen.add(piece);
+    const found = pieces.get(piece);
+    if (!found) break;
+    const node = found.start === cursor ? found.end : found.start;
+    if (model.signals.some((s) => s.node === node && s.approach === piece && TRAIN_ENDS.has(s.type))) return { node, approach: piece, exitId: null };
+    const onward = (touching.get(node) ?? []).filter((id) => id !== piece);
+    const kind = kindOf.get(node);
+    const stop = kind === "line_exit" || kind === "buffer_stop" || onward.length !== 1 || node === sw.node;
+    if (stop) {
+      if (!last) throw new RitaError(`Växel ${sw.number}: benet i läget ${position} behöver en signal eller en punkt innan linjen, så tågvägen har någonstans att sluta.`);
+      const exitId = kind === "line_exit" ? model.line_exits.find((e) => e.node === node)?.id ?? null : null;
+      return { ...last, exitId };
+    }
+    last = { node, approach: piece };
+    cursor = node;
+    piece = onward[0]!;
+  }
+  throw new RitaError(`Växel ${sw.number}: benet i läget ${position} går inte att följa.`);
+}
+
+function endNames(model: FullModel, except?: string): Set<string> {
+  const names = new Set(model.signals.map((s) => s.name));
+  for (const place of model.line_places) {
+    if (place.id === except) continue;
+    if (place.kind === "halt") names.add(place.name);
+    for (const leg of place.legs ?? []) names.add(leg.name);
+  }
+  return names;
+}
+
+function legName(taken: Set<string>, position: "+" | "-", exitId: string | null): string {
+  if (exitId && !taken.has(exitId)) return exitId;
+  const plain = position === "+" ? "Rakt" : "Av";
+  if (!taken.has(plain)) return plain;
+  return position === "+" ? "Rakt ben" : "Avvikande ben";
+}
+
+function placeKey(taken: Set<string>, base: string): string {
+  if (!taken.has(base)) return base;
+  let i = 2;
+  while (taken.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
+function placeLabel(taken: Set<string>, first: string): string {
+  if (!taken.has(first)) return first;
+  let i = 2;
+  while (taken.has(`${first} ${i}`)) i++;
+  return `${first} ${i}`;
+}
+
+function usedIds(model: FullModel): Set<string> {
+  const taken = new Set(model.line_places.map((p) => p.id));
+  for (const part of model.parts ?? []) taken.add(part.id);
+  return taken;
+}
+
+/** Junction (förgrening, TKL78): on an ordinary or Y switch. Each leg ends at the signal facing
+ * the train, or at the point before the line, and a train route does not go further. */
+export function placeJunction(d: FullDrawing, at: Cell): { drawing: FullDrawing; id: string } {
+  const node = nodeAt(geometry(d.model), at, 0.45);
+  const sw = d.model.switches.find((s) => s.node === node);
+  if (!sw) throw new RitaError("En förgrening sätts på en växel.");
+  if (sw.type !== "ordinary" && sw.type !== "y") throw new RitaError("En förgrening sätts på en vanlig växel eller en Y-växel.");
+  if (d.model.line_places.some((p) => p.switch === sw.number)) throw new RitaError("Här finns redan en förgrening.");
+  const plus = legEnd(d.model, sw, "+");
+  const minus = legEnd(d.model, sw, "-");
+  const taken = endNames(d.model);
+  const straightName = legName(taken, "+", plus.exitId);
+  taken.add(straightName);
+  const divergingName = legName(taken, "-", minus.exitId);
+  const legs: LineLeg[] = [
+    { name: straightName, node: plus.node, approach: plus.approach, position: "+" },
+    { name: divergingName, node: minus.node, approach: minus.approach, position: "-" },
+  ];
+  const id = placeKey(usedIds(d.model), "forgrening");
+  const name = placeLabel(new Set(d.model.line_places.map((p) => p.name)), "Förgrening");
+  const place: LinePlace = { id, name, kind: "junction", code: null, switch: sw.number, legs, node: null, approach: null, origin: originFor(d.model) };
+  return { drawing: { ...d, model: { ...d.model, line_places: [...d.model.line_places, place] } }, id };
+}
+
+/** Halt (hållplats, TKL78): on the line, applying in a direction. A train route out ends there. */
+export function placeHalt(d: FullDrawing, at: Cell, facing: Facing): { drawing: FullDrawing; id: string } {
+  const { model, node } = pointAt(d.model, at, false);
+  const kind = model.nodes.find((n) => n.id === node)?.type;
+  if (kind === "switch" || kind === "crossing" || model.switches.some((s) => s.node === node)) throw new RitaError("En hållplats sätts på linjen, inte på en växel. Sätt en förgrening på växeln.");
+  if (kind === "line_exit" || kind === "buffer_stop" || kind === "turntable") throw new RitaError("En hållplats sätts på linjen, innan utfarten eller stoppbocken.");
+  if (model.line_places.some((p) => p.kind === "halt" && p.node === node)) throw new RitaError("Här finns redan en hållplats.");
+  const approach = approachToward(model, node, facing);
+  const id = placeKey(usedIds(model), "hallplats");
+  const name = placeLabel(endNames(model), "Hållplats");
+  const place: LinePlace = { id, name, kind: "halt", code: null, switch: null, legs: [], node, approach, origin: originFor(model) };
+  return { drawing: { ...d, model: { ...model, line_places: [...model.line_places, place] } }, id };
+}
+
+export function renameLinePlace(d: FullDrawing, id: string, name: string): FullDrawing {
+  const next = name.trim();
+  if (!next) throw new RitaError("Den behöver ett namn.");
+  const place = d.model.line_places.find((p) => p.id === id);
+  if (!place || next === place.name) return d;
+  if (endNames(d.model, id).has(next)) throw new RitaError(`${next} heter redan som en signal, ett ben eller en hållplats.`);
+  return { ...d, model: { ...d.model, line_places: d.model.line_places.map((p) => (p.id === id ? { ...p, name: next } : p)) } };
+}
+
+export function setLinePlaceCode(d: FullDrawing, id: string, code: string): FullDrawing {
+  const next = code.trim();
+  return { ...d, model: { ...d.model, line_places: d.model.line_places.map((p) => (p.id === id ? { ...p, code: next || null } : p)) } };
 }
 
 function withoutExitAt(model: FullModel, node: string): FullModel {
@@ -1047,6 +1193,12 @@ function rerouted(model: FullModel, index: number, via: Cell[]): FullModel {
 
 // --- Deleting ---------------------------------------------------------------------------------
 
+function keepPlace(place: LinePlace, nodes: Set<string>, pieces: Set<string>, switches: Set<string>): boolean {
+  if (place.kind === "halt") return !!place.node && nodes.has(place.node) && !!place.approach && pieces.has(place.approach);
+  if (!place.switch || !switches.has(place.switch)) return false;
+  return (place.legs ?? []).every((leg) => nodes.has(leg.node) && pieces.has(leg.approach));
+}
+
 /** Takes away a whole track, from node to node, and what stood only on it. */
 export function removeTrack(d: FullDrawing, piece: string): FullDrawing {
   const index = geometry(d.model).trackOf.get(piece);
@@ -1084,7 +1236,13 @@ function removePieces(model: FullModel, gone: Set<string>): FullModel {
   };
   for (const sw of made.switches) if (!left.has(sw.node)) made = withoutSwitch(made, sw);
   const signalled = new Set(made.signals.map((s) => s.node));
-  made = { ...made, nodes: made.nodes.map((n) => (n.type === "signal_point" && !signalled.has(n.id) ? { ...n, type: "joint" as NodeType } : n)) };
+  const alivePieces = new Set(pieces.map((p) => p.id));
+  const aliveSwitches = new Set(made.switches.map((s) => s.number));
+  made = {
+    ...made,
+    nodes: made.nodes.map((n) => (n.type === "signal_point" && !signalled.has(n.id) ? { ...n, type: "joint" as NodeType } : n)),
+    line_places: made.line_places.filter((p) => keepPlace(p, left, alivePieces, aliveSwitches)),
+  };
   const touched = new Set(model.pieces.filter((p) => gone.has(p.id)).flatMap((p) => [p.start, p.end]));
   for (const node of touched) if (left.has(node)) made = settle(made, node);
   return made;
@@ -1104,6 +1262,7 @@ export function removeAt(d: FullDrawing, ref: Ref): FullDrawing {
   }
   if (ref.kind === "piece") return removeTrack(d, ref.id);
   if (ref.kind === "derailer") return { ...d, model: { ...model, derailers: model.derailers.filter((x) => x.number !== ref.id) } };
+  if (ref.kind === "line_place") return { ...d, model: { ...model, line_places: model.line_places.filter((p) => p.id !== ref.id && p.name !== ref.id) } };
   if (ref.kind === "lever") return { ...d, model: { ...model, levers: model.levers.filter((l) => l.id !== ref.id) } };
   if (ref.kind === "exit") {
     const line = model.line_exits.find((e) => e.id === ref.id);
@@ -1128,7 +1287,7 @@ export function removeAt(d: FullDrawing, ref: Ref): FullDrawing {
 
 // --- Names, numbers and types ----------------------------------------------------------------
 
-export type RefKind = "node" | "piece" | "switch" | "derailer" | "signal" | "circuit" | "lever" | "exit";
+export type RefKind = "node" | "piece" | "switch" | "derailer" | "signal" | "circuit" | "lever" | "exit" | "line_place";
 export type Ref = { kind: RefKind; id: string };
 
 function renamedKeys<T>(map: Record<string, T>, from: string, to: string): Record<string, T> {
@@ -1148,7 +1307,8 @@ export function renameSwitch(d: FullDrawing, node: string, number: string): Full
   const levers = plain ? model.levers.map((l) => ({ ...l, id: l.id === from ? to : l.id, plus: renamedKeys(l.plus, from, to), minus: renamedKeys(l.minus, from, to) })) : model.levers;
   const functions = plain ? model.functions.map((f) => ({ ...f, switches: (f.switches ?? []).map((s) => (s === from ? to : s)), locked: renamedKeys(f.locked ?? {}, from, to) })) : model.functions;
   const switches = model.switches.map((s) => (s === sw ? { ...s, number: to } : s));
-  return { ...d, model: { ...model, switches, levers, functions } };
+  const line_places = model.line_places.map((p) => (p.switch === from ? { ...p, switch: to } : p));
+  return { ...d, model: { ...model, switches, levers, functions, line_places } };
 }
 
 /** The switch's LocoNet address; its number follows while it is the address (STUDIO-19). */
@@ -1172,7 +1332,24 @@ export function setSwitchType(d: FullDrawing, node: string, type: SwitchType): F
 /** Byt rakt och avvikande: the straight leg is the one that gets + (RS1). */
 export function swapLegs(d: FullDrawing, node: string): FullDrawing {
   const switches = d.model.switches.map((s) => (s.node === node && s.straight && s.diverging ? { ...s, straight: s.diverging, diverging: s.straight } : s));
-  return { ...d, model: { ...d.model, switches } };
+  return { ...d, model: retieJunction({ ...d.model, switches }, node) };
+}
+
+/** After the straight and diverging legs trade places, a junction on the switch follows. */
+function retieJunction(model: FullModel, node: string): FullModel {
+  const sw = model.switches.find((s) => s.node === node);
+  const place = sw && model.line_places.find((p) => p.kind === "junction" && p.switch === sw.number);
+  if (!sw || !place) return model;
+  const plus = legEnd(model, sw, "+");
+  const minus = legEnd(model, sw, "-");
+  const taken = endNames(model, place.id);
+  const straightName = legName(taken, "+", plus.exitId);
+  taken.add(straightName);
+  const legs: LineLeg[] = [
+    { name: straightName, node: plus.node, approach: plus.approach, position: "+" },
+    { name: legName(taken, "-", minus.exitId), node: minus.node, approach: minus.approach, position: "-" },
+  ];
+  return { ...model, line_places: model.line_places.map((p) => (p.id === place.id ? { ...p, legs } : p)) };
 }
 
 export function setControl(d: FullDrawing, node: string, control: SwitchControl): FullDrawing {
@@ -1443,7 +1620,7 @@ export function looseEnds(model: FullModel): string[] {
  * signal or an exit. */
 export function refOf(target: { kind: string; id: string } | null | undefined): Ref | null {
   if (!target) return null;
-  const kinds: RefKind[] = ["node", "piece", "switch", "derailer", "signal", "circuit", "lever", "exit"];
+  const kinds: RefKind[] = ["node", "piece", "switch", "derailer", "signal", "circuit", "lever", "exit", "line_place"];
   return kinds.includes(target.kind as RefKind) ? { kind: target.kind as RefKind, id: target.id } : null;
 }
 
@@ -1472,6 +1649,18 @@ export function litBy(model: FullModel, ref: Ref | null, circuits: TrackCircuit[
   if (ref.kind === "exit") {
     const line = model.line_exits.find((e) => e.id === ref.id);
     if (line) nodes.add(line.node);
+  }
+  if (ref.kind === "line_place") {
+    const place = model.line_places.find((p) => p.id === ref.id || p.name === ref.id);
+    if (place?.kind === "halt" && place.node) nodes.add(place.node);
+    if (place?.kind === "junction") {
+      const sw = model.switches.find((s) => s.number === place.switch);
+      if (sw) nodes.add(sw.node);
+      for (const leg of place.legs ?? []) {
+        nodes.add(leg.node);
+        pieces.add(leg.approach);
+      }
+    }
   }
   if (ref.kind === "circuit") for (const p of circuits.find((c) => c.name === ref.id)?.pieces ?? []) pieces.add(p);
   if (ref.kind === "lever") {
