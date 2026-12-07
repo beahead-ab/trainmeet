@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Finding, Route } from "./api";
 import { Canvas, FindingsView, TOOLS } from "./Rita";
-import { addTrack, placeDerailer, placeLineExit } from "./rita";
+import { addTrack, geometry, placeDerailer, placeJunction, placeLineExit, placeSignal, placeSwitch } from "./rita";
 import { blank, provby } from "./ritaprov";
 
 /** Every element in a tree a component returned, to find a button and press it. */
@@ -15,8 +15,33 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 }
 
 describe("Rita, the page", () => {
-  it("has the seven tools and Markera (STUDIO-02, TKL129)", () => {
-    expect(TOOLS.map((t) => t.label)).toEqual(["Markera", "Spår", "Växel", "Spårspärr", "Signal", "Spårledningsgräns", "Stoppbock", "Linjeutfart"]);
+  it("has the drawing tools, including a junction and a halt (STUDIO-02, STUDIO-28, TKL129)", () => {
+    expect(TOOLS.map((t) => t.label)).toEqual(["Markera", "Spår", "Växel", "Spårspärr", "Signal", "Spårledningsgräns", "Stoppbock", "Linjeutfart", "Förgrening", "Hållplats"]);
+  });
+
+  it("draws a junction's name on its switch, to select", () => {
+    let d = addTrack(blank(), [2, 4], [24, 4]);
+    d = placeSwitch(d, [10, 4], "ordinary", "se");
+    const sw = d.model.switches[0]!;
+    const at = (piece: string) => {
+      const path = geometry(d.model).paths.get(piece)!;
+      const a = path[0]!;
+      const b = path[path.length - 1]!;
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number];
+    };
+    const face = (piece: string) => {
+      const from = geometry(d.model).cells.get(sw.node)!;
+      const path = geometry(d.model).paths.get(piece)!;
+      const far = path.reduce((best, cell) => (Math.hypot(cell[0] - from[0], cell[1] - from[1]) > Math.hypot(best[0] - from[0], best[1] - from[1]) ? cell : best));
+      return far[0] >= from[0] ? "east" as const : "west" as const;
+    };
+    d = placeSignal(d, at(sw.straight!), "hsi", face(sw.straight!)).drawing;
+    d = placeSignal(d, at(d.model.switches[0]!.diverging!), "hsi", face(d.model.switches[0]!.diverging!)).drawing;
+    d = placeJunction(d, [10, 4]).drawing;
+    const html = renderToStaticMarkup(<Canvas drawing={d} circuits={[]} selected={[{ kind: "line_place", id: "forgrening" }]} route={null} tool="junction" />);
+    expect(html).toContain('data-line-place="forgrening"');
+    expect(html).toContain("Förgrening");
+    expect(html).toContain("linjeplats vald");
   });
 
   it("draws a derailer across its track with its number, to select", () => {
