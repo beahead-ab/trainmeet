@@ -2511,7 +2511,8 @@
         "signal",
         "circuit",
         "lever",
-        "exit"
+        "exit",
+        "line_place"
       ],
       "title": "TklObjectKind",
       "type": "string"
