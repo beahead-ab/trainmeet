@@ -6323,6 +6323,28 @@
    "signals": ["52", "41"]
   }
  ],
+ "line_places": [
+  {
+   "id": "forgrening",
+   "name": "Förgrening",
+   "kind": "junction",
+   "switch": "171",
+   "legs": [
+    {
+     "name": "Väst 1",
+     "node": "1.s1w/2/1/1|1.s1w/2/1/2",
+     "approach": "1.s1w/2/1/2",
+     "position": "+"
+    },
+    {
+     "name": "Gren",
+     "node": "F.gren/1|F.gren/2",
+     "approach": "F.gren/1",
+     "position": "-"
+    }
+   ]
+  }
+ ],
  "functions": [
   {
    "type": "signal_stop",
