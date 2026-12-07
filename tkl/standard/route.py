@@ -23,6 +23,7 @@ class PointKind(StrEnum):
     STOP_POINT = "stop_point"
     BUFFER_STOP = "buffer_stop"
     LINE_EXIT = "line_exit"
+    LINE_PLACE = "line_place"  # förgreningens ben eller hållplatsen (TKL78)
     TURNTABLE = "turntable"
 
 

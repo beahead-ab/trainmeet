@@ -33,6 +33,11 @@ own driftplatser in Hubben (TKL101), with the part's id, its name and its signat
 model's order; the first of two parts with the same id counts. A part the same person runs is
 left out: Hubben never sees it (PLAN-34, TRAFIK-35).
 
+Line places. A junction or a halt on the line near the station (TKL78) is listed in the model's
+order, with its id, its name, its kind and its signature. A junction is a linjeplats and a halt
+is a hållplats. The legs and the halt's node stay in the model: they say where a train route
+ends, and the outside does not carry the inside.
+
 Remote control (#36 del b, TKL46, FR10, FR16): the remote catalogue, the station automats, who
 may receive the station and the overview are the owner's choice in Studio, worked out from the
 model by tkl.studio.fjarr and given here as `remote`; the outside carries them as they are. Without
@@ -59,6 +64,7 @@ from contracts.station_model import LineExit, StationModel, SwitchControl
 from contracts.station_outside import (
     Automat,
     Exit,
+    LinePlace,
     OverviewDrawing,
     ReceiverKind,
     RemoteRoute,
@@ -234,11 +240,25 @@ def outside_of(
         ],
         exits=exits,
         parts=_parts(model),
+        line_places=_line_places(model),
         remote_routes=list(remote.routes) if remote else [],
         automats=list(remote.automats) if remote else [],
         remote_receivers=list(remote.receivers) if remote else [],
         overview=remote.overview if remote else None,
     )
+
+
+def _line_places(model: StationModel) -> list[LinePlace]:
+    """The junctions and halts near the station, each its own driftplats (TKL78)."""
+    return [
+        LinePlace(
+            id=place.id,
+            name=place.name,
+            kind=place.kind,
+            code=(place.code or "").strip() or None,
+        )
+        for place in model.line_places
+    ]
 
 
 def _parts(model: StationModel) -> list[StationPart]:
