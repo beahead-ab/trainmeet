@@ -9518,7 +9518,7 @@ export interface components {
          * @description What a finding is about, to select it in the drawing (RS7).
          * @enum {string}
          */
-        "trainmeet.tkl-1.rita.TklObjectKind": "node" | "piece" | "switch" | "signal" | "circuit" | "lever" | "exit";
+        "trainmeet.tkl-1.rita.TklObjectKind": "node" | "piece" | "switch" | "signal" | "circuit" | "lever" | "exit" | "line_place";
         /** TklObjectRef */
         "trainmeet.tkl-1.rita.TklObjectRef": {
             kind: components["schemas"]["trainmeet.tkl-1.rita.TklObjectKind"];
@@ -11925,7 +11925,7 @@ export interface components {
          * @description What a finding is about, to select it in the drawing (RS7).
          * @enum {string}
          */
-        "trainmeet.tkl-1.cad-import.TklObjectKind": "node" | "piece" | "switch" | "signal" | "circuit" | "lever" | "exit";
+        "trainmeet.tkl-1.cad-import.TklObjectKind": "node" | "piece" | "switch" | "signal" | "circuit" | "lever" | "exit" | "line_place";
         /** TklObjectRef */
         "trainmeet.tkl-1.cad-import.TklObjectRef": {
             kind: components["schemas"]["trainmeet.tkl-1.cad-import.TklObjectKind"];
