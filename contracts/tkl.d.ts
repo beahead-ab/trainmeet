@@ -21658,6 +21658,30 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PiStations
+         * @description The stations this computer runs, in the order the installation was given them.
+         */
+        "trainmeet.tkl-1.pi-stations": {
+            /**
+             * Stations
+             * @description Stationernas id, i den ordning installationen fick dem. Varje id en gång. Tom lista: Pi:n kör inga stationer här.
+             */
+            stations?: string[];
+            /**
+             * @description Ett LocoNet för alla stationer på Pi:n (STV-40). Inget annat läge här.
+             * @default shared
+             */
+            loconet: components["schemas"]["trainmeet.tkl-1.pi-stations.LoconetSharing"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LoconetSharing
+         * @description How the stations on this Pi reach LocoNet (STV-40).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.pi-stations.LoconetSharing": "shared";
     };
     responses: never;
     parameters: never;
