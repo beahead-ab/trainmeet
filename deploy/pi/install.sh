@@ -13,6 +13,10 @@
 # webbläsare per HDMI-utgång. --inga-skarmar stänger av, och det valet ligger kvar vid en
 # uppdatering. --skarmar slår på igen. Omstarten efteråt görs som ett eget steg.
 #
+# Stationerna (STV-40): --stationer=id,id väljer vilka stationer Pi:n ska köra, med ett
+# gemensamt LocoNet. --inga-stationer skriver en tom lista. Utan flagga rörs valet inte,
+# och en uppdatering lämnar det som det är. Skärm per station kommer senare.
+#
 # Samma skript uppdaterar (--update): det hämtar det senaste paketet, lägger det bredvid det
 # gamla, startar om hubben och går tillbaka till det gamla om hubben inte svarar inom en minut.
 # Träffarna och inställningarna ligger i /var/lib/trainmeet och rörs aldrig. Inga hemligheter
@@ -45,15 +49,34 @@ status() {
 UPDATE=false
 SKARMAR=false
 INGA_SKARMAR=false
+STATIONER=""
+STATIONER_GIVEN=false
+INGA_STATIONER=false
 PACKAGE=""
 for ARG in "$@"; do
   case "$ARG" in
     --update) UPDATE=true ;;
     --skarmar) SKARMAR=true ;;
     --inga-skarmar) INGA_SKARMAR=true ;;
+    --stationer=*) STATIONER=${ARG#--stationer=}; STATIONER_GIVEN=true ;;
+    --stationer)
+      echo "Skriv stationerna efter likhetstecknet: --stationer=id,id" >&2
+      exit 1
+      ;;
+    --inga-stationer) INGA_STATIONER=true ;;
     *) PACKAGE=$ARG ;;
   esac
 done
+
+# Ett tomt --stationer= ska inte sudda ett val, och inte heller börja en installation.
+# --inga-stationer tar bort valet, och vinner om båda flaggorna gavs.
+if [ "$STATIONER_GIVEN" = true ] && [ "$INGA_STATIONER" = false ]; then
+  blank=$(printf '%s' "$STATIONER" | tr -d '[:space:]')
+  if [ -z "$blank" ]; then
+    echo "Skriv minst en station: --stationer=id,id. --inga-stationer tar bort valet." >&2
+    exit 1
+  fi
+fi
 
 # --- Systemet: bara det som saknas, och aldrig ett annat nätverksprogram ----------------------
 
@@ -127,6 +150,12 @@ python3 -m venv --system-site-packages "$TARGET/venv"
 "$TARGET/venv/bin/pip" install --disable-pip-version-check --quiet --no-deps "$TARGET"/wheel/*.whl
 chmod 0755 "$TARGET/pi/install.sh"
 
+# Stationernas id kontrolleras innan den körande versionen byts. Filen skrivs först när
+# hubben svarar. --inga-stationer skriver tomt då, och hoppar över kontrollen.
+if [ "$STATIONER_GIVEN" = true ] && [ "$INGA_STATIONER" = false ]; then
+  "$TARGET/venv/bin/python" -m contracts.pi_stations --check "$STATIONER"
+fi
+
 # --- Tjänsterna ---------------------------------------------------------------------------------
 
 [ -f /etc/trainmeet/hub.env ] || install -m 0644 "$TARGET/pi/hub.env" /etc/trainmeet/hub.env
@@ -197,6 +226,25 @@ elif [ "$SKARMAR" = true ] || [ ! -f /etc/trainmeet/inga-skarmar ]; then
   setup_screens "$ROOT/current/pi"
   echo "Skärmarna läggs på de två HDMI-utgångarna efter omstart: sudo reboot"
   echo "Gör omstarten som ett eget steg, inte i samma kommando som installationen."
+fi
+# Stationerna, efter att hubben svarar. Utan flagga lämnas /etc/trainmeet/stationer,
+# också vid en uppdatering. --inga-stationer vinner om båda flaggorna gavs.
+if [ "$INGA_STATIONER" = true ] || [ "$STATIONER_GIVEN" = true ]; then
+  # shellcheck disable=SC1091
+  . "$ROOT/current/pi/stationer.sh"
+  TRAINMEET_PYTHON="$ROOT/current/venv/bin/python"
+  export TRAINMEET_PYTHON
+  if [ "$INGA_STATIONER" = true ]; then
+    if [ "$STATIONER_GIVEN" = true ]; then
+      echo "--inga-stationer gäller. Listan skrivs tom."
+    fi
+    choose_stations ""
+    echo "Pi:n kör inga stationer. Valet står i /etc/trainmeet/stationer."
+  else
+    choose_stations "$STATIONER"
+    echo "Pi:n kör de valda stationerna, med ett gemensamt LocoNet."
+    echo "Valet står i /etc/trainmeet/stationer."
+  fi
 fi
 [ "$UPDATE" = true ] && status done "Hubben kör version $BUILD" "$BUILD"
 echo "TrainMeet Hub $BUILD är igång: http://$(hostname).local/"
