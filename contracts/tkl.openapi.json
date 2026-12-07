@@ -42664,6 +42664,37 @@
         ],
         "title": "TklImageUnderChoice",
         "type": "object"
+      },
+      "trainmeet.tkl-1.pi-stations": {
+        "additionalProperties": true,
+        "description": "The stations this computer runs, in the order the installation was given them.",
+        "properties": {
+          "stations": {
+            "description": "Stationernas id, i den ordning installationen fick dem. Varje id en gång. Tom lista: Pi:n kör inga stationer här.",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Stations",
+            "type": "array"
+          },
+          "loconet": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.pi-stations.LoconetSharing",
+            "default": "shared",
+            "description": "Ett LocoNet för alla stationer på Pi:n (STV-40). Inget annat läge här."
+          }
+        },
+        "title": "PiStations",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.pi-stations.LoconetSharing": {
+        "description": "How the stations on this Pi reach LocoNet (STV-40).",
+        "enum": [
+          "shared"
+        ],
+        "title": "LoconetSharing",
+        "type": "string"
       }
     },
     "securitySchemes": {
