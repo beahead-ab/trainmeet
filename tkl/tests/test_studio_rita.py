@@ -214,6 +214,16 @@ def test_the_checks_name_what_they_are_about() -> None:
     assert target("Stationen får inte plats på skärmen.") is None
 
 
+def test_a_line_place_check_selects_the_place() -> None:
+    """A check about a junction or a halt selects it, by the name the check uses (TKL78)."""
+    model = next(found for found in map(reference, STATIONS) if found.line_places)
+    place = model.line_places[0]
+    word = "Hållplatsen" if place.kind.value == "halt" else "Förgreningen"
+    assert target_of(f"{word} {place.name} saknar växel.", model) == TklObjectRef(
+        kind=TklObjectKind.LINE_PLACE, id=place.name
+    )
+
+
 # --- A station's model as a drawing, and back (STUDIO-30) ------------------------------------
 
 

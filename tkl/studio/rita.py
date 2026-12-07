@@ -555,6 +555,7 @@ TARGETS: Final[tuple[tuple[TklObjectKind, tuple[str, ...]], ...]] = (
     (TklObjectKind.LEVER, ("Spaken", "spaken", "spakar heter")),
     (TklObjectKind.CIRCUIT, ("Spårledningen", "spårledningen", "spårledningar heter")),
     (TklObjectKind.EXIT, ("Linjeutfarten", "linjeutfarten", "linjeutfarter heter")),
+    (TklObjectKind.LINE_PLACE, ("Förgreningen", "Hållplatsen")),
 )
 """How the checks name what they are about: the words before the name, per kind."""
 
@@ -570,6 +571,7 @@ def target_of(text: str, model: StationModel) -> TklObjectRef | None:
         TklObjectKind.LEVER: [lever.id for lever in model.levers],
         TklObjectKind.CIRCUIT: [c.name for c in model.track_circuits],
         TklObjectKind.EXIT: [e.id for e in model.line_exits],
+        TklObjectKind.LINE_PLACE: [p.name for p in model.line_places],
     }
     best: tuple[int, TklObjectKind, str] | None = None
     for kind, words in TARGETS:
