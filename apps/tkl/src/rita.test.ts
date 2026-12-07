@@ -21,6 +21,8 @@ import {
   placeBoundary,
   placeBufferStop,
   placeDerailer,
+  placeHalt,
+  placeJunction,
   placeLineExit,
   placeSignal,
   placeSwitch,
@@ -28,6 +30,7 @@ import {
   refOf,
   removeAt,
   removeTrack,
+  renameLinePlace,
   renameDerailer,
   renameSwitch,
   RitaError,
@@ -272,6 +275,66 @@ describe("Rita: redrawing the panel (STUDIO-30)", () => {
     const done = confirm(assumed, { kind: "switch", id: "1" });
     expect(done.model.switches[0]?.origin?.confirmed).toBe(true);
     expect(done.model.switches[1]?.origin?.confirmed).toBe(false);
+  });
+});
+
+describe("Rita: a junction and a halt (TKL78)", () => {
+  function mid(d: FullDrawing, piece: string): Cell {
+    const path = geometry(d.model).paths.get(piece);
+    if (!path || path.length < 2) throw new Error(`no path ${piece}`);
+    const a = path[0]!;
+    const b = path[path.length - 1]!;
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  }
+
+  /** The signal faces away from the switch, so the train coming from the switch sees it. */
+  function away(d: FullDrawing, piece: string, from: string): "east" | "west" {
+    const fromCell = geometry(d.model).cells.get(from)!;
+    const path = geometry(d.model).paths.get(piece)!;
+    const far = path.reduce((best, cell) => (Math.hypot(cell[0] - fromCell[0], cell[1] - fromCell[1]) > Math.hypot(best[0] - fromCell[0], best[1] - fromCell[1]) ? cell : best));
+    return far[0] >= fromCell[0] ? "east" : "west";
+  }
+
+  it("saves a junction on a switch, ending each leg at the signal and not further", () => {
+    let d = addTrack(blank(), [2, 4], [24, 4]);
+    d = placeSwitch(d, [10, 4], "ordinary", "se");
+    const first = d.model.switches[0]!;
+    d = placeSignal(d, mid(d, first.straight!), "hsi", away(d, first.straight!, first.node)).drawing;
+    const second = d.model.switches[0]!;
+    d = placeSignal(d, mid(d, second.diverging!), "hsi", away(d, second.diverging!, second.node)).drawing;
+    const made = placeJunction(d, [10, 4]);
+    const place = made.drawing.model.line_places[0]!;
+    expect(place).toMatchObject({ id: "forgrening", name: "Förgrening", kind: "junction", switch: "1", code: null });
+    expect(place.legs?.map((l) => l.position).sort()).toEqual(["+", "-"]);
+    for (const leg of place.legs ?? []) {
+      const signal = made.drawing.model.signals.find((s) => s.node === leg.node && s.approach === leg.approach);
+      expect(signal?.type).toBe("hsi");
+    }
+    expect(() => placeJunction(made.drawing, [10, 4])).toThrow("Här finns redan en förgrening.");
+    const renamed = renameLinePlace(made.drawing, place.id, "Grenen");
+    expect(renamed.model.line_places[0]?.name).toBe("Grenen");
+    expect(renamed.model.line_places[0]?.id).toBe("forgrening");
+    const gone = removeAt(renamed, { kind: "line_place", id: "forgrening" });
+    expect(gone.model.line_places).toEqual([]);
+  });
+
+  it("refuses a junction whose leg runs straight into the line", () => {
+    let d = addTrack(blank(), [2, 4], [16, 4]);
+    d = placeSwitch(d, [8, 4], "ordinary", "se");
+    expect(() => placeJunction(d, [8, 4])).toThrow(/behöver en signal eller en punkt/);
+  });
+
+  it("saves a halt on the line, in the direction it applies, and removes it with the track", () => {
+    let d = addTrack(blank(), [2, 4], [16, 4]);
+    d = placeHalt(d, [8, 4], "east").drawing;
+    const place = d.model.line_places[0]!;
+    expect(place).toMatchObject({ id: "hallplats", kind: "halt", name: "Hållplats", switch: null });
+    expect(place.node).toBeTruthy();
+    expect(place.approach).toBeTruthy();
+    const piece = d.model.pieces.find((p) => p.id === place.approach);
+    expect(piece?.start === place.node || piece?.end === place.node).toBe(true);
+    d = removeTrack(d, place.approach!);
+    expect(d.model.line_places).toEqual([]);
   });
 });
 
