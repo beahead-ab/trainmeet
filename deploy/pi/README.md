@@ -60,7 +60,7 @@ Utgångarna ligger på `HDMI-A-1` och `HDMI-A-2`. Namnen står i `/etc/trainmeet
 En Pi kan köra flera stationer, med ett LocoNet för alla (STV-40). Vilka den ska köra väljs i installationen, med stationens id, det korta namnet från Studio:
 
 ```sh
-sudo sh install.sh --stationer=gardsjo,charlottendal
+sudo sh install.sh --stationer=alfa,beta
 ```
 
 Valet skrivs i `/etc/trainmeet/stationer` och ligger kvar vid en uppdatering. Utan `--stationer` rör installationen inte filen. `--inga-stationer` skriver en tom lista, och den vinner om båda flaggorna ges. Ett tomt `--stationer=` ändrar inget.

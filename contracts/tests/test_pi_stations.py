@@ -20,15 +20,15 @@ from contracts.pi_stations import (
 
 
 def test_two_stations_share_one_loconet() -> None:
-    choice = choice_from_text("gardsjo, charlottendal")
-    assert choice.stations == ["gardsjo", "charlottendal"]
+    choice = choice_from_text("alfa, beta")
+    assert choice.stations == ["alfa", "beta"]
     assert choice.loconet is LoconetSharing.SHARED
 
 
 def test_the_order_is_kept_and_the_file_roundtrips(tmp_path: Path) -> None:
     path = tmp_path / "etc" / "trainmeet" / "stationer"
-    save(path, choice_from_text("charlottendal,gardsjo,trakovista"))
-    assert load(path).stations == ["charlottendal", "gardsjo", "trakovista"]
+    save(path, choice_from_text("beta,alfa,gamma"))
+    assert load(path).stations == ["beta", "alfa", "gamma"]
     assert "shared" in path.read_text(encoding="utf-8")
     assert path.stat().st_mode & 0o777 == 0o644
 
@@ -46,23 +46,23 @@ def test_an_empty_list_is_a_choice(tmp_path: Path) -> None:
 
 def test_a_bad_id_a_gap_and_a_repeat_are_refused(tmp_path: Path) -> None:
     path = tmp_path / "stationer"
-    save(path, choice_from_text("gardsjo"))
-    for text in ("gardsjo;reboot", "gardsjo,,charlottendal", "gardsjo,gardsjo", " gårdsjö"):
+    save(path, choice_from_text("alfa"))
+    for text in ("alfa;reboot", "alfa,,beta", "alfa,alfa", " ålfa"):
         with pytest.raises(ValueError):
             choice_from_text(text)
-    assert load(path).stations == ["gardsjo"]
+    assert load(path).stations == ["alfa"]
 
 
 def test_the_model_refuses_a_repeat_and_another_loconet() -> None:
     with pytest.raises(ValidationError, match="en gång"):
-        PiStations(stations=["gardsjo", "gardsjo"])
+        PiStations(stations=["alfa", "alfa"])
     with pytest.raises(ValidationError):
-        PiStations.model_validate({"stations": ["gardsjo"], "loconet": "own"})
+        PiStations.model_validate({"stations": ["alfa"], "loconet": "own"})
 
 
 def test_check_refuses_without_writing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--check", "gardsjo,charlottendal"]) == 0
-    assert main(["--check", "gardsjo,gardsjo"]) == 1
+    assert main(["--check", "alfa,beta"]) == 0
+    assert main(["--check", "alfa,alfa"]) == 1
     assert "en gång" in capsys.readouterr().err
     assert main(["--file", str(tmp_path / "saknas"), "nej id"]) == 1
     assert not (tmp_path / "saknas").exists()

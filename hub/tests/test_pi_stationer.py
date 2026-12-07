@@ -45,27 +45,27 @@ def test_the_install_script_remembers_the_choice_and_does_not_guess() -> None:
 
 def test_the_choice_is_the_model(tmp_path: Path) -> None:
     root = tmp_path / "root"
-    done = _choose(root, "gardsjo, charlottendal")
+    done = _choose(root, "alfa, beta")
     assert done.returncode == 0, done.stderr
     choice = load(root / "etc/trainmeet/stationer")
-    assert choice.stations == ["gardsjo", "charlottendal"]
+    assert choice.stations == ["alfa", "beta"]
     assert choice.loconet is LoconetSharing.SHARED
 
-    again = _choose(root, "trakovista")
+    again = _choose(root, "gamma")
     assert again.returncode == 0, again.stderr
-    assert load(root / "etc/trainmeet/stationer").stations == ["trakovista"]
+    assert load(root / "etc/trainmeet/stationer").stations == ["gamma"]
 
 
 def test_a_bad_list_changes_nothing_and_none_is_empty(tmp_path: Path) -> None:
     root = tmp_path / "root"
-    assert _choose(root, "gardsjo").returncode == 0
-    refused = _choose(root, "gardsjo,gardsjo")
+    assert _choose(root, "alfa").returncode == 0
+    refused = _choose(root, "alfa,alfa")
     assert refused.returncode != 0 and "en gång" in refused.stderr
-    assert load(root / "etc/trainmeet/stationer").stations == ["gardsjo"]
-    broken = _choose(root, "gardsjo;reboot")
+    assert load(root / "etc/trainmeet/stationer").stations == ["alfa"]
+    broken = _choose(root, "alfa;reboot")
     assert broken.returncode != 0 and "bindestreck" in broken.stderr
     assert not (root / "etc/trainmeet/stationer.tmp").exists()
-    assert load(root / "etc/trainmeet/stationer").stations == ["gardsjo"]
+    assert load(root / "etc/trainmeet/stationer").stations == ["alfa"]
 
     assert _choose(root, "").returncode == 0
     assert load(root / "etc/trainmeet/stationer").stations == []
