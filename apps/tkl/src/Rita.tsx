@@ -35,6 +35,8 @@ import {
   placeBoundary,
   placeDerailer,
   placeBufferStop,
+  placeHalt,
+  placeJunction,
   placeLineExit,
   placeSignal,
   placeSwitch,
@@ -46,11 +48,13 @@ import {
   renameCircuit,
   renameDerailer,
   renameExit,
+  renameLinePlace,
   renameSignal,
   renameStationTrack,
   renameSwitch,
   RitaError,
   setControl,
+  setLinePlaceCode,
   setDerailerControl,
   setReversed,
   setSignal,
@@ -75,7 +79,7 @@ import {
 import { RoutesView } from "./Sparplan";
 import { SIGNAL_NAMES } from "./sparplan";
 
-export type Tool = "select" | "track" | "switch" | "derailer" | "signal" | "boundary" | "buffer" | "exit";
+export type Tool = "select" | "track" | "switch" | "derailer" | "signal" | "boundary" | "buffer" | "exit" | "junction" | "halt";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
   { tool: "select", label: "Markera", hint: "Klicka för att välja, dra en växel eller en spårände till en annan ruta, och dra i ett spår för att knäcka det. Skift-klick väljer flera växlar." },
@@ -86,6 +90,8 @@ export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
   { tool: "boundary", label: "Spårledningsgräns", hint: "Klicka på ett spår: ett blockstreck där en spårledning slutar och nästa börjar." },
   { tool: "buffer", label: "Stoppbock", hint: "Klicka där ett spår slutar." },
   { tool: "exit", label: "Linjeutfart", hint: "Klicka där ett spår lämnar stationen mot linjen." },
+  { tool: "junction", label: "Förgrening", hint: "Klicka på en vanlig växel eller en Y-växel. Tågvägen ut slutar på varje ben, vid signalen eller punkten innan linjen, och inte längre." },
+  { tool: "halt", label: "Hållplats", hint: "Klicka på linjen. Hållplatsen gäller åt hållet du valt: tågvägen ut slutar där och inte längre." },
 ];
 
 const SWITCH_TYPES: [SwitchType, string][] = [
@@ -281,7 +287,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
       <div className="sidrubrik">
         <h1>Rita</h1>
         <p className="liten">
-          Rita stationen på rutnätet med sju objekt: spår, växel, spårspärr, signal, spårledningsgräns, stoppbock och linjeutfart. Allt annat räknas fram: spårledningarna mellan blockstrecken, vägarna och panelen. Har stationen redan en modell ritar du om dess panel här.
+          Rita stationen på rutnätet med spår, växel, spårspärr, signal, spårledningsgräns, stoppbock och linjeutfart. På linjen nära stationen sätter du också en förgrening eller en hållplats, som stationens TKL styr. Allt annat räknas fram: spårledningarna mellan blockstrecken, vägarna och panelen. Har stationen redan en modell ritar du om dess panel här.
         </p>
       </div>
       <WaysIn way={way} entry={entry} cad={cad} onWay={setWay} />
@@ -410,6 +416,16 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
             </button>
           </>
         ) : null}
+        {tool === "halt" ? (
+          <>
+            <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
+              → österut
+            </button>
+            <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
+              ← västerut
+            </button>
+          </>
+        ) : null}
         <span className="liten">{tip}</span>
       </div>
       <div className="rita-yta">
@@ -453,6 +469,26 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
                   return made.drawing;
                 },
                 () => [{ kind: "signal", id: name }],
+              );
+            } else if (tool === "junction") {
+              let id = "";
+              act(
+                (d) => {
+                  const made = placeJunction(d, at);
+                  id = made.id;
+                  return made.drawing;
+                },
+                () => [{ kind: "line_place", id }],
+              );
+            } else if (tool === "halt") {
+              let id = "";
+              act(
+                (d) => {
+                  const made = placeHalt(d, at, facing);
+                  id = made.id;
+                  return made.drawing;
+                },
+                () => [{ kind: "line_place", id }],
               );
             }
           }}
@@ -726,6 +762,21 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
                   </text>
                 </g>
               ) : null}
+              {model.line_places
+                .filter((p) => (p.kind === "halt" && p.node === node.id) || (p.kind === "junction" && sw?.number === p.switch))
+                .map((place) => {
+                  const width = Math.max(1.8, place.name.length * 0.32) * u;
+                  const chosenPlace = selected.some((r) => r.kind === "line_place" && (r.id === place.id || r.id === place.name));
+                  return (
+                    <g key={place.id} className={`linjeplats${chosenPlace ? " vald" : ""}`} data-ref={`line_place:${place.id}`} data-line-place={place.id}>
+                      <title>{`${place.kind === "halt" ? "Hållplats" : "Förgrening"} ${place.name}`}</title>
+                      <rect x={x - width / 2} y={y - 1.55 * u} width={width} height={0.7 * u} rx={0.2 * u} />
+                      <text x={x} y={y - 1.05 * u} textAnchor="middle">
+                        {place.name}
+                      </text>
+                    </g>
+                  );
+                })}
               {sw ? (
                 <text className="vaxelnummer" data-ref={`node:${node.id}`} x={x} y={y + (sw.diverging && (g.paths.get(sw.diverging)?.some((p) => p[1] < c[1]) ?? false) ? 0.85 * u : -0.45 * u)} textAnchor="middle">
                   {sw.number}
@@ -895,6 +946,21 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
       Ta bort
     </button>
   );
+  if (ref.kind === "line_place") {
+    const place = model.line_places.find((p) => p.id === ref.id || p.name === ref.id);
+    if (!place) return null;
+    const word = place.kind === "halt" ? "Hållplats" : "Förgrening";
+    return (
+      <section className="ruta rita-inspektor" aria-label="Valt">
+        <h2>{word} {place.name}</h2>
+        <p className="liten">En egen driftplats som stationens TKL styr. En tågväg ut slutar här och inte längre; klareringen gäller utanför (TKL78).</p>
+        <Field label="Namn" value={place.name} onSave={(v) => act((d) => renameLinePlace(d, place.id, v))} />
+        <Field label="Signatur" value={place.code ?? ""} onSave={(v) => act((d) => setLinePlaceCode(d, place.id, v))} />
+        {place.kind === "junction" ? <p className="liten">Växel {place.switch}. Benen är {(place.legs ?? []).map((l) => `${l.name} (${l.position})`).join(" och ") || "inte satta"}.</p> : null}
+        <div className="rad">{remove}</div>
+      </section>
+    );
+  }
   if (ref.kind === "derailer") {
     const derailer = model.derailers.find((x) => x.number === ref.id);
     if (!derailer) return null;
