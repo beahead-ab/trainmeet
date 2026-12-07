@@ -2,7 +2,8 @@
 
 - Every switch has a trunk, a straight and a diverging leg, and they reach it.
 - Every derailer lies at a node between two pieces, with a number no switch has (TKL129).
-- Every train route ends at a signal in its direction or at a buffer stop.
+- Every train route ends at a signal in its direction, at a buffer stop, or at a junction's
+  leg or a halt the station runs (TKL78). Beyond that, clearance applies.
 - Every track circuit has a name and at least one piece.
 - The levers have unambiguous positions.
 - No number or name is used twice.
@@ -35,8 +36,12 @@ from collections.abc import Iterable
 from contracts.station_model import (
     Address,
     FeedbackType,
+    LinePlace,
+    LinePlaceKind,
     NodeType,
+    Position,
     StationModel,
+    Switch,
     SwitchControl,
     SwitchType,
 )
@@ -47,7 +52,7 @@ from tkl.standard.graph import SLIP_TYPES, Graph, Step, parts
 from tkl.standard.layout import FITS, LayoutError, lay_out
 from tkl.standard.levers import Levers, own_parts
 from tkl.standard.route import RouteKind
-from tkl.standard.routes import TRAIN_ENDS, TRAIN_STARTS, derive
+from tkl.standard.routes import TRAIN_ENDS, TRAIN_STARTS, derive, place_stops, stop_name
 
 TWO_PIECES = {
     NodeType.SIGNAL_POINT,
@@ -77,6 +82,7 @@ def checks(model: StationModel) -> tuple[list[str], list[str]]:
         *_derailers(model),
         *_track_circuits(model),
         *_levers(model),
+        *_line_places(model),
         *_train_routes(model),
         *_line_exits(model),
         *(_level_3(model) if model.level == 3 else []),
@@ -345,12 +351,14 @@ def _levers(model: StationModel) -> list[str]:
 
 
 def _train_routes(model: StationModel) -> list[str]:
-    """Every way forward from a main signal must end at a signal in its direction or a buffer
-    stop. An exit signal at a line exit leads onto the line, which is the line's, not a route."""
+    """Every way forward from a main signal must end at a signal in its direction, a buffer
+    stop, or a junction's leg or a halt (TKL78). An exit signal at a line exit leads onto the
+    line, which is the line's, not a route."""
     if model.level == 1:
         return []
     graph = Graph(model)
     exits = {e.node: e for e in model.line_exits}
+    stops = place_stops(model)
     found: list[str] = []
     for signal in model.signals:
         if signal.type not in TRAIN_STARTS or signal.planned:
@@ -359,13 +367,14 @@ def _train_routes(model: StationModel) -> list[str]:
             continue
         reached: set[str] = set()
         start = graph.arriving(signal.approach, signal.node)
-        stack: list[tuple[Step, frozenset[str]]] = [(start, frozenset())]
+        stack: list[tuple[Step, frozenset[str], dict[str, Position]]] = [(start, frozenset(), {})]
         while stack:
-            step, seen = stack.pop()
+            step, seen, carried = stack.pop()
             for move in graph.moves(step):
                 if not graph.laid_by_tkl(move.switch) or move.step.piece in seen:
                     continue
                 node = graph.end_node(move.step)
+                positions = {**carried, **dict(move.positions)}
                 ahead = [
                     s
                     for s in graph.signals_at.get(node, [])
@@ -373,18 +382,117 @@ def _train_routes(model: StationModel) -> list[str]:
                 ]
                 if ahead or graph.node_type.get(node) in (NodeType.BUFFER_STOP,):
                     continue
+                if stop_name(stops, node, move.step.piece, positions) is not None:
+                    continue
                 if graph.node_type.get(node) == NodeType.LINE_EXIT:
                     line = exits.get(node)
                     if line is None or signal.name not in line.signals:
                         reached.add(line.id if line else node)
                     continue
-                stack.append((move.step, seen | {move.step.piece}))
+                stack.append((move.step, seen | {move.step.piece}, positions))
         for exit_id in sorted(reached):
             found.append(
                 f"Tågvägen från {signal.name} slutar inte vid en signal eller en stoppbock: "
                 f"den når linjeutfarten {exit_id}."
             )
     return found
+
+
+def _line_places(model: StationModel) -> list[str]:
+    """A junction has two legs on its switch, a halt has its node (TKL78)."""
+    graph = Graph(model)
+    found = [
+        f"Två förgreningar eller hållplatser har id {x}."
+        for x in _repeated(p.id for p in model.line_places)
+    ]
+    parts = {p.id for p in model.parts}
+    signals = {s.name for s in model.signals}
+    ends: list[str] = []
+    for place in model.line_places:
+        word = "Hållplatsen" if place.kind == LinePlaceKind.HALT else "Förgreningen"
+        if place.id in parts:
+            found.append(f"{word} {place.name} har samma id som en del: {place.id}.")
+        if place.kind == LinePlaceKind.HALT:
+            found += _halt(place, graph)
+            ends.append(place.name)
+        else:
+            found += _junction(place, graph)
+            ends += [leg.name for leg in place.legs]
+    found += [f"Två ben eller hållplatser heter {x}." for x in _repeated(ends)]
+    found += [
+        f"{name} heter som en signal. Ge den ett annat namn, så tågvägarna går att skilja åt."
+        for name in sorted(set(ends) & signals)
+    ]
+    return found
+
+
+def _halt(place: LinePlace, graph: Graph) -> list[str]:
+    name = f"Hållplatsen {place.name}"
+    found: list[str] = []
+    if place.switch or place.legs:
+        found.append(f"{name} har en växel eller ben. Det hör till en förgrening.")
+    if not place.node or not place.approach:
+        return [*found, f"{name} saknar plats."]
+    if place.node not in graph.node_type:
+        found.append(f"{name} står i noden {place.node}, som inte finns.")
+    elif place.approach not in graph.touching.get(place.node, []):
+        found.append(f"{name}: spårbiten {place.approach} når inte hållplatsen.")
+    return found
+
+
+def _junction(place: LinePlace, graph: Graph) -> list[str]:
+    name = f"Förgreningen {place.name}"
+    found: list[str] = []
+    if place.node or place.approach:
+        found.append(f"{name} har en hållplats. En förgrening har ben.")
+    if not place.switch:
+        return [*found, f"{name} saknar växel."]
+    switch = graph.switch_of_part.get(place.switch)
+    if switch is None:
+        return [*found, f"{name}: växel {place.switch} finns inte."]
+    if switch.type not in (SwitchType.ORDINARY, SwitchType.Y):
+        found.append(f"{name}: växel {place.switch} är ingen vanlig växel eller Y-växel.")
+    if len(place.legs) != 2:
+        found.append(f"{name} ska ha två ben, ett rakt och ett avvikande.")
+    signs = {leg.position for leg in place.legs}
+    if signs != {Position.PLUS, Position.MINUS}:
+        found.append(f"{name}: benen ska vara ett i läget + och ett i läget -.")
+    for leg in place.legs:
+        sign = "+" if leg.position == Position.PLUS else "-"
+        if leg.node not in graph.node_type:
+            found.append(f"{name}: benet {leg.name} slutar i noden {leg.node}, som inte finns.")
+        elif leg.approach not in graph.touching.get(leg.node, []):
+            found.append(f"{name}: benet {leg.name} kommer inte på spårbiten {leg.approach}.")
+        elif not _on_leg(graph, switch, leg.position, leg.node, leg.approach):
+            found.append(
+                f"{name}: benet {leg.name} i läget {sign} når inte noden {leg.node} "
+                f"på spårbiten {leg.approach}."
+            )
+    return found
+
+
+def _on_leg(graph: Graph, switch: Switch, position: Position, node: str, approach: str) -> bool:
+    """The node is reached from the switch along that position, arriving on `approach`."""
+    leg = switch.straight if position == Position.PLUS else switch.diverging
+    if not leg or leg not in graph.pieces:
+        return False
+    seen: set[str] = set()
+    stack = [graph.leaving(leg, switch.node)]
+    while stack:
+        step = stack.pop()
+        if step.piece in seen:
+            continue
+        seen.add(step.piece)
+        here = graph.end_node(step)
+        if here == node and step.piece == approach:
+            return True
+        if here == switch.node:
+            continue
+        for move in graph.moves(step):
+            if move.switch is not None and move.switch.number == switch.number:
+                continue
+            stack.append(move.step)
+    return False
 
 
 def _line_exits(model: StationModel) -> list[str]:

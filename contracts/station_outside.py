@@ -10,6 +10,10 @@ driftplats of its own in the plan, linked to the same station (PLAN-34), and the
 asks for one driftplats per part when it connects (TRAFIK-35). A part the same person runs is
 not listed: Hubben never sees it.
 
+A junction or a halt on the line near the station (TKL78) is listed too, as its own driftplats:
+a junction is a linjeplats and a halt is a hållplats. The station's TKL runs it, in the same
+panel. Which leg a train route ends on stays in the model.
+
 Remote control (fjärrstyrning, #36, TKL46–TKL48, TKL89): the station says which of its own
 train routes may be requested from afar (the remote catalogue, `remote_routes`), which station
 automats it has (`automats`), who may receive it (`remote_receivers`), and a simple drawing of
@@ -29,6 +33,7 @@ from typing import Final, Literal
 from pydantic import Field, model_validator
 
 from contracts.common import Contract, Id, Side, Text
+from contracts.station_model import LinePlaceKind
 
 FORMAT: Final = "trainmeet.station-outside/1"
 
@@ -53,6 +58,22 @@ class Exit(Contract):
 class BoxSide(Contract):
     side: Side
     label: Text = Field(description="Det boxen visar för sidan, till exempel Väster.")
+
+
+class LinePlace(Contract):
+    """A junction or a halt near the station, published as its own driftplats (TKL78).
+
+    A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+    stays in the station model.
+    """
+
+    id: Id = Field(description="Driftplatsens id, satt i TKL Studio.")
+    name: Text = Field(description="Namnet, som driftplatsen får i planen.")
+    kind: LinePlaceKind
+    code: Text | None = Field(
+        default=None,
+        description="Signaturen. Tomt: namnet används, som när planen saknar en signatur.",
+    )
 
 
 class StationPart(Contract):
@@ -223,6 +244,12 @@ class StationOutside(Contract):
         description="Delarna som är egna driftplatser i Hubben, de som bemannas för sig "
         "(TKL101, PLAN-34). Tomt för en station utan sådana delar.",
     )
+    line_places: list[LinePlace] = Field(
+        default_factory=list,
+        description="Förgreningar och hållplatser på linjen nära stationen, som stationens TKL "
+        "styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en "
+        "egen driftplats (TKL78). Tomt för en station utan sådana.",
+    )
     remote_routes: list[RemoteRoute] = Field(
         default_factory=list,
         description="Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr "
@@ -257,6 +284,14 @@ class StationOutside(Contract):
         part_ids = [p.id for p in self.parts]
         if len(set(part_ids)) != len(part_ids):
             raise ValueError("Två delar har samma id.")
+        place_ids = [p.id for p in self.line_places]
+        if len(set(place_ids)) != len(place_ids):
+            raise ValueError("Två förgreningar eller hållplatser har samma id.")
+        shared = sorted(set(place_ids) & set(part_ids))
+        if shared:
+            raise ValueError(
+                f"En förgrening eller hållplats och en del har samma id: {', '.join(shared)}."
+            )
         self._check_remote(track_ids, exit_ids)
         return self
 
