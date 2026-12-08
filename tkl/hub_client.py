@@ -151,12 +151,29 @@ def browse(seconds: float = 1.5) -> list[str]:
 
 
 def find_hubs(
-    http: httpx.Client, browse: Callable[[], list[str]], over_internet: list[str]
+    http: httpx.Client,
+    browse: Callable[[], list[str]],
+    over_internet: list[str],
+    local: list[str] | None = None,
 ) -> list[FoundHub]:
-    """Hubs with a started meet on the meet's network, then those TKL may reach over the
-    internet."""
-    hubs = []
+    """The Hub on this computer first, then hubs with a started meet on the meet's network,
+    then those TKL may reach over the internet.
+
+    ``local`` is the Hub beside TKL (FR46). It is offered even when it has not announced a
+    meet yet, so the remote interlocking can take the same path as the stations.
+    """
+    hubs: list[FoundHub] = []
+    seen: set[str] = set()
+    for address in local or []:
+        address = address.rstrip("/")
+        if address == "" or address in seen:
+            continue
+        seen.add(address)
+        found = HubClient(http, address).describe(nearby=True)
+        hubs.append(found or FoundHub(address=address, name="Hubben", nearby=True))
     for address in browse():
+        if address.rstrip("/") in seen:
+            continue
         found = HubClient(http, address).describe(nearby=True)
         if found is not None and found.meet:
             hubs.append(found)
