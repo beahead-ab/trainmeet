@@ -33,14 +33,17 @@ def _choose(root: Path, text: str) -> subprocess.CompletedProcess[str]:
 
 def test_the_install_script_remembers_the_choice_and_does_not_guess() -> None:
     script = (PI / "install.sh").read_text(encoding="utf-8")
-    for name in ("install.sh", "stationer.sh"):
+    for name in ("install.sh", "stationer.sh", "stallverk.sh", "trainmeet-stallverk"):
         subprocess.run(["sh", "-n", str(PI / name)], check=True)
     assert "--stationer=*)" in script and "--inga-stationer" in script
-    assert "stationer.sh" in script
+    assert "stationer.sh" in script and "stallverk.sh" in script
     assert script.index("Skriv minst en station") < script.index("apt-get")
     assert script.index("--check") < script.index('ln -sfn "$TARGET"')
+    assert script.index("tkl.hemma --check") < script.index('ln -sfn "$TARGET"')
     assert script.index('"$ANSWERS" = false') < script.index("choose_stations")
     assert script.index('"$INGA_STATIONER" = true') < script.index('choose_stations "$STATIONER"')
+    assert script.index("choose_stations") < script.index("setup_stallverk")
+    assert script.index("setup_screens") < script.index("setup_stallverk")
 
 
 def test_the_choice_is_the_model(tmp_path: Path) -> None:

@@ -15,7 +15,8 @@
 #
 # Stationerna (STV-40): --stationer=id,id väljer vilka stationer Pi:n ska köra, med ett
 # gemensamt LocoNet. --inga-stationer skriver en tom lista. Utan flagga rörs valet inte,
-# och en uppdatering lämnar det som det är. Skärm per station kommer senare.
+# och en uppdatering lämnar det som det är. En vald station startar en lokal TKL och en
+# kioskruta. Ingen fil eller en tom lista startar ingen TKL. Fjärrställverket ingår inte.
 #
 # Samma skript uppdaterar (--update): det hämtar det senaste paketet, lägger det bredvid det
 # gamla, startar om hubben och går tillbaka till det gamla om hubben inte svarar inom en minut.
@@ -155,6 +156,12 @@ chmod 0755 "$TARGET/pi/install.sh"
 if [ "$STATIONER_GIVEN" = true ] && [ "$INGA_STATIONER" = false ]; then
   "$TARGET/venv/bin/python" -m contracts.pi_stations --check "$STATIONER"
 fi
+# En fil som redan ligger kvar, och som inte byts i den här körningen, måste gå att
+# läsa innan den körande versionen byts. En ogiltig fil startar inget ställverk.
+if [ "$INGA_STATIONER" = false ] && [ "$STATIONER_GIVEN" = false ] \
+  && [ -f /etc/trainmeet/stationer ]; then
+  "$TARGET/venv/bin/python" -m tkl.hemma --check /etc/trainmeet/stationer
+fi
 
 # --- Tjänsterna ---------------------------------------------------------------------------------
 
@@ -246,5 +253,12 @@ if [ "$INGA_STATIONER" = true ] || [ "$STATIONER_GIVEN" = true ]; then
     echo "Valet står i /etc/trainmeet/stationer."
   fi
 fi
+# Ställverken läser filen, också när den här körningen inte rörde den. Ingen fil
+# eller en tom lista startar ingen TKL och lämnar skärmarna som de är.
+# shellcheck disable=SC1091
+. "$ROOT/current/pi/stallverk.sh"
+TRAINMEET_PYTHON="$ROOT/current/venv/bin/python"
+export TRAINMEET_PYTHON
+setup_stallverk "$ROOT/current/pi"
 [ "$UPDATE" = true ] && status done "Hubben kör version $BUILD" "$BUILD"
 echo "TrainMeet Hub $BUILD är igång: http://$(hostname).local/"
