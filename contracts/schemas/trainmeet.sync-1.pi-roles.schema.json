@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.pi-roles.schema.json",
+  "title": "trainmeet.sync-1.pi-roles",
+  "additionalProperties": true,
+  "description": "Rollerna nu, per träff i ID som i biljetten: en roll som tagits bort i ID gäller inte\nlängre på Pi:n när den har internet (KONTO-37, ID8).",
+  "properties": {
+    "roles": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Roles",
+      "type": "object"
+    }
+  },
+  "required": [
+    "roles"
+  ],
+  "type": "object"
+}

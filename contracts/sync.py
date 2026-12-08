@@ -400,3 +400,17 @@ class PiTicket(Contract):
     ticket: str
     issuer: str
     keys: dict[str, Any]
+
+
+class PiRolesAsk(Contract):
+    """Pi:n med internet frågar molnhubben vilka roller ID ger nu den som loggade in med
+    biljetten (KONTO-37, ID8). Biljetten visar vem och för vilken Pi. Skrivs aldrig i loggen."""
+
+    ticket: str = Field(max_length=4000)
+
+
+class PiRoles(Contract):
+    """Rollerna nu, per träff i ID som i biljetten: en roll som tagits bort i ID gäller inte
+    längre på Pi:n när den har internet (KONTO-37, ID8)."""
+
+    roles: dict[str, list[str]]

@@ -314,6 +314,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.sync-1.pi-login-start": sync.PiLoginStart,
     "trainmeet.sync-1.pi-login-started": sync.PiLoginStarted,
     "trainmeet.sync-1.pi-ticket": sync.PiTicket,
+    "trainmeet.sync-1.pi-roles-ask": sync.PiRolesAsk,
+    "trainmeet.sync-1.pi-roles": sync.PiRoles,
     "trainmeet.catalog-1.version": catalog.CatalogVersion,
     "trainmeet.catalog-1.account": catalog.Account,
     "trainmeet.catalog-1.session": catalog.Session,
