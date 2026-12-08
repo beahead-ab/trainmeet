@@ -28,6 +28,16 @@ SERVICES = {"catalog": "apps/catalog", "cad": "apps/cad"}
 PROBE = "/app/.venv/bin/python /app/deploy/centrera/prova.py"
 
 
+def _locked_go_offline() -> str:
+    """The dependency plugin in full, at the version the extension's pom locks (#308)."""
+    pom = (ROOT / "id" / "email-code" / "pom.xml").read_text(encoding="utf-8")
+    version = re.search(r"<dependency\.plugin\.version>([^<]+)</dependency\.plugin\.version>", pom)
+    assert version is not None
+    assert "<artifactId>maven-dependency-plugin</artifactId>" in pom
+    assert "<version>${dependency.plugin.version}</version>" in pom
+    return f"org.apache.maven.plugins:maven-dependency-plugin:{version[1]}:go-offline"
+
+
 def railpack(service: str) -> dict[str, Any]:
     config = json.loads((CENTRERA / service / "railpack.json").read_text(encoding="utf-8"))
     assert isinstance(config, dict)
@@ -205,8 +215,20 @@ def test_ids_keycloak_is_built_as_its_dockerfile_builds_it() -> None:
         "rm -rf /opt/keycloak/data && ln -s /tmp/keycloak-data /opt/keycloak/data"
         in (keycloak["commands"])
     )
-    extension = " ".join(c for c in config["steps"]["extension"]["commands"] if isinstance(c, str))
-    assert "mvn dependency:go-offline" in extension and "mvn package" in extension
+    goal = _locked_go_offline()
+    offline = [line for line in dockerfile.splitlines() if "go-offline" in line]
+    assert len(offline) == 1 and goal in offline[0] and "mvn dependency:" not in offline[0]
+    extension_commands = [c for c in config["steps"]["extension"]["commands"] if isinstance(c, str)]
+    assert any(
+        goal in command and "mvn dependency:" not in command for command in extension_commands
+    )
+    assert any("mvn package" in command for command in extension_commands)
+    maven_args = re.search(r'ENV MAVEN_ARGS="([^"]*)"', dockerfile)
+    assert maven_args is not None
+    assert maven_args[1] == config["steps"]["extension"]["variables"]["MAVEN_ARGS"]
+    # Maven 3.9 reads the connector names. Maven 3.10 (resolver 2) reads the transport names.
+    assert "aether.connector.http.retryHandler.count=5" in maven_args[1]
+    assert "aether.transport.http.retryHandler.count=5" in maven_args[1]
     for step in ("install", "build"):
         commands = " ".join(c for c in config["steps"][step]["commands"] if isinstance(c, str))
         assert "--locked --no-default-groups --group id " in commands

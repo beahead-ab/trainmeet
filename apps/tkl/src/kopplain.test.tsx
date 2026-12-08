@@ -164,6 +164,43 @@ describe("Koppla in", () => {
     expect(shown).toContain(">Koppla från</button>");
   });
 
+  it("skiljer lokal provbuss, öppen LocoBuffer och en buss som saknas", () => {
+    const local: KopplaIn = {
+      ...quiet,
+      loconet: {
+        ...quiet.loconet,
+        connected: true,
+        type: "locobuffer",
+        port: "gemensamt",
+        label: "Lokal provbuss mellan ställverken. Ingen LocoBuffer är ansluten.",
+        since: "2026-11-18T12:00:00Z",
+      },
+    };
+    const open: KopplaIn = {
+      ...quiet,
+      loconet: {
+        ...quiet.loconet,
+        connected: true,
+        type: "locobuffer",
+        port: "gemensamt",
+        label: "LocoNet ansluten via LocoBuffer USB (/dev/ttyACM0)",
+        since: "2026-11-18T12:00:00Z",
+      },
+    };
+    const missing: KopplaIn = {
+      ...quiet,
+      loconet: {
+        ...quiet.loconet,
+        error: "LocoBuffern på /dev/ttyACM0 saknas. Den fysiska bussen är inte ansluten, och ställverken ekar inte lokalt.",
+      },
+    };
+    expect(render(local)).toContain('class="tm-chip gul"');
+    expect(render(local)).toContain("Lokal provbuss mellan ställverken");
+    expect(render(open)).toContain('class="tm-chip gron"');
+    expect(render(open)).toContain("LocoNet ansluten via LocoBuffer USB (/dev/ttyACM0)");
+    expect(render(missing)).toContain("ekar inte lokalt");
+  });
+
   it("shows that the cloud never has LocoNet (TKLMOLN-08)", () => {
     const cloud: KopplaIn = { ...quiet, loconet: { ...quiet.loconet, available: false, reason: "TKL i molnet har aldrig LocoNet." } };
     const html = render(cloud);

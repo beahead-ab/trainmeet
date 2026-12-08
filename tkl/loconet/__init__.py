@@ -12,7 +12,8 @@
 - listen: Lyssna, behind Felsök: the last messages, decoded in Swedish.
 - learning: Koppla in, learning by touching (STUDIO-04).
 - service: the one LocoNet of a local TKL, between the bus, Koppla in and the interlocking.
-- share: one LocoNet for every local TKL on this Pi (STV-40). No station is named here.
+- share: one LocoNet for every local TKL on this Pi (STV-40). A local test bus, an open
+  LocoBuffer and a named port that is missing or broken stay apart. No station is named here.
 
 LocoNet is local only: TKL in the cloud never opens a port (TKLMOLN-08). No code here names a
 station (RS13).
