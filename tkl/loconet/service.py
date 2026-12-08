@@ -133,6 +133,17 @@ class Refused(Exception):
 
 
 @dataclass(frozen=True)
+class BusState:
+    """What the shared LocoNet last said about the port (STV-40). ``mode`` is local, open,
+    missing or broken. A command a panel sent is not a state."""
+
+    seq: int
+    mode: str
+    device: str | None
+    fault: str | None
+
+
+@dataclass(frozen=True)
 class Settings:
     """How the service reaches the world; the tests give their own."""
 
@@ -143,6 +154,8 @@ class Settings:
     movement: float = MOVEMENT_SECONDS
     discover_seconds: float = 1.5
     reply_seconds: float = 0.8
+    share: Callable[[], BusState | None] | None = None
+    stop_share: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -183,6 +196,8 @@ class Service:
         self._last_tick = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._share_seq = -1
+        self._share_mode: str | None = None
         self._release()
 
     # --- the connection -------------------------------------------------------------------
@@ -199,12 +214,21 @@ class Service:
 
     def state(self) -> TklLoconet:
         with self._lock:
-            connected = self.link is not None
+            self._follow_share()
+            share = self._bus_state()
+            pretend = self.link is not None and self.kind == LoconetType.PRETEND
+            down = share is not None and share.mode in ("missing", "broken") and not pretend
+            connected = self.link is not None and not down
             label = None
             if connected and self.kind == LoconetType.PRETEND:
                 label = "LocoNet ej ansluten · låtsas-LocoNet"
+            elif connected and share is not None and share.mode == "local":
+                label = _local_label()
+            elif connected and share is not None and share.mode == "open":
+                label = f"LocoNet ansluten via LocoBuffer USB ({share.device or self.port})"
             elif connected and self.kind is not None:
                 label = f"LocoNet ansluten via {LABEL[self.kind]} ({self.port})"
+            error = share.fault if down and share is not None and share.fault else self.error
             return TklLoconet(
                 available=True,
                 connected=connected,
@@ -212,13 +236,15 @@ class Service:
                 port=self.port,
                 channel=self.channel,
                 label=label,
-                error=self.error,
+                error=error,
                 since=self.since,
             )
 
     def connect(self, kind: LoconetType, port: str | None, channel: int = 1) -> None:
         """Anslut: the port opened, the inputs asked, and level 3's field taken."""
         with self._lock:
+            if kind != LoconetType.PRETEND:
+                self._refuse_down()
             if self.link is not None:
                 self._close(None)
             model = self.store.station_model(self.slot)
@@ -249,6 +275,8 @@ class Service:
             )
             self.kind, self.port, self.channel = kind, port, channel
             self.since, self.error = datetime.now(UTC), None
+            if kind != LoconetType.PRETEND:
+                self.message = None
             self.listening.clear()
             self.learning.forget()
             kept = self.store.loconet(self.slot)
@@ -281,9 +309,61 @@ class Service:
 
     @property
     def on_layout(self) -> bool:
-        """LocoNet is connected to the real layout: Provkör can run (STUDIO-05)."""
+        """LocoNet is connected to the real layout: Provkör can run (STUDIO-05).
+
+        The shared bus counts only while its LocoBuffer is open. The local test bus, and a
+        named port that is missing or broken, are not the layout.
+        """
         with self._lock:
+            share = self._bus_state()
+            if self.settings.share is not None and (share is None or share.mode != "open"):
+                return False
             return self.link is not None and self.kind not in (None, LoconetType.PRETEND)
+
+    def _bus_state(self) -> BusState | None:
+        if self.settings.share is None:
+            return None
+        return self.settings.share()
+
+    def _refuse_down(self) -> None:
+        """Anslut to the shared bus while the LocoBuffer is missing or broken sends nothing."""
+        if self.settings.share is None:
+            return
+        found = self.settings.share()
+        if found is None:
+            raise Refused("Väntar på besked om det gemensamma LocoNet.")
+        if found.mode in ("missing", "broken"):
+            self.error = found.fault
+            raise Refused(found.fault or "LocoBuffern saknas.")
+
+    def _follow_share(self) -> None:
+        """The port's own line. A command that was sent is not a reason to change it.
+
+        A break drops the link and does not send what was queued. The port coming back
+        does not connect and does not send anything from before.
+        """
+        share = self._bus_state()
+        if share is None or share.seq == self._share_seq:
+            return
+        previous = self._share_mode
+        self._share_seq = share.seq
+        self._share_mode = str(share.mode)
+        if share.mode in ("missing", "broken"):
+            # Prova keeps its own link. The fault is shown again when that link is gone.
+            if self.link is not None and self.kind == LoconetType.PRETEND:
+                return
+            self.message = None
+            if self.link is not None:
+                self._close(share.fault)
+            else:
+                self.error = share.fault
+        elif (
+            str(share.mode) == "open"
+            and previous in ("missing", "broken")
+            and (self.link is None or self.kind != LoconetType.PRETEND)
+        ):
+            self.message = _back_text(share.device)
+            self.error = None
 
     def _close(self, error: str | None) -> None:
         self._stop.set()
@@ -295,8 +375,16 @@ class Service:
         self._interlock(lambda made: made.field_connect(None), need_field=True)
 
     def _take_field(self, model: StationModel) -> None:
-        """At level 3 the interlocking follows the layout from now."""
+        """At level 3 the interlocking follows the layout from now.
+
+        The local test bus is not the layout, and neither is a LocoBuffer that is missing
+        or broken. Connecting again after a break takes the field anew, so nothing reported
+        before counts.
+        """
         if model.level != 3 or self.kind is None:
+            return
+        share = self._bus_state()
+        if self.settings.share is not None and (share is None or share.mode != "open"):
             return
         mode = TklFieldMode.PRETEND if self.kind == LoconetType.PRETEND else TklFieldMode.LOCONET
         self._interlock(lambda made: made.field_connect(mode), need_field=False)
@@ -312,6 +400,8 @@ class Service:
         self.disconnect()
         if self._thread is not None:
             self._thread.join(timeout=2)
+        if self.settings.stop_share is not None:
+            self.settings.stop_share()
 
     # --- messages both ways ---------------------------------------------------------------
 
@@ -320,6 +410,7 @@ class Service:
         interlocking's time. A failed link disconnects with the reason."""
         reports: list[TklReport] = []
         with self._lock:
+            self._follow_share()
             link = self.link
             if link is None:
                 return
@@ -669,6 +760,18 @@ def _reported(field: list[FieldReport]) -> Callable[[Interlocking], Outcome]:
 
 
 # --- the page's view, also for TKL in the cloud ----------------------------------------------
+
+
+def _local_label() -> str:
+    from tkl.loconet.share import LOCAL_LABEL
+
+    return LOCAL_LABEL
+
+
+def _back_text(device: str | None) -> str:
+    from tkl.loconet.share import back_text
+
+    return back_text(device)
 
 
 def unavailable() -> TklLoconet:

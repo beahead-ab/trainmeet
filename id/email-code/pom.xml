@@ -24,6 +24,10 @@
     <keycloak.version>26.8.2</keycloak.version>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Locked so the image can name the plugin in full. The prefix "dependency" is resolved
+         from the plugin groups' maven-metadata.xml, and a missing file becomes
+         "No plugin found for prefix" before the plugin itself is requested (#308). -->
+    <dependency.plugin.version>3.11.0</dependency.plugin.version>
   </properties>
 
   <dependencies>
@@ -55,6 +59,15 @@
 
   <build>
     <finalName>trainmeet-email-code</finalName>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-dependency-plugin</artifactId>
+          <version>${dependency.plugin.version}</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
