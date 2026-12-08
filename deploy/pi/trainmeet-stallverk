@@ -1,0 +1,127 @@
+#!/bin/sh
+# Ett ställverk på Pi:n (STV-40, TKL54), i samma kiosk som hubbens skärmar.
+#
+# Väntar på den stationens TKL, öppnar den i Chromium i kioskläge och startar om
+# webbläsaren om den stängs. Ett exemplar per station, från labwc.
+#
+#   trainmeet-stallverk STATION PORT UTGÅNG NUMMER
+set -eu
+
+if [ "$#" -ne 4 ]; then
+  echo "Användning: trainmeet-stallverk STATION PORT UTGÅNG NUMMER" >&2
+  exit 1
+fi
+STATION=$1
+PORT=$2
+OUTPUT=$3
+INDEX=$4
+
+case "$STATION" in
+  *[!A-Za-z0-9._:-]*)
+    echo "Stationens id får bara vara bokstäver, siffror, punkt, understreck, kolon och bindestreck." >&2
+    exit 1
+    ;;
+  [0-9A-Za-z]*) ;;
+  *)
+    echo "Stationens id måste börja med en bokstav eller siffra." >&2
+    exit 1
+    ;;
+esac
+if [ "${#STATION}" -gt 80 ]; then
+  echo "Stationens id är för långt." >&2
+  exit 1
+fi
+case "$PORT" in
+  ''|*[!0-9]*)
+    echo "Porten ska vara ett tal." >&2
+    exit 1
+    ;;
+esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+  echo "Porten ska vara 1–65535." >&2
+  exit 1
+fi
+case "$OUTPUT" in
+  1|2) ;;
+  *)
+    echo "Utgången ska vara 1 eller 2." >&2
+    exit 1
+    ;;
+esac
+case "$INDEX" in
+  ''|*[!0-9]*)
+    echo "Numret ska vara ett tal." >&2
+    exit 1
+    ;;
+esac
+if [ "$INDEX" -lt 1 ] || [ "$INDEX" -gt 64 ]; then
+  echo "Numret ska vara 1–64." >&2
+  exit 1
+fi
+
+HOST=${TRAINMEET_TKL_HOST:-127.0.0.1}
+BASE="http://$HOST:$PORT"
+URL="$BASE/"
+HOME_DIR=${TRAINMEET_SKARM_HOME:-/var/lib/trainmeet-skarm}
+PROFILE="$HOME_DIR/stallverk-$INDEX"
+RETRY=${TRAINMEET_SKARM_RETRY:-1}
+WATCH=${TRAINMEET_SKARM_WATCH:-5}
+LAUNCHES=${TRAINMEET_SKARM_LAUNCHES:-}
+
+if [ -n "${TRAINMEET_CHROMIUM:-}" ]; then
+  CHROMIUM=$TRAINMEET_CHROMIUM
+elif command -v chromium >/dev/null 2>&1; then
+  CHROMIUM=chromium
+elif command -v chromium-browser >/dev/null 2>&1; then
+  CHROMIUM=chromium-browser
+else
+  echo "Chromium saknas." >&2
+  exit 1
+fi
+
+mkdir -p "$PROFILE"
+# One browser per station. A second start, from a restarted desktop, leaves the first.
+exec 9>"$HOME_DIR/stallverk-$INDEX.lock"
+flock -n 9 || exit 0
+
+wait_for_tkl() {
+  until curl -fsS --max-time 2 "$BASE/healthz" >/dev/null 2>&1; do
+    sleep "$RETRY"
+  done
+}
+
+open_browser() {
+  # --class is the window labwc places on this HDMI output. A profile of its own,
+  # so the stations are separate browsers and not tabs in one.
+  "$CHROMIUM" \
+    --kiosk \
+    --app="$URL" \
+    --class="trainmeet-stallverk-s$INDEX" \
+    --user-data-dir="$PROFILE" \
+    --noerrdialogs \
+    --no-first-run \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --disable-translate \
+    --overscroll-history-navigation=0 \
+    --password-store=basic \
+    --ozone-platform=wayland \
+    --start-fullscreen
+}
+
+wait_for_tkl
+opened=0
+while true; do
+  open_browser &
+  browser_pid=$!
+  while kill -0 "$browser_pid" 2>/dev/null; do
+    sleep "$WATCH"
+  done
+  wait "$browser_pid" || true
+  opened=$((opened + 1))
+  if [ -n "$LAUNCHES" ] && [ "$opened" -ge "$LAUNCHES" ]; then
+    exit 0
+  fi
+  sleep "$RETRY"
+  wait_for_tkl
+done
