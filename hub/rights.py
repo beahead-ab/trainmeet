@@ -34,20 +34,31 @@ NOT_FOR_YOUR_ROLE = "Din roll på träffen i TrainMeet ID ger inte rätt att än
 
 
 class Rights:
-    def __init__(self, login: LocalLogin, roles: IdRoles | None = None) -> None:
+    def __init__(
+        self,
+        login: LocalLogin,
+        roles: IdRoles | None = None,
+        from_id: Callable[[str | None], None] | None = None,
+    ) -> None:
+        """from_id: on a meet's Pi, asks ID through the cloud what holds now, while the Pi has
+        internet (hub/pi_login.py, RolesFromId)."""
         self.login = login
         self.roles = roles
+        self.from_id = from_id
 
     def id_roles(self, token: str | None, id_meet: UUID | None) -> set[str]:
         """The roles ID gives the one logged in with ID at the meet, as ID says now. On a
-        meet's Pi, with no ID to ask, the roles in the ticket the session began with: a role
-        taken back in ID holds until the ticket runs out (KONTO-37)."""
+        meet's Pi the session began with a ticket: with internet the roles are asked of ID
+        through the cloud, and without, the ticket's roles or what ID said last hold. A role
+        taken back in ID holds until the ticket runs out or the Pi has internet (KONTO-37, ID8)."""
         if id_meet is None:
             return set()
         person = self.login.person(token)
         if person is None:
             return set()
         if self.roles is None:
+            if self.from_id is not None:
+                self.from_id(token)
             from_ticket = self.login.ticket_roles(token) or {}
             return set(from_ticket.get(str(id_meet), set()))
         return self.roles.at_meet(person.id, id_meet)
