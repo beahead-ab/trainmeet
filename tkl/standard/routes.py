@@ -16,6 +16,12 @@ Level 1, without signals: routes go track to track, from every stop point, buffe
 exit and the turntable to every other one the walk reaches without reversing, over the
 stop points and over the turntable when the bridge joins two opposite tracks.
 
+A junction or a halt on the line near the station (TKL78) ends an outward train route on the
+leg the switches take, or at the halt, and the walk does not go on: clearance applies further
+out. A signal standing at that same point and facing the train keeps the route's end, so the
+route is still named for the signal. A train coming the other way is not cut. Shunting routes
+are not cut either.
+
 No route passes a switch or a derailer that TKL does not lay; a route over a derailer lays it
 av (+, TKL129). A route that needs a lever in both positions,
 counting coupled switches and those that are dragged along, is rejected. Where several paths
@@ -29,6 +35,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 
 from contracts.station_model import (
+    LinePlaceKind,
     NodeType,
     Position,
     Signal,
@@ -49,6 +56,45 @@ SHUNTING_ENDS = frozenset({SignalType.HSI, SignalType.HDVSI, SignalType.DVSI, Si
 ENDS_AT_LEVEL_1 = frozenset(
     {NodeType.STOP_POINT, NodeType.BUFFER_STOP, NodeType.LINE_EXIT, NodeType.TURNTABLE}
 )
+
+
+@dataclass(frozen=True)
+class PlaceStop:
+    """Where an outward train route stops for a line place (TKL78)."""
+
+    name: str
+    node: str
+    approach: str
+    switch: str | None
+    position: Position | None
+
+
+def place_stops(model: StationModel) -> list[PlaceStop]:
+    """The leg and halt ends. A half-drawn place is skipped; the checks name it."""
+    found: list[PlaceStop] = []
+    for place in model.line_places:
+        if place.kind == LinePlaceKind.HALT:
+            if place.node and place.approach:
+                found.append(PlaceStop(place.name, place.node, place.approach, None, None))
+            continue
+        if not place.switch:
+            continue
+        for leg in place.legs:
+            found.append(PlaceStop(leg.name, leg.node, leg.approach, place.switch, leg.position))
+    return found
+
+
+def stop_name(
+    stops: list[PlaceStop], node: str, approach: str, switches: dict[str, Position]
+) -> str | None:
+    """The line place a train arrives at along `approach`, with the switches already taken."""
+    for stop in stops:
+        if stop.node != node or stop.approach != approach:
+            continue
+        if stop.switch is not None and switches.get(stop.switch) != stop.position:
+            continue
+        return stop.name
+    return None
 
 
 def kinds_from(signal: Signal) -> list[RouteKind]:
@@ -88,6 +134,7 @@ class Engine:
         self.model = model
         self.graph = Graph(model)
         self.levers = Levers(model)
+        self.stops = place_stops(model)
 
     # --- the walks --------------------------------------------------------------------
 
@@ -179,6 +226,10 @@ class Engine:
                 here.turntable = here.turntable or step.piece
             elif node_type == NodeType.STOP_POINT and here.kind == RouteKind.SHUNTING:
                 end = RoutePoint(PointKind.STOP_POINT, node, node)
+            elif here.kind == RouteKind.TRAIN:
+                name = stop_name(self.stops, node, step.piece, here.switches)
+                if name is not None:
+                    end = RoutePoint(PointKind.LINE_PLACE, name, node)
         if end is not None:
             route = self._route(here, end)
             if route is not None:
@@ -222,6 +273,12 @@ class Engine:
         node_type = graph.node_type.get(node)
         if node_type == NodeType.TURNTABLE:
             here.turntable = here.turntable or step.piece
+        name = stop_name(self.stops, node, step.piece, here.switches)
+        if name is not None and node != walk.start.node:
+            route = self._route(here, RoutePoint(PointKind.LINE_PLACE, name, node))
+            if route is not None:
+                yield route
+            return
         if node_type in ENDS_AT_LEVEL_1 and node != walk.start.node:
             route = self._route(here, self._point(node))
             if route is not None:

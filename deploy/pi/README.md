@@ -55,6 +55,18 @@ Omstarten efter installationen görs som ett eget steg (`sudo reboot`), inte i s
 
 Utgångarna ligger på `HDMI-A-1` och `HDMI-A-2`. Namnen står i `/etc/trainmeet/skarmar` och kan bytas där; kör sedan installationen igen så labwc får dem. De kontrolleras vid hemmaprovet. `--inga-skarmar` stänger av skärmarna vid nästa omstart och skriver `/etc/trainmeet/inga-skarmar`, så en uppdatering inte slår på dem igen. `--skarmar` slår på igen. Paketen labwc och Chromium lämnas kvar när skärmarna stängs av.
 
+## Stationerna
+
+En Pi kan köra flera stationer, med ett LocoNet för alla (STV-40). Vilka den ska köra väljs i installationen, med stationens id, det korta namnet från Studio:
+
+```sh
+sudo sh install.sh --stationer=alfa,beta
+```
+
+Valet skrivs i `/etc/trainmeet/stationer` och ligger kvar vid en uppdatering. Utan `--stationer` rör installationen inte filen. `--inga-stationer` skriver en tom lista, och den vinner om båda flaggorna ges. Ett tomt `--stationer=` ändrar inget.
+
+Ställverken öppnas inte av det här steget, och inte en skärm per station. Filen är valet. Nästa steg är att den lokala TKL:en kör de stationerna på det gemensamma LocoNet.
+
 ## Uppdatera
 
 Kugghjulet → Uppdatering visar Ny version finns när det finns en nyare version i `pi-senaste`. Pi:n ser efter högst en gång i timmen, och bara när någon har Inställningar öppet. Tryck Uppdatera nu, eller Sök och installera. Det går inte medan en träff pågår. Pi:n hämtar den senaste versionen och startar om hubben. Svarar hubben inte inom en minut går Pi:n tillbaka till versionen före. De tre senaste versionerna sparas.

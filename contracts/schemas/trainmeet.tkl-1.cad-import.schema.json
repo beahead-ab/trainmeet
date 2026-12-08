@@ -291,6 +291,161 @@
       "title": "LineExit",
       "type": "object"
     },
+    "LineLeg": {
+      "additionalProperties": true,
+      "description": "One leg of a junction. An outward train route that takes it ends here.\n\n`approach` is the piece the train arrives on, so a route going the other way, in from the\nline, is not cut short. `position` is the junction switch's position for this leg: + straight,\n- diverging.",
+      "properties": {
+        "name": {
+          "description": "Benets namn, som en tågväg utan signal slutar på.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "node": {
+          "description": "Noden där tågvägen ut slutar.",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Node",
+          "type": "string"
+        },
+        "approach": {
+          "description": "Spårbiten tåget kommer på, ut mot benet.",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Approach",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "name",
+        "node",
+        "approach",
+        "position"
+      ],
+      "title": "LineLeg",
+      "type": "object"
+    },
+    "LinePlace": {
+      "additionalProperties": true,
+      "description": "A junction or a halt on the line near the station (TKL78, STUDIO-28).\n\nIt lies in the station's panel and the station's TKL runs it. It is its own driftplats in\nHubben: a junction is a linjeplats, a halt is a hållplats. A train route from a station track\nends on the leg the switches take, or at the halt, and does not go on; clearance applies\nfurther out. Shunting routes are not cut.",
+      "properties": {
+        "id": {
+          "description": "Driftplatsens id. Fast.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Namnet, som driftplatsen får.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/LinePlaceKind"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Signaturen. Tomt: namnet används, som när planen saknar en signatur.",
+          "title": "Code"
+        },
+        "switch": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Förgreningens växel. En hållplats har ingen.",
+          "title": "Switch"
+        },
+        "legs": {
+          "description": "Förgreningens två ben, ett i + och ett i -. En hållplats har inga.",
+          "items": {
+            "$ref": "#/$defs/LineLeg"
+          },
+          "title": "Legs",
+          "type": "array"
+        },
+        "node": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hållplatsens nod. En förgrening har ingen.",
+          "title": "Node"
+        },
+        "approach": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Spårbiten tåget kommer på ut mot hållplatsen.",
+          "title": "Approach"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "title": "LinePlace",
+      "type": "object"
+    },
+    "LinePlaceKind": {
+      "description": "What a place on the line near the station is (TKL78).",
+      "enum": [
+        "junction",
+        "halt"
+      ],
+      "title": "LinePlaceKind",
+      "type": "string"
+    },
     "Node": {
       "additionalProperties": true,
       "properties": {
@@ -1423,6 +1578,14 @@
           "title": "Line Exits",
           "type": "array"
         },
+        "line_places": {
+          "description": "Förgreningar och hållplatser på linjen nära stationen, i samma panel, som stationens TKL styr. Var och en är en egen driftplats (TKL78, STUDIO-28).",
+          "items": {
+            "$ref": "#/$defs/LinePlace"
+          },
+          "title": "Line Places",
+          "type": "array"
+        },
         "turntables": {
           "items": {
             "$ref": "#/$defs/Turntable"
@@ -2348,7 +2511,8 @@
         "signal",
         "circuit",
         "lever",
-        "exit"
+        "exit",
+        "line_place"
       ],
       "title": "TklObjectKind",
       "type": "string"

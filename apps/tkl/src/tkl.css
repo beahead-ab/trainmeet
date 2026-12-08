@@ -1002,6 +1002,18 @@ svg.rita-rutnat .utfart text {
   fill: #1d1d1b;
   font-weight: 600;
 }
+svg.rita-rutnat .linjeplats rect {
+  fill: #fff;
+  stroke: #1d1d1b;
+  stroke-dasharray: 1.5 1;
+}
+svg.rita-rutnat .linjeplats text {
+  fill: #1d1d1b;
+  font-weight: 600;
+}
+svg.rita-rutnat .linjeplats.vald rect {
+  stroke: #1f5fd6;
+}
 svg.rita-rutnat .blocketikett rect {
   fill: #fff;
   stroke: #9db7e8;

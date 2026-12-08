@@ -130,6 +130,59 @@
       "title": "Exit",
       "type": "object"
     },
+    "LinePlace": {
+      "additionalProperties": true,
+      "description": "A junction or a halt near the station, published as its own driftplats (TKL78).\n\nA junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,\nstays in the station model.",
+      "properties": {
+        "id": {
+          "description": "Driftplatsens id, satt i TKL Studio.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Namnet, som driftplatsen får i planen.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/LinePlaceKind"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Signaturen. Tomt: namnet används, som när planen saknar en signatur.",
+          "title": "Code"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "title": "LinePlace",
+      "type": "object"
+    },
+    "LinePlaceKind": {
+      "description": "What a place on the line near the station is (TKL78).",
+      "enum": [
+        "junction",
+        "halt"
+      ],
+      "title": "LinePlaceKind",
+      "type": "string"
+    },
     "OverviewDrawing": {
       "additionalProperties": true,
       "description": "The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to\nright, of the tracks, switches and main signals that are controlled centrally. Every signal\nand switch sits on a horizontal line, as in the remote picture. Tracks no catalogue route\nreaches are left out, and there are no switch numbers, dwarf signals or addresses. Each\ncatalogue route names the pieces and links it lays, in order, so that a locked route can be\ndrawn and the switches' lie seen. Studio makes it from the drawing.",
@@ -490,6 +543,14 @@
             "$ref": "#/$defs/StationPart"
           },
           "title": "Parts",
+          "type": "array"
+        },
+        "line_places": {
+          "description": "Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.",
+          "items": {
+            "$ref": "#/$defs/LinePlace"
+          },
+          "title": "Line Places",
           "type": "array"
         },
         "remote_routes": {

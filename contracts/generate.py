@@ -25,6 +25,7 @@ from contracts import (
     driver,
     hub,
     meet,
+    pi_stations,
     planning,
     screen,
     station,
@@ -518,6 +519,9 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.cad-1.anyrail-import": cad.AnyRailImport,
     "trainmeet.cad-1.anyrail-create": cad.AnyRailCreate,
     "trainmeet.cad-1.anyrail-created": cad.AnyRailCreated,
+    # Pi:ns stationer (STV-40): which stations this Pi runs, on one shared LocoNet.
+    # The installation writes the file. There is no HTTP route yet.
+    "trainmeet.tkl-1.pi-stations": pi_stations.PiStations,
 }
 
 

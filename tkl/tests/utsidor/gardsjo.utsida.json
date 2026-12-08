@@ -116,5 +116,12 @@
    ]
   }
  ],
- "sides": []
+ "sides": [],
+ "line_places": [
+  {
+   "id": "forgrening",
+   "name": "Förgrening",
+   "kind": "junction"
+  }
+ ]
 }

@@ -2602,6 +2602,40 @@ export interface components {
          */
         "trainmeet.meet-1.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.meet-1.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.meet-1.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.meet-1.LinePlaceKind": "junction" | "halt";
+        /**
          * MapPoint
          * @description Where the organiser's map has a place, in the map's own units (PLAN-26).
          */
@@ -3077,6 +3111,11 @@ export interface components {
              */
             parts?: components["schemas"]["trainmeet.meet-1.StationPart"][];
             /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.meet-1.LinePlace"][];
+            /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
              */
@@ -3262,6 +3301,11 @@ export interface components {
              */
             parts?: components["schemas"]["trainmeet.station-outside-1.StationPart"][];
             /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.station-outside-1.LinePlace"][];
+            /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
              */
@@ -3348,6 +3392,40 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.station-outside-1.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.station-outside-1.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.station-outside-1.LinePlaceKind": "junction" | "halt";
         /**
          * OverviewDrawing
          * @description The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to
@@ -3723,6 +3801,40 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.station-1.connect-request.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.station-1.connect-request.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.station-1.connect-request.LinePlaceKind": "junction" | "halt";
+        /**
          * OverviewDrawing
          * @description The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to
          *     right, of the tracks, switches and main signals that are controlled centrally. Every signal
@@ -3943,6 +4055,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.station-1.connect-request.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.station-1.connect-request.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
@@ -7233,6 +7350,40 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.station-1.overview.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.station-1.overview.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.station-1.overview.LinePlaceKind": "junction" | "halt";
+        /**
          * LocalArea
          * @description A local area given to people on the spot (lokal frigivning, TKL44, TKL48, FR39).
          */
@@ -7864,6 +8015,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.station-1.overview.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.station-1.overview.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
@@ -18373,6 +18529,40 @@ export interface components {
          */
         "trainmeet.planning-1.import.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.planning-1.import.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.planning-1.import.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.planning-1.import.LinePlaceKind": "junction" | "halt";
+        /**
          * ListVerdict
          * @description Domen för en stationslista mot planeringsfilen (IMPORT-27): rad för rad.
          */
@@ -18977,6 +19167,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.planning-1.import.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.planning-1.import.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
@@ -20207,6 +20402,40 @@ export interface components {
          */
         "trainmeet.planning-1.draft.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.planning-1.draft.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.planning-1.draft.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.planning-1.draft.LinePlaceKind": "junction" | "halt";
+        /**
          * ListVerdict
          * @description Domen för en stationslista mot planeringsfilen (IMPORT-27): rad för rad.
          */
@@ -20966,6 +21195,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.planning-1.draft.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.planning-1.draft.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
@@ -24571,6 +24805,40 @@ export interface components {
          */
         "trainmeet.sync-1.home-bundle.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.sync-1.home-bundle.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.sync-1.home-bundle.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.home-bundle.LinePlaceKind": "junction" | "halt";
+        /**
          * ListVerdict
          * @description Domen för en stationslista mot planeringsfilen (IMPORT-27): rad för rad.
          */
@@ -25394,6 +25662,11 @@ export interface components {
              */
             parts?: components["schemas"]["trainmeet.sync-1.home-bundle.StationPart"][];
             /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.sync-1.home-bundle.LinePlace"][];
+            /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
              */
@@ -25959,6 +26232,40 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.sync-1.relay-call.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.sync-1.relay-call.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.relay-call.LinePlaceKind": "junction" | "halt";
+        /**
          * MeetContext
          * @description Which meet, version and game day the client saw. A command for another is refused
          *     with stale_meet_context, so an old choice never survives a change of meet or day.
@@ -26244,6 +26551,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.sync-1.relay-call.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.sync-1.relay-call.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
@@ -26536,6 +26848,40 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.sync-1.relay-calls.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.sync-1.relay-calls.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.relay-calls.LinePlaceKind": "junction" | "halt";
         /**
          * MeetContext
          * @description Which meet, version and game day the client saw. A command for another is refused
@@ -26877,6 +27223,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.sync-1.relay-calls.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.sync-1.relay-calls.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
@@ -27452,6 +27803,40 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.sync-1.relay-answer.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.sync-1.relay-answer.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.relay-answer.LinePlaceKind": "junction" | "halt";
         /**
          * LocalArea
          * @description A local area given to people on the spot (lokal frigivning, TKL44, TKL48, FR39).
@@ -28466,6 +28851,11 @@ export interface components {
              */
             parts?: components["schemas"]["trainmeet.sync-1.relay-answer.StationPart"][];
             /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.sync-1.relay-answer.LinePlace"][];
+            /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
              */
@@ -28936,6 +29326,40 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.sync-1.station-package.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.sync-1.station-package.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.station-package.LinePlaceKind": "junction" | "halt";
+        /**
          * OverviewDrawing
          * @description The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to
          *     right, of the tracks, switches and main signals that are controlled centrally. Every signal
@@ -29156,6 +29580,11 @@ export interface components {
              * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
              */
             parts?: components["schemas"]["trainmeet.sync-1.station-package.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.sync-1.station-package.LinePlace"][];
             /**
              * Remote Routes
              * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
