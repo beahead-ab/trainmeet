@@ -267,7 +267,11 @@ def create_app(
         # The roles at a meet, asked of ID's API at every call (ID10, KONTO-34).
         if id_settings.api is not None:
             roles_from_id = id_roles.IdRoles(id_settings, id_client)
-    may = rights.Rights(login, roles_from_id)
+    # On a meet's Pi, the roles ID gives now, through the cloud while the Pi has internet
+    # (KONTO-37, ID8, hub/pi_login.py).
+    on_pi = pi_login.RolesFromId(login, links, lambda: running.meet, sync_call)
+    may = rights.Rights(login, roles_from_id, on_pi if with_id is None else None)
+    app.state.roles_from_id = on_pi
 
     def may_run(token: str | None, run: str | None) -> bool:
         return may.may_run(token, run, running.store.package.meet.id_meet)
@@ -299,6 +303,7 @@ def create_app(
             pi_offers=lambda: with_id is None and bool(links.reaches()),
             pi_finish=pi_finish,
             ticket_name=pi_login.ticket_name(login, links),
+            attach_ticket=pi_login.attach_ticket(login, links),
             tokens_of=tokens.shown if tokens is not None else None,
         )
     )
