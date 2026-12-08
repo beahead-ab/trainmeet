@@ -3,7 +3,8 @@
 #
 # En lokal TKL per station i /etc/trainmeet/stationer, och en kioskruta per station
 # när skärmarna är på. Ingen fil eller en tom lista ändrar inte skärmarna.
-# Fjärrställverket (FR46) startas inte.
+# Fjärrställverket (FR46) startas bara när /etc/trainmeet/fjarr namnger ett fjärrområde.
+# Utan den filen ändras ingenting.
 #
 # TRAINMEET_PREFIX, när den är satt, skriver filerna där i stället för på systemet.
 # TRAINMEET_PYTHON är python som har tkl.hemma. Installationen sätter den till venvens.
@@ -19,6 +20,8 @@ setup_stallverk() {
   mkdir -p "$root/usr/local/bin" "$root/etc/systemd/system" "$root/etc/trainmeet"
   cp "$pi_dir/trainmeet-stallverk" "$root/usr/local/bin/trainmeet-stallverk"
   chmod 0755 "$root/usr/local/bin/trainmeet-stallverk"
+  cp "$pi_dir/trainmeet-fjarr" "$root/usr/local/bin/trainmeet-fjarr"
+  chmod 0755 "$root/usr/local/bin/trainmeet-fjarr"
   cp "$pi_dir/trainmeet-stallverk.service" "$root/etc/systemd/system/trainmeet-stallverk.service"
   chmod 0644 "$root/etc/systemd/system/trainmeet-stallverk.service"
   if [ -n "$root" ]; then
