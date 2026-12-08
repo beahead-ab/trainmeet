@@ -444,6 +444,7 @@ from tkl.deck.service import Shown
 from tkl.hub_client import TIMEOUT, HubClient, HubError, Unreachable, browse, find_hubs
 from tkl.id_login import TklIdLogin, TklIdSettings
 from tkl.loconet import service as loconet
+from tkl.loconet.share import settings_for as shared_loconet
 from tkl.provkor import NoQuestion, Provkor, idle
 from tkl.stallverk import Interlocking, Outcome, Plant, UnknownStart, load, plant_of
 from tkl.stallverk import automats as station_automats
@@ -4901,8 +4902,9 @@ def create_app(
 def from_environment() -> FastAPI:
     """TKL_DATA_DIR, TKL_MODE (local or cloud) and TKL_HUBBAR, the hubs over the internet; the
     login with TrainMeet ID (tkl/id_login.py); TKL_KONTO (on/off, off by default): in the
-    cloud, the station belongs to the account and is opened from Synk (#88, TKL5); and TKL_CAD,
-    TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4)."""
+    cloud, the station belongs to the account and is opened from Synk (#88, TKL5); TKL_CAD,
+    TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4); and TKL_LOCONET_SHARE,
+    the one LocoNet of the stations on this Pi (STV-40), when more than one is started."""
     data = Path(os.environ.get("TKL_DATA_DIR", "").strip() or Path.home() / ".trainmeet-tkl")
     mode = TklMode(os.environ.get("TKL_MODE", "local").strip() or "local")
     hubs = [h.strip() for h in os.environ.get("TKL_HUBBAR", "").split(",") if h.strip()]
@@ -4911,6 +4913,7 @@ def from_environment() -> FastAPI:
     cad = os.environ.get("TKL_CAD", "").strip().rstrip("/")
     if cad and not ADDRESS.match(cad):
         raise ValueError("TKL_CAD ska vara en adress, till exempel https://cad.trainmeet.app.")
+    share = os.environ.get("TKL_LOCONET_SHARE", "").strip()
     return create_app(
         data,
         mode=mode,
@@ -4918,4 +4921,5 @@ def from_environment() -> FastAPI:
         id_settings=found,
         account=account,
         cad=cad or None,
+        loconet_settings=shared_loconet(share) if share else None,
     )

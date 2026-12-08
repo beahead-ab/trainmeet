@@ -65,7 +65,11 @@ sudo sh install.sh --stationer=alfa,beta
 
 Valet skrivs i `/etc/trainmeet/stationer` och ligger kvar vid en uppdatering. Utan `--stationer` rör installationen inte filen. `--inga-stationer` skriver en tom lista, och den vinner om båda flaggorna ges. Ett tomt `--stationer=` ändrar inget.
 
-Ställverken öppnas inte av det här steget, och inte en skärm per station. Filen är valet. Nästa steg är att den lokala TKL:en kör de stationerna på det gemensamma LocoNet.
+När filen har stationer startar Pi:n en lokal TKL för varje id, i den ordningen. Den första lyssnar på port 8090, nästa på 8091, och så vidare. Varje station har en egen katalog under `/var/lib/trainmeet/tkl/` och en egen webbläsare i kioskläge, på samma sätt som hubbens skärmar. Station 1 läggs på den första HDMI-utgången och station 2 på den andra. Finns det fler delar de på utgångarna. En utgång som ingen station fick behåller hubbens skärm. Saknas filen, eller är listan tom, startar ingen lokal TKL och skärmarna är som förut.
+
+Två eller fler stationer delar ett LocoNet på `127.0.0.1`. LocoBufferns serieport kan stå i `/etc/trainmeet/stallverk.env` som `TRAINMEET_LOCONET=/dev/ttyACM0`. Utan den raden är bussen bara mellan ställverken. Installationen lägger användaren `trainmeet` i gruppen `dialout` när den finns, så att serieporten går att öppna. En enda station öppnar porten själv i Koppla in, som en lokal TKL gör i dag. Fjärrställverket på samma Pi ingår inte.
+
+Loggen är `journalctl -u trainmeet-stallverk`.
 
 ## Uppdatera
 

@@ -1,0 +1,31 @@
+# TrainMeet: en lokal TKL per station i /etc/trainmeet/stationer (STV-40, TKL54).
+# Ingen fil eller en tom lista gör att processen avslutas direkt, utan att starta en TKL.
+[Unit]
+Description=TrainMeet ställverk
+After=network-online.target trainmeet-hub.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=trainmeet
+Group=trainmeet
+Environment=PYTHONUNBUFFERED=1
+Environment=TKL_WEB_DIR=/opt/trainmeet/current/web/tkl
+EnvironmentFile=-/etc/trainmeet/stallverk.env
+ExecStart=/opt/trainmeet/current/venv/bin/python -m tkl.hemma
+Restart=on-failure
+RestartSec=2
+StartLimitIntervalSec=60
+StartLimitBurst=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/trainmeet
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
