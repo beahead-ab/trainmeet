@@ -15,21 +15,28 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 
+import httpx
 import pytest
 
+from contracts.pi_remote import PiRemote
+from contracts.pi_remote import save as save_remote
 from contracts.pi_stations import PiStations, save
 from contracts.tkl import LoconetType
 from tkl.app import from_environment
 from tkl.hemma import (
     BAD_ID,
+    LOCAL_HUB,
+    REMOTE_PORT,
     Child,
     autostart,
     launch,
     main,
     plan_for,
     supervise,
+    window_rules,
     write_layout,
 )
+from tkl.hub_client import find_hubs
 from tkl.loconet.share import ShareMode, ShareServer, ShareStatus, TcpTransport
 from tkl.loconet.transports import Transport, TransportError
 
@@ -52,10 +59,16 @@ class Finished:
         return None
 
 
-def _started(tmp_path: Path, text: str) -> tuple[int, list[dict[str, str]]]:
+def _started(
+    tmp_path: Path, text: str, remote: str | None = None
+) -> tuple[int, list[dict[str, str]]]:
     path = tmp_path / "stationer"
     if text is not None:
         path.write_text(text, encoding="utf-8")
+    remote_path = tmp_path / "fjarr-saknas"
+    if remote is not None:
+        remote_path = tmp_path / "fjarr"
+        remote_path.write_text(remote, encoding="utf-8")
     seen: list[dict[str, str]] = []
 
     def spawn(args: list[str], env: Mapping[str, str]) -> Child:
@@ -69,6 +82,7 @@ def _started(tmp_path: Path, text: str) -> tuple[int, list[dict[str, str]]]:
         spawn=spawn,
         share_port=0,
         web_dir=str(tmp_path / "web"),
+        remote_path=remote_path,
     )
     try:
         return done.code, seen
@@ -102,6 +116,7 @@ def test_two_stations_start_on_one_loconet(tmp_path: Path, monkeypatch: pytest.M
     text = autostart(plan)
     assert "trainmeet-stallverk alfa 8090 1 1 &" in text
     assert "trainmeet-stallverk beta 8091 2 2 &" in text
+    assert "trainmeet-fjarr" not in text
     assert "trainmeet-skarm" not in text
 
 
@@ -122,7 +137,13 @@ def test_an_empty_list_starts_nothing(tmp_path: Path) -> None:
     assert code == 0 and seen == []
     assert not (tmp_path / "data").exists()
     missing = tmp_path / "saknas"
-    again = launch(missing, data_root=tmp_path / "data", spawn=_boom, share_port=0)
+    again = launch(
+        missing,
+        data_root=tmp_path / "data",
+        spawn=_boom,
+        share_port=0,
+        remote_path=tmp_path / "fjarr-saknas",
+    )
     try:
         assert again.code == 0 and again.held == []
     finally:
@@ -162,6 +183,7 @@ def test_the_layout_gives_each_station_a_screen_and_leaves_an_empty_list(
     text = kept.read_text(encoding="utf-8")
     assert "trainmeet-stallverk alfa 8090 1 1 &" in text
     assert "trainmeet-stallverk beta 8091 2 2 &" in text
+    assert "trainmeet-fjarr" not in text
     rules = (kept.parent / "rc.xml").read_text(encoding="utf-8")
     assert 'identifier="trainmeet-stallverk-s1"' in rules
     assert 'identifier="trainmeet-stallverk-s2"' in rules
@@ -279,7 +301,13 @@ def test_a_missing_locobuffer_at_start_is_not_the_local_bus(
     monkeypatch.setenv("TRAINMEET_LOCONET", "/dev/ttyACM0")
     path = tmp_path / "stationer"
     path.write_text('{"stations":["alfa","beta"],"loconet":"shared"}\n', encoding="utf-8")
-    done = launch(path, data_root=tmp_path / "data", spawn=_hold, share_port=0)
+    done = launch(
+        path,
+        data_root=tmp_path / "data",
+        spawn=_hold,
+        share_port=0,
+        remote_path=tmp_path / "fjarr-saknas",
+    )
     one: TcpTransport | None = None
     two: TcpTransport | None = None
     try:
@@ -393,6 +421,7 @@ def test_setup_writes_the_kiosk_only_when_stations_are_chosen(tmp_path: Path) ->
         env=env,
     )
     assert (root / "usr/local/bin/trainmeet-stallverk").is_file()
+    assert (root / "usr/local/bin/trainmeet-fjarr").is_file()
     assert (root / "etc/systemd/system/trainmeet-stallverk.service").is_file()
     assert not (root / "var/lib/trainmeet-skarm/.config/labwc/autostart").exists()
 
@@ -404,6 +433,261 @@ def test_setup_writes_the_kiosk_only_when_stations_are_chosen(tmp_path: Path) ->
     )
     text = (root / "var/lib/trainmeet-skarm/.config/labwc/autostart").read_text(encoding="utf-8")
     assert "alfa" in text and "beta" in text
+    assert "trainmeet-fjarr" not in text
+    assert (root / "usr/local/bin/trainmeet-fjarr").is_file()
+
+
+def test_the_remote_interlocking_uses_the_same_loconet_and_the_local_hub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TRAINMEET_LOCONET", raising=False)
+    code, seen = _started(
+        tmp_path,
+        '{"stations":["alfa","beta"],"loconet":"shared"}\n',
+        remote='{"area":"vast"}\n',
+    )
+    assert code == 0
+    assert [item.get("TKL_STATION") for item in seen[:2]] == ["alfa", "beta"]
+    remote = seen[2]
+    assert "TKL_STATION" not in remote
+    assert remote["TKL_ROLE"] == "remote"
+    assert remote["TKL_REMOTE_AREA"] == "vast"
+    assert remote["TKL_LOCAL_HUB"] == LOCAL_HUB
+    assert remote["TKL_LOCONET_SHARE"] == seen[0]["TKL_LOCONET_SHARE"]
+    assert remote["TKL_LOCONET_STATUS"] == seen[0]["TKL_LOCONET_STATUS"]
+    assert remote["TKL_DATA_DIR"].endswith("/.fjarr")
+    assert (tmp_path / "data" / ".fjarr").is_dir()
+    plan = plan_for(
+        PiStations(stations=["alfa", "beta"]),
+        data_root=tmp_path / "data",
+        remote=PiRemote(area="vast"),
+    )
+    assert plan.remote is not None and plan.share
+    assert plan.remote.port == REMOTE_PORT == 8190
+    assert plan.remote.output == 1
+    text = autostart(plan)
+    assert "trainmeet-fjarr 8190 1 &" in text
+    assert "trainmeet-stallverk alfa 8090 1 1 &" in text
+    rules = window_rules(plan, ("HDMI-A-1", "HDMI-A-2"))
+    assert 'identifier="trainmeet-fjarr"' in rules
+    assert 'output="HDMI-A-1"' in rules
+
+
+def test_one_station_shares_loconet_only_when_the_remote_interlocking_is_on(
+    tmp_path: Path,
+) -> None:
+    off, seen = _started(tmp_path, '{"stations":["alfa"],"loconet":"shared"}\n')
+    assert off == 0 and "TKL_LOCONET_SHARE" not in seen[0]
+    on, both = _started(
+        tmp_path,
+        '{"stations":["alfa"],"loconet":"shared"}\n',
+        remote='{"area":"vast"}\n',
+    )
+    assert on == 0 and len(both) == 2
+    assert both[0]["TKL_LOCONET_SHARE"] == both[1]["TKL_LOCONET_SHARE"]
+    assert both[1]["TKL_ROLE"] == "remote"
+    plan = plan_for(
+        PiStations(stations=["alfa"]),
+        data_root=tmp_path / "data",
+        remote=PiRemote(area="vast"),
+    )
+    assert plan.remote is not None and plan.remote.output == 2
+    text = autostart(plan)
+    assert "trainmeet-fjarr 8190 2 &" in text
+    assert "trainmeet-skarm" not in text
+
+
+def test_the_remote_interlocking_stays_off_without_an_area(tmp_path: Path) -> None:
+    code, seen = _started(
+        tmp_path,
+        '{"stations":["alfa"],"loconet":"shared"}\n',
+        remote='{"area":null}\n',
+    )
+    assert code == 0 and len(seen) == 1
+    assert seen[0]["TKL_STATION"] == "alfa"
+    assert "TKL_ROLE" not in seen[0]
+    assert "TKL_LOCONET_SHARE" not in seen[0]
+    assert not (tmp_path / "data" / ".fjarr").exists()
+    alone, started = _started(tmp_path, '{"stations":[],"loconet":"shared"}\n')
+    assert alone == 0 and started == []
+
+
+def test_the_remote_interlocking_alone_uses_the_hub_and_no_loconet(tmp_path: Path) -> None:
+    code, seen = _started(
+        tmp_path,
+        '{"stations":[],"loconet":"shared"}\n',
+        remote='{"area":"vast"}\n',
+    )
+    assert code == 0 and len(seen) == 1
+    assert seen[0]["TKL_REMOTE_AREA"] == "vast"
+    assert seen[0]["TKL_LOCAL_HUB"] == LOCAL_HUB
+    assert "TKL_LOCONET_SHARE" not in seen[0]
+    plan = plan_for(PiStations(), data_root=tmp_path / "data", remote=PiRemote(area="vast"))
+    assert plan.share is False and plan.remote is not None and plan.remote.output == 1
+    text = autostart(plan)
+    assert "trainmeet-fjarr 8190 1 &" in text
+    assert "trainmeet-skarm 2 &" in text
+    assert "trainmeet-stallverk" not in text
+
+
+def test_a_bad_remote_area_does_not_start_the_remote_interlocking(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, seen = _started(
+        tmp_path,
+        '{"stations":["alfa","beta"],"loconet":"shared"}\n',
+        remote='{"area":"nej id"}\n',
+    )
+    assert code == 0
+    assert [item.get("TKL_STATION") for item in seen] == ["alfa", "beta"]
+    assert "bindestreck" in capsys.readouterr().err
+    assert not (tmp_path / "data" / ".fjarr").exists()
+
+    broken, still = _started(
+        tmp_path,
+        '{"stations":["alfa"],"loconet":"shared"}\n',
+        remote="inte json\n",
+    )
+    assert broken == 0 and [item.get("TKL_STATION") for item in still] == ["alfa"]
+    assert "går inte att läsa" in capsys.readouterr().err
+
+
+def test_the_layout_gives_the_remote_interlocking_its_own_window(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    kept = root / "var/lib/trainmeet-skarm/.config/labwc/autostart"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("orörd\n", encoding="utf-8")
+    save(root / "etc/trainmeet/stationer", PiStations())
+    save_remote(root / "etc/trainmeet/fjarr", PiRemote(area="vast"))
+    (root / "etc/trainmeet/skarmar").write_text(
+        "UTGANG_1=HDMI-A-1\nUTGANG_2=HDMI-A-2\n", encoding="utf-8"
+    )
+    assert write_layout(root) == 0
+    text = kept.read_text(encoding="utf-8")
+    assert "trainmeet-fjarr 8190 1 &" in text
+    assert "trainmeet-skarm 2 &" in text
+    rules = (kept.parent / "rc.xml").read_text(encoding="utf-8")
+    assert 'identifier="trainmeet-fjarr"' in rules
+    assert 'output="HDMI-A-1"' in rules
+
+    (root / "etc/trainmeet/inga-skarmar").write_text("av\n", encoding="utf-8")
+    kept.write_text("orörd\n", encoding="utf-8")
+    assert write_layout(root) == 0
+    assert kept.read_text(encoding="utf-8") == "orörd\n"
+
+    (root / "etc/trainmeet/inga-skarmar").unlink()
+    (root / "etc/trainmeet/fjarr").write_text('{"area":"nej id"}\n', encoding="utf-8")
+    assert write_layout(root) == 1
+    assert kept.read_text(encoding="utf-8") == "orörd\n"
+
+
+def test_a_closed_remote_interlocking_is_started_again(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "stationer"
+    save(path, PiStations())
+    remote = tmp_path / "fjarr"
+    save_remote(remote, PiRemote(area="vast"))
+    stop = threading.Event()
+    count = 0
+
+    def spawn(args: list[str], env: Mapping[str, str]) -> Child:
+        nonlocal count
+        del args, env
+        count += 1
+        if count >= 2:
+            stop.set()
+        return Finished()
+
+    code = supervise(
+        path,
+        data_root=tmp_path / "data",
+        spawn=spawn,
+        stop=stop,
+        pause=0,
+        share_port=0,
+        remote_path=remote,
+    )
+    assert code == 0 and count >= 2
+    assert "Fjärrställverket för vast startas om." in capsys.readouterr().out
+
+
+def test_the_local_hub_is_offered_when_it_does_not_answer_yet() -> None:
+    class Silent:
+        def request(
+            self,
+            method: str,
+            url: str,
+            json: object = None,
+            headers: dict[str, str] | None = None,
+        ) -> httpx.Response:
+            del method, url, json, headers
+            raise httpx.ConnectError("nej")
+
+    found = find_hubs(Silent(), lambda: [], [], ["http://127.0.0.1"])  # type: ignore[arg-type]
+    assert [(hub.address, hub.nearby, hub.name) for hub in found] == [
+        ("http://127.0.0.1", True, "Hubben")
+    ]
+
+
+def test_a_bad_local_hub_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TKL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("TKL_LOCAL_HUB", "inte-en-adress")
+    monkeypatch.delenv("TKL_CAD", raising=False)
+    with pytest.raises(ValueError, match="TKL_LOCAL_HUB"):
+        from_environment()
+
+
+def test_the_remote_kiosk_opens_its_window_and_refuses_a_bad_port(tmp_path: Path) -> None:
+    script = PI / "trainmeet-fjarr"
+    refused = subprocess.run(
+        ["sh", str(script), "port", "1"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert refused.returncode != 0 and "tal" in refused.stderr
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "log"
+    state = tmp_path / "curl-count"
+    state.write_text("0", encoding="utf-8")
+    curl = bin_dir / "curl"
+    curl.write_text(
+        "#!/bin/sh\n"
+        f"n=$(cat {state})\n"
+        "n=$((n + 1))\n"
+        f"printf '%s\\n' \"$n\" > {state}\n"
+        f"printf '%s\\n' \"curl $*\" >> {log}\n"
+        'test "$n" -ge 2\n',
+        encoding="utf-8",
+    )
+    browser = bin_dir / "chromium"
+    browser.write_text(
+        f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\n",
+        encoding="utf-8",
+    )
+    curl.chmod(0o755)
+    browser.chmod(0o755)
+    home = tmp_path / "home"
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "TRAINMEET_CHROMIUM": str(browser),
+        "TRAINMEET_SKARM_HOME": str(home),
+        "TRAINMEET_SKARM_RETRY": "0",
+        "TRAINMEET_SKARM_WATCH": "0",
+        "TRAINMEET_SKARM_LAUNCHES": "1",
+    }
+    subprocess.run(["sh", str(script), "8190", "1"], check=True, env=env)
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("curl ") and "http://127.0.0.1:8190/healthz" in lines[0]
+    opened = [line for line in lines if "--kiosk" in line]
+    assert len(opened) == 1
+    assert "--app=http://127.0.0.1:8190/" in opened[0]
+    assert "--class=trainmeet-fjarr" in opened[0]
+    assert f"--user-data-dir={home}/fjarr" in opened[0]
 
 
 def _hold(args: list[str], env: Mapping[str, str]) -> Child:

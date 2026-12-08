@@ -25,6 +25,7 @@ from contracts import (
     driver,
     hub,
     meet,
+    pi_remote,
     pi_stations,
     planning,
     screen,
@@ -522,6 +523,9 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     # Pi:ns stationer (STV-40): which stations this Pi runs, on one shared LocoNet.
     # The installation writes the file. There is no HTTP route yet.
     "trainmeet.tkl-1.pi-stations": pi_stations.PiStations,
+    # Pi:ns fjärrställverk (FR46): off unless the installation names a remote area.
+    # The installation writes the file. There is no HTTP route yet.
+    "trainmeet.tkl-1.pi-remote": pi_remote.PiRemote,
 }
 
 
