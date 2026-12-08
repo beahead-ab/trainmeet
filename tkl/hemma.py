@@ -2,9 +2,11 @@
 
 ``/etc/trainmeet/stationer`` names the stations. This starts one local TKL for each of them,
 on its own port and in its own directory, and one screen each in the kiosk from the two HDMI
-outputs. They share one LocoNet. A missing file or an empty list starts nothing, and the
-screens stay as they are. A file that does not validate starts nothing either. The remote
-interlocking on the same Pi (FR46) is not started here.
+outputs. They share one LocoNet. With no LocoBuffer named, that bus is only between the
+stations. A named LocoBuffer that cannot be opened stays missing: the stations still start,
+and the bus is not turned into the local echo. A missing file or an empty list starts
+nothing, and the screens stay as they are. A file that does not validate starts nothing
+either. The remote interlocking on the same Pi (FR46) is not started here.
 """
 
 from __future__ import annotations
@@ -145,9 +147,18 @@ def plan_for(choice: PiStations, *, data_root: Path) -> Plan:
 
 
 def instance_env(
-    inst: Instance, *, share: str | None, web_dir: str, base: Mapping[str, str] | None = None
+    inst: Instance,
+    *,
+    share: str | None,
+    status: str | None = None,
+    web_dir: str,
+    base: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """The child's environment. The shared bus is the same address for every station."""
+    """The child's environment. The shared bus is the same address for every station.
+
+    ``status`` is the line that says whether the bus is local, open, missing or broken.
+    The data address alone is not that line.
+    """
     env = dict(base if base is not None else os.environ)
     env["TKL_DATA_DIR"] = str(inst.data_dir)
     env["TKL_MODE"] = "local"
@@ -158,6 +169,10 @@ def instance_env(
         env["TKL_LOCONET_SHARE"] = share
     else:
         env.pop("TKL_LOCONET_SHARE", None)
+    if status:
+        env["TKL_LOCONET_STATUS"] = status
+    else:
+        env.pop("TKL_LOCONET_STATUS", None)
     return env
 
 
@@ -197,10 +212,12 @@ def launch(
         return Launch(0, None, [])
     server: ShareServer | None = None
     address: str | None = None
+    status: str | None = None
     if plan.share:
         server, address = _bus(share_port)
         if server is None or address is None:
             return Launch(1, None, [])
+        status = server.status_address
     web = web_dir or os.environ.get("TKL_WEB_DIR", "").strip() or WEB_DIR
     starter = spawn or _spawn
     held: list[Held] = []
@@ -209,7 +226,7 @@ def launch(
             inst.data_dir.mkdir(parents=True, exist_ok=True)
             os.chmod(inst.data_dir, 0o700)
             args = argv(inst, host)
-            env = instance_env(inst, share=address, web_dir=web)
+            env = instance_env(inst, share=address, status=status, web_dir=web)
             print(f"Startar ställverket för {inst.station_id} på port {inst.port}.", flush=True)
             held.append(Held(args, env, starter(args, env)))
     except OSError as err:
@@ -364,12 +381,21 @@ def _run(path: Path) -> int:
 def _bus(share_port: int) -> tuple[ShareServer | None, str | None]:
     upstream: Transport | None = None
     device = os.environ.get("TRAINMEET_LOCONET", "").strip()
+    fault: str | None = None
     if device:
         try:
             upstream = open_device(device)
         except TransportError as err:
-            print(str(err), file=sys.stderr)
-    server = ShareServer(share_port, upstream)
+            fault = str(err)
+            print(fault, file=sys.stderr)
+    opener = (lambda: open_device(device)) if device else None
+    server = ShareServer(
+        share_port,
+        upstream,
+        device=device or None,
+        opener=opener,
+        fault=fault,
+    )
     try:
         address = server.start()
     except OSError as err:
@@ -379,8 +405,15 @@ def _bus(share_port: int) -> tuple[ShareServer | None, str | None]:
         )
         server.close()
         return None, None
-    where = f" på {device}" if device and upstream is not None else ""
-    print(f"Ett gemensamt LocoNet{where}.", flush=True)
+    if device and upstream is None:
+        print(
+            f"LocoBuffern på {device} saknas. Ställverken startar och ekar inte lokalt.",
+            flush=True,
+        )
+    elif device:
+        print(f"Ett gemensamt LocoNet på {device}.", flush=True)
+    else:
+        print("Ett gemensamt LocoNet, bara mellan ställverken.", flush=True)
     return server, address
 
 

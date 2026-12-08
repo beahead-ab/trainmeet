@@ -204,11 +204,13 @@ function Connection({ loconet, ports, busy, on }: { loconet: View["loconet"]; po
     );
   }
   if (loconet.connected) {
+    const localBus = (loconet.label ?? "").startsWith("Lokal provbuss");
+    const hardware = (loconet.type === "locobuffer" || loconet.type === "btlocobridge") && !localBus;
     return (
       <section className="ruta" aria-label="LocoNet">
         <h2>LocoNet</h2>
         <div className="rad">
-          <span className={`tm-chip ${loconet.type === "pretend" ? "gul" : "gron"}`}>{loconet.label}</span>
+          <span className={`tm-chip ${hardware ? "gron" : "gul"}`}>{loconet.label}</span>
           <span className="tm-fyll" />
           <button type="button" disabled={busy} onClick={on.onDiscover}>
             Discover
