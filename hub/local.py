@@ -79,6 +79,11 @@ CREATE TABLE IF NOT EXISTS id_keys (
     jwks TEXT NOT NULL,
     fetched REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ticket_seen (
+    person TEXT PRIMARY KEY,
+    roles TEXT NOT NULL,
+    at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS id_login (
     key_hash TEXT PRIMARY KEY,
     state TEXT NOT NULL,
@@ -189,6 +194,9 @@ _SESSION_COLUMNS: Final = (
     ("access", "TEXT"),
     ("refresh", "TEXT"),
     ("access_until", "REAL"),
+    # The ticket a session on the Pi began with, to ask ID through the cloud what holds now
+    # while the Pi has internet (KONTO-37, ID8). Never shown, never in the log.
+    ("ticket", "TEXT"),
 )
 # Columns the login with ID got after its first version (#78).
 _ID_LOGIN_COLUMNS: Final = (("pi_attempt", "TEXT"),)
@@ -256,6 +264,17 @@ def _now() -> datetime:
 
 def _hash_pin(pin: str, salt: bytes) -> bytes:
     return hashlib.scrypt(pin.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+
+
+def _after_seen(
+    db: sqlite3.Connection, person: str, roles: dict[str, list[str]], issued: datetime | None
+) -> dict[str, list[str]]:
+    """A ticket's roles, with what ID said later, while the Pi had internet, going first: a role
+    taken back does not come back with an older ticket when the internet goes (ID8)."""
+    seen = db.execute("SELECT roles, at FROM ticket_seen WHERE person=?", (person,)).fetchone()
+    if seen is not None and issued is not None and float(seen[1]) > issued.timestamp():
+        return {**roles, **json.loads(seen[0])}
+    return roles
 
 
 def _token_hash(token: str) -> str:
@@ -709,15 +728,104 @@ class LocalLogin:
             db.execute("DELETE FROM pi_login WHERE attempt_hash=?", (_token_hash(attempt),))
         return str(row[0])
 
-    def log_in_with_ticket(self, person: Person, roles: dict[str, list[str]]) -> str:
-        """On the Pi: a session for someone with a ticket from ID, with its roles (KONTO-37)."""
+    def log_in_with_ticket(
+        self,
+        person: Person,
+        roles: dict[str, list[str]],
+        ticket: str | None = None,
+        issued: datetime | None = None,
+    ) -> str:
+        """On the Pi: a session for someone with a ticket from ID, with its roles (KONTO-37).
+        What ID said later, while the Pi had internet, goes before an older ticket's roles: a
+        role taken back does not come back when the internet goes (ID8)."""
         with self._transaction() as db:
+            roles = _after_seen(db, person.id, roles, issued)
             token = self._new_session(db, PERSON, name=person.name)
             db.execute(
-                "UPDATE session SET person=?, ticket_roles=? WHERE token_hash=?",
-                (person.id, json.dumps(roles), _token_hash(token)),
+                "UPDATE session SET person=?, ticket_roles=?, ticket=? WHERE token_hash=?",
+                (person.id, json.dumps(roles), ticket, _token_hash(token)),
             )
         return token
+
+    def unkept_ticket_roles(self, token: str | None) -> dict[str, list[str]] | None:
+        """The roles of a session on the Pi from a ticket that the Pi did not keep: the session
+        began on a revision before the Pi kept its ticket (#300), and the ticket is only in the
+        browser. None for any other session."""
+        if not token or len(token) > 120:
+            return None
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT ticket_roles FROM session WHERE token_hash=? AND expires>? "
+                "AND ticket IS NULL AND ticket_roles IS NOT NULL",
+                (_token_hash(token), _now().timestamp()),
+            ).fetchone()
+        if row is None:
+            return None
+        held: dict[str, list[str]] = json.loads(row[0])
+        return held
+
+    def drop_unkept_ticket_roles(self, token: str) -> None:
+        """On the Pi with internet: the roles of a session whose ticket the Pi did not keep no
+        longer count, since the Pi cannot ask ID for them (KONTO-37, ID8). Not even when the
+        internet goes again, until the browser shows the ticket (attach_ticket)."""
+        with self._transaction() as db:
+            db.execute(
+                "UPDATE session SET ticket_roles='{}' WHERE token_hash=? AND ticket IS NULL "
+                "AND ticket_roles IS NOT NULL",
+                (_token_hash(token),),
+            )
+
+    def attach_ticket(
+        self, token: str, person: str, roles: dict[str, list[str]], ticket: str, issued: datetime
+    ) -> None:
+        """On the Pi: the ticket the browser shows, for its person's session from a ticket that
+        the Pi did not keep (#300). The roles as at a login with the ticket, and what ID said
+        later goes first (ID8). Then the Pi can ask ID for the session while it has internet."""
+        with self._transaction() as db:
+            found = db.execute(
+                "SELECT 1 FROM session WHERE token_hash=? AND expires>? AND person=? "
+                "AND ticket IS NULL AND ticket_roles IS NOT NULL",
+                (_token_hash(token), _now().timestamp(), person),
+            ).fetchone()
+            if found is None:
+                return
+            roles = _after_seen(db, person, roles, issued)
+            db.execute(
+                "UPDATE session SET ticket=?, ticket_roles=? WHERE token_hash=?",
+                (ticket, json.dumps(roles), _token_hash(token)),
+            )
+
+    def session_ticket(self, token: str | None) -> str | None:
+        """The ticket the session on the Pi began with, if any."""
+        if not token or len(token) > 120:
+            return None
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT ticket FROM session WHERE token_hash=? AND expires>? "
+                "AND ticket IS NOT NULL",
+                (_token_hash(token), _now().timestamp()),
+            ).fetchone()
+        return str(row[0]) if row is not None else None
+
+    def roles_from_id(self, person: str, roles: dict[str, list[str]]) -> None:
+        """On the Pi with internet: the roles ID gives the person now (KONTO-37, ID8). Every
+        session the person has from a ticket takes them, and they are kept for a later login
+        with an older ticket, also without internet."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT token_hash, ticket_roles FROM session WHERE person=? "
+                "AND ticket_roles IS NOT NULL",
+                (person,),
+            ).fetchall()
+            for token_hash, held in rows:
+                db.execute(
+                    "UPDATE session SET ticket_roles=? WHERE token_hash=?",
+                    (json.dumps({**json.loads(held), **roles}), token_hash),
+                )
+            db.execute(
+                "INSERT OR REPLACE INTO ticket_seen VALUES (?, ?, ?)",
+                (person, json.dumps(roles), _now().timestamp()),
+            )
 
     def ticket_roles(self, token: str | None) -> dict[str, set[str]] | None:
         """The roles from the ticket the session was started with, or None for no ticket."""

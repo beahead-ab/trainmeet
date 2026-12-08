@@ -124,13 +124,15 @@ def router(
     pi_offers: Callable[[], bool] = lambda: False,
     pi_finish: Callable[[str, Person], str] | None = None,
     ticket_name: Callable[[str | None], str | None] = lambda ticket: None,
+    attach_ticket: Callable[[str | None, str | None], None] = lambda token, ticket: None,
     tokens_of: Callable[[str], int | None] | None = None,
 ) -> APIRouter:
     """current_run: the meet that runs, or None; a let-in role holds only there (H56).
     with_id: the login with TrainMeet ID, if the hub is set up for it (#78). may_run: whether
     a session may run the meet that runs, with the roles from ID. On a meet's Pi, pi_offers
-    says that it logs in through its cloud hub and ticket_name whose ticket the browser has; in
-    the cloud, pi_finish gives a Pi its ticket (hub/pi_login.py). tokens_of: the balance in
+    says that it logs in through its cloud hub, ticket_name whose ticket the browser has, and
+    attach_ticket keeps that ticket for a session from before the Pi kept it; in the cloud,
+    pi_finish gives a Pi its ticket (hub/pi_login.py). tokens_of: the balance in
     ID for the header (TOKEN-01), where the hub has ID's API."""
     routes = APIRouter(prefix="/api/hub")
 
@@ -154,7 +156,9 @@ def router(
         ticket: TicketCookie = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        return info_now(session_of(session, authorization), ticket).model_dump(mode="json")
+        token = session_of(session, authorization)
+        attach_ticket(token, ticket)
+        return info_now(token, ticket).model_dump(mode="json")
 
     @routes.post("/setup", status_code=201)
     def set_up(setup: hub.SetUp, request: Request, response: Response) -> dict[str, Any]:
