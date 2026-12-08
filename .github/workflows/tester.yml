@@ -1053,7 +1053,9 @@ jobs:
           test -f package/web/tkl/index.html
           sh -n package/pi/install.sh
           sh -n package/pi/stallverk.sh
+          sh -n package/pi/fjarr.sh
           sh -n package/pi/trainmeet-stallverk
+          sh -n package/pi/trainmeet-fjarr
           echo "Pi-paketet installeras, startar och visar sidorna."
 
       - name: Visa loggen om något gick fel

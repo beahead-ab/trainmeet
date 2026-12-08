@@ -67,11 +67,27 @@ Valet skrivs i `/etc/trainmeet/stationer` och ligger kvar vid en uppdatering. Ut
 
 När filen har stationer startar Pi:n en lokal TKL för varje id, i den ordningen. Den första lyssnar på port 8090, nästa på 8091, och så vidare. Varje station har en egen katalog under `/var/lib/trainmeet/tkl/` och en egen webbläsare i kioskläge, på samma sätt som hubbens skärmar. Station 1 läggs på den första HDMI-utgången och station 2 på den andra. Finns det fler delar de på utgångarna. En utgång som ingen station fick behåller hubbens skärm. Saknas filen, eller är listan tom, startar ingen lokal TKL och skärmarna är som förut.
 
-Två eller fler stationer delar ett LocoNet på `127.0.0.1`. LocoBufferns serieport kan stå i `/etc/trainmeet/stallverk.env` som `TRAINMEET_LOCONET=/dev/ttyACM0`. Utan den raden är bussen en lokal provbuss, bara mellan ställverken, och panelerna säger det. Det är inte kontakt med banan. Installationen lägger användaren `trainmeet` i gruppen `dialout` när den finns, så att serieporten går att öppna. En enda station öppnar porten själv i Koppla in, som en lokal TKL gör i dag. Fjärrställverket på samma Pi ingår inte.
+Två eller fler stationer delar ett LocoNet på `127.0.0.1`. LocoBufferns serieport kan stå i `/etc/trainmeet/stallverk.env` som `TRAINMEET_LOCONET=/dev/ttyACM0`. Utan den raden är bussen en lokal provbuss, bara mellan ställverken, och panelerna säger det. Det är inte kontakt med banan. Installationen lägger användaren `trainmeet` i gruppen `dialout` när den finns, så att serieporten går att öppna. En enda station öppnar porten själv i Koppla in, som en lokal TKL gör i dag, så länge fjärrställverket är av.
 
 Är porten satt men LocoBuffern saknas vid start, eller bryts läsningen eller skrivningen sedan, ekar ställverken inte lokalt. Båda panelerna visar att den fysiska bussen saknas eller har brutits. Processen provar porten igen varannan sekund och skickar inget som låg kvar. När porten är tillbaka står det på båda panelerna att LocoBuffern är tillbaka. Anslut igen i Koppla in på varje station. Inget kommando från före avbrottet skickas, och ställverket väntar på ny återkoppling från banan. En anslutning till den lokala delningen är inte i sig kvitto på att LocoBuffern svarar.
 
 Loggen är `journalctl -u trainmeet-stallverk`.
+
+## Fjärrställverket
+
+Fjärrställverket (TrainMeet Fjärrstyrning) kan köras på samma Pi som Hubben och de lokala ställverken, så att fjärrstyrningen hemma går samma väg som på träffen (FR46). Det är av som förval. Utan flagga, och utan filen, startas det inte och skärmarna ändras inte.
+
+```sh
+sudo sh install.sh --fjarr=vast
+```
+
+`vast` är fjärrområdets id i planen. Valet skrivs i `/etc/trainmeet/fjarr` och ligger kvar vid en uppdatering. `--inget-fjarr` stänger av och vinner om båda flaggorna ges. Ett tomt `--fjarr=` ändrar inget.
+
+När det är på startar Pi:n en TKL till, på port 8190, med en egen katalog under `/var/lib/trainmeet/tkl/` och en egen webbläsare i kioskläge när skärmarna är på. Rutan läggs på nästa HDMI-utgång efter stationerna. En utgång som ingen fick behåller hubbens skärm. Första starten frågar fortfarande efter namn och PIN, som för en station.
+
+Fjärrställverket använder Hubben på samma Pi, `http://127.0.0.1`. Kör minst en station delar de samma LocoNet. En ensam station utan fjärrställverk öppnar porten själv, som förut. Utan stationer startar fjärrställverket ändå, utan LocoNet-delning, mot hubben på Pi:n.
+
+Ett ogiltigt fjärrområde skrivs inte. En fil som inte går att läsa startar inte fjärrställverket. De lokala ställverken startar ändå. Installationen avbryter innan den körande versionen byts, om filen redan ligger kvar och inte byts i den körningen.
 
 ## Uppdatera
 

@@ -16,7 +16,11 @@
 # Stationerna (STV-40): --stationer=id,id väljer vilka stationer Pi:n ska köra, med ett
 # gemensamt LocoNet. --inga-stationer skriver en tom lista. Utan flagga rörs valet inte,
 # och en uppdatering lämnar det som det är. En vald station startar en lokal TKL och en
-# kioskruta. Ingen fil eller en tom lista startar ingen TKL. Fjärrställverket ingår inte.
+# kioskruta. Ingen fil eller en tom lista startar ingen TKL.
+#
+# Fjärrställverket (FR46): --fjarr=id slår på det för det fjärrområdet. --inget-fjarr
+# stänger av. Utan flagga rörs valet inte. Saknas filen är fjärrställverket av, och
+# ingenting ändras jämfört med en Pi utan det.
 #
 # Samma skript uppdaterar (--update): det hämtar det senaste paketet, lägger det bredvid det
 # gamla, startar om hubben och går tillbaka till det gamla om hubben inte svarar inom en minut.
@@ -53,6 +57,9 @@ INGA_SKARMAR=false
 STATIONER=""
 STATIONER_GIVEN=false
 INGA_STATIONER=false
+FJARR=""
+FJARR_GIVEN=false
+INGET_FJARR=false
 PACKAGE=""
 for ARG in "$@"; do
   case "$ARG" in
@@ -65,6 +72,12 @@ for ARG in "$@"; do
       exit 1
       ;;
     --inga-stationer) INGA_STATIONER=true ;;
+    --fjarr=*) FJARR=${ARG#--fjarr=}; FJARR_GIVEN=true ;;
+    --fjarr)
+      echo "Skriv fjärrområdet efter likhetstecknet: --fjarr=id" >&2
+      exit 1
+      ;;
+    --inget-fjarr) INGET_FJARR=true ;;
     *) PACKAGE=$ARG ;;
   esac
 done
@@ -75,6 +88,15 @@ if [ "$STATIONER_GIVEN" = true ] && [ "$INGA_STATIONER" = false ]; then
   blank=$(printf '%s' "$STATIONER" | tr -d '[:space:]')
   if [ -z "$blank" ]; then
     echo "Skriv minst en station: --stationer=id,id. --inga-stationer tar bort valet." >&2
+    exit 1
+  fi
+fi
+# Ett tomt --fjarr= ska inte stänga av, och inte heller börja en installation.
+# --inget-fjarr stänger av, och vinner om båda flaggorna gavs.
+if [ "$FJARR_GIVEN" = true ] && [ "$INGET_FJARR" = false ]; then
+  blank=$(printf '%s' "$FJARR" | tr -d '[:space:]')
+  if [ -z "$blank" ]; then
+    echo "Skriv fjärrområdet: --fjarr=id. --inget-fjarr stänger av." >&2
     exit 1
   fi
 fi
@@ -161,6 +183,15 @@ fi
 if [ "$INGA_STATIONER" = false ] && [ "$STATIONER_GIVEN" = false ] \
   && [ -f /etc/trainmeet/stationer ]; then
   "$TARGET/venv/bin/python" -m tkl.hemma --check /etc/trainmeet/stationer
+fi
+# Fjärrområdet kontrolleras innan den körande versionen byts. Filen skrivs först när
+# hubben svarar. --inget-fjarr skriver av då, och hoppar över kontrollen av ett nytt id.
+if [ "$FJARR_GIVEN" = true ] && [ "$INGET_FJARR" = false ]; then
+  "$TARGET/venv/bin/python" -m contracts.pi_remote --check "$FJARR"
+fi
+if [ "$INGET_FJARR" = false ] && [ "$FJARR_GIVEN" = false ] \
+  && [ -f /etc/trainmeet/fjarr ]; then
+  "$TARGET/venv/bin/python" -m contracts.pi_remote --check-file /etc/trainmeet/fjarr
 fi
 
 # --- Tjänsterna ---------------------------------------------------------------------------------
@@ -253,8 +284,29 @@ if [ "$INGA_STATIONER" = true ] || [ "$STATIONER_GIVEN" = true ]; then
     echo "Valet står i /etc/trainmeet/stationer."
   fi
 fi
-# Ställverken läser filen, också när den här körningen inte rörde den. Ingen fil
+# Fjärrställverket, efter stationerna. Utan flagga lämnas /etc/trainmeet/fjarr,
+# också vid en uppdatering. --inget-fjarr vinner om båda flaggorna gavs.
+# Saknas filen är fjärrställverket av.
+if [ "$INGET_FJARR" = true ] || [ "$FJARR_GIVEN" = true ]; then
+  # shellcheck disable=SC1091
+  . "$ROOT/current/pi/fjarr.sh"
+  TRAINMEET_PYTHON="$ROOT/current/venv/bin/python"
+  export TRAINMEET_PYTHON
+  if [ "$INGET_FJARR" = true ]; then
+    if [ "$FJARR_GIVEN" = true ]; then
+      echo "--inget-fjarr gäller. Fjärrställverket stängs av."
+    fi
+    choose_remote ""
+    echo "Fjärrställverket är av. Valet står i /etc/trainmeet/fjarr."
+  else
+    choose_remote "$FJARR"
+    echo "Fjärrställverket är på för fjärrområdet $FJARR."
+    echo "Valet står i /etc/trainmeet/fjarr."
+  fi
+fi
+# Ställverken läser filerna, också när den här körningen inte rörde dem. Ingen fil
 # eller en tom lista startar ingen TKL och lämnar skärmarna som de är.
+# Fjärrställverket startas bara när dess fil namnger ett fjärrområde.
 # shellcheck disable=SC1091
 . "$ROOT/current/pi/stallverk.sh"
 TRAINMEET_PYTHON="$ROOT/current/venv/bin/python"
