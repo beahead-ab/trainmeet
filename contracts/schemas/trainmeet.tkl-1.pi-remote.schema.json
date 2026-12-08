@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.tkl-1.pi-remote.schema.json",
+  "title": "trainmeet.tkl-1.pi-remote",
+  "additionalProperties": true,
+  "description": "Whether this Pi runs the remote interlocking, and for which remote area (FR46).",
+  "properties": {
+    "area": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Planens fjärrområde. Tomt: fjärrställverket startas inte.",
+      "title": "Area"
+    }
+  },
+  "type": "object"
+}

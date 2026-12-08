@@ -580,6 +580,7 @@ def create_app(
     usb_finder: deck_usb.Finder | None = None,
     account: bool = True,
     cad: str | None = None,
+    local_hubs: list[str] | None = None,
 ) -> FastAPI:
     """mode: one station on the station's computer, or one per browser in the cloud.
     over_internet: the hubs TKL may reach over the internet; in the cloud, the only ones.
@@ -591,10 +592,13 @@ def create_app(
     TKL5). from_environment turns it on only with TKL_KONTO, so that a test environment whose ID
     cannot be reached yet keeps the station per browser.
     cad: TrainMeet CAD's address, for Studio's Ladda upp ritning (#89 del c4, TKL_CAD); without
-    it, or without a login with ID, the way in is grey and Rita still works (CAD6)."""
+    it, or without a login with ID, the way in is grey and Rita still works (CAD6).
+    local_hubs: the Hub on this computer (FR46). Offered as nearby even before a meet is
+    announced, so the remote interlocking uses the same Hub as the stations."""
     store = TklStore(data_dir / "tkl.sqlite3")
     roles = fjarr.Roles(data_dir / "fjarr.sqlite3")
     internet = [a.rstrip("/") for a in (over_internet or [])]
+    here = [a.rstrip("/") for a in (local_hubs or []) if a.strip()]
     cloud = mode == TklMode.CLOUD
     # TKL i molnet with TrainMeet ID (#88, TKL5): the station belongs to the account.
     bound = cloud and id_settings is not None and account
@@ -2017,7 +2021,7 @@ def create_app(
     ) -> list[dict[str, Any]]:
         no_store(response)
         unlocked(slot, session)
-        found = find_hubs(client, (lambda: []) if cloud else discover, internet)
+        found = find_hubs(client, (lambda: []) if cloud else discover, internet, here)
         return [hub.model_dump(mode="json") for hub in found]
 
     def hub(made: Connection) -> HubClient:
@@ -4903,12 +4907,16 @@ def from_environment() -> FastAPI:
     """TKL_DATA_DIR, TKL_MODE (local or cloud) and TKL_HUBBAR, the hubs over the internet; the
     login with TrainMeet ID (tkl/id_login.py); TKL_KONTO (on/off, off by default): in the
     cloud, the station belongs to the account and is opened from Synk (#88, TKL5); TKL_CAD,
-    TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4); TKL_LOCONET_SHARE,
-    the one LocoNet of the stations on this Pi (STV-40), when more than one is started; and
-    TKL_LOCONET_STATUS, the line that says whether that bus is local, open, missing or broken."""
+    TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4);     TKL_LOCONET_SHARE,
+    the one LocoNet of the stations on this Pi (STV-40), when more than one is started;
+    TKL_LOCONET_STATUS, the line that says whether that bus is local, open, missing or broken;
+    and TKL_LOCAL_HUB, the Hub on this computer, for the remote interlocking (FR46)."""
     data = Path(os.environ.get("TKL_DATA_DIR", "").strip() or Path.home() / ".trainmeet-tkl")
     mode = TklMode(os.environ.get("TKL_MODE", "local").strip() or "local")
     hubs = [h.strip() for h in os.environ.get("TKL_HUBBAR", "").split(",") if h.strip()]
+    local_hub = os.environ.get("TKL_LOCAL_HUB", "").strip().rstrip("/")
+    if local_hub and not ADDRESS.match(local_hub):
+        raise ValueError("TKL_LOCAL_HUB ska vara en adress, till exempel http://127.0.0.1.")
     found = id_login.settings_from(hubs=hubs if mode == TklMode.CLOUD else None)
     account = os.environ.get("TKL_KONTO", "").strip().lower() in {"1", "on", "ja", "true"}
     cad = os.environ.get("TKL_CAD", "").strip().rstrip("/")
@@ -4924,4 +4932,5 @@ def from_environment() -> FastAPI:
         account=account,
         cad=cad or None,
         loconet_settings=shared_loconet(share, status or None) if share else None,
+        local_hubs=[local_hub] if local_hub else None,
     )

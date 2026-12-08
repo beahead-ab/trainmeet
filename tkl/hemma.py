@@ -1,4 +1,4 @@
-"""The local interlockings on this Pi (STV-40, TKL54).
+"""The local interlockings on this Pi (STV-40, TKL54), and the remote interlocking (FR46).
 
 ``/etc/trainmeet/stationer`` names the stations. This starts one local TKL for each of them,
 on its own port and in its own directory, and one screen each in the kiosk from the two HDMI
@@ -6,7 +6,13 @@ outputs. They share one LocoNet. With no LocoBuffer named, that bus is only betw
 stations. A named LocoBuffer that cannot be opened stays missing: the stations still start,
 and the bus is not turned into the local echo. A missing file or an empty list starts
 nothing, and the screens stay as they are. A file that does not validate starts nothing
-either. The remote interlocking on the same Pi (FR46) is not started here.
+either.
+
+``/etc/trainmeet/fjarr`` names the remote area. Without that file, or with an empty area, the
+remote interlocking stays off and nothing here changes. When it is on it is one more TKL, on
+its own port and in its own directory, with its own kiosk window when the screens are on. It
+joins the same LocoNet as the stations when at least one station runs, and it is pointed at
+the Hub on this Pi.
 """
 
 from __future__ import annotations
@@ -24,12 +30,22 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
+from contracts.pi_remote import BAD_FILE as REMOTE_BAD
+from contracts.pi_remote import FILE as REMOTE_FILE
+from contracts.pi_remote import PiRemote
+from contracts.pi_remote import load as read_remote
 from contracts.pi_stations import FILE, LoconetSharing, PiStations
 from tkl.loconet.share import SHARE_PORT, ShareServer, open_device
 from tkl.loconet.transports import Transport, TransportError
 
 PORT_BASE = 8090
 """The first station. The next ones follow, up to the file's own limit of 64."""
+REMOTE_PORT = 8190
+"""The remote interlocking. Fixed, so a new station never moves it."""
+LOCAL_HUB = "http://127.0.0.1"
+"""The Hub on this Pi. The remote interlocking uses it, as the stations do."""
+REMOTE_DIR = ".fjarr"
+"""One directory for the remote interlocking. Not a station id: an id cannot start with a dot."""
 OUTPUTS = 2
 DATA_ROOT = Path("/var/lib/trainmeet/tkl")
 WEB_DIR = "/opt/trainmeet/current/web/tkl"
@@ -44,6 +60,10 @@ BAD_ID = (
 
 class StationsRefused(Exception):
     """The file is there and it is not a choice this Pi can start."""
+
+
+class RemoteRefused(Exception):
+    """The remote file is there and it is not a choice this Pi can start."""
 
 
 class Child(Protocol):
@@ -74,12 +94,24 @@ class Instance:
 
 
 @dataclass(frozen=True)
+class RemoteInstance:
+    """The remote interlocking: one area, one port, one directory, one kiosk window."""
+
+    area: str
+    port: int
+    data_dir: Path
+    output: int
+    url: str
+
+
+@dataclass(frozen=True)
 class Plan:
     """What to start. An empty plan starts nothing and changes no screen."""
 
     instances: tuple[Instance, ...]
     loconet: LoconetSharing
     share: bool
+    remote: RemoteInstance | None = None
 
 
 @dataclass
@@ -122,8 +154,12 @@ def load_choice(path: Path) -> PiStations:
         raise StationsRefused(_swedish(err)) from err
 
 
-def plan_for(choice: PiStations, *, data_root: Path) -> Plan:
-    """One instance per station, in the file's order. Two or more share the bus."""
+def plan_for(choice: PiStations, *, data_root: Path, remote: PiRemote | None = None) -> Plan:
+    """One instance per station, in the file's order. Two or more share the bus.
+
+    The remote interlocking, when an area is named, joins that bus as soon as one station
+    runs. With no station there is no bus to join, and the remote interlocking still starts.
+    """
     instances: list[Instance] = []
     root = data_root.resolve()
     for index, station_id in enumerate(choice.stations):
@@ -139,10 +175,12 @@ def plan_for(choice: PiStations, *, data_root: Path) -> Plan:
                 url=f"http://127.0.0.1:{port}/",
             )
         )
+    remote_inst = _remote_instance(root, remote, len(instances))
     return Plan(
         instances=tuple(instances),
         loconet=choice.loconet,
-        share=len(instances) >= 2,
+        share=len(instances) >= 2 or (remote_inst is not None and len(instances) >= 1),
+        remote=remote_inst,
     )
 
 
@@ -176,7 +214,37 @@ def instance_env(
     return env
 
 
-def argv(inst: Instance, host: str = BIND) -> list[str]:
+def remote_env(
+    remote: RemoteInstance,
+    *,
+    share: str | None,
+    web_dir: str,
+    status: str | None = None,
+    hub: str = LOCAL_HUB,
+    base: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """The remote interlocking's environment: the same bus, and the Hub on this Pi."""
+    env = dict(base if base is not None else os.environ)
+    env["TKL_DATA_DIR"] = str(remote.data_dir)
+    env["TKL_MODE"] = "local"
+    env["TKL_ROLE"] = "remote"
+    env["TKL_REMOTE_AREA"] = remote.area
+    env["TKL_LOCAL_HUB"] = hub
+    env["TKL_WEB_DIR"] = web_dir
+    env.pop("TKL_STATION", None)
+    env.pop("TRAINMEET_LOCONET", None)
+    if share:
+        env["TKL_LOCONET_SHARE"] = share
+    else:
+        env.pop("TKL_LOCONET_SHARE", None)
+    if status:
+        env["TKL_LOCONET_STATUS"] = status
+    else:
+        env.pop("TKL_LOCONET_STATUS", None)
+    return env
+
+
+def argv(inst: Instance | RemoteInstance, host: str = BIND) -> list[str]:
     return [
         sys.executable,
         "-m",
@@ -199,15 +267,29 @@ def launch(
     share_port: int = SHARE_PORT,
     web_dir: str | None = None,
     host: str = BIND,
+    remote_path: Path | None = None,
 ) -> Launch:
-    """Start the plan. An empty choice and a missing file return without a process."""
+    """Start the plan. An empty choice and a missing file return without a process.
+
+    A broken remote file does not start the remote interlocking. The stations still start.
+    """
     try:
         choice = load_choice(path)
     except StationsRefused as err:
         print(str(err), file=sys.stderr)
         return Launch(1, None, [])
-    plan = plan_for(choice, data_root=data_root or _data_root())
-    if not plan.instances:
+    remote_file = (
+        remote_path
+        if remote_path is not None
+        else Path(os.environ.get("TRAINMEET_FJARR", str(REMOTE_FILE)))
+    )
+    remote_choice = PiRemote()
+    try:
+        remote_choice = load_remote(remote_file)
+    except RemoteRefused as err:
+        print(str(err), file=sys.stderr)
+    plan = plan_for(choice, data_root=data_root or _data_root(), remote=remote_choice)
+    if not plan.instances and plan.remote is None:
         print("Inga stationer är valda. Ingen lokal TKL startas.")
         return Launch(0, None, [])
     server: ShareServer | None = None
@@ -222,12 +304,22 @@ def launch(
     starter = spawn or _spawn
     held: list[Held] = []
     try:
+        if not plan.instances:
+            print("Inga stationer är valda. Ingen lokal TKL startas.")
         for inst in plan.instances:
-            inst.data_dir.mkdir(parents=True, exist_ok=True)
-            os.chmod(inst.data_dir, 0o700)
+            _prepare(inst.data_dir)
             args = argv(inst, host)
             env = instance_env(inst, share=address, status=status, web_dir=web)
             print(f"Startar ställverket för {inst.station_id} på port {inst.port}.", flush=True)
+            held.append(Held(args, env, starter(args, env)))
+        if plan.remote is not None:
+            _prepare(plan.remote.data_dir)
+            args = argv(plan.remote, host)
+            env = remote_env(plan.remote, share=address, status=status, web_dir=web)
+            print(
+                f"Startar fjärrställverket för {plan.remote.area} på port {plan.remote.port}.",
+                flush=True,
+            )
             held.append(Held(args, env, starter(args, env)))
     except OSError as err:
         print(f"Ställverket startade inte: {err.strerror or err}.", file=sys.stderr)
@@ -245,9 +337,16 @@ def supervise(
     stop: threading.Event | None = None,
     pause: float = 1.0,
     share_port: int = SHARE_PORT,
+    remote_path: Path | None = None,
 ) -> int:
     """Run until the process is asked to stop, and start a station again when it exits."""
-    started = launch(path, data_root=data_root, spawn=spawn, share_port=share_port)
+    started = launch(
+        path,
+        data_root=data_root,
+        spawn=spawn,
+        share_port=share_port,
+        remote_path=remote_path,
+    )
     if started.code != 0 or not started.held:
         started.close()
         return started.code
@@ -256,8 +355,12 @@ def supervise(
         while not end.is_set():
             for item in started.held:
                 if item.proc.poll() is not None:
-                    station = item.env.get("TKL_STATION", "")
-                    print(f"Ställverket för {station} startas om.", flush=True)
+                    if item.env.get("TKL_ROLE") == "remote":
+                        area = item.env.get("TKL_REMOTE_AREA", "")
+                        print(f"Fjärrställverket för {area} startas om.", flush=True)
+                    else:
+                        station = item.env.get("TKL_STATION", "")
+                        print(f"Ställverket för {station} startas om.", flush=True)
                     item.proc = (spawn or _spawn)(item.args, item.env)
             end.wait(pause)
     finally:
@@ -266,14 +369,22 @@ def supervise(
 
 
 def autostart(plan: Plan) -> str:
-    """The kiosk lines. A station takes its HDMI output; an output with none keeps the hub."""
+    """The kiosk lines. A station takes its HDMI output; an output with none keeps the hub.
+
+    The remote interlocking takes the next output after the stations. An output nobody got
+    keeps the hub's screen.
+    """
     lines = ["#!/bin/sh"]
     covered = {inst.output for inst in plan.instances}
+    if plan.remote is not None:
+        covered.add(plan.remote.output)
     for inst in plan.instances:
         lines.append(
             "/usr/local/bin/trainmeet-stallverk "
             f"{shlex.quote(inst.station_id)} {inst.port} {inst.output} {inst.index + 1} &"
         )
+    if plan.remote is not None:
+        lines.append(f"/usr/local/bin/trainmeet-fjarr {plan.remote.port} {plan.remote.output} &")
     for output in range(1, OUTPUTS + 1):
         if output not in covered:
             lines.append(f"/usr/local/bin/trainmeet-skarm {output} &")
@@ -304,6 +415,14 @@ def window_rules(plan: Plan, outputs: tuple[str, str]) -> str:
       <action name="Fullscreen" />
     </windowRule>"""
         )
+    if plan.remote is not None:
+        name = names[plan.remote.output]
+        rules.append(
+            f"""    <windowRule identifier="trainmeet-fjarr">
+      <action name="MoveToOutput" output="{name}" />
+      <action name="Fullscreen" />
+    </windowRule>"""
+        )
     body = "\n".join(rules)
     return f"""<?xml version="1.0"?>
 <labwc_config>
@@ -318,7 +437,8 @@ def write_layout(root: Path) -> int:
     """The kiosk files, when stations are chosen and the screens are on. Otherwise nothing.
 
     A missing file and an empty list leave the directory as it is. Screens that were turned
-    off stay off. A broken file writes nothing.
+    off stay off. A broken station file writes nothing. A broken remote file writes nothing
+    either. The remote interlocking alone, with the screens on, gets its window.
     """
     flag = root / "etc/trainmeet/inga-skarmar"
     path = root / "etc/trainmeet/stationer"
@@ -327,8 +447,13 @@ def write_layout(root: Path) -> int:
     except StationsRefused as err:
         print(str(err), file=sys.stderr)
         return 1
-    plan = plan_for(choice, data_root=_data_root())
-    if not plan.instances or flag.is_file():
+    try:
+        remote_choice = load_remote(root / "etc/trainmeet/fjarr")
+    except RemoteRefused as err:
+        print(str(err), file=sys.stderr)
+        return 1
+    plan = plan_for(choice, data_root=_data_root(), remote=remote_choice)
+    if (not plan.instances and plan.remote is None) or flag.is_file():
         return 0
     try:
         outputs = _outputs(root / "etc/trainmeet/skarmar")
@@ -431,6 +556,34 @@ def _station_dir(root: Path, station_id: str) -> Path:
     if path.parent != root:
         raise StationsRefused(BAD_ID)
     return path
+
+
+def _remote_instance(root: Path, remote: PiRemote | None, stations: int) -> RemoteInstance | None:
+    if remote is None or remote.area is None:
+        return None
+    directory = (root / REMOTE_DIR).resolve()
+    if directory.parent != root:
+        raise RemoteRefused(REMOTE_BAD)
+    return RemoteInstance(
+        area=remote.area,
+        port=REMOTE_PORT,
+        data_dir=directory,
+        output=(stations % OUTPUTS) + 1,
+        url=f"http://127.0.0.1:{REMOTE_PORT}/",
+    )
+
+
+def load_remote(path: Path) -> PiRemote:
+    """The remote file. Missing is off. A broken file is refused, never read as off."""
+    try:
+        return read_remote(path)
+    except ValueError as err:
+        raise RemoteRefused(str(err)) from err
+
+
+def _prepare(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(directory, 0o700)
 
 
 def _outputs(path: Path) -> tuple[str, str]:
