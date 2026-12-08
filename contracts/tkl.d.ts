@@ -21682,6 +21682,20 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.tkl-1.pi-stations.LoconetSharing": "shared";
+        /**
+         * PiRemote
+         * @description Whether this Pi runs the remote interlocking, and for which remote area (FR46).
+         */
+        "trainmeet.tkl-1.pi-remote": {
+            /**
+             * Area
+             * @description Planens fjärrområde. Tomt: fjärrställverket startas inte.
+             * @default null
+             */
+            area: string | null;
+        } & {
+            [key: string]: unknown;
+        };
     };
     responses: never;
     parameters: never;

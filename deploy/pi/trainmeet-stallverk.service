@@ -1,4 +1,5 @@
 # TrainMeet: en lokal TKL per station i /etc/trainmeet/stationer (STV-40, TKL54).
+# Fjärrställverket i /etc/trainmeet/fjarr startas när ett fjärrområde är valt (FR46).
 # Ingen fil eller en tom lista gör att processen avslutas direkt, utan att starta en TKL.
 [Unit]
 Description=TrainMeet ställverk

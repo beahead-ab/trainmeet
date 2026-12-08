@@ -4,7 +4,8 @@ At home one local TKL runs every station of the layout on the same Pi, and they 
 LocoNet. The installation writes the choice to ``/etc/trainmeet/stationer``. Without that
 file the list is empty: nobody has chosen yet, and an update leaves a choice that is already
 there. ``python -m tkl.hemma`` opens one local TKL per station. The remote interlocking on
-the same Pi (FR46) is not part of that. The Hub already runs on the Pi.
+the same Pi (FR46) is chosen separately, in ``/etc/trainmeet/fjarr``, and stays off until that
+file names a remote area. The Hub already runs on the Pi.
 """
 
 from __future__ import annotations
