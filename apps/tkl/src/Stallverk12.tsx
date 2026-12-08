@@ -19,6 +19,8 @@
 // is the station's own choice, the same on every screen.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Problem, type AutomatSpec, type Connection, type FunctionAsk, type FunctionShown, type ImageUnder, type InterlockingAnswer, type Interlocking, type Manover, type Outside, type TrackPlan, type View } from "./api";
+import { BusBanner } from "./buss";
+import { kopplaIn, type Loconet } from "./kopplain";
 import { DriftformBar, Stationsrad } from "./Fjarrstyrning";
 import { arrowsOf, controlled, specsOf } from "./fjarrstation";
 import { Foto, FotoGreyed } from "./Foto";
@@ -86,6 +88,7 @@ export function StallverketSida(props: Props) {
   const [manover, setManover] = useState<Manover | null>(initial?.manover ?? null);
   const [automats, setAutomats] = useState<AutomatSpec[]>(initial?.automats ?? []);
   const [failed, setFailed] = useState("");
+  const [bus, setBus] = useState<{ loconet: Loconet; message: string | null } | null>(null);
   const revision = useRef<number | null>(null);
   revision.current = state?.revision ?? null;
 
@@ -130,18 +133,45 @@ export function StallverketSida(props: Props) {
     };
   }, [initial, level]);
 
+  // The shared bus (STV-40). Both panels read the same fresh line, not a command they sent.
+  useEffect(() => {
+    if (initial) return;
+    let alive = true;
+    const pull = () => {
+      void kopplaIn
+        .view()
+        .then((found) => {
+          if (alive) setBus({ loconet: found.loconet, message: found.message });
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const id = setInterval(pull, 2000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [initial]);
+
+  const banner = bus ? <BusBanner loconet={bus.loconet} message={bus.message} /> : null;
   const zero = view ? <Stallverket view={view} outside={outside} journal={journal} sounds={sounds} busy={busy} onSend={onSend} onExit={onExit} /> : <p className="tom">{hubNote ?? "Väntar på hubben …"}</p>;
-  if (level < 1) return zero;
+  if (level < 1) return banner ? <>{banner}{zero}</> : zero;
   if (plan === undefined || (plan && state === undefined)) return <p className="tom">{text(initial?.language ?? "sv", "loading")}</p>;
   if (!plan?.panel || !state) {
     return (
       <>
+        {banner}
         {failed ? <p className="notis">{failed}</p> : null}
         {zero}
       </>
     );
   }
-  return <Stallverk12 {...props} plan={plan} panel={plan.panel} state={state} manover={manover} automats={automats} onState={setState} />;
+  return (
+    <>
+      {banner}
+      <Stallverk12 {...props} plan={plan} panel={plan.panel} state={state} manover={manover} automats={automats} onState={setState} />
+    </>
+  );
 }
 
 type PanelProps = Props & { plan: TrackPlan; panel: NonNullable<TrackPlan["panel"]>; state: Interlocking; manover?: Manover | null; automats?: AutomatSpec[]; onState: (state: Interlocking) => void };
