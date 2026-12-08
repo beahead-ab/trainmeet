@@ -981,7 +981,7 @@ jobs:
     name: Pi-paketet
     needs: [tester, bilden]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: write
     steps:
@@ -999,9 +999,15 @@ jobs:
             docker cp "web:/src/apps/$app/dist" "package/web/$app"
           done
           docker rm web >/dev/null
+          # TKL's pages, for the station kiosk (STV-40). The hub image does not serve them.
+          docker build -f tkl/Dockerfile --target web -t trainmeet-tkl-web:pi .
+          docker create --name tklweb trainmeet-tkl-web:pi >/dev/null
+          docker cp "tklweb:/src/apps/tkl/dist" "package/web/tkl"
+          docker rm tklweb >/dev/null
           uv build --wheel -o package/wheel
-          # The hub's locked dependencies, with their hashes: the Pi installs exactly these.
-          uv export --frozen --no-emit-project --no-default-groups --group push \
+          # The hub's locked dependencies, and TKL's, with their hashes: the Pi installs exactly
+          # these. TKL runs here beside the hub (STV-40).
+          uv export --frozen --no-emit-project --no-default-groups --group push --group tkl \
             --no-header --format requirements-txt -o package/requirements.txt
           cp deploy/pi/* package/pi/
           git rev-parse --short=12 HEAD > package/BUILD
@@ -1043,7 +1049,11 @@ jobs:
           /tmp/pi/bin/python deploy/tmbox_prov.py --box prov-1 --seconds 1 --strict
           curl -fsS -b /tmp/pi-jar http://localhost:8099/api/drift/1/clients | grep -q '"kind":"tmbox"'
           /tmp/pi/bin/python -c "import synk.network_host, synk.push, hub.pin"
+          /tmp/pi/bin/python -c "import tkl.hemma, tkl.app"
+          test -f package/web/tkl/index.html
           sh -n package/pi/install.sh
+          sh -n package/pi/stallverk.sh
+          sh -n package/pi/trainmeet-stallverk
           echo "Pi-paketet installeras, startar och visar sidorna."
 
       - name: Visa loggen om något gick fel
