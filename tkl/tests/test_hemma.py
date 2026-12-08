@@ -7,6 +7,7 @@ file start nothing. A station id the file does not accept starts nothing either.
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -29,8 +30,8 @@ from tkl.hemma import (
     supervise,
     write_layout,
 )
-from tkl.loconet.share import ShareServer, TcpTransport
-from tkl.loconet.transports import Transport
+from tkl.loconet.share import ShareMode, ShareServer, ShareStatus, TcpTransport
+from tkl.loconet.transports import Transport, TransportError
 
 PI = Path(__file__).resolve().parents[2] / "deploy" / "pi"
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,6 +89,9 @@ def test_two_stations_start_on_one_loconet(tmp_path: Path, monkeypatch: pytest.M
     assert seen[1]["TKL_DATA_DIR"].endswith("/beta")
     assert seen[0]["TKL_LOCONET_SHARE"] == seen[1]["TKL_LOCONET_SHARE"]
     assert seen[0]["TKL_LOCONET_SHARE"].startswith("127.0.0.1:")
+    assert seen[0]["TKL_LOCONET_STATUS"] == seen[1]["TKL_LOCONET_STATUS"]
+    assert seen[0]["TKL_LOCONET_STATUS"].startswith("127.0.0.1:")
+    assert seen[0]["TKL_LOCONET_STATUS"] != seen[0]["TKL_LOCONET_SHARE"]
     assert "TRAINMEET_LOCONET" not in seen[0]
     assert (tmp_path / "data" / "alfa").is_dir()
     assert (tmp_path / "data" / "beta").is_dir()
@@ -105,6 +109,7 @@ def test_one_station_opens_loconet_itself(tmp_path: Path) -> None:
     code, seen = _started(tmp_path, '{"stations":["alfa"],"loconet":"shared"}\n')
     assert code == 0 and len(seen) == 1
     assert "TKL_LOCONET_SHARE" not in seen[0]
+    assert "TKL_LOCONET_STATUS" not in seen[0]
     plan = plan_for(PiStations(stations=["alfa"]), data_root=tmp_path / "data")
     text = autostart(plan)
     assert "trainmeet-stallverk alfa 8090 1 1 &" in text
@@ -262,6 +267,45 @@ def test_the_device_echo_is_what_both_stations_see() -> None:
         server.close()
 
 
+def test_a_missing_locobuffer_at_start_is_not_the_local_bus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A named port that cannot be opened starts the stations and does not echo."""
+
+    def boom(device: str) -> Transport:
+        raise TransportError(f"{device} kan inte öppnas: finns inte.")
+
+    monkeypatch.setattr("tkl.hemma.open_device", boom)
+    monkeypatch.setenv("TRAINMEET_LOCONET", "/dev/ttyACM0")
+    path = tmp_path / "stationer"
+    path.write_text('{"stations":["alfa","beta"],"loconet":"shared"}\n', encoding="utf-8")
+    done = launch(path, data_root=tmp_path / "data", spawn=_hold, share_port=0)
+    one: TcpTransport | None = None
+    two: TcpTransport | None = None
+    try:
+        assert done.code == 0 and done.server is not None and len(done.held) == 2
+        assert done.held[0].env["TKL_LOCONET_STATUS"] == done.held[1].env["TKL_LOCONET_STATUS"]
+        said = capsys.readouterr()
+        assert "finns inte" in said.err
+        assert "ekar inte lokalt" in said.out
+        status = _status(done.server.status_address)
+        again = _status(done.server.status_address)
+        assert status.mode == again.mode == ShareMode.MISSING
+        assert status.device == "/dev/ttyACM0"
+        assert status.fault is not None and "ekar inte lokalt" in status.fault
+        one = TcpTransport(done.server.address)
+        two = TcpTransport(done.server.address)
+        one.write(b"\xa0\x01")
+        assert _wait(one, 0.3) == b""
+        assert _wait(two, 0.3) == b""
+    finally:
+        if one is not None:
+            one.close()
+        if two is not None:
+            two.close()
+        done.close()
+
+
 def test_a_shared_address_is_how_that_tkl_reaches_loconet(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -360,6 +404,24 @@ def test_setup_writes_the_kiosk_only_when_stations_are_chosen(tmp_path: Path) ->
     )
     text = (root / "var/lib/trainmeet-skarm/.config/labwc/autostart").read_text(encoding="utf-8")
     assert "alfa" in text and "beta" in text
+
+
+def _hold(args: list[str], env: Mapping[str, str]) -> Child:
+    del args, env
+    return Finished()
+
+
+def _status(address: str) -> ShareStatus:
+    host, _, port = address.rpartition(":")
+    sock = socket.create_connection((host, int(port)), timeout=2)
+    sock.settimeout(2)
+    buf = b""
+    try:
+        while b"\n" not in buf:
+            buf += sock.recv(1024)
+    finally:
+        sock.close()
+    return ShareStatus.parse(buf.split(b"\n", 1)[0].decode())
 
 
 def _boom(args: list[str], env: Mapping[str, str]) -> Child:
