@@ -4903,8 +4903,9 @@ def from_environment() -> FastAPI:
     """TKL_DATA_DIR, TKL_MODE (local or cloud) and TKL_HUBBAR, the hubs over the internet; the
     login with TrainMeet ID (tkl/id_login.py); TKL_KONTO (on/off, off by default): in the
     cloud, the station belongs to the account and is opened from Synk (#88, TKL5); TKL_CAD,
-    TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4); and TKL_LOCONET_SHARE,
-    the one LocoNet of the stations on this Pi (STV-40), when more than one is started."""
+    TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4); TKL_LOCONET_SHARE,
+    the one LocoNet of the stations on this Pi (STV-40), when more than one is started; and
+    TKL_LOCONET_STATUS, the line that says whether that bus is local, open, missing or broken."""
     data = Path(os.environ.get("TKL_DATA_DIR", "").strip() or Path.home() / ".trainmeet-tkl")
     mode = TklMode(os.environ.get("TKL_MODE", "local").strip() or "local")
     hubs = [h.strip() for h in os.environ.get("TKL_HUBBAR", "").split(",") if h.strip()]
@@ -4914,6 +4915,7 @@ def from_environment() -> FastAPI:
     if cad and not ADDRESS.match(cad):
         raise ValueError("TKL_CAD ska vara en adress, till exempel https://cad.trainmeet.app.")
     share = os.environ.get("TKL_LOCONET_SHARE", "").strip()
+    status = os.environ.get("TKL_LOCONET_STATUS", "").strip()
     return create_app(
         data,
         mode=mode,
@@ -4921,5 +4923,5 @@ def from_environment() -> FastAPI:
         id_settings=found,
         account=account,
         cad=cad or None,
-        loconet_settings=shared_loconet(share) if share else None,
+        loconet_settings=shared_loconet(share, status or None) if share else None,
     )
