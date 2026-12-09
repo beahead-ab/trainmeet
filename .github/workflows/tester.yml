@@ -570,6 +570,7 @@ jobs:
         if: always()
         run: |
           pkill -f "uvicorn hub.app" || true
+          pkill -f "tkl.deck.virtuell_dock" || true
           for i in $(seq 1 10); do pgrep -f "uvicorn hub.app" >/dev/null || break; sleep 1; done
 
   # Catalog i läget check, provinloggningen och en säkerhetskopia med data i (CAT-39).

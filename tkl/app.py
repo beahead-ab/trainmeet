@@ -581,6 +581,7 @@ def create_app(
     loconet_settings: loconet.Settings | None = None,
     usb_finder: deck_usb.Finder | None = None,
     network_finder: deck_usb.Finder | None = None,
+    network_docks: deck_network.Docks | None = None,
     account: bool = True,
     cad: str | None = None,
     local_hubs: list[str] | None = None,
@@ -591,9 +592,11 @@ def create_app(
     loconet_settings: how a local TKL reaches LocoNet (#85); the cloud never does.
     usb_finder: how a local TKL finds its Stream Decks on USB (#86, SD50), by default through
     libhidapi; the cloud never looks. The driver runs while the app's lifespan does.
-    network_finder: how a local TKL finds a deck plugged into a Network Dock (SD57), by default
-    on the network and from TKL_NETWORK_DOCK; the cloud never looks. The deck is bound like one
-    over USB. Nothing is tried with a real dock yet (SD58).
+    network_finder: how a local TKL finds a deck plugged into a Network Dock (SD57). The cloud
+    never looks. from_environment looks on the network and at TKL_NETWORK_DOCK; a caller that
+    does not pass a finder does not, so a test cannot take a dock another test has announced.
+    The deck is bound like one over USB. Nothing is tried with a real dock yet (SD58).
+    network_docks: the search from_environment starts and stops with TKL, when it looks.
     account: in the cloud with TrainMeet ID, whether the station belongs to the account (#88,
     TKL5). from_environment turns it on only with TKL_KONTO, so that a test environment whose ID
     cannot be reached yet keeps the station per browser.
@@ -3628,10 +3631,11 @@ def create_app(
         stopping.append(usb.stop)
 
     # A deck in a Network Dock is found on the network and bound like one over USB (SD57).
-    # The cloud never looks: mDNS does not leave the station's network.
-    docks = None if cloud or network_finder is not None else deck_network.Docks()
+    # The cloud never looks. A test that does not ask does not either: its app must not open
+    # mDNS and take a dock another test has announced.
+    docks = None if cloud else network_docks
     app.state.network_docks = docks
-    finder = network_finder
+    finder = None if cloud else network_finder
     if finder is None and docks is not None:
         finder = docks.devices
     network = (
@@ -4970,6 +4974,7 @@ def from_environment() -> FastAPI:
         raise ValueError("TKL_CAD ska vara en adress, till exempel https://cad.trainmeet.app.")
     share = os.environ.get("TKL_LOCONET_SHARE", "").strip()
     status = os.environ.get("TKL_LOCONET_STATUS", "").strip()
+    docks = None if mode == TklMode.CLOUD else deck_network.Docks()
     return create_app(
         data,
         mode=mode,
@@ -4979,4 +4984,6 @@ def from_environment() -> FastAPI:
         cad=cad or None,
         loconet_settings=shared_loconet(share, status or None) if share else None,
         local_hubs=[local_hub] if local_hub else None,
+        network_docks=docks,
+        network_finder=None if docks is None else docks.devices,
     )
