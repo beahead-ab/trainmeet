@@ -45,7 +45,7 @@ import {
 } from "./api";
 import { DeckKey as DeckKeyFace, hidApi } from "./Deck.tsx";
 import { REMOTE_ROLE } from "./deck";
-import { connect, hasHid, notConnected, browserSupport, usbConnection, type HidDeck } from "./deckhid";
+import { connect, hasHid, notConnected, browserSupport, networkConnection, usbConnection, type HidDeck } from "./deckhid";
 import { PanelView } from "./Sparplan.tsx";
 import {
   ACTION_NAMES,
@@ -653,6 +653,10 @@ export function DeckTab(props: DeckTabProps) {
         </div>
         {decks?.usb ? <p className="liten">{t("TKL sköter deck över USB på den här datorn. Ett deck som sitter i USB kopplas in av sig självt.")}</p> : null}
         {decks?.usb_problem ? <p className="fel-text liten">{decks.usb_problem}</p> : null}
+        {decks?.network ? (
+          <p className="liten">{t("TKL hittar deck genom Network Dock på nätverket. Ett deck som sitter i dockan kopplas in av sig självt.")}</p>
+        ) : null}
+        {decks?.network_problem ? <p className="fel-text liten">{decks.network_problem}</p> : null}
         {!props.hid && !decks?.usb ? <p className="liten">{browserSupport()}</p> : null}
         {props.said.map((line, i) => (
           <p key={i} className="liten" role="status">
@@ -687,6 +691,7 @@ export function DeckTab(props: DeckTabProps) {
                     <td>
                       <span className={`tm-chip ${how.on ? "gron" : "gul"}`}>{how.text}</span>{" "}
                       {d.connection === "usb" ? <span className="liten">{usbConnection()}</span> : null}
+                      {d.connection === "network-dock" ? <span className="liten">{networkConnection()}</span> : null}
                       {!d.tried ? <span className="tm-chip gul">{t("Inte provad")}</span> : null}
                     </td>
                     <td>

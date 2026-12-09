@@ -4,9 +4,10 @@
   "title": "trainmeet.tkl-1.decks",
   "$defs": {
     "DeckConnection": {
-      "description": "How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser\ndrives it with WebHID; or it is the deck on the screen (SD59).",
+      "description": "How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network\nDock; in the cloud the browser drives it with WebHID; or it is the deck on the screen\n(SD59).",
       "enum": [
         "usb",
+        "network-dock",
         "webhid",
         "skarm"
       ],
@@ -355,7 +356,7 @@
             }
           ],
           "default": null,
-          "description": "Ansluten nu: över USB, med WebHID eller på skärmen."
+          "description": "Ansluten nu: över USB, genom Network Dock, med WebHID eller på skärmen."
         },
         "tried": {
           "default": false,
@@ -414,6 +415,26 @@
       "description": "Varför TKL inte når USB just nu, till exempel utan libhidapi.",
       "title": "Usb Problem"
     },
+    "network": {
+      "description": "TKL hittar deck genom Network Dock på nätverket (SD57). TKL i molnet gör det inte.",
+      "title": "Network",
+      "type": "boolean"
+    },
+    "network_problem": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Varför TKL inte hittar Network Dock just nu, till exempel utan mDNS.",
+      "title": "Network Problem"
+    },
     "decks": {
       "items": {
         "$ref": "#/$defs/TklDeckStatus"
@@ -431,7 +452,8 @@
     }
   },
   "required": [
-    "usb"
+    "usb",
+    "network"
   ],
   "type": "object"
 }

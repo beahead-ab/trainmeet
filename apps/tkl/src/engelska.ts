@@ -361,6 +361,7 @@ export const en = {
   "Ingen kontakt": "No contact",
   // deckhid.ts
   "Decket sköts av TKL över USB.": "The deck is run by TKL over USB.",
+  "Decket sköts av TKL genom Network Dock.": "The deck is run by TKL through Network Dock.",
   "Ett riktigt Stream Deck kopplas in i Chrome eller Edge. Den här webbläsaren kan inte prata med USB-enheter (WebHID); decket på skärmen fungerar ändå.": "A real Stream Deck is connected in Chrome or Edge. This browser cannot talk to USB devices (WebHID); the deck on the screen works all the same.",
   "Bilden kom inte: {status}": "The picture did not come: {status}",
   "Ingen canvas.": "No canvas.",
@@ -1674,6 +1675,7 @@ export const en = {
   " från {v}": " from {v}",
   "Inkopplat över USB": "Connected over USB",
   "Inkopplat med WebHID": "Connected with WebHID",
+  "Inkopplat genom Network Dock": "Connected through Network Dock",
   "Visas i ställverket": "Shown in the interlocking",
   "Inte inkopplat": "Not connected",
   // StreamDeckStudio.tsx
@@ -1747,6 +1749,7 @@ export const en = {
   "Gäller den här datorn. Ett deck känns igen på sitt serienummer (SD35).": "Applies to this computer. A deck is recognised by its serial number (SD35).",
   "Koppla in ett deck": "Connect a deck",
   "TKL sköter deck över USB på den här datorn. Ett deck som sitter i USB kopplas in av sig självt.": "TKL runs decks over USB on this computer. A deck plugged into USB is connected by itself.",
+  "TKL hittar deck genom Network Dock på nätverket. Ett deck som sitter i dockan kopplas in av sig självt.": "TKL finds decks through Network Dock on the network. A deck in the dock is connected by itself.",
   "Hämtar decken …": "Fetching the decks …",
   Hitta: "Find",
   "Blinkar …": "Flashing …",
