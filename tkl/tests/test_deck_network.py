@@ -56,7 +56,10 @@ def dock() -> Iterator[virtuell_dock.Dock]:
     made.stop()
 
 
-def _open(tmp_path: Path, dock: virtuell_dock.Dock) -> tuple[TestClient, usb.Driver]:
+@pytest.fixture
+def opened(tmp_path: Path, dock: virtuell_dock.Dock) -> Iterator[tuple[TestClient, usb.Driver]]:
+    """A local TKL bound to the virtual dock. The sockets are closed before the test ends, so
+    a later test in the same process is not blamed for them."""
     docks = network.Docks(extra=[("127.0.0.1", dock.primary_port)], browse=False)
     app = create_app(
         tmp_path, discover=lambda: [], usb_finder=lambda: [], network_finder=docks.devices
@@ -67,7 +70,11 @@ def _open(tmp_path: Path, dock: virtuell_dock.Dock) -> tuple[TestClient, usb.Dri
     driver = app.state.deck_network
     assert isinstance(driver, usb.Driver)
     driver.step()
-    return client, driver
+    try:
+        yield client, driver
+    finally:
+        driver.stop()
+        docks.stop()
 
 
 def _wait_drawn(dock: virtuell_dock.Dock, count: int) -> None:
@@ -132,11 +139,11 @@ def _same(dock: virtuell_dock.Dock, client: TestClient, index: int) -> tuple[flo
 
 
 def test_a_dock_is_found_and_bound_like_a_deck_over_usb(
-    tmp_path: Path, dock: virtuell_dock.Dock
+    opened: tuple[TestClient, usb.Driver], dock: virtuell_dock.Dock
 ) -> None:
     """SD35, SD57, SD58: the XL is opened by its serial number, drawn, and Inte provad. The
     browser cannot open it a second time, and Studio's brightness reaches the deck."""
-    client, driver = _open(tmp_path, dock)
+    client, driver = opened
     _wait_drawn(dock, 32)
     decks = TklDecks.model_validate(client.get(API + "/decks").json())
     assert decks.network is True and decks.network_problem is None
@@ -167,11 +174,11 @@ def test_a_dock_is_found_and_bound_like_a_deck_over_usb(
 
 
 def test_a_press_on_the_dock_lays_a_route_and_unplugging_lets_go(
-    tmp_path: Path, dock: virtuell_dock.Dock
+    opened: tuple[TestClient, usb.Driver], dock: virtuell_dock.Dock
 ) -> None:
     """SD1, SD57: a start and a goal on the XL lay the route. Unplugged, the deck is no longer
     connected; plugged in again, it is bound once more."""
-    client, driver = _open(tmp_path, dock)
+    client, driver = opened
     _wait_drawn(dock, 32)
 
     def press(label: str) -> None:
@@ -206,10 +213,10 @@ def test_a_press_on_the_dock_lays_a_route_and_unplugging_lets_go(
 
 
 def test_ingen_kontakt_when_the_interlocking_does_not_answer(
-    tmp_path: Path, dock: virtuell_dock.Dock
+    opened: tuple[TestClient, usb.Driver], dock: virtuell_dock.Dock
 ) -> None:
     """SD21: without the interlocking every key says Ingen kontakt, never an old picture."""
-    client, driver = _open(tmp_path, dock)
+    client, driver = opened
     _wait_drawn(dock, 32)
     assert client.delete(API + "/studio/model").status_code == 200
     now = [time.monotonic()]
