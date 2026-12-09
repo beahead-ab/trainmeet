@@ -504,6 +504,43 @@ jobs:
           path: ${{ runner.temp }}/tkl/virtuellt-xl
           if-no-files-found: ignore
 
+      # Ett Stream Deck genom Network Dock (SD57), utan hårdvara: ett virtuellt dock på värden som
+      # talar dockans eget protokoll (tkl/deck/virtuell_dock.py), och TKL ur bilden i lokalt läge med
+      # adressen (multicast når inte in i containern). Studio › Deck binder XL:et som ett USB-deck,
+      # ett tryck lägger en tågväg, ljusstyrkan kommer fram, och urtaget släpps (SD35, SD46, SD58).
+      - name: Ett virtuellt Network Dock (SD57)
+        timeout-minutes: 4
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_TKL: http://127.0.0.1:8099
+          PROV_DOCK: http://127.0.0.1:8791
+          PROV_BILDER: ${{ runner.temp }}/tkl/virtuellt-network-dock
+        run: |
+          mkdir -p "$PROV_BILDER"
+          uv run python -m tkl.deck.virtuell_dock --kontroll 8791 > "$RUNNER_TEMP/dock.log" 2>&1 &
+          for i in $(seq 1 50); do
+            grep -q '^klar ' "$RUNNER_TEMP/dock.log" && break
+            sleep 0.2
+          done
+          PORT=$(awk '/^klar /{print $2}' "$RUNNER_TEMP/dock.log")
+          test -n "$PORT"
+          docker run -d --name tkl-dock -p 127.0.0.1:8099:8090 -e TKL_MODE=local \
+            -e TKL_NETWORK_DOCK=host.docker.internal:$PORT \
+            --add-host=host.docker.internal:host-gateway trainmeet-tkl:prov
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8099/healthz >/dev/null 2>&1 && break
+            sleep 1
+          done
+          node apps/tkl/e2e/virtuellt-network-dock.mjs
+
+      - name: Network Dockens skärmbilder
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tkl-virtuellt-network-dock
+          path: ${{ runner.temp }}/tkl/virtuellt-network-dock
+          if-no-files-found: ignore
+
       - name: TKL:s skärmbilder om något gick fel
         if: failure()
         uses: actions/upload-artifact@v6
@@ -523,6 +560,8 @@ jobs:
           docker logs tkl-granne || true
           docker logs tkl-station || true
           docker logs tkl-xl || true
+          docker logs tkl-dock || true
+          cat "$RUNNER_TEMP/dock.log" || true
           cat "$RUNNER_TEMP/hubb.log" || true
 
       # Hubben körs genom uv och håller uv:s cache låst. Den stängs av före jobbets egen städning,

@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type WheelEvent } from "react";
 import { api, type DeckFace, type DeckModel, type Decks, type DeckTile, type DeckView, type Panel } from "./api";
 import { facesOf, Holds, KEY, keyStyle, PLAN_COLOURS, readDeck, RELAY_DARK, RELAY_TRACK, REMOTE_ROLE, saveDeck, serialFor, soundOf, textSize, type Stored } from "./deck";
-import { bridges, connect, fetchPixels, hasHid, notConnected, NOT_HERE, OWNED, release as letGo, watch, type Bridge, type BridgeApi, type HidDeck } from "./deckhid";
+import { bridges, connect, fetchPixels, hasHid, notConnected, NETWORK_OWNED, NOT_HERE, OWNED, release as letGo, watch, type Bridge, type BridgeApi, type HidDeck } from "./deckhid";
 import { tone } from "./ljud";
 import type { Drawing } from "./stallverk";
 import "./deck.css";
@@ -274,15 +274,16 @@ type HidProps = {
 /** A real deck (SD50): the decks TKL owns over USB, Anslut Stream Deck where the browser has
  * WebHID, the decks connected that way, and what happened. */
 export function HidRow({ hid, decks, connected, said, onConnect, onRelease }: HidProps) {
-  const owned = (decks?.decks ?? []).filter((d) => d.connection === "usb");
+  const owned = (decks?.decks ?? []).filter((d) => d.connection === "usb" || d.connection === "network-dock");
   return (
     <div className="sd-hid" aria-label="Riktigt Stream Deck">
       {owned.map((d) => (
         <p key={d.serial} className="liten">
-          {d.name}: {OWNED}
+          {d.name}: {d.connection === "network-dock" ? NETWORK_OWNED : OWNED}
         </p>
       ))}
       {decks?.usb && decks.usb_problem ? <p className="liten">{decks.usb_problem}</p> : null}
+      {decks?.network && decks.network_problem ? <p className="liten">{decks.network_problem}</p> : null}
       {hid ? (
         <div className="sd-rad">
           <button type="button" onClick={onConnect}>

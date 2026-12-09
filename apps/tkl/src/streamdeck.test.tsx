@@ -359,6 +359,8 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
   const decks: Decks = {
     usb: true,
     usb_problem: null,
+    network: true,
+    network_problem: null,
     decks: [
       { serial: "XL0001", model: "xl", name: "XL", grid: { columns: 8, rows: 4, dials: 0, strip: false, info: false, touch: 0, pedals: 0 }, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false },
       {
@@ -394,6 +396,7 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     const markup = renderToStaticMarkup(<DeckTab {...props} />);
     expect(markup).toContain("Inkopplat över USB");
     expect(markup).toContain("Decket sköts av TKL över USB.");
+    expect(markup).toContain("TKL hittar deck genom Network Dock på nätverket.");
     expect(markup).toContain("Inte inkopplat");
     expect((markup.match(/Inte provad</g) ?? []).length).toBe(1);
     expect(markup).toContain(">Tågen<");
@@ -408,6 +411,14 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     (buttonsNamed(all, "Koppla in ett deck")[0]?.props.onClick as () => void)();
     expect(props.onConnect).toHaveBeenCalled();
     expect(renderToStaticMarkup(<DeckTab {...deckProps({ hid: false, decks: { ...decks, usb: false } })} />)).toContain("WebHID");
+    const viaDock = {
+      ...decks,
+      decks: [{ ...decks.decks![0]!, serial: "DOCK1", connection: "network-dock" as const }],
+    } as Decks;
+    const docked = renderToStaticMarkup(<DeckTab {...deckProps({ decks: viaDock, chosen: "DOCK1" })} />);
+    expect(docked).toContain("Inkopplat genom Network Dock");
+    expect(docked).toContain("Decket sköts av TKL genom Network Dock.");
+    expect(docked).toContain("Inte provad");
   });
 
   it("sets brightness, hold, sleep, the lock key, the start page and the workplace, and forgets a deck", () => {

@@ -277,7 +277,11 @@ class Plugged:
 
 class Driver:
     """Owns the decks on USB for as long as TKL runs (SD50). `step` does one round, so that a
-    test can drive it without a thread; `start` runs it in the background."""
+    test can drive it without a thread; `start` runs it in the background.
+
+    The same driver owns a deck found through a Network Dock (SD57): `said` is how the log
+    names the way in, and `unreachable` what Studio shows when the finder cannot look.
+    """
 
     def __init__(
         self,
@@ -285,10 +289,16 @@ class Driver:
         finder: Finder = find,
         *,
         clock: Callable[[], float] = time.monotonic,
+        said: str = "över USB",
+        unreachable: str = ("TKL når inte USB: libhidapi saknas eller kan inte läsas ({error})."),
+        closed_hint: str = "saknas rätten till USB?",
     ) -> None:
         self.desk = desk
         self.finder = finder
         self.clock = clock
+        self.said = said
+        self.unreachable = unreachable
+        self.closed_hint = closed_hint
         self.decks: dict[str, Plugged] = {}
         self.problem: str | None = None
         self.scan_at = 0.0
@@ -322,7 +332,7 @@ class Driver:
             try:
                 self.step()
             except Exception:  # never stop TKL, never stop the driver
-                LOGGER.exception("Stream Deck över USB: ett fel i drivrutinen")
+                LOGGER.exception("Stream Deck %s: ett fel i drivrutinen", self.said)
             self._stop.wait(TICK)
 
     def connected(self) -> list[tuple[str, DeckModelId]]:
@@ -346,12 +356,10 @@ class Driver:
         try:
             found = self.finder()
         except Exception as error:
-            self.problem = (
-                f"TKL når inte USB: libhidapi saknas eller kan inte läsas ({type(error).__name__})."
-            )
+            self.problem = self.unreachable.format(error=type(error).__name__)
             if self.problem not in self._said:
                 self._said.add(self.problem)
-                LOGGER.warning("Stream Deck över USB: %s", self.problem)
+                LOGGER.warning("Stream Deck %s: %s", self.said, self.problem)
             self.scan_at = now + RESCAN_WITHOUT_USB
             return
         self.problem = None
@@ -389,8 +397,10 @@ class Driver:
                 # Said once per deck: on Linux most often the rule for Elgato (tkl/README.md).
                 self._failed.add(path)
                 LOGGER.warning(
-                    "Stream Deck över USB: %s gick inte att öppna; saknas rätten till USB?",
+                    "Stream Deck %s: %s gick inte att öppna; %s",
+                    self.said,
                     model_of(model).name,
+                    self.closed_hint,
                 )
             _quietly(device.close)
             return
@@ -445,7 +455,7 @@ class Driver:
             return
         plugged.active_at = now
         self.decks[path] = plugged
-        LOGGER.info("Stream Deck över USB: %s inkopplat", model_of(model).name)
+        LOGGER.info("Stream Deck %s: %s inkopplat", self.said, model_of(model).name)
         self._read(plugged, now, first=True)
 
     def _close(self, plugged: Plugged, *, reset: bool = False) -> None:
@@ -461,7 +471,7 @@ class Driver:
             _quietly(device.reset)
         _quietly(device.close)
         _quietly(lambda: self.desk.gone(plugged.serial))
-        LOGGER.info("Stream Deck över USB: %s urkopplat", model_of(plugged.model).name)
+        LOGGER.info("Stream Deck %s: %s urkopplat", self.said, model_of(plugged.model).name)
 
     # --- what the deck does and shows ------------------------------------------------------
 
@@ -573,7 +583,9 @@ class Driver:
         except Exception:
             if first or plugged.contact:
                 LOGGER.info(
-                    "Stream Deck över USB: %s visar Ingen kontakt", model_of(plugged.model).name
+                    "Stream Deck %s: %s visar Ingen kontakt",
+                    self.said,
+                    model_of(plugged.model).name,
                 )
             self._lost(plugged, now)
             return
@@ -682,7 +694,7 @@ def _quietly(act: Callable[[], object]) -> None:
     try:
         act()
     except Exception:
-        LOGGER.debug("Stream Deck över USB: ett fel när decket släpptes", exc_info=True)
+        LOGGER.debug("Stream Deck: ett fel när decket släpptes", exc_info=True)
 
 
 __all__ = [
