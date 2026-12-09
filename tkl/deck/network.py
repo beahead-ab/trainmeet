@@ -124,6 +124,15 @@ class CoraSocket:
                 pending.box.put(b"")
             self._pending.clear()
         self.inputs.put(b"")
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1)
+            self._thread = None
+
+    def __del__(self) -> None:
+        # A socket left to the garbage collector warns in whichever test collects it.
+        with contextlib.suppress(Exception):
+            self.close()
 
     def next_id(self) -> int:
         with self._state:
