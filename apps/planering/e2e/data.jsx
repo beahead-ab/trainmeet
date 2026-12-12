@@ -1,0 +1,85 @@
+// Isolated Planering. No real draft, meet, session or network.
+import React from "react";
+import { createRoot } from "react-dom/client";
+import "@trainmeet/design/design.css";
+import "@trainmeet/hubben/hubben.css";
+import "../src/planering.css";
+import { hub, Problem } from "@trainmeet/hubben";
+import { planning } from "../src/api";
+import { App } from "../src/App";
+
+const rows = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+const places = [
+  ["FyN", "Fy Norr", "shadow_yard", "209", 6], ["Vby", "Västby", "manned", "201", 3],
+  ["Eku", "Ekudden", "halt", null, 1], ["Mly", "Mellby", "manned", "201", 6],
+  ["Sjö", "Sjöhagen", "remote", "202", 2], ["Trp", "Torp", "halt", null, 1],
+  ["Öby", "Östby", "manned", "203", 3], ["FyS", "Fy Syd", "shadow_yard", "210", 5],
+].map(([code, name, kind, phone, count]) => ({
+  id: code, code, name, kind, phone, remote_from: kind === "remote" ? "Mly" : null,
+  tracks: rows(count, (i) => ({ name: code === "Mly" && i >= 4 ? ["5a", "5b"][i-4] : String(i+1), sort_order: i })),
+}));
+const sections = [["FyN","Vby"],["Vby","Eku","Mly"],["Mly","Trp","Öby"],["Öby","FyS"],["Mly","Sjö"]].map((path,i) => ({
+  id: "ABCDE"[i], place_a: path[0], place_b: path.at(-1), tracks: i === 2 ? "double" : "single",
+  clearance_mode: i === 4 ? "direct" : "requested",
+  parts: path.slice(1).map((to_place,j) => ({ id: i+"-"+j, from_place: path[j], to_place })),
+}));
+const sources = rows(6, (i) => ({ id: String(i), filename: "plan-" + i, kind: ["json","station_lists","track_picture","graph_picture","station_outside","json"][i] }));
+const draft = {
+  revision: 4, meet: { id: "grimslov", name: "Grimslöv 2027", clearance_mode: "requested" },
+  package: {
+    places, sections, trains: rows(64, (i) => ({
+      id: "t"+i, number: String(8572+i), days: ["sat"],
+      calls: rows(i < 28 ? 7 : 6, (j) => ({ id: i+"-"+j, place: places[j].id, stops: true })),
+    })),
+    duties: rows(12, (i) => ({ id: String(i) })), turns: rows(6, (i) => ({ id: String(i) })),
+    shunting: rows(3, (i) => ({ id: String(i) })),
+  },
+  sources, facts: [...places, ...sections].map(({id}, i) => ({
+    ref: (i < 8 ? "place:" : "section:") + id, certainty: ["sure","sure","unsure","sure","sure","likely","confirmed","sure","sure","sure","confirmed","unsure","sure"][i],
+    origins: ["0","014","2","014","04","03","01","0","0","02","02","2","04"][i].split("").map(source => ({source, at:id})),
+  })),
+  questions: [{id:"q1", refs:["place:Mly"], answer:null, message:"Planen säger spår 5 för 8572. Mellby har 5a och 5b. Vilket menar planen?", alternatives:["5a","5b","Båda, välj per tåg"].map(label=>({label,value:label}))}],
+};
+hub.info = async () => ({ name: "Pi", admin: true, logged_in: true });
+hub.version = async () => ({});
+hub.clients = async () => rows(3, () => ({status: "waiting"}));
+hub.meets = planning.meets = planning.proposals = async () => [];
+hub.now = async () => ({
+  meet_id: "grimslov", name: draft.meet.name, version: 4, traffic_day: "sat", game_day: 1,
+  clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
+});
+planning.check = async () => ({findings:[{id:"f", severity:"conflict", refs:[], message:"Kontroll"}]});
+planning.versions = async () => [{number:4}];
+let current = draft;
+let release;
+window.openMeet = (id) => {
+  history.pushState(null, "", "/planering/"+id+"/data");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
+planning.answer = async () => {
+  current = {...draft, revision: 7};
+  return current;
+};
+planning.draft = async (id) => {
+  if (id === "slow") await new Promise((resolve) => { release = resolve; window.waiting = true; });
+  return id === "grimslov" ? current : {...draft, meet:{...draft.meet, id, name:"Plan "+id}};
+};
+window.release = () => release();
+window.sent = [];
+planning.change = (id, body) => new Promise((resolve, reject) => {
+  window.sent.push(body);
+  window.reply = (status) => {
+    if (status !== 200) {
+      if (status === 412) current = {...current, revision: 6, questions: [{...draft.questions[0], refs:["place:Vby"]}], package: {...current.package, places: places.filter(p => p.id !== "Mly")}};
+      return reject(new Problem("Kunde inte spara", status));
+    }
+    const updated = current.package.places.map((p) => {
+      const edit = body.changes.findLast(change => change.place === p.id);
+      return edit ? {...p, phone: edit.phone} : p;
+    });
+    current = {...draft, revision: current.revision + 1, package: {...draft.package, places: updated}};
+    resolve(current);
+  };
+});
+history.replaceState(null, "", "/planering/grimslov/data");
+createRoot(document.getElementById("root")).render(<App />);

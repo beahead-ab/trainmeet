@@ -3,10 +3,14 @@ it; everyone may read Nu (S1). Boxes and TKL join the meet with its code, as on 
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import Any
 
+import cv2
+import numpy as np
 import pytest
+import segno
 from fastapi.testclient import TestClient
 
 from contracts import drift
@@ -206,6 +210,31 @@ def test_the_qr_code_opens_the_box_with_the_code(running: TestClient) -> None:
     assert response.text.lstrip().startswith("<?xml") or "<svg" in response.text
     assert TestClient(running.app).get(API + "/connect.svg").status_code == 401
     assert TestClient(running.app).get(API + "/connect").status_code == 401
+
+
+def test_connect_picture_is_bound_to_the_same_run(running: TestClient) -> None:
+    answer = running.get(API + "/connect")
+    joining = drift.Joining.model_validate(answer.json())
+    marker = answer.headers["X-TrainMeet-Run"]
+    assert len(marker) == 64
+    path = API + "/connect.svg"
+    response = running.get(path, params={"run": marker})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    # Match the returned SVG exactly, then decode the same module matrix with OpenCV.
+    qr = segno.make(joining.url, error="m")
+    svg = io.BytesIO()
+    qr.save(svg, kind="svg", scale=6, border=2, dark="#0e1114", light="#ffffff")
+    assert response.content == svg.getvalue()
+    pixels = np.array([list(row) for row in qr.matrix_iter(scale=8, border=4)], np.uint8)
+    decoded, _, _ = cv2.QRCodeDetector().detectAndDecode((1 - pixels) * 255)
+    assert decoded == joining.url
+    assert TestClient(running.app).get(path, params={"run": marker}).status_code == 401
+    assert running.post(API + "/start", json={"version": 1}).status_code == 201
+    assert running.get(path, params={"run": marker}).status_code == 409
+    fresh = running.get(API + "/connect").headers["X-TrainMeet-Run"]
+    assert fresh != marker
+    assert running.get(path, params={"run": fresh}).status_code == 200
 
 
 def test_a_new_meet_takes_the_place_of_the_old(running: TestClient) -> None:

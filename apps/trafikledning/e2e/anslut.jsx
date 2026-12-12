@@ -19,9 +19,14 @@ hub.logOut = async () => { allowed = false; return {}; };
 hub.version = async () => ({});
 hub.clients = async () => Array.from({ length: 3 }, () => ({ status: "waiting" }));
 hub.meets = async () => [];
-hub.connect = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
+const originalFetch = window.fetch;
+window.fetch = (url, init) => url === "/api/drift/1/connect"
+  ? new Promise((resolve, reject) => pending.push({ resolve, reject }))
+  : originalFetch(url, init);
 window.count = () => pending.length;
-window.answer = (code) => pending.shift().resolve({ code, url: "https://example.invalid/box#kod=" + code });
+window.answer = (code, run = "a".repeat(64)) => pending.shift().resolve(
+  Response.json({ code, url: "https://example.invalid/box#kod=" + code }, {headers: {"X-TrainMeet-Run": run}}),
+);
 window.fail = () => pending.shift().reject(new Error("offline"));
 function Header() {
   const state = useHub();
