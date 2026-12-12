@@ -1,7 +1,8 @@
 import { DRIFT_TABS, hub, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useState } from "react";
-import { api, type AiService, type AiServiceChange, type Automation, type AutomationSettings, type ChangePlace, type ClockControl, type DaySettings, type NewDay, type Package, type PlacePhone, type PlanVersion, type SwitchPreview, type SwitchVersion } from "./api";
+import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type Package, type PlanVersion, type SwitchPreview, type SwitchVersion } from "./api";
 import type { DriftChange } from "./changes";
+import { useMeetSettings } from "./useMeetSettings";
 import { SettingsPage } from "./Installningar";
 import { KlienterPage, type ClientAction } from "./Klienter";
 import { LoggPage } from "./Logg";
@@ -53,8 +54,8 @@ export function App() {
   const page = pageOf(path);
   const hubState = useHub();
   const { admin, owner, now, clients, info, act, say, readInfo, readNow, readClients } = hubState;
-  const [automation, setAutomation] = useState<Automation | null>(null);
-  const [automationSaved, setAutomationSaved] = useState(0);
+  const settings = useMeetSettings(page, hubState);
+  const { automation, onPlace } = settings;
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -65,41 +66,6 @@ export function App() {
   useEffect(() => {
     document.body.classList.toggle("kontrollrummet", isDrift(page));
   }, [page]);
-
-  const [phones, setPhones] = useState<PlacePhone[] | null>(null);
-  const readPhones = useCallback(async () => {
-    try {
-      setPhones(await api.phones());
-    } catch {
-      setPhones(null);
-    }
-  }, []);
-
-  const running = now !== null;
-  useEffect(() => {
-    if (!admin || (page !== "nu" && page !== "klienter" && page !== "installningar") || !running) return setAutomation(null);
-    let active = true;
-    let pending = false;
-    const read = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const next = await api.automation();
-        if (active) setAutomation(next);
-      } catch {
-        if (active) setAutomation(null);
-      } finally {
-        pending = false;
-      }
-    };
-    setAutomation(null);
-    void read();
-    const timer = window.setInterval(read, 3000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [admin, page, running, now?.meet_id, now?.version]);
 
   // The package Drift goes by, for Ny driftändring and Logg's words: read again when a change
   // is made or let go (TRAFIK-02).
@@ -156,12 +122,6 @@ export function App() {
     await readAi();
   };
 
-  // The numbers are read under the gear only, and only by the administrator (B13).
-  useEffect(() => {
-    if (!admin || page !== "installningar" || !running) return setPhones(null);
-    void readPhones();
-  }, [admin, page, running, readPhones]);
-
   const navigate = useCallback(
     (href: string) => {
       const target = new URL(href, window.location.origin);
@@ -183,17 +143,6 @@ export function App() {
 
   const onNewDay = async (request: NewDay) => {
     if (await act(() => api.newDay(request))) await readNow();
-  };
-
-  const onDay = async (settings: DaySettings) => {
-    if (await act(() => api.daySettings(settings))) await readNow();
-  };
-
-  const onPhones = async (changes: PlacePhone[]) => {
-    for (const change of changes) {
-      if (!(await act(() => api.setPhone(change)))) break;
-    }
-    await readPhones();
   };
 
   // Versionsbyte (TRAFIK-03): the running meet's versions from Planering, and the preview of a
@@ -259,17 +208,6 @@ export function App() {
       }
     });
     if (sent) await readClients();
-  };
-
-  const onAutomation = async (settings: AutomationSettings) => {
-    await act(async () => {
-      setAutomation(await api.setAutomation(settings));
-      setAutomationSaved((count) => count + 1);
-    });
-  };
-
-  const onPlace = async (change: ChangePlace) => {
-    await act(async () => setAutomation(await api.changePlace(change)));
   };
 
   const onLogOut = async () => {
@@ -346,7 +284,7 @@ export function App() {
         {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
-          <SettingsPage admin={admin} owner={owner} now={now} hubName={info?.name ?? "Hubben"} version={hubState.version} automation={automation} automationSaved={automationSaved} onAutomation={(settings) => void onAutomation(settings)} onDay={(settings) => void onDay(settings)} phones={phones} onPhones={(changes) => void onPhones(changes)} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
+          <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? "Hubben"} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
         )}
         {(isDrift(page) || page === "installningar") && (
           <p id="message" className="meddelande" role="alert">
