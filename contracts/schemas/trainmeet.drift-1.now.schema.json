@@ -892,6 +892,20 @@
           ],
           "default": null,
           "description": "FastClocks veckodag. Den visas, men byter aldrig trafikdag."
+        },
+        "session": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FastClocks passnummer. Det visas, men byter aldrig trafikdag.",
+          "title": "Session"
         }
       },
       "required": [

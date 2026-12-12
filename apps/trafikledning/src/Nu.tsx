@@ -293,7 +293,8 @@ export function Tellurian({ now }: { now: Now }) {
 export function FastClock({ now }: { now: Now }) {
   const clock = now.external_clock;
   if (!clock) return null;
-  const said = [clock.weekday ? `FastClock säger ${dayName(clock.weekday).toLowerCase()}` : null, clock.completed ? "dagens spel är slut" : clock.reason, clock.message].filter(Boolean);
+  const day = clock.weekday ? dayName(clock.weekday).toLowerCase() : clock.session ? `pass ${clock.session}` : null;
+  const said = [clock.available && day ? `FastClock säger ${day}` : null, clock.completed ? "dagens spel är slut" : clock.reason, clock.message].filter(Boolean);
   return (
     <div id="fastclock" className={"kort fastclock" + (clock.available ? "" : " varning")} role={clock.available ? "status" : "alert"}>
       <p>

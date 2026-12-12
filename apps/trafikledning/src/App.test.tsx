@@ -278,8 +278,17 @@ describe("Namn och PIN under the gear (SYNK-07, H46)", () => {
 });
 
 describe("FastClock as the meet's clock (F12, IMPORT-35)", () => {
-  const external = { source: "fastclock", name: "Träffen", available: true, can_control: false, warning: null, reason: null, message: "Vi börjar 13:00", completed: false, weekday: "sat" };
+  const external = { source: "fastclock", name: "Träffen", available: true, can_control: false, warning: null, reason: null, message: "Vi börjar 13:00", completed: false, weekday: "sat", session: null };
   const following = { ...now, external_clock: external } as Now;
+
+  it("shows a FastClock session only while current and leaves the traffic day alone", () => {
+    const show = (session: number | null, available = true) => renderToStaticMarkup(
+      <NuPage admin now={{ ...following, external_clock: { ...external, weekday: null, session, available } } as Now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />
+    );
+    expect(show(3)).toContain("FastClock säger pass 3");
+    expect(show(3, false)).not.toContain("FastClock säger");
+    expect(show(null)).not.toContain("FastClock säger");
+  });
 
   it("says in Nu that the clock follows FastClock, and leaves the time and speed to it", () => {
     const html = renderToStaticMarkup(<NuPage admin now={following} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
