@@ -641,7 +641,7 @@ class Batches:
             row = self._read_card(conn, work, batch, card, lock=True)
             if row["status"] == BatchCardStatus.APPROVED:
                 raise _changed("Fotot är redan godkänt och är ett fordon nu.")
-            if row["reading_id"] is not None:
+            if row["status"] == BatchCardStatus.READING and row["reading_id"] is not None:
                 self.readings.discard(conn, [row["reading_id"]])
             conn.execute("DELETE FROM batch_card WHERE id = %s", (card,))
             conn.execute(
@@ -657,11 +657,17 @@ class Batches:
         with self.db.owner_transaction(work.owner) as conn:
             self._batch(conn, work, batch, lock=True)
             gone = conn.execute(
-                f"DELETE FROM batch_card WHERE batch_id = %s AND {_OPEN} RETURNING reading_id",
+                f"DELETE FROM batch_card WHERE batch_id = %s AND {_OPEN} "
+                "RETURNING reading_id, status",
                 (batch,),
             ).fetchall()
             self.readings.discard(
-                conn, [row["reading_id"] for row in gone if row["reading_id"] is not None]
+                conn,
+                [
+                    row["reading_id"]
+                    for row in gone
+                    if row["status"] == BatchCardStatus.READING and row["reading_id"] is not None
+                ],
             )
             conn.execute(
                 "DELETE FROM batch WHERE id = %s AND NOT EXISTS "
@@ -882,8 +888,8 @@ class Batches:
             "AND reading_id = %s FOR UPDATE",
             (card, result.id),
         ).fetchone()
-        if row is None:  # removed meanwhile
-            return
+        if row is None:
+            raise RuntimeError("Avläsningens kort saknas vid slutbehandlingen.")
         values = VehicleFields.model_validate(
             {**row["fields"], **{name: s.value for name, s in result.suggestions.items()}}
         )
@@ -952,6 +958,8 @@ class Batches:
         with self.db.transaction() as conn:
             conn.execute(
                 "UPDATE batch_card SET status = 'failed', message = %s WHERE id = %s "
-                "AND (status = 'waiting' OR (status = 'reading' AND reading_id = %s))",
+                "AND (status = 'waiting' OR (status = 'reading' AND reading_id = %s "
+                "AND NOT EXISTS (SELECT 1 FROM reading WHERE id = batch_card.reading_id "
+                "AND (accepted IS NOT NULL OR status = 'done'))))",
                 (message, card, reading),
             )
