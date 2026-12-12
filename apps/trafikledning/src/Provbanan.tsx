@@ -85,6 +85,8 @@ export function ProvbananPage({ initial }: ProvbananProps) {
   const [shownSpeed, setShownSpeed] = useState(initial?.state?.clock.speed ?? null);
   const updated = useRef(0);
   const busy = useRef(false);
+  const changes = useRef(0);
+  const clientReads = useRef({ sent: 0, shown: 0 });
   const [, setTick] = useState(0);
 
   const show = useCallback((next: Preview) => {
@@ -93,8 +95,13 @@ export function ProvbananPage({ initial }: ProvbananProps) {
   }, []);
 
   const readClients = useCallback(async () => {
+    const run = clientReads.current;
+    const id = ++run.sent;
     try {
-      setClients(await provbanan.clients());
+      const next = await provbanan.clients();
+      if (run !== clientReads.current || id <= run.shown) return;
+      run.shown = id;
+      setClients(next);
     } catch {
       // The next round tries again.
     }
@@ -105,12 +112,17 @@ export function ProvbananPage({ initial }: ProvbananProps) {
     async (action: () => Promise<Preview>, fresh = false) => {
       if (busy.current) return;
       busy.current = true;
+      changes.current++;
       setNotice("");
       try {
         const next = await action();
-        if (fresh) setClients(null);
+        if (fresh) {
+          // A slow box code must not lock the first clearance or replace a later run's code.
+          clientReads.current = { sent: 0, shown: 0 };
+          setClients(null);
+          void readClients();
+        }
         show(next);
-        if (fresh) await readClients();
       } catch (error) {
         if (error instanceof Problem) setNotice(error.status === 0 ? "Kontakten med Hubben bröts. Ladda om sidan för att läsa läget." : error.message);
       } finally {
@@ -142,7 +154,8 @@ export function ProvbananPage({ initial }: ProvbananProps) {
     if (initial || !running) return;
     const poll = window.setInterval(() => {
       if (busy.current) return;
-      void provbanan.state().then((next) => !busy.current && next && show(next), () => undefined);
+      const before = changes.current;
+      void provbanan.state().then((next) => before === changes.current && next && show(next), () => undefined);
       void readClients();
     }, 2000);
     const clock = window.setInterval(() => setTick((tick) => tick + 1), 1000);
@@ -253,8 +266,8 @@ export function ProvbananPage({ initial }: ProvbananProps) {
               . Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.
             </p>
             <p>
-              <a id="box-link" href={clients ? `/provbanan/box#kod=${clients.code}` : "/provbanan/box"} target="_blank" rel="noopener">
-                Öppna en box →
+              <a id="box-link" title="Öppnas i ny flik" href={clients ? `/provbanan/box#kod=${clients.code}` : "/provbanan/box"} target="_blank" rel="noopener">
+                Öppna en box
               </a>
             </p>
             <ul id="clients" className="lista">
