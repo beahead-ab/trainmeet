@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock, call
 from uuid import uuid4
 
 import paho.mqtt.client as mqtt
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 from paho.mqtt.enums import CallbackAPIVersion
 
 from contracts.terminal import MAX_PAYLOAD_BYTES, SESSION_IDLE_SECONDS, Ack, DisplaySize, Frame
+from drift.store import MissingRun
 from hub import tmbox_mqtt
 from hub.app import create_app
 from hub.build_info import BuildInfo
@@ -501,6 +503,40 @@ def test_the_boxes_find_the_hub_with_dns_sd() -> None:
     command_line = tmbox_mqtt.Announce("hub-abc123", 1883, 80).command()
     assert command_line[:4] == ["avahi-publish-service", "TrainMeet TMBox", "_tmbox._tcp", "1883"]
     assert {"protocol=2", "server_id=hub-abc123", "http=80"} <= set(command_line)
+
+
+def test_only_a_started_meet_is_announced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRAINMEET_MQTT_HOST", "127.0.0.1")
+    monkeypatch.setenv("TRAINMEET_TMBOX_ANNOUNCE", "1")
+    running = Mock()
+    running.store.current.side_effect = [MissingRun(), "A", "A", "B", MissingRun(), "C"]
+    service = Mock()
+    monkeypatch.setattr(tmbox_mqtt, "Announce", lambda *_: service)
+    monkeypatch.setattr(tmbox_mqtt, "Bridge", lambda *args, **kwargs: Mock())
+    boxes = tmbox_mqtt.from_environment(running, lambda: "hub-x")
+    assert boxes is not None and boxes.announce is not None
+    boxes.announce.refresh()
+    assert not service.mock_calls
+    for _ in range(3):
+        boxes.announce.refresh()
+    assert service.mock_calls == [call.start()]
+    boxes.announce.refresh()
+    assert service.mock_calls == [call.start(), call.stop()]
+    restarted = tmbox_mqtt.from_environment(running, lambda: "hub-x")
+    assert restarted is not None and restarted.announce is not None
+    restarted.announce.refresh()
+    assert service.mock_calls == [call.start(), call.stop(), call.start()]
+    monkeypatch.setenv("TRAINMEET_TMBOX_ANNOUNCE", "0")
+    disabled = tmbox_mqtt.from_environment(running, lambda: "hub-x")
+    assert disabled is not None and disabled.announce is None
+
+
+def test_missing_avahi_leaves_no_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+    service = tmbox_mqtt.Announce("hub-x")
+    service.start()
+    service.stop()
+    assert service._process is None
 
 
 def test_no_physical_boxes_without_a_broker(monkeypatch: pytest.MonkeyPatch) -> None:
