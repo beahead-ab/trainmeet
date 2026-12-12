@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+// #481. Serve the built app locally when not using ID's own CI image. No real account.
+const server = process.env.PROV_ADRESS ? null : await preview({
+  root: fileURLToPath(new URL("..", import.meta.url)), configFile: false, preview: { host: "127.0.0.1", port: 0 },
+});
+const origin = new URL(process.env.PROV_ADRESS ?? server.resolvedUrls.local[0]);
+assert.ok(["localhost", "127.0.0.1"].includes(origin.hostname));
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "sv-SE" });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const kim = { id: "33333333-3333-4333-8333-333333333333", name: "Kim Ek", email: "kim@example.org", initials: "KE" };
+  const club = id => ({ id, name: id === A ? "Klubb A" : "Klubb B", role: "admin" });
+  const reply = (path, method) => {
+    const [resource, id] = path.split("/");
+    const letter = id === A ? "A" : "B";
+    switch (resource) {
+      case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false };
+      case "clubs":
+        if (method === "POST") return club(A);
+        return id ? { club: club(id), invitations: [], members: [], meets: [] } : [];
+      case "fleets": return { title: "Ägare " + letter, owner: { kind: "fleet", id }, invitations: [], grants: [] };
+      case "meets": return {
+        meet: { id, name: "Träff " + letter, club: A, club_name: "MJK", starts_on: "2026-11-13", ends_on: "2026-11-15", roles: [] },
+        grants: [], members: [], may_give: [], may_change: false, may_remove: false,
+      };
+      default: errors.push(path); return {};
+    }
+  };
+  const requests = [];
+  let pending;
+  await page.route("**/api/id/1/**", async route => {
+    const path = new URL(route.request().url()).pathname.slice("/api/id/1/".length);
+    const method = route.request().method();
+    const key = method + " " + path;
+    requests.push(key);
+    if (pending?.key === key) {
+      const current = pending;
+      pending = undefined;
+      current.arrived.resolve();
+      const status = await current.answer.promise;
+      await route.fulfill({ status, json: status === 200 ? reply(path, method) : { message: "Provfel" } });
+    } else await route.fulfill({ json: reply(path, method) });
+  });
+  const hold = key => {
+    const arrived = Promise.withResolvers(), answer = Promise.withResolvers();
+    pending = { key, arrived, answer };
+    return {
+      arrived: arrived.promise,
+      async release(status) {
+        const finished = page.waitForEvent("requestfinished", req =>
+          req.method() + " " + new URL(req.url()).pathname.slice("/api/id/1/".length) === key);
+        answer.resolve(status);
+        await finished;
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      },
+    };
+  };
+  const visit = path => page.evaluate(path => {
+    history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+  const shown = name => page.locator("main").getByText(name, { exact: true }).waitFor();
+  await page.goto(new URL("/klubbar", origin).href);
+  await page.locator("#klubbnamn").waitFor();
+  for (const [path, resource, label] of [["klubbar", "clubs", "Klubb"], ["traffar", "meets", "Träff"], ["vagnparker", "fleets", "Ägare"]]) {
+    const first = "/" + path + "/" + A, second = "/" + path + "/" + B;
+    for (const status of [200, 401, 404, 503]) {
+      const older = hold("GET " + resource + "/" + A);
+      await visit(first);
+      await older.arrived;
+      if (status !== 200) assert.equal(await page.locator("main").getByText(label + " B").count(), 0);
+      await visit(second);
+      await shown(label + " B");
+      await older.release(status);
+      assert.equal(new URL(page.url()).pathname, second);
+      assert.ok(await page.locator("main").getByText(label + " B", { exact: true }).isVisible(), resource + " after " + status);
+    }
+    console.log(label, "A → B, sena 200, 401, 404 och 503");
+  }
+  // Coming back to A must not revive the first A's session error.
+  const firstVisit = hold("GET clubs/" + A);
+  await visit("/klubbar/" + A);
+  await firstVisit.arrived;
+  await visit("/klubbar/" + B);
+  await shown("Klubb B");
+  await visit("/klubbar/" + A);
+  await shown("Klubb A");
+  await firstVisit.release(401);
+  assert.ok(await page.getByRole("heading", { name: "Klubb A" }).isVisible());
+
+  for (const next of ["sidbyte", "utloggning", "stanna"]) {
+    await page.goto(new URL("/klubbar", origin).href);
+    const save = hold("POST clubs");
+    await page.locator("#klubbnamn").fill("Klubb A");
+    await page.locator("#klubbnamn").press("Enter");
+    await save.arrived;
+    if (next === "sidbyte") {
+      await visit("/klubbar/" + B);
+      await shown("Klubb B");
+    } else if (next === "utloggning") {
+      await page.getByRole("button", { name: "Kontomenyn, Kim Ek" }).click();
+      await page.getByRole("button", { name: "Logga ut" }).click();
+      await page.locator(".id-inloggning").waitFor();
+    }
+    const before = requests.length;
+    await save.release(200);
+    if (next === "stanna") {
+      await shown("Klubb A");
+      assert.deepEqual(requests.slice(before), ["GET clubs/" + A]);
+    } else {
+      assert.deepEqual(requests.slice(before), []);
+      assert.equal(new URL(page.url()).pathname, next === "sidbyte" ? "/klubbar/" + B : "/klubbar");
+    }
+  }
+  const expired = hold("GET clubs/" + B);
+  await visit("/klubbar/" + B);
+  await expired.arrived;
+  await expired.release(401);
+  await page.locator(".id-inloggning").waitFor();
+  assert.deepEqual(errors, []);
+  console.log("Skapa klubb, sidbyte, utloggning och aktuell 401");
+} finally {
+  await browser.close();
+  await server?.close();
+}

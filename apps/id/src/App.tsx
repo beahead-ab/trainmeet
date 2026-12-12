@@ -122,6 +122,7 @@ export type Actions = {
 
 export type ShellProps = {
   route: Route;
+  visit?: number;
   language: Language;
   host: string;
   session: Session | null;
@@ -206,7 +207,7 @@ export function Shell(props: ShellProps) {
             {t("offline")}
           </p>
         ) : session === null ? null : account ? (
-          <Content {...props} t={t} />
+          <Content key={props.visit} {...props} t={t} />
         ) : (
           <LoginCard t={t} language={language} route={route} search={props.search ?? ""} path={props.path ?? "/"} />
         )}
@@ -289,9 +290,9 @@ function Content(props: ShellProps & { t: T }) {
         </div>
       );
     case "club":
-      return data.club ? <ClubView t={t} page={data.club} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
+      return data.club && data.club.club.id === route.id ? <ClubView t={t} page={data.club} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
     case "fleet":
-      return data.fleet ? <FleetView t={t} page={data.fleet} actions={actions} language={language} /> : null;
+      return data.fleet && data.fleet.owner.id === route.id ? <FleetView t={t} page={data.fleet} actions={actions} language={language} /> : null;
     case "meets":
       return (
         <div className="id-raster">
@@ -305,7 +306,7 @@ function Content(props: ShellProps & { t: T }) {
         </div>
       );
     case "meet":
-      return data.meet ? <MeetView t={t} page={data.meet} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
+      return data.meet && data.meet.meet.id === route.id ? <MeetView t={t} page={data.meet} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
     case "tokens":
       return (
         <TokensCard
@@ -1259,84 +1260,99 @@ function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; acti
   );
 }
 
+async function readPage(route: Route): Promise<Data> {
+  switch (route.page) {
+    case "account":
+    case "invitations": {
+      const [clubs, invitations, tokens] = await Promise.all([api.clubs(), api.invitations(), api.tokens()]);
+      return { clubs, invitations, tokens };
+    }
+    case "owner": {
+      const [owner, reviewers] = await Promise.all([api.owner(), api.reviewers()]);
+      return { owner, reviewers };
+    }
+    case "tokens": {
+      const [tokens, shop, clubs] = await Promise.all([api.tokens(), api.shop(), api.clubs()]);
+      return { tokens, shop, clubs };
+    }
+    case "clubs":
+      return { clubs: await api.clubs() };
+    case "club":
+      return { club: await api.club(route.id ?? "") };
+    case "fleet":
+      return { fleet: await api.fleet(route.id ?? "") };
+    case "meets":
+      return { meets: await api.meets() };
+    case "meet":
+      return { meet: await api.meet(route.id ?? "") };
+    case "remove":
+      return { removal: await api.removalPlan() };
+    case "help": {
+      const version = await api.version().catch(() => null);
+      return { version: version?.commit?.slice(0, 7) ?? undefined };
+    }
+    default:
+      return {};
+  }
+}
+
 /** The web app: reads the session, follows the address and fetches what the page shows. */
 export function App({ initialLanguage }: { initialLanguage: Language }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
-  const [route, setRoute] = useState<Route>(() => routeFor(window.location.pathname));
+  const [{ route, visit }, setView] = useState(() => ({ route: routeFor(window.location.pathname), visit: 0 }));
   const [session, setSession] = useState<Session | null>(null);
   const [offline, setOffline] = useState(false);
   const [data, setData] = useState<Data>({});
   const moved = useRef(false);
+  const currentVisit = useRef(0);
+  const latestRead = useRef(0);
   const t: T = (key, vars) => text(language, key, vars);
+
+  // Invalidate pending work immediately, even before React commits the next view.
+  // An A → B → A round trip is a new visit, as is ending the session on A.
+  const open = useCallback((next: Route) => {
+    setView({ route: next, visit: ++currentVisit.current });
+    setData({});
+    setOffline(false);
+  }, []);
 
   const navigate = useCallback((href: string) => {
     window.history.pushState(null, "", href);
     moved.current = true;
-    setRoute(routeFor(href));
-  }, []);
+    open(routeFor(href));
+  }, [open]);
 
   useEffect(() => {
-    const onPop = () => setRoute(routeFor(window.location.pathname));
+    const onPop = () => open(routeFor(window.location.pathname));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [open]);
 
   useEffect(() => {
-    api.session().then(setSession, () => setOffline(true));
+    let active = true;
+    api.session().then(
+      (initial) => { if (active) setSession(initial); },
+      () => { if (active) setOffline(true); },
+    );
+    return () => { active = false; };
   }, []);
 
   const load = useCallback(async () => {
-    if (!session?.account) return;
+    if (!session?.account || currentVisit.current !== visit) return;
+    const read = ++latestRead.current;
+    const current = () => currentVisit.current === visit && latestRead.current === read;
     try {
-      switch (route.page) {
-        case "account":
-        case "invitations": {
-          const [clubs, invitations, tokens] = await Promise.all([api.clubs(), api.invitations(), api.tokens()]);
-          setData({ clubs, invitations, tokens });
-          break;
-        }
-        case "owner": {
-          const [owner, reviewers] = await Promise.all([api.owner(), api.reviewers()]);
-          setData({ owner, reviewers });
-          break;
-        }
-        case "tokens": {
-          const [tokens, shop, clubs] = await Promise.all([api.tokens(), api.shop(), api.clubs()]);
-          setData({ tokens, shop, clubs });
-          break;
-        }
-        case "clubs":
-          setData({ clubs: await api.clubs() });
-          break;
-        case "club":
-          setData({ club: await api.club(route.id ?? "") });
-          break;
-        case "fleet":
-          setData({ fleet: await api.fleet(route.id ?? "") });
-          break;
-        case "meets":
-          setData({ meets: await api.meets() });
-          break;
-        case "meet":
-          setData({ meet: await api.meet(route.id ?? "") });
-          break;
-        case "remove":
-          setData({ removal: await api.removalPlan() });
-          break;
-        case "help": {
-          const version = await api.version().catch(() => null);
-          setData({ version: version?.commit?.slice(0, 7) ?? undefined });
-          break;
-        }
-        default:
-          setData({});
-      }
+      const result = await readPage(route);
+      if (current()) setData(result);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) setRoute({ page: "missing" });
-      else if (error instanceof ApiError && error.status === 401) setSession({ account: null, logout_url: null, owner: false });
-      else setOffline(true);
+      if (!current()) return;
+      if (error instanceof ApiError && error.status === 404) open({ page: "missing" });
+      else if (error instanceof ApiError && error.status === 401) {
+        open(route);
+        setSession({ account: null, logout_url: null, owner: false });
+      } else setOffline(true);
     }
-  }, [route, session]);
+  }, [route, session, visit, open]);
 
   useEffect(() => {
     void load();
@@ -1352,20 +1368,23 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   }, [route]);
 
   /** Do something, then fetch the page again. Null when it went well, otherwise what ID said. */
-  const act = (work: () => Promise<unknown>, after?: (result: unknown) => void) => async (): Promise<string | null> => {
+  const act = <R,>(work: () => Promise<R>, after?: (result: R) => void, refresh = true) => async (): Promise<string | null> => {
+    if (visit !== currentVisit.current) return null;
     try {
       const result = await work();
+      if (visit !== currentVisit.current) return null;
       after?.(result);
-      await load();
+      if (refresh) await load();
       return null;
     } catch (error) {
+      if (visit !== currentVisit.current) return null;
       if (error instanceof ApiError) return error.problem ?? t(`problem_${error.code ?? "conflict"}` as TextKey);
       return t("offline");
     }
   };
 
   const actions: Actions = {
-    createClub: (name) => act(() => api.createClub(name), (club) => navigate(clubPath((club as Club).id)))(),
+    createClub: (name) => act(() => api.createClub(name), (club) => navigate(clubPath(club.id)))(),
     invite: (club, email) => act(() => api.inviteToClub(club, email))(),
     removeMember: (club, person) =>
       act(
@@ -1376,7 +1395,7 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
     answer: (invitation, accept) => act(() => api.answer(invitation, accept))(),
     shareFleet: (owner, email, role) => act(() => api.inviteToFleet(owner, email, role))(),
     stopSharing: (grant) => act(() => api.removeGrant(grant))(),
-    createMeet: (club, meet) => act(() => api.createMeet(club, meet), (made) => navigate(meetPath((made as Meet).id)))(),
+    createMeet: (club, meet) => act(() => api.createMeet(club, meet), (made) => navigate(meetPath(made.id)))(),
     changeMeet: (meet, change) => act(() => api.changeMeet(meet, change))(),
     removeMeet: (meet, club) => act(() => api.removeMeet(meet), () => navigate(clubPath(club)))(),
     giveRole: (meet, person, role) => act(() => api.giveAtMeet(meet, person, role))(),
@@ -1388,30 +1407,13 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
     changeOwner: (settings) => act(() => api.changeOwner(settings))(),
     giveReviewer: (email) => act(() => api.giveReviewer(email))(),
     takeReviewer: (person) => act(() => api.takeReviewer(person))(),
-    buy: async (purchase) => {
-      try {
-        const checkout = await api.buy(purchase);
-        window.location.assign(checkout.url);
-        return null;
-      } catch (error) {
-        if (error instanceof ApiError) return error.problem ?? t(`problem_${error.code ?? "conflict"}` as TextKey);
-        return t("offline");
-      }
-    },
-    removeAccount: async () => {
-      try {
-        await api.removeAccount();
-        window.location.assign("/?borttaget=1");
-        return null;
-      } catch (error) {
-        if (error instanceof ApiError) return error.problem ?? t(`problem_${error.code ?? "conflict"}` as TextKey);
-        return t("offline");
-      }
-    },
+    buy: (purchase) => act(() => api.buy(purchase), (checkout) => window.location.assign(checkout.url), false)(),
+    removeAccount: act(api.removeAccount, () => window.location.assign("/?borttaget=1"), false),
   };
 
   return (
     <Shell
+      visit={visit}
       route={route}
       language={language}
       host={window.location.host}
@@ -1428,6 +1430,8 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
         storeLanguage(next);
       }}
       onLogOut={() => {
+        open(route);
+        setSession(null);
         api.logOut().then((after) => {
           if (after.logout_url) window.location.assign(after.logout_url);
           else setSession(after);
