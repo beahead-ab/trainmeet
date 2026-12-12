@@ -139,3 +139,24 @@ def test_back_to_drifts_clock_keeps_the_time_and_stops(h: Hub) -> None:
     assert (seen.clock.time, seen.clock.running, seen.external_clock) == ("09:15", False, None)
     started = h.client.post(API + "/clock", json={"action": "start"})
     assert drift.DriftEvent.model_validate(started.json()).kind == drift.EventKind.CLOCK_STARTED
+
+
+def test_fastclock_recovers_with_the_current_session_or_weekday(h: Hub) -> None:
+    h.fc.reply = provider_status(time="09:15", weekday="NoDay", session=1)
+    assert h.save(**TEST).status_code == 200
+    for weekday, session, expected in [
+        ("NoDay", 2, ("", 2)),
+        ("Sunday", 0, ("sun", None)),
+        ("NoDay", 0, ("", None)),
+    ]:
+        h.fc.reply = FastClockError("Avbrott")
+        offline = h.round().external_clock
+        assert offline is not None and not offline.available
+        assert offline.weekday is None and offline.session is None
+        h.fc.reply = provider_status(time="09:15", weekday=weekday, session=session)
+        seen = h.round(120)
+        clock = seen.external_clock
+        assert clock is not None and clock.available
+        assert (clock.weekday or "", clock.session) == expected
+        assert seen.clock.time == "09:15" and seen.traffic_day == "mon"
+    assert all(action == "time" for action, _ in h.fc.calls)

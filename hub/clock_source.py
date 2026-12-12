@@ -103,6 +103,7 @@ class ClockSource:
             message=status.message,
             completed=status.completed,
             weekday=Weekday(status.weekday) if status.weekday else None,
+            session=status.session,
         )
 
     def control(self, action: events.ClockAction) -> bool:
