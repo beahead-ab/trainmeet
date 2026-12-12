@@ -1,5 +1,6 @@
+import { useOneTimeCode } from "./useOneTimeCode";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, Problem, type DriverAlarm, type DriverOverview, type DriverRow, type DriverSettings, type Joining, type Now, type OneTimeCodeAnswer, type PaperRow, type PaperService, type ServiceOffer, type ServiceRef } from "./api";
+import { api, Problem, type DriverAlarm, type DriverOverview, type DriverRow, type DriverSettings, type Joining, type Now, type PaperRow, type PaperService, type ServiceOffer, type ServiceRef } from "./api";
 import { languageOf, type Language } from "./Deltagare";
 import { placeName } from "./drift";
 
@@ -47,6 +48,8 @@ export const TEXT = {
     letIn: "Släpp in en lokledare",
     letInNote: "Lokledaren ser förarna och delar ut tjänster, men styr ingen trafik. Koden gäller en gång i 15 minuter.",
     give: "Ge en kod",
+    leadRole: "Lokledare",
+    codeFailed: "Det gick inte att ge en kod. Försök igen.",
     who: "Vem, om du vill",
     given: (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`,
     lead: "Du är lokledare: du ser förarna och delar ut tjänster.",
@@ -124,6 +127,8 @@ export const TEXT = {
     letIn: "Let in a loco lead",
     letInNote: "The loco lead sees the drivers and hands out services, but runs no traffic. The code holds once for 15 minutes.",
     give: "Give a code",
+    leadRole: "Loco lead",
+    codeFailed: "Could not issue a code. Try again.",
     who: "Who, if you like",
     given: (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`,
     lead: "You are loco lead: you see the drivers and hand out services.",
@@ -586,28 +591,29 @@ function Paper({ paper, text, decides, onApprove, onReject, onHandOut }: { paper
 }
 
 function LetInLead({ text, onMessage }: { text: Text; onMessage: (error: unknown) => void }) {
-  const [name, setName] = useState("");
-  const [given, setGiven] = useState<OneTimeCodeAnswer | null>(null);
+  const { name, setName, given, busy, give, dismiss } = useOneTimeCode(api.locoLeadCode, () => onMessage(text.codeFailed));
   return (
     <section id="slapp-in-lokledare" className="kort" aria-labelledby="lokledare-rubrik">
       <h2 id="lokledare-rubrik">{text.letIn}</h2>
       <p className="liten">{text.letInNote}</p>
       {given ? (
-        <p className="koden tm-mono" aria-live="polite">
-          {text.given(given.code)}
-        </p>
+        <div className="engangskod" aria-live="polite">
+          <p style={{ overflowWrap: "anywhere" }}>{text.leadRole}{name && <> · <bdi>{name}</bdi></>}</p>
+          <p className="koden tm-mono">{text.given(given.code)}</p>
+          <button type="button" className="tm-knapp" onClick={dismiss}>{text.done}</button>
+        </div>
       ) : (
         <form
           className="formular rad"
           onSubmit={(event) => {
             event.preventDefault();
-            void api.locoLeadCode(name).then(setGiven, onMessage);
+            void give();
           }}
         >
           <label>
-            {text.who} <input maxLength={40} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
+            {text.who} <input disabled={busy} maxLength={40} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <button type="submit" className="tm-knapp primar">
+          <button type="submit" disabled={busy} className="tm-knapp primar">
             {text.give}
           </button>
         </form>

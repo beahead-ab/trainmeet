@@ -5,7 +5,8 @@ import "@trainmeet/design/design.css";
 import "@trainmeet/hubben/hubben.css";
 import "../src/trafikledning.css";
 import { ForarePage } from "../src/Forare";
-import { api, Problem } from "../src/api";
+import { KlienterPage } from "../src/Klienter";
+import { api, hub, Problem } from "../src/api";
 
 const root = createRoot(document.getElementById("root"));
 const offer = (number, from, to, start, driver_name) => ({
@@ -36,7 +37,28 @@ window.answer = (name, taken = false, lead = false) => {
     may_hand_out: true, may_set: !lead, names_shown: true,
   });
 };
-window.meet = (id, loggedIn = true) => root.render(
-  <ForarePage loggedIn={loggedIn} now={{ meet_id: id, version: 1, places: [], clock: { time: "05:26" } }} language="sv" navigate={() => {}} />
-);
+window.meet = (id, loggedIn = true, language = "sv") => {
+  document.getElementById("root").className = "drift";
+  root.render(
+    <ForarePage loggedIn={loggedIn} now={{ meet_id: id, version: 1, places: [], clock: { time: "05:26" } }} language={language} onMessage={message} navigate={() => {}} />
+  );
+};
+function message(text) { window.notice = text; }
+const requests = [];
+api.locoLeadCode = hub.giveCode = () => new Promise((resolve, reject) => requests.push({ resolve, reject }));
+window.issued = () => requests.length;
+window.complete = (seconds) => {
+  const request = requests.shift();
+  if (seconds === null) request.reject(new Problem("Private detail", 403));
+  else request.resolve({ code: "••••••", expires: new Date(Date.now() + seconds * 1000).toISOString() });
+};
+window.dispatcher = (id) => {
+  document.getElementById("root").className = "klientsida";
+  root.render(<KlienterPage key={id} admin clients={[]} now={{
+    meet_id: id, places: [{ place: "cda", name: "Charlottendal" }],
+  }} letIn={[
+    { person: "a", name: "Jon Eriksson", role: "loco_lead", since: "2026-01-01T04:58:00Z" },
+    { person: "b", name: "Maja Lund", role: "dispatcher", since: "2026-01-01T05:10:00Z" },
+  ]} onMessage={message} />);
+};
 window.meet("A");

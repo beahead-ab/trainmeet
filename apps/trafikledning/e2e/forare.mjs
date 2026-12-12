@@ -10,7 +10,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [1920, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1245 } });
+    const page = await browser.newPage({ hasTouch: width === 390, viewport: { width, height: width === 390 ? 844 : 1245 } });
     await page.route("**/api/drift/1/drivers/connect.svg", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/forare.html");
     const pending = () => page.waitForFunction(() => window.pendingReads() === 1);
@@ -50,6 +50,68 @@ try {
     await page.getByText("Lokledare", { exact: true }).first().waitFor();
     assert.ok(await page.locator("input[name=reality]").isDisabled());
     assert.equal(await page.locator("#slapp-in-lokledare").count(), 0);
+    // Only mock codes. Screenshots use six bullet characters, never a code.
+    await page.clock.setFixedTime(new Date("2026-01-01T10:00:00Z"));
+    for (const role of ["dispatcher", "sv", "en"]) {
+      const open = async (id) => {
+        if (role === "dispatcher") await page.evaluate((id) => window.dispatcher(id), id);
+        else {
+          await page.evaluate(([id, language]) => window.meet(id, true, language), [id, role]);
+          await page.waitForFunction(() => window.pendingReads() > 0);
+          await page.evaluate(() => { while (window.pendingReads()) window.answer("Prov"); });
+        }
+      };
+      const section = page.locator(role === "dispatcher" ? "#slapp-in" : "#slapp-in-lokledare");
+      const button = section.locator("button[type=submit]");
+      const code = section.locator(".koden");
+      const complete = (seconds) => page.evaluate((s) => window.complete(s), seconds);
+      await open(role);
+      await button.waitFor();
+      await section.locator("input").fill("Sara Holm");
+      await section.locator("input").press("Enter");
+      await section.locator("form").evaluate((form) => form.requestSubmit());
+      assert.equal(await page.evaluate(() => window.issued()), 1);
+      assert.ok(await button.isDisabled());
+      await page.evaluate(() => { window.notice = ""; });
+      await complete(null);
+      await page.waitForFunction(() => !!window.notice);
+      assert.ok(!((await page.evaluate(() => window.notice)).includes("Private detail")));
+      if (width === 390) await button.tap();
+      else await button.click();
+      await complete(-1);
+      await section.locator("button[type=submit]:enabled").waitFor();
+      assert.equal(await code.count(), 0);
+      await button.click();
+      await complete(840);
+      await code.waitFor();
+      assert.equal(await section.locator("bdi").innerText(), "Sara Holm");
+      if (role === "dispatcher" && process.env.PROV_BILDER) {
+        await page.screenshot({ path: join(process.env.PROV_BILDER, "slapp-in-" + width + ".png"), fullPage: true });
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await section.getByText(role === "en" ? "Done" : "Klar", { exact: true }).click();
+      assert.equal(await section.locator("input").inputValue(), "");
+      await section.locator("input").fill("L".repeat(40));
+      await button.click();
+      await complete(900);
+      await code.waitFor();
+      assert.equal(await section.locator("bdi").innerText(), "L".repeat(40));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      const start = await page.evaluate(() => Date.now());
+      await page.clock.setFixedTime(new Date(start + 899000));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      assert.ok(await code.isVisible());
+      await page.clock.setFixedTime(new Date(start + 900000));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await button.waitFor();
+      assert.equal(await code.count(), 0);
+      await button.click();
+      await open(role + "-next");
+      await section.locator("button[type=submit]:enabled").waitFor();
+      await complete(900);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert.equal(await code.count(), 0);
+    }
     await page.close();
   }
 } finally {
