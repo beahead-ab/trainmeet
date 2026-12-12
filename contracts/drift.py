@@ -1574,6 +1574,9 @@ class Now(Contract):
         default=None,
         description="Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
     )
+    withdrawn_switch: int | None = Field(
+        default=None, ge=1, description="Väntande byte avbröts när målversionen drogs tillbaka."
+    )
     withdrawn: bool = Field(
         default=False, description="Versionen som körs är tillbakadragen i Planering (H68)."
     )

@@ -318,6 +318,9 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
     if (data["small"]) return `Version ${data["version"]} togs direkt: små rättelser av tider och spår`;
     return `Version ${data["version"]} körs nu` + (data["forced"] ? ", tvingad igenom" : "");
   }
+  if (event.kind === "version.called_off" && typeof data["withdrawn_version"] === "number") {
+    return `Bytet till version ${data["withdrawn_version"]} avbröts när Planeringen drog tillbaka den`;
+  }
   if (event.kind === "version.waiting" && typeof data["version"] === "number") return `Byte till version ${data["version"]} väntar på tåg som är ute`;
   if (event.kind === "change.applied") return "Driftändringen gäller nu" + (data["forced"] ? ", tvingad igenom" : "");
   const forward = data["forward"] ? ", flyttat fram" : "";
