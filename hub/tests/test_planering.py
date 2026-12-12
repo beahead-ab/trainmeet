@@ -306,6 +306,42 @@ def test_planners_old_and_current_file_publish_the_same_version(tmp_path: Path) 
         assert getattr(new.now, field) == getattr(old.now, field), field
 
 
+@pytest.mark.parametrize("change", ["samma", "saknas", "lista"])
+def test_a_plan_with_unclear_stations_leaves_the_draft_as_it_was(
+    hub: TestClient, change: str
+) -> None:
+    """#358: a Planner file whose stations cannot be told apart (two with the same id, one
+    without, one with a list for id) is refused in Lägg till underlag with the station's row and
+    nothing from the file, and the draft already applied stands as it was, with its sources."""
+    created = hub.post(
+        API + "/meets",
+        json={"name": "Planners provbana", "first_date": "2027-03-12", "last_date": "2027-03-14"},
+    )
+    assert created.status_code == 201, created.text
+    good = (FIXTURE / "planner" / "planner-1.10.0.json").read_bytes()
+    first = planning.ImportPreview.model_validate(
+        upload(hub, good, "Provbanan.json", meet=PROVBANA).json()
+    )
+    meet = f"{API}/meets/{PROVBANA}"
+    assert hub.post(f"{meet}/sources/{first.source.id}/apply").status_code == 200
+    before = hub.get(meet).json()
+    plan = json.loads(good)
+    stations = plan["plan"]["timetable"]["layout"]["operationLocations"]
+    if change == "samma":
+        stations[1]["id"] = stations[0]["id"]
+    elif change == "saknas":
+        del stations[1]["id"]
+    else:
+        stations[1]["id"] = []
+    refused = upload(hub, json.dumps(plan).encode(), "Rättad.json", meet=PROVBANA)
+    assert refused.status_code == 422, refused.text
+    detail = refused.json()["detail"]
+    assert detail.startswith("Driftplats 2 ")
+    assert stations[1]["name"] not in detail and stations[0]["name"] not in detail
+    assert hub.get(meet).json() == before
+    assert [s.id for s in planning.Draft.model_validate(before).sources] == [first.source.id]
+
+
 def test_a_parking_track_from_planner_keeps_its_trains_in_drift(tmp_path: Path) -> None:
     """Planner 1.10.0 marks Sörvik's track 3, where trains already stop, as a parking track
     (Uppställningsspår?, parkering-1.10.0.json). In the version Drift runs the track keeps its
