@@ -230,12 +230,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void refresh();
-    const asking = window.setInterval(() => void refresh(), 2000);
+    let stopped = false;
+    let asking = 0;
+    const ask = async () => {
+      await refresh();
+      if (!stopped) asking = window.setTimeout(() => void ask(), 2000);
+    };
+    void ask();
     const ticking = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
+      stopped = true;
       refreshGenerations.current.cancel();
-      window.clearInterval(asking);
+      window.clearTimeout(asking);
       window.clearInterval(ticking);
     };
   }, [refresh]);
