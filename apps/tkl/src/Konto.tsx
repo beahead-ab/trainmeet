@@ -8,7 +8,7 @@
 // TKLMOLN-09). Nothing the owner needs lives only in the working copy.
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type CloudStation, type CloudStations, type Saved, type State } from "./api";
-import { FirstStartRemote } from "./Fjarr";
+import { FirstStartRemote } from "./Fjarr.tsx";
 import { shortId } from "./Forsta";
 import "./konto.css";
 

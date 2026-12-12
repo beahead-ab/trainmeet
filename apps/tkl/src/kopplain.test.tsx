@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { handlers, KopplaInView, type Handlers } from "./KopplaIn";
+import { handlers, KopplaInView, type Handlers } from "./KopplaIn.tsx";
 import { addressText, changeOf, connectAsk, counts, editOf, learnLabel, where, type Calls, type KopplaIn, type KopplaObject, type Listen, type Port } from "./kopplain";
 
 // Studio › Koppla in (#85) on the made-up Provby, as TKL's server sends it: switches 1 and 2 at

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Panel, Route, TrackPlan } from "./api";
-import { ChecksView, PanelView, RoutesView, TrackPlanView } from "./Sparplan";
+import { ChecksView, PanelView, RoutesView, TrackPlanView } from "./Sparplan.tsx";
 import { readModelFile, routeLines, routesByKind, viewBox } from "./sparplan";
 
 // A made-up station on the grid: a line, a switch and a siding below, as TKL's server sends it.

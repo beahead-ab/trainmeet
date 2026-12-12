@@ -23,15 +23,15 @@ import { BusBanner } from "./buss";
 import { kopplaIn, type Loconet } from "./kopplain";
 import { DriftformBar, Stationsrad } from "./Fjarrstyrning";
 import { arrowsOf, controlled, specsOf } from "./fjarrstation";
-import { Foto, FotoGreyed } from "./Foto";
+import { Foto, FotoGreyed } from "./Foto.tsx";
 import { hasRealForm } from "./foto";
 import type { Happening } from "./handelser";
 import { trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
 import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
 import { Klarering, Questions, Stallverket, type Send } from "./Stallverket";
-import { DeckPanel } from "./Deck";
-import { PartBox, PartPlaces } from "./Delar";
+import { DeckPanel } from "./Deck.tsx";
+import { PartBox, PartPlaces } from "./Delar.tsx";
 import { attention, rings } from "./delar";
 import { readDeck, saveDeck } from "./deck";
 import {

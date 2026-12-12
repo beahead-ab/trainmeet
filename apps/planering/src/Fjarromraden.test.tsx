@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft } from "./api";
 import { Karta } from "./Bana";
-import { DataPage } from "./Data";
+import { DataPage } from "./Data.tsx";
 import { areaChange, areaId, areaPlaces, remoteFrom, type Package } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
 

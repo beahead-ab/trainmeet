@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "../../../contracts/tkl";
 import { api, call, Problem, TKL, type Connection, type Route, type TrackPlan } from "./api";
 import "./prova.css";
-import { PanelView } from "./Sparplan";
+import { PanelView } from "./Sparplan.tsx";
 
 type Schemas = components["schemas"];
 export type ProvaData = Schemas["trainmeet.tkl-1.prova"];
