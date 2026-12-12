@@ -43,12 +43,22 @@ export const newer = (versions: PlanVersion[] | null, running: number) => (versi
 
 /** The version that runs is withdrawn in Planering: the meet goes on, with a warning (H68). */
 export function Tillbakadragen({ now }: { now: Now }) {
-  if (!now.withdrawn) return null;
+  if (!now.withdrawn && !now.withdrawn_switch) return null;
   return (
-    <section id="withdrawn" className="kort varning" role="status" aria-labelledby="withdrawn-title">
-      <h2 id="withdrawn-title">{`Version ${now.version} är tillbakadragen`}</h2>
-      <p>Planeringen har dragit tillbaka versionen som körs. Träffen fortsätter på den, men den kan inte startas igen. Byt till en nyare version när det passar.</p>
-    </section>
+    <>
+      {now.withdrawn_switch && (
+        <section id="withdrawn-switch" className="kort varning" role="status" aria-labelledby="withdrawn-switch-title">
+          <h2 id="withdrawn-switch-title">{`Bytet till version ${now.withdrawn_switch} avbröts`}</h2>
+          <p>{`Planeringen drog tillbaka versionen medan bytet väntade. Träffen fortsätter på version ${now.version}.`}</p>
+        </section>
+      )}
+      {now.withdrawn && (
+        <section id="withdrawn" className="kort varning" role="status" aria-labelledby="withdrawn-title">
+          <h2 id="withdrawn-title">{`Version ${now.version} är tillbakadragen`}</h2>
+          <p>Planeringen har dragit tillbaka versionen som körs. Träffen fortsätter på den, men den kan inte startas igen. Byt till en nyare version när det passar.</p>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -89,6 +99,15 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
   const waiting = now.switch;
   const next = newer(versions, now.version ?? 1).at(-1);
   if (now.meet_id === "provbanan" && !waiting) return null;
+  if (waiting && versions?.some((v) => v.number === waiting.version && v.withdrawn)) {
+    return (
+      <section id="switch" className="kort varning" aria-labelledby="switch-title">
+        <h2 id="switch-title">{`Version ${waiting.version} är tillbakadragen`}</h2>
+        <p>Bytet kan inte genomföras. Träffen fortsätter på nuvarande version.</p>
+        <button id="switch-call-off" type="button" onClick={onCallOff}>Avbryt bytet</button>
+      </section>
+    );
+  }
   if (waiting) {
     return (
       <section id="switch" className="kort" aria-labelledby="switch-title">

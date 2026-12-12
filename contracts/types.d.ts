@@ -11713,6 +11713,12 @@ export interface components {
              */
             locked: ("version" | "jump" | "undo" | "day") | null;
             /**
+             * Withdrawn Switch
+             * @description Väntande byte avbröts när målversionen drogs tillbaka.
+             * @default null
+             */
+            withdrawn_switch: number | null;
+            /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
              * @default false
@@ -16840,6 +16846,12 @@ export interface components {
              * @default null
              */
             locked: ("version" | "jump" | "undo" | "day") | null;
+            /**
+             * Withdrawn Switch
+             * @description Väntande byte avbröts när målversionen drogs tillbaka.
+             * @default null
+             */
+            withdrawn_switch: number | null;
             /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).

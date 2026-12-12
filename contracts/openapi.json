@@ -23982,6 +23982,20 @@
             "description": "Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
             "title": "Locked"
           },
+          "withdrawn_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
+            "title": "Withdrawn Switch"
+          },
           "withdrawn": {
             "default": false,
             "description": "Versionen som körs är tillbakadragen i Planering (H68).",
@@ -33943,6 +33957,20 @@
             "default": null,
             "description": "Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
             "title": "Locked"
+          },
+          "withdrawn_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
+            "title": "Withdrawn Switch"
           },
           "withdrawn": {
             "default": false,
