@@ -29,6 +29,12 @@ export const SPEEDS = [1, 2, 3, 4, 6, 8, 12];
 export const VIEWS: Record<string, string> = { clock: "Klocka, analog", clock_digital: "Klocka, digital", tracks: "Banöversikt", graph: "Tågdiagram", overview: "Översikt" };
 export const EVENTS: Record<string, string> = {
   "meet.started": "Träffen startade",
+  "leader.taken": "Ledarskapet övertaget",
+  "client.approved": "Klienten godkänd",
+  "client.revoked": "Klientens behörighet återkallad",
+  "client.assigned": "Klientens koppling ändrad",
+  "part.ringing": "Delen ringer",
+  "part.ring_answered": "Samtalet besvarat",
   "clock.started": "Klockan startade",
   "clock.stopped": "Klockan stoppades",
   "clock.speed": "Ny hastighet",

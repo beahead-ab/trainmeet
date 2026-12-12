@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
-import { api, hub, Problem, type Client, type DriftEvent, type Now, type Package, type Refusal, type TellurianLogEntry } from "./api";
-import { actorName, csv, describe, eventRows, logFile, placeName, refusalRows, shown as inLogg, trainId, trainNumber } from "./drift";
+import { useEffect, useRef, useState } from "react";
+import { hub, Problem, type Client, type ClockControl, type DriftEvent, type Now, type Package, type Refusal, type TellurianLogEntry } from "./api";
+import { logFile, placeName, trainId } from "./drift";
+import { canUndo, entries, exportText, groups, readLog, selectEntries, type Group, type Journal, type LogEntry } from "./logEntries";
 import { Chip, Chips, LoginFirst } from "./ui";
-
-// Logg (TRAFIK-07, B15): what happened in the meet, newest first, and what the clients were
-// told no to. Filters per place and train. Read again every five seconds. Only for the
-// administrator. What is shown can be exported as CSV or JSON (TRAFIK-20, F27).
+import "./logg.css";
 
 /** Hand the browser a file to save. */
-function save(name: string, type: string, text: string) {
+function save(name: string, type: string, text: BlobPart) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
@@ -28,138 +26,230 @@ export type LoggProps = {
   pkg?: Package | null;
   clients: Client[];
   navigate: (href: string) => void;
-  onMessage?: (text: string) => void;
+  onClock?: (control: ClockControl) => void;
   /** For tests: the rows to show, without asking the hub. */
   rows?: LogRows;
   /** For tests: what Tellurian changed, without asking the hub. */
   tellurian?: TellurianLogEntry[];
 };
 
-export function LoggPage({ admin, now, pkg = null, clients, navigate, onMessage, rows: given, tellurian }: LoggProps) {
-  const [kind, setKind] = useState<LogRows["kind"]>(given?.kind ?? "events");
-  const [place, setPlace] = useState<string | null>(null);
-  const [train, setTrain] = useState("");
-  const [rows, setRows] = useState<LogRows | null>(given ?? null);
 
+const pageSize = 13;
+const categories = Object.keys(groups) as Group[];
+
+type Snapshot = { data: Journal | null; status: "loading" | "live" | "offline" | "sample" };
+
+/** Read the two streams together. Only the latest successful read is live. A stalled request
+ * times out, and a late response from an old filter can never replace the new result. */
+function useLog(place: string | null, train: string | null, given?: LogRows) {
+  const [snapshot, setSnapshot] = useState<Snapshot>({ data: null, status: "loading" });
   useEffect(() => {
-    if (!admin || given) return;
-    let live = true;
-    const read = async () => {
+    if (given) return;
+    let active = true;
+    let timer: number;
+    let deadline: number;
+    async function read() {
+      const timeout = new Promise<never>((_, reject) => {
+        deadline = window.setTimeout(() => reject(new Error("timeout")), 10000);
+      });
       try {
-        const next: LogRows =
-          kind === "events"
-            ? { kind, events: (await api.log(place, train.trim() ? trainId(now, train.trim()) : null)).filter(inLogg) }
-            : { kind, refusals: (await api.refusals()).filter((refusal) => !place || refusal.place === place) };
-        if (live) {
-          setRows(next);
-          onMessage?.("");
-        }
+        const data = await Promise.race([readLog(place, train), timeout]);
+        if (active) setSnapshot({ data, status: "live" });
       } catch (error) {
-        if (live && error instanceof Problem) onMessage?.(error.message);
+        const denied = error instanceof Problem && (error.status === 401 || error.status === 403 || error.status === 409);
+        if (active) setSnapshot((prev) => ({ data: denied ? null : prev.data, status: "offline" }));
+      } finally {
+        window.clearTimeout(deadline);
+        if (active) timer = window.setTimeout(read, 5000);
       }
-    };
+    }
+    function offline() {
+      setSnapshot((prev) => ({ ...prev, status: "offline" }));
+    }
+    window.addEventListener("offline", offline);
     void read();
-    const timer = window.setInterval(() => void read(), 5000);
     return () => {
-      live = false;
-      window.clearInterval(timer);
+      active = false;
+      window.removeEventListener("offline", offline);
+      window.clearTimeout(timer);
+      window.clearTimeout(deadline);
     };
-    // The meet's trains are looked up when the filter changes, not each time Nu comes.
-  }, [admin, kind, place, train, given]);
+  }, [place, train, given]);
+  if (!given) return snapshot;
+  return { status: "sample", data: { events: given.kind === "events" ? given.events : [], refusals: given.kind === "refusals" ? given.refusals : [] } } satisfies Snapshot;
+}
 
-  if (!admin) {
-    return (
-      <>
-        <LoginFirst navigate={navigate} />
-      </>
-    );
-  }
-  const shown = rows?.kind === kind ? rows : null;
+export function LoggPage(props: LoggProps) {
+  if (!props.admin) return <LoginFirst navigate={props.navigate} />;
+  return <Logg key={props.now?.meet_id ?? ""} {...props} />;
+}
+
+function Logg(props: LoggProps) {
+  const { now, tellurian } = props;
+  const [place, setPlace] = useState("");
+  const [number, setNumber] = useState("");
+  const numbers = [...new Set((now?.legs ?? []).map((leg) => leg.train_number))].sort((a, b) => a.localeCompare(b, "sv", { numeric: true }));
+  const [search, setSearch] = useState("");
+  const [group, setGroup] = useState<Group>("all");
+  const [limit, setLimit] = useState(pageSize);
+  const train = number ? trainId(now, number) : null;
   return (
     <>
-      <div className="sidrubrik">
-        <h1>Logg</h1>
-        <p className="liten">Det som hänt i träffen, nyast först, och det som klienterna fått nej till.</p>
-      </div>
-      <div className="rad">
-        <Chips label="Visa">
-          <Chip label="Händelser" pressed={kind === "events"} onClick={() => setKind("events")} />
-          <Chip label="Nekade" pressed={kind === "refusals"} onClick={() => setKind("refusals")} />
-        </Chips>
-        <label>
-          Tåg <input id="log-train" inputMode="numeric" size={6} autoComplete="off" value={train} onChange={(event) => setTrain(event.target.value)} />
+      <h1 className="log-title">Logg</h1>
+      <div className="log-filters">
+        <input type="search" aria-label="Sök i loggen" placeholder="Tågnummer, driftplats eller text" value={search}
+          onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }} />
+        <label>Driftplats
+          <select value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
+            <option value="">Alla</option>
+            {now?.places?.map((p) => <option key={p.place} value={p.place}>{p.name}</option>)}
+          </select>
         </label>
-        <span className="rad export">
-          <button
-            id="export-csv"
-            type="button"
-            disabled={!shown}
-            onClick={() => shown && save(logFile(now, shown.kind === "events" ? "logg" : "nekade", "csv"), "text/csv;charset=utf-8", csv(shown.kind === "events" ? eventRows(shown.events, now, clients, pkg) : refusalRows(shown.refusals, now)))}
-          >
-            Exportera CSV
-          </button>
-          <button
-            id="export-json"
-            type="button"
-            disabled={!shown}
-            onClick={() => shown && save(logFile(now, shown.kind === "events" ? "logg" : "nekade", "json"), "application/json", JSON.stringify(shown.kind === "events" ? shown.events : shown.refusals, null, 2))}
-          >
-            Exportera JSON
-          </button>
-        </span>
+        <label>Tåg
+          <select id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
+            <option value="">Alla</option>
+            {numbers.map((n) => <option key={n}>{n}</option>)}
+          </select>
+        </label>
       </div>
-      <p className="liten">Exporten tar med det som visas, med filtren, äldst först.</p>
-      <Chips label="Driftplats">
-        <Chip label="Alla driftplatser" pressed={place === null} onClick={() => setPlace(null)} />
-        {(now?.places ?? []).map((option) => (
-          <Chip key={option.place} label={option.name} pressed={place === option.place} onClick={() => setPlace(option.place)} />
-        ))}
-      </Chips>
-      <div className="ram">
-        <table className="tabell">
-          <thead>
-            <tr>
-              <th>Tid</th>
-              <th>Händelse</th>
-              <th>Tåg</th>
-              <th>Driftplats</th>
-              <th>Vem</th>
-            </tr>
-          </thead>
-          <tbody id="log">
-            {shown?.kind === "events" &&
-              (shown.events.length ? (
-                shown.events.map((event) => (
-                  <tr key={event.seq}>
-                    <td>{event.model_time}</td>
-                    <td>{describe(event, pkg, clients)}</td>
-                    <td className="tag">{trainNumber(now, event.train)}</td>
-                    <td>{event.place ? placeName(now, event.place) : ""}</td>
-                    <td>{actorName(event.actor, clients)}</td>
-                  </tr>
-                ))
-              ) : (
-                <Empty text="Inget har hänt här än." />
-              ))}
-            {shown?.kind === "refusals" &&
-              (shown.refusals.length ? (
-                shown.refusals.map((refusal, index) => (
-                  <tr key={`${refusal.wall_time}-${index}`}>
-                    <td>{refusal.model_time}</td>
-                    <td>{`${refusal.what}: ${refusal.message}`}</td>
-                    <td />
-                    <td>{refusal.place ? placeName(now, refusal.place) : ""}</td>
-                    <td className="tm-mono">{refusal.client_id}</td>
-                  </tr>
-                ))
-              ) : (
-                <Empty text="Ingen har fått nej." />
-              ))}
-          </tbody>
-        </table>
-      </div>
+      <LogResults key={JSON.stringify([place, train])} {...props} place={place || null} train={train}
+        search={search} group={group} choose={(next) => { setGroup(next); setLimit(pageSize); }}
+        limit={limit} more={() => setLimit(limit + pageSize)} />
       {now?.tellurian && <TellurianLog entries={tellurian} />}
     </>
+  );
+}
+
+type ResultsProps = LoggProps & {
+  place: string | null; train: string | null; search: string; group: Group;
+  choose: (group: Group) => void; limit: number; more: () => void;
+};
+
+function LogResults({ now, pkg = null, clients, place, train, search, group, choose, limit, more, onClock, rows }: ResultsProps) {
+  const { data, status } = useLog(place, train, rows);
+  const { selected, counts } = selectEntries(data ? entries(data, now, clients, pkg) : [], search, group);
+  const visible = selected.slice(0, limit);
+  const filtered = !!(search.trim() || place || train || group !== "all");
+  const live = status === "live";
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  function download(format: "csv" | "json", list = selected, whole = false) {
+    const kind = list.every((r) => r.refusal) ? "nekade" : "logg";
+    const file = (whole ? "hela-" : "") + logFile(now, kind, format);
+    save(file, format === "csv" ? "text/csv;charset=utf-8" : "application/json", exportText(list, format, now, clients, pkg));
+  }
+  async function complete(format: "csv" | "json" | "pdf", selection = false) {
+    if (busy || !live || !data?.run || (format === "pdf" && !place)) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const journal = await readLog(selection || format === "pdf" ? place : null, selection ? train : null);
+      if (!active.current) return;
+      if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Error("Träffen har bytts. Läs om loggen.");
+      const all = entries(journal, now, clients, pkg);
+      const list = selection ? selectEntries(all, search, group).selected : all;
+      if (!list.length) throw new Error("Det finns inga rader att exportera.");
+      if (format === "pdf" && place) {
+        const { stationPdf } = await import("./stationPdf");
+        const pdf = await stationPdf(list, place, placeName(now, place), now?.name ?? "Träffen");
+        if (!active.current) return;
+        const check = await readLog(place, null);
+        if (check.run !== data.run) throw new Error("Körningen har bytts. Läs om loggen.");
+        if (active.current) save(logFile(now, "logg", "csv").replace(/\.csv$/, "-" + place + ".pdf"), "application/pdf", new Uint8Array(pdf));
+      } else if (format !== "pdf") {
+        download(format, list, !selection);
+      }
+    } catch (error) {
+      if (active.current) setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="log-status">
+        <span role="status" className={status}>{({ live: "Live", loading: "Hämtar …", offline: "Kontakt saknas", sample: "Exempel" })[status]}</span>
+        <a className="log-export" href="#log-export" onClick={(event) => { event.preventDefault(); document.getElementById("log-export")?.focus(); }}>Exportera</a>
+      </div>
+      {status === "offline" && <p role="alert">Loggen kunde inte uppdateras. {data && "Visar senast hämtade uppgifter. "}Försöker igen …</p>}
+      <Chips label="Händelseslag">
+        {categories.map((key) => <Chip key={key} label={groups[key]} pressed={group === key} count={data ? counts[key] : undefined} onClick={() => choose(key)} />)}
+      </Chips>
+      {train && <p className="liten">Avvisade kommandon saknar tågnummer. Välj alla tåg för att se dem.</p>}
+      <div className="log-panels">
+        <section className="log-list" aria-labelledby="log-heading">
+          <header><h2 id="log-heading">Händelser</h2>
+            <span>{data && selected.length.toLocaleString("sv-SE") + " · "}nyast först · speltid och verklig tid</span>
+          </header>
+          <div className="log-scroll">
+            <table aria-labelledby="log-heading">
+              <thead><tr>{["Speltid", "Verklig", "Driftplats", "Tåg", "Slag", "Vad hände", "Vem"].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
+              <tbody id="log">
+                {visible.map((row, i) => <EventRow key={row.event?.seq ?? "r-" + i} row={row}
+                  undo={live && canUndo(now, row.event) ? onClock : undefined} />)}
+                {!visible.length && <tr><td className="tom" colSpan={7}>
+                  {!data ? (status === "offline" ? "Loggen är inte tillgänglig." : "Hämtar loggen …") : filtered ? "Inga händelser matchar filtren." : "Inget har hänt här än."}
+                </td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {data && <footer><span>Visar {visible.length} av {selected.length.toLocaleString("sv-SE")}</span>
+            {visible.length < selected.length && <button type="button" onClick={more}>Visa fler</button>}
+          </footer>}
+        </section>
+        <aside>
+          <h2>Om loggen</h2>
+          <p>Här ser du vad som hänt i träffen. Loggen läses in igen vid omstart.</p>
+          <ul>
+            <li>Speltiden följer träffens klocka. Verklig tid visas i din tidszon.</li>
+            <li>Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen.</li>
+            <li>En obesvarad klarering får en påminnelse efter tre minuter i verklig tid.</li>
+            <li>Avvisade kommandon visas med skälet. De ändrar inget i trafiken.</li>
+          </ul>
+          <h2 id="log-export" tabIndex={-1}>Export</h2>
+          <details>
+            <summary>CSV och JSON för hela träffen</summary>
+            <p>Alla händelser och avvisade kommandon, utan filter. Äldst först.</p>
+            <button type="button" disabled={busy || !live} onClick={() => void complete("csv")}>Hela träffen som CSV</button>
+            <button type="button" disabled={busy || !live} onClick={() => void complete("json")}>Hela träffen som JSON</button>
+          </details>
+          <details>
+            <summary>PDF per driftplats</summary>
+            <p>{place ? "Bara poster registrerade på " + placeName(now, place) + ", oavsett övriga filter." : "Välj en driftplats ovanför loggen."}</p>
+            <button type="button" disabled={busy || !live || !place} onClick={() => void complete("pdf")}>Hämta PDF</button>
+          </details>
+          {busy && <p role="status">Skapar fil …</p>}
+          {problem && <p role="alert">{problem}</p>}
+          <details>
+            <summary>Exportera urvalet</summary>
+            <p>Alla rader som matchar filtren, även de som ännu inte visas. Äldst först.</p>
+            <button id="export-csv" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("csv", true)}>Exportera CSV</button>
+            <button id="export-json" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("json", true)}>Exportera JSON</button>
+          </details>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function EventRow({ row, undo }: { row: LogEntry; undo?: LoggProps["onClock"] }) {
+  const { event, refusal, place, train, group, label, detail, who, wall } = row;
+  const raw = event ?? refusal;
+  return (
+    <tr>
+      <td>{raw.model_time}</td>
+      <td><time dateTime={raw.wall_time} title={raw.wall_time}>{wall}</time></td>
+      <td>{place || "–"}</td>
+      <td>{train || "–"}</td>
+      <td><span className={"log-kind " + group} data-kind={event?.kind}>{label}</span></td>
+      <td>{detail}</td>
+      <td>{who}{event && undo && <button type="button" onClick={() => undo({ action: "undo_jump", jump: event.seq, speed: null, time: null, game_day: null })}>Ångra</button>}</td>
+    </tr>
   );
 }
 
@@ -209,15 +299,5 @@ export function TellurianLog({ entries: given }: { entries?: TellurianLogEntry[]
         </table>
       </div>
     </section>
-  );
-}
-
-function Empty({ text }: { text: string }) {
-  return (
-    <tr>
-      <td colSpan={5} className="tom">
-        {text}
-      </td>
-    </tr>
   );
 }
