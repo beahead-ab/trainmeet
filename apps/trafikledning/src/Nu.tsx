@@ -3,7 +3,7 @@ import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, P
 import { Andringar } from "./Andringar";
 import { Följer, Spärrad, Tillbakadragen, Versionsbyte, type SwitchProps } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import type { MeetChoice } from "@trainmeet/hubben";
+import { Banoversikt, numbers, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DRIVER_MESSAGES, ORDINARY, SPEEDS, STATES, WEEKDAYS, byStation, clockAt, dayDue, dayName, dayNote, dayTitle, jumpNote, jumpText, minuteOf, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -306,6 +306,23 @@ export function FastClock({ now }: { now: Now }) {
   );
 }
 
+/** SKARM-21: the same live track fields as Deltagarna and the room screens. */
+function Banan({ pkg, now }: { pkg: Package; now: Now }) {
+  const traffic = trafficOf(pkg, now);
+  const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
+  return (
+    <section className="kort nu-bana" aria-labelledby="nu-bana-title">
+      <div className="rad">
+        <h2 id="nu-bana-title">Banan just nu</h2>
+        <span className="liten">{summary}</span>
+      </div>
+      <div className="bana-svep" tabIndex={0} role="region" aria-label="Spårplan">
+        <Banoversikt pkg={pkg} now={now} traffic={traffic} />
+      </div>
+    </section>
+  );
+}
+
 function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
   const { admin, now, onClock } = props;
   const [filter, setFilter] = useState<Leg["state"] | "all">("all");
@@ -368,6 +385,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
           <li className="tom">Inga öppna klareringar.</li>
         )}
       </ul>
+      {props.admin && props.pkg?.meet.id === now.meet_id && <Banan pkg={props.pkg} now={now} />}
       <Belagda now={now} />
       <h2>Tågen</h2>
       <Chips label="Visa">
