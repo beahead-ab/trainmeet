@@ -90,6 +90,8 @@ export type LokState = {
   reading: boolean;
 };
 
+type ReminderHistory = { owner: string; fired: Record<string, number[]> };
+
 type Options = { monotonic?: () => number; memory?: Memory; notifier?: Notifier; sound?: () => void; redraw?: (file: File) => Promise<Page> };
 
 export class Lok {
@@ -99,7 +101,11 @@ export class Lok {
   private readonly notifier: Notifier;
   private readonly sound: () => void;
   private readonly redraw: (file: File) => Promise<Page>;
+  private session = 0;
+  private refreshAsked = 0;
+  private planAsked = 0;
   private priceAsked = 0;
+  private reminders: ReminderHistory | null = null;
   private listeners = new Set<() => void>();
   private timers: ReturnType<typeof setInterval>[] = [];
   private waiting: AbortController | null = null;
@@ -181,6 +187,27 @@ export class Lok {
     return this.text.failed;
   }
 
+  // Driver ids are issued per join, bound to one run (PreviewStore.join_driver).
+  // Keep the language, theme, notification preference and the hub's QR code.
+  private nextSession(): number {
+    this.waiting?.abort();
+    this.linkTried = false;
+    this.priceAsked++;
+    return ++this.session;
+  }
+
+  private clearDriver(phase: Phase, sessionLost = false): void {
+    for (const key of ["papper", "sedda", "framme", "deltagande", "aviserat"]) this.memory.forget(key);
+    this.reminders = null;
+    this.marks.clear();
+    this.set({
+      phase, sessionLost, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
+      services: null, presence: null, selected: null, instructions: null, query: "", paper: null,
+      papers: {}, seen: [], framme: [], pages: [], price: null, reading: false, busy: false,
+      notice: null, sent: null, problem: null,
+    });
+  }
+
   // --- Coming in ------------------------------------------------------------------------------
 
   /** The QR address is /lokforaren/#kod=123456 (LOK-01). The code is kept, so that a phone whose
@@ -194,44 +221,58 @@ export class Lok {
 
   /** initial: the page the address names, kept when the driver is in. */
   async start(initial: Route | null = null): Promise<void> {
+    const session = this.nextSession();
     this.initial = initial === "tjanst" ? "tag" : initial;
     await Promise.all([this.loadHub(), this.loadMeet()]);
-    await this.refresh();
+    if (session === this.session) await this.refresh();
   }
 
   private async loadHub(): Promise<void> {
+    const session = this.session;
     try {
-      this.set({ hub: await api.hub() });
+      const hub = await api.hub();
+      if (session === this.session) this.set({ hub });
     } catch {
-      this.set({ hub: null });
+      if (session === this.session) this.set({ hub: null });
     }
   }
 
   private async loadMeet(): Promise<void> {
+    const session = this.session;
+    const asked = this.refreshAsked;
     try {
       const now = await api.now();
+      if (session !== this.session || asked !== this.refreshAsked) return;
       this.clock.accept(now.clock);
       this.set({ meetName: now.name, places: now.places.map(({ place, code, name }) => ({ place, code, name })) });
-    } catch {
+    } catch (error) {
+      if (session !== this.session || asked !== this.refreshAsked) return;
+      // An interrupted recheck must not discard an unfinished Kom in form.
+      if (this.state.phase === "join" && !(error instanceof Problem && error.status === 404)) return;
       this.set({ meetName: null, places: [] });
     }
   }
 
   async join(name: string, level: Level, language: Language, code: string | null): Promise<boolean> {
+    const session = this.nextSession();
     this.setLanguage(language);
     const given = (code ?? this.state.code ?? "").replace(/\D/g, "");
     this.set({ busy: true, problem: null });
     try {
       await api.join({ name: name.trim(), level, code: given.length === 6 ? given : null });
+      if (session !== this.session) return false;
+      this.clearDriver("app");
       if (given.length === 6) {
         this.memory.set("kod", given);
         this.set({ code: given });
       }
-      this.set({ busy: false, needsCode: false, sessionLost: false, phase: "app" });
+      this.set({ needsCode: false });
       await this.refresh();
+      if (session !== this.session) return false;
       if (!this.state.me?.service) this.navigate("tag");
       return true;
     } catch (error) {
+      if (session !== this.session) return false;
       const needsCode = error instanceof Problem && (error.status === 422 || error.status === 404);
       this.set({ busy: false, needsCode: needsCode || this.state.needsCode, problem: this.say(error) });
       return false;
@@ -242,25 +283,46 @@ export class Lok {
 
   /** Me and my körplan, as Drift has them now. A lost key sends the driver back to Kom in. */
   async refresh(): Promise<void> {
+    let session = this.session;
+    const asked = ++this.refreshAsked;
     let me: DriverMe;
     try {
       me = await api.me();
     } catch (error) {
-      if (error instanceof Problem && error.status === 401) {
-        // The key no longer works: the meet changed or ended, or the phone left. Come in again.
+      if (session !== this.session || asked !== this.refreshAsked) return;
+      if (error instanceof Problem && (error.status === 401 || error.status === 404)) {
+        // A visible tab checks /me again. A guest filling in the form has
+        // no cookie yet, so 401 is expected and there is no driver to clear.
+        if (error.status === 401 && this.state.phase === "join") {
+          await this.loadMeet();
+          if (session === this.session && asked === this.refreshAsked && !this.state.meetName) this.set({ phase: "nomeet" });
+          return;
+        }
         const wasIn = this.state.me !== null;
-        this.waiting?.abort();
-        await this.loadMeet();
-        this.set({ phase: this.state.meetName ? "join" : "nomeet", me: null, korplan: null, sheet: null, sessionLost: wasIn });
-        return;
-      }
-      if (error instanceof Problem && error.status === 404) {
-        this.set({ phase: "nomeet", me: null, korplan: null });
+        session = this.nextSession();
+        this.clearDriver(error.status === 404 ? "nomeet" : "loading", wasIn);
+        if (error.status === 401) {
+          await this.loadMeet();
+          if (session === this.session && asked === this.refreshAsked) this.set({ phase: this.state.meetName ? "join" : "nomeet" });
+        } else {
+          this.set({ meetName: null, places: [] });
+        }
         return;
       }
       if (this.state.phase === "loading") this.set({ phase: "nomeet" });
       return;
     }
+    if (session !== this.session || asked !== this.refreshAsked) return;
+    const driver = me.driver.id;
+    const previous = this.state.me?.driver.id ?? this.memory.get<string | null>("deltagande", null);
+    if (previous && previous !== driver) {
+      // A different tab can have replaced the HttpOnly cookie.
+      session = this.nextSession();
+      this.clearDriver("loading");
+      await this.loadMeet();
+      if (session !== this.session || asked !== this.refreshAsked) return;
+    }
+    if (previous !== driver) this.memory.set("deltagande", driver);
     this.clock.accept(me.clock);
     const serviceOf = (found: DriverMe | null) => (found?.service ? refKey(found.service.service) : null);
     const sameService = serviceOf(me) === serviceOf(this.state.me);
@@ -273,21 +335,25 @@ export class Lok {
       this.initial = null;
     }
     await this.loadKorplan();
-    await this.link();
+    if (session === this.session && asked === this.refreshAsked) await this.link();
   }
 
   async loadKorplan(): Promise<void> {
+    const session = this.session;
+    const asked = ++this.planAsked;
+    const current = () => session === this.session && asked === this.planAsked;
     if (!this.state.me?.service) {
       this.set({ korplan: null });
       return;
     }
     try {
       const korplan = await api.korplan();
+      if (!current() || !this.state.me?.service || refKey(korplan.service) !== refKey(this.state.me.service.service)) return;
       this.clock.accept(korplan.clock);
       this.marks.note(rowsOf(korplan), this.clock.seconds() ?? korplan.clock.seconds);
       this.set({ korplan });
     } catch (error) {
-      if (error instanceof Problem && error.status === 404) this.set({ korplan: null });
+      if (current() && error instanceof Problem && error.status === 404) this.set({ korplan: null });
     }
   }
 
@@ -296,43 +362,51 @@ export class Lok {
     const me = this.state.me;
     if (this.linkTried || !me || me.driver.linked || !this.state.hub?.person) return;
     this.linkTried = true;
+    const session = this.session;
     try {
-      this.set({ me: await api.profile({}) });
+      const linked = await api.profile({});
+      if (session === this.session && linked.driver.id === me.driver.id) this.set({ me: linked });
     } catch {
       /* the link waits for the next time */
     }
   }
 
   async loadServices(query = this.state.query): Promise<void> {
+    const session = this.session;
     this.set({ query });
     try {
       const services = await api.services(query);
-      if (query === this.state.query) this.set({ services });
+      if (session === this.session && query === this.state.query) this.set({ services });
     } catch (error) {
-      this.set({ problem: this.say(error) });
+      if (session === this.session && query === this.state.query) this.set({ problem: this.say(error) });
     }
   }
 
   async loadPresence(): Promise<void> {
+    const session = this.session;
     try {
       const [presence, services] = await Promise.all([api.list(), api.services()]);
-      this.set({ presence, services: this.state.query ? this.state.services : services });
+      if (session === this.session) this.set({ presence, services: this.state.query ? this.state.services : services });
     } catch (error) {
-      this.set({ problem: this.say(error) });
+      if (session === this.session) this.set({ problem: this.say(error) });
     }
   }
 
   async loadInstructions(): Promise<void> {
+    const session = this.session;
     try {
-      this.set({ instructions: await api.instructions() });
+      const instructions = await api.instructions();
+      if (session === this.session) this.set({ instructions });
     } catch {
-      this.set({ instructions: { text: {}, pdf: null, filename: null } as Instructions });
+      if (session === this.session) this.set({ instructions: { text: {}, pdf: null, filename: null } as Instructions });
     }
   }
 
   async readClock(): Promise<void> {
+    const session = this.session;
     try {
-      this.clock.accept((await api.clock()).clock);
+      const { clock } = await api.clock();
+      if (session === this.session) this.clock.accept(clock);
     } catch {
       /* the clock stands still when the contact is gone (LOK-12) */
     }
@@ -340,7 +414,10 @@ export class Lok {
 
   /** Everything the page shows, after one of Drift's events. */
   async again(): Promise<void> {
+    if (this.state.phase === "join" && this.state.busy) return;
+    const session = this.session;
     await this.refresh();
+    if (session !== this.session || this.state.phase !== "app") return;
     if (this.state.route === "tag") await this.loadServices();
     if (this.state.route === "forare") await this.loadPresence();
   }
@@ -373,12 +450,19 @@ export class Lok {
         await sleep(WAIT_AGAIN_MS);
         continue;
       }
+      const session = this.session;
       this.waiting = new AbortController();
       try {
         const answer = await api.wait(this.state.me?.revision ?? 0, this.waiting.signal);
-        if (answer.changed && this.looping) await this.again();
+        if (session !== this.session || !this.looping) continue;
+        // A replacement run may have fewer events. Even a quiet long poll
+        // must check that the phone still belongs to the current run.
+        if (answer.changed) await this.again();
+        else await this.refresh();
       } catch (error) {
         if (!this.looping) return;
+        if (session !== this.session) continue;
+        if (error instanceof Problem && (error.status === 401 || error.status === 404)) await this.refresh();
         if (!(error instanceof DOMException && error.name === "AbortError")) await sleep(WAIT_AGAIN_MS);
       }
     }
@@ -393,11 +477,19 @@ export class Lok {
     const seconds = this.clock.seconds();
     if (!me?.service || !me.start || seconds === null || this.clock.mode() !== "running" || !this.state.remindersOn) return;
     const left = countdown(me.start, seconds, this.clock.speed(), true);
-    const key = `paminnelser.${refKey(me.service.service)}.${this.clock.gameDay() ?? 0}`;
-    const fired = this.memory.get<number[]>(key, []);
+    // The driver's participation belongs to exactly one run. Persist just the
+    // current day and keep a copy for phones where local storage is unavailable.
+    const owner = JSON.stringify([me.driver.id, me.driver.joined, this.clock.gameDay()]);
+    if (this.reminders?.owner !== owner) {
+      const stored = this.memory.get<ReminderHistory | null>("aviserat", null);
+      this.reminders = stored?.owner === owner && stored.fired ? stored : { owner, fired: {} };
+    }
+    const key = refKey(me.service.service);
+    const fired = this.reminders.fired[key] ?? [];
     const due = dueReminder(left.game, fired);
     if (due === null) return;
-    this.memory.set(key, [...fired, due]);
+    this.reminders.fired[key] = [...fired, due];
+    this.memory.set("aviserat", this.reminders);
     const text = this.text;
     const real = left.real !== null ? text.remindReal(wholeMinutes(left.real)) : "";
     const body = text.remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
@@ -407,8 +499,9 @@ export class Lok {
   }
 
   async askNotifications(): Promise<void> {
+    const session = this.session;
     await this.notifier.ask();
-    this.set({});
+    if (session === this.session) this.set({});
   }
 
   notificationsAskable(): boolean {
@@ -421,13 +514,18 @@ export class Lok {
 
   // --- What the driver does -----------------------------------------------------------------
 
-  private async act(work: () => Promise<void>): Promise<boolean> {
+  private async act<T>(work: () => Promise<T>, apply?: (answer: T) => void | Promise<void>): Promise<boolean> {
+    const session = this.session;
     this.set({ busy: true, problem: null });
     try {
-      await work();
+      const answer = await work();
+      if (session !== this.session) return false;
+      if (apply) await apply(answer);
+      if (session !== this.session) return false;
       this.set({ busy: false });
       return true;
     } catch (error) {
+      if (session !== this.session) return false;
       if (error instanceof Problem && error.status === 401) {
         this.set({ busy: false });
         await this.refresh();
@@ -449,8 +547,8 @@ export class Lok {
    * number goes with it when it was not the plan's (LOK-19). Instead of a paper that waits,
    * the paper is let go (LF16). */
   async claim(offer: ServiceOffer, paper: string | null = null): Promise<boolean> {
-    const done = await this.act(async () => {
-      const me = await api.claim(offer.service);
+    const session = this.session;
+    const done = await this.act(() => api.claim(offer.service), async (me) => {
       const key = refKey(offer.service);
       if (paper && paper.trim() && paper.trim() !== offer.number) {
         this.remember("papers", "papper", { ...this.state.papers, [key]: paper.trim() });
@@ -460,6 +558,7 @@ export class Lok {
       this.set({ me, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null });
       await this.loadKorplan();
     });
+    if (session !== this.session) return false;
     if (done) this.navigate("korplan");
     else await this.loadServices();
     return done;
@@ -481,10 +580,13 @@ export class Lok {
 
   /** Släpp tjänsten, anywhere (LOK-25). On the line, the dispatcher gets the alarm (LOK-35). */
   async release(then: Then | null = null): Promise<boolean> {
-    const done = await this.act(async () => {
-      const me = await api.release();
+    const session = this.session;
+    const done = await this.act(api.release, async (me) => {
       this.set({ me, korplan: null, sheet: null, showKorplan: false });
-      if (then === "pause") this.set({ me: await api.profile({ state: "pause" }) });
+      if (then === "pause") {
+        const paused = await api.profile({ state: "pause" });
+        if (session === this.session) this.set({ me: paused });
+      }
     });
     if (!done) return false;
     if (then === "leave") return this.leave();
@@ -494,61 +596,54 @@ export class Lok {
   }
 
   async checkIn(place: string, track: string | null): Promise<boolean> {
-    return this.act(async () => {
-      const me = await api.checkIn(place, track?.trim() || null);
+    const session = this.session;
+    return this.act(() => api.checkIn(place, track?.trim() || null), async (me) => {
       this.set({ me, sheet: null });
       await this.loadKorplan();
-      if (this.state.route === "forare") await this.loadPresence();
+      if (session === this.session && this.state.route === "forare") await this.loadPresence();
     });
   }
 
   /** Framme (LOK-04, LOK-39): at the last call the service is done. */
   async framme(call: string): Promise<boolean> {
-    return this.act(async () => {
-      const me = await api.framme(call);
+    const session = this.session;
+    return this.act(() => api.framme(call), async (me) => {
       this.remember("framme", "framme", [...this.state.framme, call].slice(-50));
       this.set({ me });
       await this.loadKorplan();
-      if (!me.service) this.navigate("tag");
+      if (session === this.session && !me.service) this.navigate("tag");
     });
   }
 
   /** Försenad, Står på linjen, Behöver hjälp or Loket krånglar (LOK-23). */
   async send(kind: MessageKind): Promise<boolean> {
-    return this.act(async () => {
-      const sent = await api.send(kind);
+    return this.act(() => api.send(kind), (sent) => {
       this.set({ sent, sheet: null, notice: this.text.sent(this.text.kinds[kind], sent.model_time) });
     });
   }
 
   async profile(change: Profile): Promise<boolean> {
-    return this.act(async () => {
-      this.set({ me: await api.profile(change) });
-    });
+    return this.act(() => api.profile(change), me => this.set({ me }));
   }
 
-  async photo(picture: Blob): Promise<boolean> {
-    return this.act(async () => {
-      this.set({ me: await api.photo(picture) });
-    });
+  async photo(picture: Blob | Promise<Blob>): Promise<boolean> {
+    const session = this.session;
+    const photo = await picture;
+    if (session !== this.session) return false;
+    return this.act(() => api.photo(photo), me => this.set({ me }));
   }
 
   async removePhoto(): Promise<boolean> {
-    return this.act(async () => {
-      this.set({ me: await api.removePhoto() });
-    });
+    return this.act(api.removePhoto, me => this.set({ me }));
   }
 
   /** Lämna träffen: the service goes, the driver is gone from the others' lists, and the phone
    * forgets the driver. The code stays, to come in again. */
   async leave(): Promise<boolean> {
-    const done = await this.act(async () => {
-      await api.leave();
-    });
-    if (!done) return false;
-    this.waiting?.abort();
-    for (const key of ["papper", "sedda", "framme"]) this.memory.forget(key);
-    this.set({ phase: "join", me: null, korplan: null, sheet: null, papers: {}, seen: [], framme: [], presence: null, selected: null, sessionLost: false, pages: [], price: null });
+    this.nextSession();
+    if (!(await this.act(api.leave))) return false;
+    this.nextSession();
+    this.clearDriver("join");
     return true;
   }
 
@@ -557,6 +652,7 @@ export class Lok {
   /** Photos of the paper's pages, at most four: each drawn anew in the phone, without the
    * camera's data, before anything is sent. Then the price for them. */
   async addPages(files: File[]): Promise<void> {
+    const session = this.session;
     const room = PAPER_PAGES - this.state.pages.length;
     const chosen = files.filter((file) => file.type.startsWith("image/") || !file.type);
     this.set({ problem: chosen.length > room ? this.text.pagesMax(PAPER_PAGES) : null });
@@ -564,7 +660,9 @@ export class Lok {
     for (const file of chosen.slice(0, Math.max(0, room))) {
       try {
         drawn.push(await this.redraw(file));
+        if (session !== this.session) return;
       } catch {
+        if (session !== this.session) return;
         this.set({ problem: this.text.photoBad });
       }
     }
@@ -596,15 +694,18 @@ export class Lok {
    * driver's service, waiting for Trafikledningen (LOK-13), and the planned services nearest
    * its start come with it (LF16): the page shows them first. */
   async readPaper(): Promise<boolean> {
+    const session = this.session;
     const { pages, price } = this.state;
     if (!pages.length || !price?.ready || this.state.reading) return false;
     this.set({ busy: true, reading: true, problem: null });
     try {
       await api.readPaper(pages.map((page) => page.picture), price.price);
+      if (session !== this.session) return false;
       this.set({ busy: false, reading: false, pages: [], price: null, showKorplan: false });
       await this.refresh();
-      return true;
+      return session === this.session;
     } catch (error) {
+      if (session !== this.session) return false;
       this.set({ busy: false, reading: false, problem: this.say(error, this.text.paperErrors) });
       if (error instanceof Problem && error.status === 401) await this.refresh();
       else if (error instanceof Problem && error.reason === "one_service") await this.refresh();
