@@ -182,6 +182,35 @@ try {
     await readOnly();
     await page.close();
   }
+  for (const width of [1920, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1417 : 844 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/versioner.html");
+    await page.locator("#followers li").first().waitFor();
+    await page.locator("#proposals button").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const fits = async () => {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      for (const list of ["#proposals", "#followers", "#findings", "#double-track", "#deviations"]) {
+        assert.ok(await page.locator(list).evaluate(el => el.scrollWidth <= el.clientWidth));
+      }
+    };
+    await fits();
+    assert.match(await page.locator(".lista-kort > p").innerText(), /fortsätter med en varning i Nu/);
+    if (process.env.PROV_BILDER) {
+      await page.screenshot({path:join(process.env.PROV_BILDER,"versioner-"+width+".png")});
+      await page.locator("#proposals").evaluate(el => el.scrollIntoView({block:"center"}));
+      await page.screenshot({path:join(process.env.PROV_BILDER,"forslag-"+width+".png")});
+    }
+    const withdraw = page.locator("#versions button").first();
+    await withdraw.click();
+    assert.ok(await page.locator("#withdraw-confirm").isVisible());
+    await fits();
+    await page.locator("#versions").getByRole("button", { name: "Avbryt" }).click();
+    assert.equal(await page.locator("#withdraw-confirm").count(), 0);
+    if (width < 400) assert.ok(await page.locator(".lista-kort").evaluate(el => el.scrollWidth > el.clientWidth));
+    await page.close();
+  }
 } finally {
   await browser?.close();
   await server.close();
