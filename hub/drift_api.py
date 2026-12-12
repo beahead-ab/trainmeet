@@ -9,6 +9,7 @@ from Provbanan's runs per browser (H51).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 from collections.abc import AsyncIterator
 from typing import Any, NoReturn
@@ -577,6 +578,15 @@ def router(
         except failures as error:
             _error(error)
 
+    def confirm_log_run(
+        response: Response, run_id: str, session: SessionCookie, authorization: Authorization
+    ) -> None:
+        # The two lists may finish on opposite sides of a meet change. Never expose the
+        # actual run key. Check access again after reading, before returning either list.
+        if dispatching(session, authorization) != run_id:
+            raise HTTPException(409, "Körningen har bytts. Läs om loggen.")
+        response.headers["X-TrainMeet-Run"] = hashlib.sha256(run_id.encode()).hexdigest()
+
     @routes.get("/log")
     def log(
         response: Response,
@@ -587,7 +597,9 @@ def router(
     ) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        return [event.model_dump(mode="json") for event in running.store.log(run_id, place, train)]
+        rows = [event.model_dump(mode="json") for event in running.store.log(run_id, place, train)]
+        confirm_log_run(response, run_id, session, authorization)
+        return rows
 
     @routes.get("/refusals")
     def refusals(
@@ -596,7 +608,9 @@ def router(
         """What clients were told no, newest first (B15)."""
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        return [refusal.model_dump(mode="json") for refusal in running.store.refusals(run_id)]
+        rows = [refusal.model_dump(mode="json") for refusal in running.store.refusals(run_id)]
+        confirm_log_run(response, run_id, session, authorization)
+        return rows
 
     @routes.get("/connect")
     def connect(
