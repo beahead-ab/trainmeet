@@ -116,14 +116,14 @@ export function Sidhuvud(props: HeaderProps) {
               <span className="osynlig">Byt träff: </span>
               {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
             </button>
-            {menu === "byt" && <BytTraff {...props} />}
+            {menu === "byt" && <BytTraff key={JSON.stringify([now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, owner, admin, person])} {...props} />}
           </div>
         ) : (
           <span id="meet-name" className="traffval">
             {now ? meetTitle(now) : hubName}
           </span>
         )}
-        <nav className="tm-flikar" aria-label="Hubben">
+        <nav className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
           <span className="grupp">Planering</span>
           {planningTabs(now, viewed).map(([label, href]) => (
             <a key={href} href={href} {...tab(href)}>
@@ -225,7 +225,7 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
       </ul>
       <label className="dag">
         Trafikdag{" "}
-        <select id="new-day" value={day} onChange={(event) => setDay(event.target.value as Weekday)}>
+        <select id="new-day" value={day} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday); }}>
           {WEEKDAYS.map(([key, name]) => (
             <option key={key} value={key}>
               {name}
@@ -236,7 +236,7 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
       <p className="liten">Ett klick byter träff, och Drift kör den du väljer. Den gamla arkiveras, och boxar och klienter ansluter med den nya koden. Versionerna publiceras i Planering.</p>
       <div className="panelfot">
         <a href="/planering">Alla träffar</a>
-        {current && (
+        {current && !now?.withdrawn && (
           // Two presses to start the running meet over: the old run is archived and its
           // clients let go.
           <button

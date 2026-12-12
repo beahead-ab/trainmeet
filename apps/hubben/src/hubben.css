@@ -159,6 +159,10 @@ button.traffval[aria-expanded="true"] {
   left: 0;
   right: auto;
   width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 .traffar {
   list-style: none;
@@ -346,6 +350,14 @@ button.traffval[aria-expanded="true"] {
   }
   .traffval {
     max-width: 160px;
+  }
+  /* The anchor is to the right of the logo. Use the viewport for this menu. */
+  .hubbhuvud .bytpanel {
+    position: fixed;
+    top: 56px;
+    left: 12px;
+    max-height: calc(100dvh - 68px);
+    padding: 14px;
   }
   .anslut {
     flex-direction: column;
