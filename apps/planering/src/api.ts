@@ -12,7 +12,10 @@ export type Check = Schemas["trainmeet.planning-1.check"];
 export type Finding = Schemas["trainmeet.planning-1.check.Finding"];
 export type Version = Schemas["trainmeet.planning-1.version"];
 export type ImportPreview = Schemas["trainmeet.planning-1.import-preview"];
-export type AiPages = Schemas["trainmeet.planning-1.ai-pages"];
+export type AiPages = Schemas["trainmeet.planning-1.ai-pages"] & {
+  quote?: string;
+  format?: "lists" | "picture" | "graph";
+};
 export type Changes = Schemas["trainmeet.planning-1.changes"];
 export type TrackPicture = Schemas["trainmeet.planning-1.track-picture"];
 export type Answer = Schemas["trainmeet.planning-1.answer"];
@@ -120,11 +123,11 @@ export const planning = {
   /** Lägg till underlag: the file's own bytes, its name in the address; nothing is put in yet. */
   /** The file read and what it would change; or, for a scanned file, the pages its own AI has
    * to write down first (202). Sent again with transcribe, the AI writes them down. */
-  read: async (id: string, file: File, transcribe?: "lists" | "picture" | "graph", ai: "own" | "trainmeet" = "own"): Promise<{ preview: ImportPreview } | { pages: AiPages }> => {
-    const asked = transcribe ? `&transcribe=${transcribe}&ai=${ai}` : "";
+  read: async (id: string, file: File, transcribe?: "lists" | "picture" | "graph", ai: "own" | "trainmeet" = "own", quoteFor?: AiPages["format"], quote?: string): Promise<{ preview: ImportPreview } | { pages: AiPages }> => {
+    const asked = transcribe ? `&transcribe=${transcribe}&ai=${ai}` : quoteFor ? `&quote_for=${quoteFor}` : "";
     const response = await fetch(`${meet(id)}/sources?name=${encodeURIComponent(file.name)}${asked}`, {
       method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
+      headers: { "Content-Type": "application/octet-stream", ...(quote ? { "X-TrainMeet-Quote": quote } : {}) },
       body: file,
       credentials: "same-origin",
     }).catch(() => null);
@@ -134,7 +137,14 @@ export const planning = {
       const said = (answer as { detail?: unknown } | null)?.detail;
       throw new Problem(typeof said === "string" ? said : "Filen gick inte att läsa.", response.status);
     }
-    if (response.status === 202) return { pages: answer as AiPages };
+    if (response.status === 202) {
+      const format = transcribe ?? quoteFor ?? "lists";
+      const marker = response.headers.get("X-TrainMeet-Quote");
+      if (!marker || response.headers.get("X-TrainMeet-Quote-For") !== format) {
+        throw new Problem("Hubben behöver uppdateras för att kunna bekräfta priset. Ingen avskrift beställdes.", 409);
+      }
+      return { pages: { ...(answer as AiPages), format, quote: marker } };
+    }
     return { preview: answer as ImportPreview };
   },
 };
