@@ -117,9 +117,6 @@ body {
 .lok-klocka > .tm-mono.fryst {
   color: var(--tm-head-mute);
 }
-.lok-klocka .lok-klocklage {
-  font-size: 11px;
-}
 .lok-klocklage {
   display: inline-flex;
   align-items: center;
@@ -127,7 +124,7 @@ body {
   padding: 2px 9px;
   border-radius: 999px;
   font-family: var(--tm-mono);
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   background: #12301d;
@@ -413,30 +410,35 @@ section.lok-val {
 }
 .lok-traffkort {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 18px;
+  padding: 14px;
   border-radius: 20px;
   border: 1px solid var(--tm-line);
   background: var(--tm-panel);
 }
 .lok-traffkort > div:first-child {
   display: grid;
+  flex: 1 1 120px;
+  overflow-wrap: anywhere;
 }
 .lok-traffkort b {
-  font-size: 20px;
+  font-size: 18px;
 }
-.lok-traffkort span {
+.lok-ansluten {
+  font-size: 14px;
   color: var(--tm-mute);
 }
 .lok-traffklocka {
   display: grid;
   justify-items: end;
-  gap: 6px;
+  margin-left: auto;
+  gap: 4px;
 }
 .lok-traffklocka > .tm-mono {
-  font-size: 34px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1;
 }
