@@ -1,8 +1,13 @@
-// Lokföraren's words in Swedish and English (ST10, LOK-14). One word per concept, as in
+// Lokföraren's five languages (ST10, LOK-14). One word per concept, as in
 // contracts/ORDLISTA.md: tjänst, körplan, NU-linjen, Framme, incheckning.
 import type { ClaimedBy, DriverState, Level, MessageKind, PaperPayer, PaperStatus } from "./api";
+import { da } from "./sprak/da";
+import { de } from "./sprak/de";
+import { nb } from "./sprak/nb";
 
-export type Language = "sv" | "en";
+export const LANGUAGES = ["sv", "da", "nb", "en", "de"] as const;
+export type Language = (typeof LANGUAGES)[number];
+export const LANGUAGE_NAMES: Record<Language, string> = { sv: "Svenska", da: "Dansk", nb: "Norsk", en: "English", de: "Deutsch" };
 
 const sv = {
   lang: "sv",
@@ -25,7 +30,6 @@ const sv = {
   whatsYourName: "Vad heter du?",
   name: "Namn",
   language: "Språk",
-  languages: { sv: "Svenska", en: "English" } as Record<Language, string>,
   howUsed: "Hur van är du?",
   code: "Koden från QR-koden",
   codeNote: "Sex siffror. Skanna QR-koden på träffen, eller skriv koden som står under den.",
@@ -334,7 +338,6 @@ const en: Text = {
   whatsYourName: "What is your name?",
   name: "Name",
   language: "Language",
-  languages: { sv: "Svenska", en: "English" },
   howUsed: "How experienced are you?",
   code: "The code from the QR code",
   codeNote: "Six digits. Scan the QR code at the meet, or type the code under it.",
@@ -629,21 +632,26 @@ const en: Text = {
 
 sv.reasons = { service_taken: sv.taken };
 
-export const TEXT: Record<Language, Text> = { sv, en };
+export const TEXT: Record<Language, Text> = { sv, da, nb, en, de };
+
+function supported(tag: string | null | undefined): Language | undefined {
+  const code = typeof tag === "string" ? tag.toLowerCase().split(/[-_]/)[0] : undefined;
+  if (code === "no" || code === "nn") return "nb";
+  return LANGUAGES.find(language => language === code);
+}
 
 export function languageOf(value: string | null | undefined): Language {
-  return value === "en" ? "en" : "sv";
+  return supported(value) ?? "sv";
 }
 
 /** The phone's own language when the driver has not chosen. */
 export function guessLanguage(): Language {
   const tags = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
   for (const tag of tags) {
-    const code = String(tag ?? "").toLowerCase().slice(0, 2);
-    if (code === "sv" || code === "nb" || code === "nn" || code === "no" || code === "da") return "sv";
-    if (code) return "en";
+    const language = supported(tag);
+    if (language) return language;
   }
-  return "sv";
+  return tags.some(Boolean) ? "en" : "sv";
 }
 
 export const speedText = (speed: number) => (Number.isInteger(speed) ? String(speed) : speed.toFixed(1));

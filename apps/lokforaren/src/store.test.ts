@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_KINDS } from "./api";
+import { Memory, memoryStorage } from "./memory";
+import { Lok } from "./store";
+import { guessLanguage, LANGUAGES, languageOf, TEXT } from "./text";
 import { CLOCK, hub, korplan, lokWith, me, notifier, offer, services } from "./testdata";
 
 // What the driver does, against a fetch that answers like the hub (hub/driver_api.py).
@@ -13,6 +16,31 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("language on the phone (ST10)", () => {
+  it("honours the first supported language, Norwegian variants and an explicit choice on return", () => {
+    vi.stubGlobal("navigator", { languages: ["fr", "da-DK"], language: "fr" });
+    expect(guessLanguage()).toBe("da");
+    for (const tag of ["no", "nb-NO", "nn-NO"]) expect(languageOf(tag)).toBe("nb");
+    expect(languageOf("de-AT")).toBe("de");
+    expect(languageOf("en_GB")).toBe("en");
+    const memory = new Memory(memoryStorage());
+    const phone = new Lok({ memory });
+    expect(phone.state.language).toBe("da");
+    phone.setLanguage("de");
+    expect(new Lok({ memory }).state.language).toBe("de");
+  });
+
+  it.each(LANGUAGES)("keeps the driver messages and reminder values in %s", language => {
+    const words = TEXT[language];
+    expect(words.lang).toBe(language);
+    expect(words.reasons.service_taken).toBe(words.taken);
+    if (language !== "sv") expect(Object.keys(words.reasons).sort()).toEqual(Object.keys(TEXT.en.reasons).sort());
+    const reminder = words.remind(20, "AB12", "06:00", words.remindReal(5));
+    for (const part of ["20", "AB12", "06:00", "≈ 5"]) expect(reminder).toContain(part);
+    expect(words.pagesPrice(2, 15)).toMatch(/2 .+ · 15 /);
+  });
 });
 
 describe("coming in (LOK-01, LOK-16, LOK-32)", () => {
@@ -104,6 +132,11 @@ describe("the four messages (LOK-23)", () => {
     for (const kind of MESSAGE_KINDS) expect(await lok.send(kind)).toBe(true);
     expect(calls.map((c) => c.body)).toEqual([{ kind: "delayed" }, { kind: "stopped_on_line" }, { kind: "needs_help" }, { kind: "engine_trouble" }]);
     expect(lok.state.notice).toBe("Skickat 06:04 · Loket krånglar");
+    lok.setLanguage("de");
+    expect(lok.state.notice).toBe("Gesendet um 06:04 · Lokstörung");
+    lok.dismiss();
+    lok.setLanguage("nb");
+    expect(lok.state.notice).toBeNull();
   });
 });
 
