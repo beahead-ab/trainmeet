@@ -1441,7 +1441,9 @@ class ExternalClockNow(Contract):
         default=None, description="FastClocks veckodag. Den visas, men byter aldrig trafikdag."
     )
     session: int | None = Field(
-        default=None, ge=1, description="FastClocks passnummer. Det visas, men byter aldrig trafikdag."
+        default=None,
+        ge=1,
+        description="FastClocks passnummer. Det visas, men byter aldrig trafikdag.",
     )
 
 
