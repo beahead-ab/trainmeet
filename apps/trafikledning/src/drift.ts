@@ -22,7 +22,7 @@ export const KINDS: Record<Client["kind"], string> = {
   remote: "Fjärrställverk",
   screen: "Skärm",
 };
-export const APPROVAL: Record<string, string> = { waiting: "Väntar", approved: "Ansluten", refused: "Nekad", revoked: "Återkallad" };
+export const APPROVAL: Record<string, string> = { waiting: "Väntar", approved: "Godkänd", refused: "Nekad", revoked: "Återkallad" };
 export const SIDES: Record<Client["side"], string> = { both: "Båda sidor", left: "Vänster", right: "Höger" };
 export const LANGUAGES: Record<string, string> = { sv: "Svenska", en: "English", da: "Dansk", nb: "Norsk", de: "Deutsch" };
 export const SPEEDS = [1, 2, 3, 4, 6, 8, 12];
@@ -159,8 +159,7 @@ export function wantedRows(client: Client, now: Now | null) {
   }));
 }
 
-/** A client under Väntar: waiting itself, or with a driftplats it wants still waiting. */
-export const waits = (client: Client) => client.status === "waiting" || (client.wanted ?? []).some((row) => row.status === "waiting");
+export { waits } from "@trainmeet/hubben";
 
 /** What a client row says about the client, after its name. */
 export function clientDetails(client: Client, now: Now | null): string {
@@ -179,13 +178,13 @@ export function clientDetails(client: Client, now: Now | null): string {
   return details.join(" · ");
 }
 
-export type ClientGroup = "all" | "waiting" | "boxes" | "stations" | "screens";
+export type ClientGroup = "all" | "boxes" | "stations" | "screens" | "phones";
 export const CLIENT_GROUPS: [ClientGroup, string, (client: Client) => boolean][] = [
   ["all", "Alla", () => true],
-  ["waiting", "Väntar", waits],
-  ["boxes", "Boxar", (client) => client.kind.startsWith("tmbox")],
+  ["boxes", "Boxar", (client) => client.kind === "tmbox" || client.kind === "tmbox_web"],
   ["stations", "TKL", (client) => client.kind === "tkl" || client.kind === "remote"],
   ["screens", "Skärmar", (client) => client.kind === "screen"],
+  ["phones", "Telefoner", (client) => client.kind === "tmbox_app"],
 ];
 
 /** Who did it: the client's name if it is still connected, else its id; the hub itself. */

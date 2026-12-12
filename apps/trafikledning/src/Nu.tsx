@@ -3,7 +3,7 @@ import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, P
 import { Andringar } from "./Andringar";
 import { Följer, Spärrad, Tillbakadragen, Versionsbyte, type SwitchProps } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { Banoversikt, numbers, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { Banoversikt, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DRIVER_MESSAGES, ORDINARY, SPEEDS, STATES, WEEKDAYS, byStation, clockAt, dayDue, dayName, dayNote, dayTitle, jumpNote, jumpText, minuteOf, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -318,8 +318,37 @@ function Banan({ pkg, now }: { pkg: Package; now: Now }) {
         <span className="liten">{summary}</span>
       </div>
       <div className="bana-svep" tabIndex={0} role="region" aria-label="Spårplan">
-        <Banoversikt pkg={pkg} now={now} traffic={traffic} />
+        <Banoversikt sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
       </div>
+    </section>
+  );
+}
+
+function Reminders({ now, pkg }: { now: Now; pkg?: Package | null }) {
+  const waiting = now.clearances.filter((c) => c.status === "waiting" && !c.departed && c.reminders);
+  if (!waiting.length) return null;
+  return (
+    <section className="paminnelser" aria-label="Påminnelser" aria-live="polite">
+      {waiting.map((c) => {
+        const section = pkg?.sections?.find((item) => item.id === c.section);
+        const label = section && sectionLabel(section);
+        const direction = `${placeName(now, c.from_place)} → ${placeName(now, c.to_place)}`;
+        const show = () => {
+          const target = document.getElementById("nu-section-" + c.section) ?? document.getElementById("nu-case-" + c.clearance_id);
+          target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ block: "center", inline: "center" });
+        };
+        return (
+          <div className="paminnelse" key={c.clearance_id}>
+            <span>
+              <strong>Påminnelse</strong> · Begäran för <b>{c.train_number}</b> {direction}{label && ` på sträcka ${label}`} har inte besvarats på <b>minst {reminderMinutes(c.reminders)} min</b> (verklig tid).
+            </span>
+            <button type="button" onClick={show} aria-label={`Visa sträcka ${label || direction} för tåg ${c.train_number}`}>
+              {label ? `Visa sträcka ${label}` : "Visa sträcka"}
+            </button>
+          </div>
+        );
+      })}
     </section>
   );
 }
@@ -366,6 +395,8 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       {admin && <Dygnsskifte now={now} onNewDay={props.onNewDay} />}
       {admin && <Andringar now={now} pkg={props.pkg ?? null} onMake={props.onChange} onDrop={props.onDrop} onForce={props.onForce} />}
       {admin && props.automation && <Automatiken {...props} automation={props.automation} />}
+      <Reminders now={now} pkg={admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null} />
+      {props.admin && props.pkg?.meet.id === now.meet_id && <Banan pkg={props.pkg} now={now} />}
       <h2>
         Öppna klareringar{" "}
         <span id="case-count" className="antal">
@@ -375,7 +406,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       <ul id="cases" className="lista">
         {now.clearances.length ? (
           now.clearances.map((clearance) => (
-            <li key={clearance.clearance_id} className={clearance.reminders ? "vantar" : undefined}>
+            <li key={clearance.clearance_id} id={"nu-case-" + clearance.clearance_id} tabIndex={-1} className={clearance.status === "waiting" && clearance.reminders ? "vantar" : undefined}>
               <div className="vem">
                 <b>{`${clearance.train_number} · ${placeCode(now, clearance.from_place)} → ${placeCode(now, clearance.to_place)}`}</b>
                 <span className="liten">{`${clearance.departed ? "På väg" : (CASES[clearance.status] ?? clearance.status)} · begärd ${clearance.requested_at}${reminded(clearance.reminders)}`}</span>
@@ -386,7 +417,6 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
           <li className="tom">Inga öppna klareringar.</li>
         )}
       </ul>
-      {props.admin && props.pkg?.meet.id === now.meet_id && <Banan pkg={props.pkg} now={now} />}
       <Belagda now={now} />
       <h2>Tågen</h2>
       <Chips label="Visa">

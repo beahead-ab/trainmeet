@@ -65,4 +65,6 @@ export function askedChoice(search: string, choices: MeetChoice[]): string | nul
 
 export const runningChoice = (now: Now | null) => (now ? `${now.meet_id}:${now.version}` : null);
 
-export const waitingCount = (clients: Client[]) => clients.filter((client) => client.status === "waiting").length;
+/** Count a client once even if several of its requested places still wait (TRAFIK-35). */
+export const waits = (client: Client) => client.status === "waiting" || (client.wanted ?? []).some((row) => row.status === "waiting");
+export const waitingCount = (clients: Client[]) => clients.filter(waits).length;
