@@ -61,7 +61,7 @@ from hub.rights import Rights
 from hub.running import Running
 from planering.store import Planning, PlanningError
 from synk.follower import Follower
-from synk.home import Homes
+from synk.home import HomeError, Homes
 from synk.link import LinkError, Links
 from synk.relay import Relay
 from synk.stations import Behind, NoOwners, Owners, StationError, Stations
@@ -73,7 +73,7 @@ POLL = 0.5
 SyncHeader = Annotated[str | None, Header(alias=HEADER, max_length=60)]
 
 
-def _fail(error: LinkError | SyncError | PlanningError) -> NoReturn:
+def _fail(error: HomeError | LinkError | SyncError | PlanningError) -> NoReturn:
     raise HTTPException(error.status, str(error)) from error
 
 
@@ -561,15 +561,23 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         _protocol(spoken)
         asking = pi(meet, authorization)
-        now = home(meet)
+        me = hello()
+        now = homes.home(meet, me.hub_id, me.hub_name)
         if not now.here and now.hub_id != asking.hub_id:
             raise HTTPException(409, f"Träffens hem är {now.hub_name}.")
         generation = now.generation if now.hub_id == asking.hub_id else now.generation + 1
         try:
             moving = bundle(meet, generation)
-        except PlanningError as error:
+            homes.take(
+                meet,
+                me.hub_id,
+                me.hub_name,
+                asking.hub_id,
+                asking.hub_name,
+                generation,
+            )
+        except (HomeError, PlanningError) as error:
             _fail(error)
-        homes.move(meet, asking.hub_id, asking.hub_name, generation)
         return moving.model_dump(mode="json")
 
     @routes.post("/api/sync/1/meets/{meet}/home/back")
