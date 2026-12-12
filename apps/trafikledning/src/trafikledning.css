@@ -653,6 +653,28 @@ main.deltagare {
   width: 100%;
   justify-content: center;
 }
+.paminnelse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 20px;
+  padding: 14px 22px;
+  background: #2b2312;
+  color: #d3d6dc;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.paminnelse strong { color: #f5b925; }
+.paminnelse button { max-width: 100%; }
+.nu-bana .strecka:focus, #cases li:focus {
+  outline: 3px solid var(--tm-focus);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .paminnelse button { width: 100%; min-height: 44px; }
+}
 .bana-svep {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;

@@ -197,6 +197,21 @@ jobs:
           path: ${{ runner.temp }}/skarmlas
           if-no-files-found: ignore
 
+      - name: Påminnelser i Nu på dator och mobil (#327)
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_BILDER: ${{ runner.temp }}/paminnelser
+        run: node apps/trafikledning/e2e/paminnelser.mjs
+
+      - name: Bilder av Nu
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: paminnelser
+          path: ${{ runner.temp }}/paminnelser
+          if-no-files-found: ignore
+
       - name: Två hubbar ur bilden, Pi:n följer molnet (Synk, ärende 73)
         run: |
           # Molnet och en Pi på ett eget nät: Pi:n ringer ut till http://moln:8080, som på testmiljöns
