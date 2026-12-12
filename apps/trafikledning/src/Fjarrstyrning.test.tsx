@@ -62,7 +62,7 @@ describe("Klienter: fjärrställverket och dess område (TRAFIK-34, FR4)", () =>
 
   it("says what it remote-controls once a station is handed to it", () => {
     const approved: Client = { ...remote, status: "approved", wanted: [{ place: "asn", status: "approved", part: null, part_of: null }], controls: ["asn"] };
-    expect(clientDetails(approved, now)).toBe("Fjärrställverk · Ansluten · Fjärrområde Åsen · Fjärrstyr Åsen");
+    expect(clientDetails(approved, now)).toBe("Fjärrställverk · Godkänd · Fjärrområde Åsen · Fjärrstyr Åsen");
     // A TKL that remote-controls its neighbour says so too (FR3).
     expect(clientDetails({ ...tkl, places: ["mla"], controls: ["asn"] }, now)).toBe("TKL · Ansluten · Mellanå · Fjärrstyr Åsen");
     expect(renderToStaticMarkup(<KlienterPage admin now={now} clients={[approved]} navigate={() => undefined} />)).toContain("Återkalla");
