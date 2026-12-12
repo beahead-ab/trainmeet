@@ -10993,7 +10993,7 @@ export interface components {
             clearances: boolean;
             /**
              * Arrival
-             * @description Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).
+             * @description Framme kan räknas vid obemannade driftplatser och på fjärrstyrda spår utan detektering (LOK-39, FR52).
              * @default false
              */
             arrival: boolean;
@@ -13388,7 +13388,7 @@ export interface components {
             clearances: boolean;
             /**
              * Arrival
-             * @description Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).
+             * @description Framme kan räknas vid obemannade driftplatser och på fjärrstyrda spår utan detektering (LOK-39, FR52).
              * @default false
              */
             arrival: boolean;
@@ -13668,7 +13668,7 @@ export interface components {
             clearances: boolean;
             /**
              * Arrival
-             * @description Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).
+             * @description Framme kan räknas vid obemannade driftplatser och på fjärrstyrda spår utan detektering (LOK-39, FR52).
              * @default false
              */
             arrival: boolean;
@@ -14288,7 +14288,7 @@ export interface components {
             clearances: boolean;
             /**
              * Arrival
-             * @description Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).
+             * @description Framme kan räknas vid obemannade driftplatser och på fjärrstyrda spår utan detektering (LOK-39, FR52).
              * @default false
              */
             arrival: boolean;
@@ -15145,7 +15145,7 @@ export interface components {
             clearances: boolean;
             /**
              * Arrival
-             * @description Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).
+             * @description Framme kan räknas vid obemannade driftplatser och på fjärrstyrda spår utan detektering (LOK-39, FR52).
              * @default false
              */
             arrival: boolean;

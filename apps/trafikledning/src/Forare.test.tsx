@@ -98,9 +98,12 @@ describe("Förare in Drift (TRAFIK-33)", () => {
 
   it("has the game's two settings and Framme, which only Trafikledningen changes", () => {
     const dispatcher = renderToStaticMarkup(<ForarePage loggedIn now={now} navigate={go} language="sv" initial={{ overview: overview(true), joining }} />);
+    const english = renderToStaticMarkup(<ForarePage loggedIn now={now} navigate={go} language="en" initial={{ overview: overview(false), joining }} />);
+    expect(english).toContain("Arrived counts as arrival at unstaffed locations and on remotely controlled tracks without detection");
+    expect(english).toMatch(/disabled="" name="arrival"/);
     expect(dispatcher).toContain("Förarna ser verkligheten");
     expect(dispatcher).toContain("Förarna ser tågklareringens besked");
-    expect(dispatcher).toContain("Framme räknas som ankomst, bara på obemannade driftplatser");
+    expect(dispatcher).toContain("Framme räknas som ankomst på obemannade driftplatser och på fjärrstyrda spår utan detektering");
     expect(dispatcher).toMatch(/name="reality" checked=""/);
     expect(dispatcher).not.toMatch(/name="clearances" checked=""/);
     expect(dispatcher).not.toContain("disabled");

@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { hub, type Automation, type Client, type LetIn, type Now, type OneTimeCode } from "./api";
+import { useOneTimeCode } from "./useOneTimeCode";
+import { useEffect, useState } from "react";
+import { hub, type Automation, type Client, type LetIn, type Now } from "./api";
 import { CLIENT_GROUPS, LANGUAGES, SIDES, VIEWS, clientDetails, modeText, waits, wantedRows, type ClientGroup } from "./drift";
 import { Chip, Chips, LoginFirst, Select } from "./ui";
 
@@ -157,9 +158,9 @@ export function remaining(expires: string, at: number): string {
  * shown here once and never again; the hub keeps only a hash. */
 export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?: (text: string) => void }) {
   const [people, setPeople] = useState<LetIn[]>(initial ?? []);
-  const [name, setName] = useState("");
-  const [given, setGiven] = useState<OneTimeCode | null>(null);
-  const [at, setAt] = useState(() => Date.now());
+  const { name, setName, given, at, busy, give, dismiss } = useOneTimeCode(
+    hub.giveCode, () => onMessage?.("Det gick inte att ge en kod. Försök igen."),
+  );
   const say = (error: unknown) => onMessage?.(error instanceof Error ? error.message : "Det gick inte.");
 
   useEffect(() => {
@@ -169,26 +170,6 @@ export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?:
     const timer = window.setInterval(read, 10000);
     return () => window.clearInterval(timer);
   }, [initial]);
-
-  useEffect(() => {
-    if (!given) return;
-    const timer = window.setInterval(() => {
-      setAt(Date.now());
-      if (new Date(given.expires).getTime() <= Date.now()) setGiven(null);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [given]);
-
-  const give = async (event: FormEvent) => {
-    event.preventDefault();
-    try {
-      setGiven(await hub.giveCode(name));
-      setAt(Date.now());
-      setName("");
-    } catch (error) {
-      say(error);
-    }
-  };
 
   const takeAway = async (person: string) => {
     try {
@@ -205,20 +186,21 @@ export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?:
       <p className="liten">För den som inte har loggat in på hubben förut. Koden har sex siffror, gäller en gång i 15 minuter och ger rollen Trafikledare i den här träffen, tills den slutar eller du tar bort den.</p>
       {given ? (
         <div className="engangskod" aria-live="polite">
+          {name && <p style={{ overflowWrap: "anywhere" }}><bdi>{name}</bdi></p>}
           <p className="koden tm-mono" id="engangskod">
             {given.code.slice(0, 3)} {given.code.slice(3)}
           </p>
           <p className="liten">{`Trafikledare · gäller en gång, ${remaining(given.expires, at)} kvar. Koden visas bara nu.`}</p>
-          <button type="button" className="tm-knapp" onClick={() => setGiven(null)}>
+          <button type="button" className="tm-knapp" onClick={dismiss}>
             Klar
           </button>
         </div>
       ) : (
-        <form id="ge-kod" className="formular rad" onSubmit={(event) => void give(event)}>
+        <form id="ge-kod" className="formular rad" onSubmit={(event) => { event.preventDefault(); void give(); }}>
           <label>
-            Vem, om du vill <input id="kod-namn" maxLength={40} autoComplete="off" placeholder="Till exempel stationens namn" value={name} onChange={(event) => setName(event.target.value)} />
+            Vem, om du vill <input id="kod-namn" disabled={busy} maxLength={40} autoComplete="off" placeholder="Till exempel stationens namn" value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <button type="submit" className="tm-knapp primar">
+          <button type="submit" disabled={busy} className="tm-knapp primar">
             Ge en kod
           </button>
         </form>

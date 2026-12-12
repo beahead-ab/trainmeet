@@ -1,0 +1,60 @@
+{
+  "kalla": {
+    "fil": "kalla.py",
+    "sha256": "f3b5679c9be95e42eec3130a3e20a1626d7df2ad50388241fb79353f5a505af8",
+    "vad": "Påhittad plan, skriven för hand. Ingen export."
+  },
+  "exporter": [
+    {
+      "fil": "planner-1.4.7.json",
+      "sha256": "38a45a0a0307215743c3ab97d291bf0170697faffef8a1b1ad1f3f6453bebdfa",
+      "schemaversion": 0,
+      "planner": "1.4.7",
+      "modell": "Tellurian.Trains.Schedules.Model 3.12.0",
+      "kod": "tellurianinteractive/Tellurian.Trains.Models f26b2d625dc672411e50c7466d69aaff01dc34b1 (Release 1.4.7)",
+      "laser": "kalla.py",
+      "program": "exportera/planner-1.4.7.cs"
+    },
+    {
+      "fil": "planner-1.7.1.json",
+      "sha256": "1396be47c43086f30b1f88adc922964743e24b25ec98e4014dc82e13806ce7f9",
+      "schemaversion": 5,
+      "planner": "1.7.1",
+      "modell": "Tellurian.Trains.Schedules.Model 4.4.1",
+      "kod": "tellurianinteractive/Tellurian.Trains.Models e184069bd42d39e76e0527bb58126a5e3d5a3256 (Release NuGet 4.4.1 and 1.7.1)",
+      "laser": "planner-1.4.7.json",
+      "program": "exportera/planner-1.7.1.cs"
+    },
+    {
+      "fil": "planner-1.10.0.json",
+      "sha256": "79e7ebb0af0e9265c292a3f3af5fe388b64cfcf06e1cbf73262d94f065d523cc",
+      "schemaversion": 7,
+      "planner": "1.10.0",
+      "modell": "Tellurian.Trains.Models.Timetables 1.1.5",
+      "kod": "tellurianinteractive/Tellurian.Trains.Planning 249b3f342e2c3f344008a3f4c62e638aa2b35ef4 (v1.10.0, ModelsVersion 1.1.5) och Tellurian.Trains.Models 3fc734f99c2bf3beb5c8b46d99f1c123cc9bf37c (Release NuGet 1.1.5)",
+      "laser": "planner-1.4.7.json",
+      "program": "exportera/planner-1.10.0.cs"
+    },
+    {
+      "fil": "parkering-1.10.0.json",
+      "sha256": "9177c6f9e223c373e8fd087b68cdadac2809c71c44c927703afb31ef4961a5b2",
+      "schemaversion": 7,
+      "planner": "1.10.0",
+      "modell": "Tellurian.Trains.Models.Timetables 1.1.5",
+      "kod": "som planner-1.10.0.json; kryssrutan Uppställningsspår? är OperationLocationsTab.SetTrackParking i v1.10.0",
+      "laser": "planner-1.10.0.json",
+      "andrar": "Sörviks spår 3 (Svk, id 13), som redan har tågens uppehåll, markeras som parkeringsspår",
+      "program": "exportera/planner-1.10.0-parkering.cs"
+    },
+    {
+      "fil": "varnamo-1.10.0.json.gz",
+      "sha256": "647c0e41bc100daf880cf0d96fe0cf78ba93f9ad954f6becfad6e502e761dc6f",
+      "schemaversion": 7,
+      "planner": "1.10.0",
+      "modell": "Tellurian.Trains.Models.Timetables 1.1.5",
+      "kod": "som planner-1.10.0.json",
+      "laser": "../varnamo.json.gz",
+      "program": "exportera/planner-1.10.0.cs"
+    }
+  ]
+}
