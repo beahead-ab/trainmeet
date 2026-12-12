@@ -75,7 +75,7 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
     }
     const updated = current.package.places.map((p) => {
       const edit = body.changes.findLast(change => change.place === p.id);
-      return edit ? {...p, phone: edit.phone} : p;
+      return { ...p, phone: edit ? edit.phone : p.phone, tracks: [...p.tracks].reverse() };
     });
     current = {...draft, revision: current.revision + 1, package: {...draft.package, places: updated}};
     resolve(current);
