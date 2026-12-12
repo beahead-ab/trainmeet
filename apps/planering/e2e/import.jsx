@@ -1,0 +1,34 @@
+// Reuse the isolated App and draft from the Data test. No files leave the browser.
+import "./data.jsx";
+import { planning } from "../src/api";
+
+planning.cadAssemblies = async () => ({ available: false, reason: "CAD är inte anslutet.", assemblies: [] });
+const pending = new Map();
+planning.read = (_, file, kind, by) => new Promise((resolve, reject) => {
+  pending.set(file.name, { resolve, reject, kind, by });
+});
+planning.apply = (_, id) => new Promise((_, reject) => {
+  window.applied = id;
+  window.failApply = () => reject(new Error("Kunde inte lägga in"));
+});
+window.ready = name => pending.has(name);
+window.finish = (name, action) => {
+  const request = pending.get(name);
+  pending.delete(name);
+  if (action === "error") return request.reject(new Error("Läsfel"));
+  if (action) {
+    const own = action === "account";
+    return request.resolve({ pages: {
+      filename: name, pages: 12, saved: action === "saved" ? 12 : 0,
+      model: action === "local" ? "lokal" : null,
+      trainmeet_ai: { available: 1380, price: own ? 0 : 144, payer: "Klubben",
+        where: "Claude hos Anthropic, utanför EU", own_ai: own ? "kontomodell" : null },
+    } });
+  }
+  window.chosen = request.by;
+  request.resolve({ preview: {
+    source: { kind: request.kind ? "track_picture" : "planning_json", id: name },
+    report: { level: 4, trains: 64, places: { manned: 8 }, sections: 5 },
+    first: false, trains: { added: 3 }, times: 12, questions: 1,
+  } });
+};

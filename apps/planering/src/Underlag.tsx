@@ -12,7 +12,7 @@ import { LEVELS, describePreview, plural } from "./data";
 
 type Read =
   | { name: string; state: "reading"; cad?: boolean }
-  | { name: string; state: "read"; preview: ImportPreview; transcribed?: boolean }
+  | { name: string; state: "read"; preview: ImportPreview; transcribed?: string }
   | { name: string; state: "ai"; pages: AiPages; file?: File }
   | { name: string; state: "writing"; pages: AiPages }
   | { name: string; state: "failed"; cad?: boolean };
@@ -42,6 +42,9 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
   const [read, setRead] = useState<Read | null>(initial ?? null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+  const locked = busy || read?.state === "writing";
+  useEffect(() => () => { latest.current++; }, [meet]);
   const [problem, setProblem] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   // A failure is said in the panel too, where the planner is looking.
@@ -52,19 +55,22 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
 
   useEffect(() => {
     panel.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && !busy && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, busy]);
 
   const take = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || locked) return;
+    const request = ++latest.current;
     setRead({ name: file.name, state: "reading" });
     setProblem("");
     try {
       const answer = await planning.read(meet, file);
+      if (request !== latest.current) return;
       setRead("pages" in answer ? { name: file.name, state: "ai", pages: answer.pages, file } : { name: file.name, state: "read", preview: answer.preview });
     } catch (error) {
+      if (request !== latest.current) return;
       setRead({ name: file.name, state: "failed" });
       failed(error);
     }
@@ -72,11 +78,16 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
 
   // Anläggning från CAD (CAD-11): fetched with the planner's login, read, nothing put in yet.
   const fromCad = async (choice: CadChoice) => {
+    if (locked) return;
+    const request = ++latest.current;
     setRead({ name: choice.name, state: "reading", cad: true });
     setProblem("");
     try {
-      setRead({ name: choice.name, state: "read", preview: await planning.readCad(meet, choice.id) });
+      const preview = await planning.readCad(meet, choice.id);
+      if (request !== latest.current) return;
+      setRead({ name: choice.name, state: "read", preview });
     } catch (error) {
+      if (request !== latest.current) return;
       setRead({ name: choice.name, state: "failed", cad: true });
       failed(error);
     }
@@ -85,25 +96,35 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
   // Skriv av (IMPORT-05): only now does anything go to the AI, as lists or as the track picture.
   const transcribe = async (kind: "lists" | "picture" | "graph", by: AiBy) => {
     if (read?.state !== "ai" || !read.file) return;
+    const request = ++latest.current;
     const { name, pages, file } = read;
     setRead({ name, state: "writing", pages });
     setProblem("");
     try {
       const answer = await planning.read(meet, file, kind, by);
-      setRead("pages" in answer ? { name, state: "ai", pages: answer.pages, file } : { name, state: "read", preview: answer.preview, transcribed: true });
+      if (request !== latest.current) return;
+      const transcribed = pages.saved === pages.pages ? "Sparad avskrift"
+        : by === "own" ? "Egen AI på hubben"
+        : pages.trainmeet_ai?.own_ai ? "Egen AI på kontot" : "TrainMeets AI";
+      setRead("pages" in answer ? { name, state: "ai", pages: answer.pages, file } : { name, state: "read", preview: answer.preview, transcribed });
     } catch (error) {
+      if (request !== latest.current) return;
       setRead({ name, state: "ai", pages, file });
       failed(error);
     }
   };
 
   const apply = async () => {
-    if (read?.state !== "read") return;
+    if (read?.state !== "read" || busy) return;
+    const request = ++latest.current;
     setBusy(true);
     setProblem("");
     try {
-      onApplied(await planning.apply(meet, read.preview.source.id));
+      const draft = await planning.apply(meet, read.preview.source.id);
+      if (request !== latest.current) return;
+      onApplied(draft);
     } catch (error) {
+      if (request !== latest.current) return;
       failed(error);
     }
     setBusy(false);
@@ -112,11 +133,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
   const preview = read?.state === "read" ? read.preview : null;
   return (
     <div id="drawer" className="lada">
-      <div className="lada-bakgrund" onClick={onClose} />
+      <div className="lada-bakgrund" onClick={busy ? undefined : onClose} />
       <div className="lada-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={panel}>
         <header>
           <h2 id="drawer-title">Lägg till underlag</h2>
-          <button type="button" className="ikon" aria-label="Stäng" onClick={onClose}>
+          <button type="button" className="ikon" aria-label="Stäng" disabled={busy} onClick={onClose}>
             ×
           </button>
         </header>
@@ -135,11 +156,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
               void take(event.dataTransfer.files[0]);
             }}
           >
-            <input id="file" type="file" accept=".json,.gz,application/json,.odt,.zip,.xlsx,.csv,.pdf,application/pdf,.jpg,.jpeg,.png,image/jpeg,image/png" className="osynlig" onChange={(event) => (void take(event.target.files?.[0]), (event.target.value = ""))} />
+            <input id="file" disabled={locked} type="file" accept=".json,.gz,application/json,.odt,.zip,.xlsx,.csv,.pdf,application/pdf,.jpg,.jpeg,.png,image/jpeg,image/png" className="osynlig" onChange={(event) => (void take(event.target.files?.[0]), (event.target.value = ""))} />
             <b>Släpp filen här</b>
-            <span>eller välj den. Tellurians planeringsfil (JSON), stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden, sidan Topologi i Tellurians PDF. Utan planeringsfilen bygger listorna utkastet och banbilden bekräftar banan. Skannade listor, foton av banan och grafen som bild (JPEG eller PNG) skrivs av med hubbens egna AI.</span>
+            <span>eller välj den. Tellurians planeringsfil (JSON), stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden, sidan Topologi i Tellurians PDF. Utan planeringsfilen bygger listorna utkastet och banbilden bekräftar banan. Skannade listor, foton av banan och grafen som bild (JPEG eller PNG) kan skrivas av med AI. Du får se alternativen först.</span>
           </label>
-          <FranCad meet={meet} busy={read?.state === "reading"} onRead={(choice) => void fromCad(choice)} initial={cad ?? null} />
+          <FranCad meet={meet} busy={locked || read?.state === "reading"} onRead={(choice) => void fromCad(choice)} initial={cad ?? null} />
           {read && (
             <ul id="files" className="filer">
               <li>
@@ -201,8 +222,8 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
                 </div>
               ) : read?.state === "read" && read.transcribed ? (
                 <div className="kostnad">
-                  <b>Egen AI</b>
-                  <span>Skrivet av hubbens egna AI och läst med kod. Allt är osäkert tills du bekräftar det.</span>
+                  <b>{read.transcribed}</b>
+                  <span>Avskriften är läst med kod. Allt är osäkert tills du bekräftar det.</span>
                 </div>
               ) : (
                 <div className="kostnad">
@@ -218,7 +239,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
           <button id="apply" type="button" className="primar" disabled={!preview || busy} onClick={() => void apply()}>
             Lägg in i utkastet
           </button>
-          <button type="button" className="lank" onClick={onClose}>
+          <button type="button" className="lank" disabled={busy} onClick={onClose}>
             Avbryt
           </button>
         </footer>
@@ -349,7 +370,7 @@ export function Skriv({ pages, writing, onWrite }: { pages: AiPages; writing: bo
       <div className="kostnad">
         {offer && left ? (
           <label className="val">
-            <input type="radio" name="ai-by" value="own" checked={by === "own"} disabled={!pages.model} onChange={() => setBy("own")} /> <b>Egen AI</b>
+            <input type="radio" name="ai-by" value="own" checked={by === "own"} disabled={writing || !pages.model} onChange={() => setBy("own")} /> <b>Egen AI</b>
           </label>
         ) : (
           <b>Egen AI</b>
@@ -369,7 +390,7 @@ export function Skriv({ pages, writing, onWrite }: { pages: AiPages; writing: bo
       {offer && left ? (
         <div className="kostnad" id="trainmeet-ai">
           <label className="val">
-            <input type="radio" name="ai-by" value="trainmeet" checked={by === "trainmeet"} disabled={!enough} onChange={() => setBy("trainmeet")} />{" "}
+            <input type="radio" name="ai-by" value="trainmeet" checked={by === "trainmeet"} disabled={writing || !enough} onChange={() => setBy("trainmeet")} />{" "}
             <b>{offer.own_ai ? "Egen AI på kontot" : "TrainMeets AI"}</b>
           </label>
           <span>

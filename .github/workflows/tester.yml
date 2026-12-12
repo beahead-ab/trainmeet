@@ -234,7 +234,9 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/data.mjs
+        run: |
+          node apps/planering/e2e/data.mjs
+          node apps/planering/e2e/import.mjs
 
       - name: Bilder av Data
         if: always()
