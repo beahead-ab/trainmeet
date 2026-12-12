@@ -395,7 +395,9 @@ class PreviewStore:
                 return allowed
         return pending.enter_context(self.switch_target(number))
 
-    def _load(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Drift:
+    def _load(
+        self, db: sqlite3.Connection, run_id: str, now: datetime, *, restart: bool = True
+    ) -> Drift:
         row = db.execute(
             "SELECT boot FROM preview_run WHERE id=? AND expires>? AND package=?",
             (run_id, now.timestamp(), self.package_key),
@@ -416,7 +418,7 @@ class PreviewStore:
             packages=self.packages,
             can_switch=self._can_switch,
         )
-        if row[0] != self.boot and not _mirrored(db, run_id):
+        if restart and row[0] != self.boot and not _mirrored(db, run_id):
             size = len(history)
             drift.pause_after_restart(now)
             self._save(db, run_id, drift.history[size:])
@@ -1790,10 +1792,22 @@ class PreviewStore:
             for token, places in rows
         ]
 
+    def notice_events(self, run_id: str, after: int, limit: int) -> list[events.DriftEvent]:
+        """Only the newest part of a backlog, most recent first. No writer lock."""
+        with self._reading() as db:
+            return [
+                events.DriftEvent.model_validate_json(body)
+                for (body,) in db.execute(
+                    "SELECT body FROM preview_event WHERE run_id=? AND seq>? "
+                    "ORDER BY seq DESC LIMIT ?",
+                    (run_id, after, limit),
+                )
+            ]
+
     def notices(self, run_id: str, after: int) -> tuple[int, list[station.Notice]]:
-        """The run's last seq, and the notices of the events after seq (F20)."""
-        with self._transaction() as db:
-            drift = self._load(db, run_id, now_utc())
+        """Read a consistent snapshot. The automation handles any pause after a restart."""
+        with self._reading() as db:
+            drift = self._load(db, run_id, now_utc(), restart=False)
         last = drift.history[-1].seq if drift.history else 0
         return last, notices(drift, after)
 
