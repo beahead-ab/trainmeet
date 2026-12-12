@@ -229,6 +229,21 @@ jobs:
           path: ${{ runner.temp }}/forare
           if-no-files-found: ignore
 
+      - name: Data vid ångra, fördröjt svar och ändrat utkast
+        timeout-minutes: 2
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/data.mjs
+
+      - name: Bilder av Data
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: planering-data
+          path: ${{ runner.temp }}/planering-data
+          if-no-files-found: ignore
+
       - name: Två hubbar ur bilden, Pi:n följer molnet (Synk, ärende 73)
         run: |
           # Molnet och en Pi på ett eget nät: Pi:n ringer ut till http://moln:8080, som på testmiljöns

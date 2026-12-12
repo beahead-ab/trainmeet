@@ -179,6 +179,7 @@ function makeBlocks(context: Context): AnyBlock[] {
     if (!admin || selectedRef !== `place:${place.id}`) return shown ?? "–";
     return (
       <input
+        key={shown ?? ""}
         className="cell"
         defaultValue={shown ?? ""}
         inputMode="tel"
@@ -683,7 +684,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<{ block: string; ref: string; row: unknown } | null>(null);
+  const [selection, setSelected] = useState<{ block: string; ref: string } | null>(null);
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
@@ -749,7 +750,11 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
     );
   }
 
-  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selected?.ref ?? null, edit });
+  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selection?.ref ?? null, edit });
+  // A save or refresh replaces the draft. Resolve the selection against the new rows.
+  const selectedBlock = blocks.find((item) => item.key === selection?.block);
+  const selectedRow = selectedBlock?.rows.find((row) => selectedBlock.ref(row) === selection?.ref);
+  const selected = selection && selectedRow !== undefined ? { ...selection, row: selectedRow } : null;
   const search = filters.search.trim().toLowerCase();
   const matches = (shown: AnyBlock, row: unknown) => {
     const ref = shown.ref(row);
@@ -784,7 +789,8 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
       onDraft?.(next);
       onTell?.(pending.length === 1 ? "Ändringen är sparad." : `${number(pending.length)} ändringar är sparade.`, true);
-      setPending([]);
+      // Undo and redo are paused, but new edits can be appended during the request.
+      setPending((current) => current.slice(pending.length));
       setUndone([]);
     } catch (error) {
       // PLAN-38: someone else saved in between. The new draft is shown, the changes stay on top.
@@ -891,7 +897,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                 className="ikon"
                 title="Ångra"
                 aria-label="Ångra"
-                disabled={!pending.length}
+                disabled={!pending.length || saving}
                 onClick={() => {
                   const last = pending.at(-1);
                   if (!last) return;
@@ -907,7 +913,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                 className="ikon"
                 title="Gör om"
                 aria-label="Gör om"
-                disabled={!undone.length}
+                disabled={!undone.length || saving}
                 onClick={() => {
                   const last = undone.at(-1);
                   if (!last) return;
@@ -951,7 +957,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                           const marked = findingsFor(ref).length > 0;
                           const sureness = facts.certainty(ref);
                           return (
-                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.ref === ref ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref, row })}>
+                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.ref === ref ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref })}>
                               {item.columns.map((column, index) => (
                                 <td key={index} className={column.cls}>
                                   {column.cell ? column.cell(row) : column.text(row)}
@@ -985,7 +991,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
           {selected && (
             <Detail
               admin={admin}
-              block={blocks.find((item) => item.key === selected.block)}
+              block={selectedBlock}
               selected={selected}
               facts={facts}
               draft={draft}
