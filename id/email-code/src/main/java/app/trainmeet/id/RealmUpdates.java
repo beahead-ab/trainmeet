@@ -79,6 +79,39 @@ final class RealmUpdates {
                 return;
             }
         }
+        // W25: configuration, not a numbered schema change. DNS may switch later, or back.
+        String address = System.getenv("ID_HUB_URL");
+        if (!HUB_SE.equals(address) && !HUB_OLD.equals(address)) return;
+        try {
+            KeycloakModelUtils.runJobInTransaction(factory, session -> {
+                RealmModel realm = session.realms().getRealmByName(REALM);
+                ClientModel hub = realm == null ? null : realm.getClientByClientId(HUB_CLIENT);
+                if (hub != null && movesHub(address, hub.getRedirectUris(), hub.getWebOrigins(),
+                        hub.getAttribute(LOGOUT_URIS))) {
+                    hub.setRedirectUris(Set.of(address + HUB_CALLBACK));
+                    hub.setWebOrigins(Set.of(address));
+                    hub.setAttribute(LOGOUT_URIS, address + "/*");
+                }
+            });
+        } catch (RuntimeException e) {
+            // A failed move rolls back. The other apps must still be able to log in.
+            LOG.errorf(e, "Hubbens returadress kunde inte uppdateras i %s.", REALM);
+        }
+    }
+
+    static final String HUB_SE = "https://hub.trainmeet.se";
+    static final String HUB_OLD = "https://test.hub.trainmeet.app";
+    static final String HUB_CALLBACK = "/api/hub/id/callback";
+    static final String LOGOUT_URIS = "post.logout.redirect.uris";
+
+    /** Move only the known hosted client, with exactly its original three settings.
+     * Do not add a second return address or change the client's other settings. */
+    static boolean movesHub(String address, Set<String> callbacks, Set<String> origins, String logout) {
+        if (!HUB_SE.equals(address) && !HUB_OLD.equals(address)) return false;
+        String from = HUB_SE.equals(address) ? HUB_OLD : HUB_SE;
+        return Set.of(from + HUB_CALLBACK).equals(callbacks)
+                && Set.of(from).equals(origins)
+                && (from + "/*").equals(logout);
     }
 
     /** 2: passkey as an option beside the code to the email (KONTO-33, ID5). */

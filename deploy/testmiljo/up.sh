@@ -194,6 +194,17 @@ for service in hub:8080 pi:8084 tkl:8085 catalog:8081 id-api:8083 cad:8086; do
   echo "$name svarar med version $TAG."
 done
 
+# W25. This server already has its original name in SQLite. Rename it once, only on the
+# hosted hub, never the Pi or a hub whose owner chose a different name.
+if [ ! -f .hub-name-w25 ] && { [ "$DOMAIN" = test.hub.trainmeet.app ] || [ "$DOMAIN" = hub.trainmeet.se ]; }; then
+  docker compose exec -T hub python - <<'PY'
+import sqlite3
+with sqlite3.connect("file:/data/hubben.sqlite3?mode=rw", uri=True) as db:
+    db.execute("UPDATE hub SET name='Hubben' WHERE id=1 AND name='Testhubben'")
+PY
+  touch .hub-name-w25
+fi
+
 for image in trainmeet-hub trainmeet-catalog trainmeet-id trainmeet-idapi trainmeet-tkl trainmeet-cad; do
   docker images "$image" --format '{{.CreatedAt}}\t{{.Tag}}' | sort -r | tail -n +4 | cut -f2 |
     while read -r old; do
