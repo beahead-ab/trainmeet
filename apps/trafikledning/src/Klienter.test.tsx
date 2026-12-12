@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Client, Now } from "./api";
+import { waitingCount } from "@trainmeet/hubben";
+import type { Automation, Client, Now } from "./api";
 import { waits, wantedRows } from "./drift";
 import { ExitQuestions, KlienterPage, remaining, SlappIn } from "./Klienter";
 
@@ -161,8 +162,24 @@ describe("Klienter: en driftplats per del (TRAFIK-35)", () => {
   it("puts a TKL with a driftplats still waiting under Väntar", () => {
     const half: Client = { ...lekby, status: "approved", wanted: [{ place: "p4", status: "approved", part: null, part_of: null }, { place: "lokstall", status: "waiting", part: "lokstall", part_of: "p4" }] };
     expect(waits(half)).toBe(true);
+    expect(waitingCount([half, { ...half, client_id: "second", status: "waiting" }])).toBe(2);
     expect(waits({ ...half, wanted: [{ place: "p4", status: "approved", part: null, part_of: null }] })).toBe(false);
-    const html = renderToStaticMarkup(<KlienterPage admin now={lekbyNow} clients={[half]} group="waiting" navigate={() => undefined} />);
+    const html = renderToStaticMarkup(<KlienterPage admin now={lekbyNow} clients={[half]} group="screens" navigate={() => undefined} />);
     expect(html).toContain("<b>TKL Lekby</b>");
+  });
+});
+
+describe("Driftplatser bredvid klienterna", () => {
+  it("uses the current operator and contact state independently of the filter", () => {
+    const now = { places: [{ place: "mla", name: "Mellanå" }] } as unknown as Now;
+    const remote = { ...tkl, client_id: "remote", name: "Fjärr Västra", kind: "remote" as const };
+    const show = (state?: object) => renderToStaticMarkup(
+      <KlienterPage admin now={now} clients={[tkl, remote]} group="screens" navigate={() => undefined}
+        automation={state ? { places: [{ place: "mla", ...state }] } as unknown as Automation : null} />
+    );
+    expect(show()).toContain("Status saknas");
+    expect(show({ mode: "remote", controller: "remote" })).toContain("Fjärrstyrd · styrs av Fjärr Västra");
+    expect(show({ mode: "no_contact", takes_over_in: 59 })).toContain("Kontakt saknas · automatiken tar över om 1 min");
+    expect(show({ mode: "manned", operator: tkl.client_id })).toContain("Bemannad · TKL Mellanå");
   });
 });

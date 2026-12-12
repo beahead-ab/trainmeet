@@ -837,3 +837,85 @@ tr.skiljer td {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+
+/* Klienter (TRAFIK-04): pending requests stay above every filter. */
+main.klientsida {
+  max-width: 1920px;
+  padding-inline: clamp(14px, 1.7vw, 32px);
+}
+.klientsida .sidrubrik, .ko-rubrik {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.klientsida .chip[aria-pressed="true"] { background: var(--tm-blue-soft); color: var(--tm-blue-text); }
+.klientgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 24%);
+  align-items: start;
+  gap: 20px;
+}
+.klientko, .klientlista, .klientplatser {
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.klientko {
+  border-color: var(--gul);
+  margin-bottom: 20px;
+}
+.ko-rubrik, .klientlista .chips, .klientplatser h2 {
+  padding: 14px 18px;
+  margin: 0;
+}
+.ko-rubrik h2 {
+  background: color-mix(in srgb, var(--gul) 12%, transparent);
+  color: var(--gul-text);
+  margin: 0;
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-size: 14px;
+}
+.klientsida .lista > li, .klientplatser li {
+  border: 0;
+  border-top: 1px solid var(--tm-line);
+  border-radius: 0;
+  background: transparent;
+  margin: 0;
+  padding: 14px 18px;
+}
+.klientsida .lista .vem, .klientsida .kontroller, .klientsida select {
+  min-width: 0;
+  max-width: 100%;
+}
+.klientsida .lista > li > .vem { flex: 1 1 200px; }
+.klientko .kontroller button:not(.fara) {
+  background: var(--tm-blue);
+  border-color: var(--tm-blue);
+  color: var(--tm-on-blue);
+}
+.klientplatser ul { list-style: none; margin: 0; padding: 0; }
+.klientplatser h2 span { font-weight: 400; margin-left: 6px; }
+.klientplatser li { display: grid; padding-left: 34px; position: relative; }
+.klientplatser li::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tm-mute);
+}
+.klientplatser li.manned::before, .klientplatser li.remote::before { background: var(--gron); }
+.klientplatser li.automatic::before { background: var(--tm-blue); }
+.klientplatser li.no_contact::before { background: var(--rod); }
+.klientplatser li.offered::before { background: var(--gul); }
+@media (max-width: 880px) {
+  .klientgrid { grid-template-columns: minmax(0, 1fr); }
+  .klientsida .kontroller { width: 100%; }
+  .klientsida .kontroller > * { flex: 1 1 auto; min-height: 42px; }
+}
