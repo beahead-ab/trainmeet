@@ -15,14 +15,21 @@ from drift.engine import Case, Drift
 def notices(drift: Drift, after: int) -> list[station.Notice]:
     """The notices of the events after seq, in order."""
     names = {place.id: place.name for place in drift.package.places}
-    made: list[station.Notice] = []
-    for event in drift.history:
+    latest: dict[tuple[str | None, str], station.Notice] = {}
+    for event in reversed(drift.history):
         if event.seq <= after:
+            break
+        if (event.version, event.game_day, event.epoch) != (
+            drift.version,
+            drift.game_day,
+            drift.epoch,
+        ):
             continue
         notice = _notice(drift, event, names)
         if notice is not None:
-            made.append(notice)
-    return made
+            # One current reminder replaces older reminders and the original question.
+            latest.setdefault((notice.clearance_id, notice.place), notice)
+    return list(reversed(latest.values()))
 
 
 def _notice(drift: Drift, event: events.DriftEvent, names: dict[str, str]) -> station.Notice | None:
@@ -34,7 +41,11 @@ def _notice(drift: Drift, event: events.DriftEvent, names: dict[str, str]) -> st
     }:
         return None
     case = drift.cases.get(events.ClearanceRef.model_validate(event.data).clearance_id)
-    if case is None:
+    if (
+        case is None
+        or case.arrived
+        or case.status in {station.ClearanceStatus.CANCELLED, station.ClearanceStatus.INVALIDATED}
+    ):
         return None
     number = case.leg.train.number
     here, there = case.leg.arrival.place, case.leg.departure.place
@@ -68,7 +79,7 @@ def _notice(drift: Drift, event: events.DriftEvent, names: dict[str, str]) -> st
                 f"Tåg {number} väntar på klart",
                 f"Begäran från {names.get(there, there)} är inte besvarad.",
             )
-        case events.EventKind.CLEARANCE_ANSWERED:
+        case events.EventKind.CLEARANCE_ANSWERED if not case.departed:
             approved = events.ClearanceAnswered.model_validate(event.data).approved
             return notice(
                 station.EventKind.CLEARANCE_ANSWERED,
