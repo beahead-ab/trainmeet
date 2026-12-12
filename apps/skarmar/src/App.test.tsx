@@ -156,8 +156,12 @@ describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
     const bIsCurrent = refreshes.start();
     let answerA!: (value: string) => void;
     let answerB!: (value: string) => void;
-    const a = new Promise<string>((resolve) => (answerA = resolve));
-    const b = new Promise<string>((resolve) => (answerB = resolve));
+    const a = new Promise<string>((resolve) => {
+      answerA = resolve;
+    });
+    const b = new Promise<string>((resolve) => {
+      answerB = resolve;
+    });
     const committed: string[] = [];
     const commit = async (answer: Promise<string>, current: () => boolean) => {
       const value = await answer;
