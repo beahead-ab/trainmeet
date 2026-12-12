@@ -153,7 +153,7 @@ describe("Versioner (S6)", () => {
     expect(html).toContain("Tidigare: 1 tagna med · 1 avslagna");
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={planned} check={check} versions={versions} proposals={proposals} />);
     expect(looking).not.toContain(">Avslå<");
-    expect(looking).toContain("Logga in för att ta med eller avslå.");
+    expect(looking).toContain("För att ta med eller avslå behöver du planera i träffens hem.");
     expect(renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={planned} check={check} versions={versions} proposals={[]} />)).toContain("Inga förslag väntar.");
   });
 });

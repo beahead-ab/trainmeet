@@ -1,8 +1,32 @@
 // Isolated App with the same draft and hub clock as Data. No real proposals or followers.
 import "./data.jsx";
+import { hub, Problem } from "@trainmeet/hubben";
 import { planning } from "../src/api";
 
-planning.home = async () => ({ here: true, hub_name: "Molnet" });
+let home = { here: true, hub_name: "Molnet", generation: 0 };
+let release;
+let owner = true;
+hub.info = async () => ({ name: "Pi", admin: owner, logged_in: true, person: owner ? null : "Planerare" });
+planning.meets = async () => [{ meet: { id: "grimslov" }, may_plan: true, may_publish: true, may_withdraw: false }];
+planning.publish = async () => {
+  home = { here: false, generation: 3, hub_name: "Pi C" };
+  throw new Problem("Träffens hem är Pi C", 409);
+};
+planning.reclaim = async () => {
+  owner = false;
+  throw new Problem("Logga in med hubbens PIN-kod.", 401);
+};
+planning.home = async () => {
+  const current = home;
+  if (current === null) throw new Error("Ingen kontakt");
+  if (current.slow) await new Promise(resolve => { release = resolve; });
+  return { ...current, meet: "grimslov" };
+};
+window.moveHome = next => {
+  home = next;
+  window.dispatchEvent(new Event("focus"));
+};
+window.releaseHome = () => release();
 planning.followers = async () => [{ hub_id: "pi", hub_name: "Pi Grimslöv", software: "0.1.0", heard: "2027-03-12T14:32:00Z" }];
 planning.versions = async () => ["02-14T20:31", "02-20T18:05", "03-02T21:40", "03-12T09:14"].map((at, i) => ({
   number: i + 1, published: "2027-" + at + ":00Z", checksum: "a" + i + "9f".repeat(31),
