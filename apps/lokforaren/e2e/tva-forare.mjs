@@ -113,6 +113,9 @@ async function guest(browser) {
   await card.locator(".lost").waitFor();
   check(!(await connected.isVisible()), "Kortet visar både ansluten och ingen kontakt.");
   await page.setViewportSize({ width: 320, height: 640 });
+  // The native input's preferred width depends on the platform and font.
+  await name.evaluate(field => { field.size = 40; });
+  await checkWidth(page, "sv");
   check(await card.evaluate(el => el.scrollWidth <= el.clientWidth), "Texten sticker ut på en smal skärm.");
   await screenshot(page, "kom-in-utan-kontakt");
   offline = false;

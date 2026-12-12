@@ -378,8 +378,14 @@ section.lok-val {
 }
 .lok-falt {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 0 0 16px;
+}
+.lok-falt input {
+  /* Do not let the browser's default input size widen the form. */
+  min-width: 0;
+  width: 100%;
 }
 .lok-falt > span {
   color: var(--tm-mute);
