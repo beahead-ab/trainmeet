@@ -29,7 +29,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
         <span className="under">planeras här och körs i Drift</span>
       </div>
       <section className="kort lista-kort">
-        <table className="tabell">
+        <table className="tabell trafflista">
           <thead>
             <tr>
               <th>Träff</th>
@@ -51,13 +51,15 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
               <>
                 {meets.map((summary) => {
                   const latest = summary.versions?.at(-1);
+                  const available = summary.versions?.filter((v) => !v.withdrawn).at(-1);
+                  const start = available ? `Version ${available.number} kan väljas i Byt träff` : "Ingen startbar version";
                   return (
                     <tr key={summary.meet.id}>
                       <td>
                         {summary.home ? <b>{summary.meet.name}</b> : <a href={`/planering/${encodeURIComponent(summary.meet.id)}`}>{summary.meet.name}</a>}
-                        <div className="liten">{summary.home ? `Planeras i ${summary.home} · körs här med Byt träff` : (COUNTRIES[summary.meet.country] ?? summary.meet.country)}</div>
+                        <div className="liten">{summary.home ? `Planeras i ${summary.home} · ${start}` : (COUNTRIES[summary.meet.country] ?? summary.meet.country)}</div>
                       </td>
-                      <td>{dates(summary.meet)}</td>
+                      <td className="traffdatum">{dates(summary.meet).split(" – ").map((date, index) => <span key={index}>{index > 0 && " – "}{date}</span>)}</td>
                       <td>
                         <span className={"niva" + (summary.level ? "" : " ingen")}>{levelText(summary.level)}</span>
                       </td>
@@ -66,6 +68,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
                         {latest ? (
                           <span>
                             {`Version ${latest.number}`}
+                            {latest.withdrawn && <strong> · Tillbakadragen</strong>}
                             <span className="liten">{` · ${when(latest.published)}`}</span>
                           </span>
                         ) : (
