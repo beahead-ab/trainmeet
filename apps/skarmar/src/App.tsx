@@ -37,6 +37,20 @@ export type ScreenProps = {
 /** What a screen on the Pi's output is called in Klienter until someone renames it. */
 export const outputName = (output: number) => `Pi:ns skärm ${output}`;
 
+/** A polling generation: as soon as a newer refresh starts, older answers may no longer change the screen. */
+export class RefreshGenerations {
+  private latest = 0;
+
+  start() {
+    const generation = ++this.latest;
+    return () => generation === this.latest;
+  }
+
+  cancel() {
+    this.latest += 1;
+  }
+}
+
 /** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
 export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, onJoin }: ScreenProps) {
   if (connecting) {
@@ -108,6 +122,7 @@ export function App() {
   const [message, setMessage] = useState("");
   const pkgKey = useRef<string | null>(null);
   const faceKey = useRef<string | null>(null);
+  const refreshGenerations = useRef(new RefreshGenerations());
   const code = new URLSearchParams(window.location.hash.slice(1)).get("kod") ?? "";
   const output = outputOf(window.location.search);
   // Anslut på nytt asks for the code. Until then a Pi output joins by itself.
@@ -155,7 +170,9 @@ export function App() {
 
   const refresh = useCallback(async () => {
     if (!key) return;
+    const current = refreshGenerations.current.start();
     const fetched = await fetchPicture(key);
+    if (!current()) return;
     if (fetched === null) return; // The hub is out of reach; keep showing what we have.
     if ("gone" in fetched) {
       saveKey(null);
@@ -168,16 +185,19 @@ export function App() {
     setFetchedAt(Date.now());
     if (fetched.picture.view === "clock") {
       const shown = await fetchClock(key);
+      if (!current()) return;
       const mark = shown?.style.startsWith("custom:") ? shown.sha256 : null;
       if (shown?.id && shown.motion && mark && mark !== faceKey.current) {
         const layers: Record<string, string> = {};
         const dark: Record<string, string> = {};
         for (const name of shown.layers ?? []) {
           const url = await fetchLayer(key, shown.id, name);
+          if (!current()) return;
           if (url) layers[name] = url;
         }
         for (const name of shown.dark ?? []) {
           const url = await fetchLayer(key, shown.id, `dark-${name}`);
+          if (!current()) return;
           if (url) dark[name] = url;
         }
         faceKey.current = mark;
@@ -193,10 +213,12 @@ export function App() {
     // The package is fetched once, and again when the version or a driftändring changes it.
     const wanted = fetched.picture.package;
     if (wanted && wanted !== pkgKey.current) {
-      pkgKey.current = wanted;
       const read = await fetchPackage(key);
-      if (read) setPkg({ key: wanted, pkg: read });
-      else pkgKey.current = null;
+      if (!current()) return;
+      if (read) {
+        pkgKey.current = wanted;
+        setPkg({ key: wanted, pkg: read });
+      }
     }
   }, [key]);
 
@@ -212,6 +234,7 @@ export function App() {
     const asking = window.setInterval(() => void refresh(), 2000);
     const ticking = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
+      refreshGenerations.current.cancel();
       window.clearInterval(asking);
       window.clearInterval(ticking);
     };
@@ -230,6 +253,7 @@ export function App() {
 
   /** Anslut på nytt, on an unlocked output: the screen forgets its key and asks for the code. */
   const reconnect = () => {
+    refreshGenerations.current.cancel();
     saveKey(null);
     setKey(null);
     setPicture(null);
