@@ -161,6 +161,25 @@ try {
     await settle();
     assert.equal(await page.locator(".sidrubrik .overrubrik").textContent(), "Plan B");
     assert.ok(await save.isDisabled());
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/rights.html");
+    await save.waitFor();
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("222");
+    await phone.press("Enter");
+    await save.click();
+    await page.waitForFunction(() => window.denyList !== undefined);
+    const readOnly = async () => {
+      await settle();
+      assert.equal(await save.count(), 0);
+      assert.equal(await page.locator("#add-source").count(), 0);
+      assert.equal(await phone.count(), 0);
+      assert.ok(await page.locator("#tables").isVisible());
+    };
+    await readOnly();
+    await page.evaluate(() => window.denyList());
+    await readOnly();
+    await page.evaluate(() => window.releaseOld());
+    await readOnly();
     await page.close();
   }
 } finally {
