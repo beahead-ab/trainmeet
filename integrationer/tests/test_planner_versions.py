@@ -393,3 +393,16 @@ def test_a_note_in_several_languages_is_read_in_the_meets() -> None:
     ]
     train = by_number(imported(json.dumps(new).encode()), "101")
     assert train.calls[1].note == "Möte med 102 i Norrby."
+
+
+@pytest.mark.parametrize("filename", ["planner-1.7.1.json", "planner-1.10.0.json"])
+@pytest.mark.parametrize("bad_id", [None, "", " ", True, {}, [], 1, "1"])
+def test_location_identity_is_checked_before_indexing(filename: str, bad_id: Any) -> None:
+    data = json.loads((PLANNER / filename).read_bytes())
+    locations = data["plan"]["timetable"]["layout"]["operationLocations"]
+    if bad_id is None:
+        del locations[1]["id"]
+    else:
+        locations[1]["id"] = bad_id
+    with pytest.raises(PlanError, match="Driftplats 2"):
+        imported(json.dumps(data).encode())

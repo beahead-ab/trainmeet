@@ -318,6 +318,19 @@ def _enum(value: Any, names: dict[str, int]) -> Any:
     return sum(part for part in parts if part is not None) if None not in parts else None
 
 
+def _check_location_ids(locations: list[Any]) -> None:
+    """Check before indexing: a duplicate would silently replace the first station."""
+    seen: set[str] = set()
+    for row, location in enumerate(locations, start=1):
+        key = location.get("id") if isinstance(location, dict) else None
+        if isinstance(key, bool) or not isinstance(key, (int, str)) or not str(key).strip():
+            raise PlanError(f"Driftplats {row} saknar ett giltigt id.")
+        identity = str(key).strip()
+        if identity in seen:
+            raise PlanError(f"Driftplats {row} har samma id som en tidigare driftplats.")
+        seen.add(identity)
+
+
 def from_tree(plan: dict[str, Any], version: int) -> dict[str, Any]:
     """A tree plan (schema 1–7) as the older form the import reads, raised to 7 first. The view
     copies only what is read: participants, vehicle contributions, owners, vehicles and modules
@@ -336,6 +349,7 @@ def from_tree(plan: dict[str, Any], version: int) -> dict[str, Any]:
         raise PlanError(
             "Filen är inte planeringsprogrammets plan: tågen (timetable.trains) saknas."
         )
+    _check_location_ids(layout["operationLocations"])
     planning = {entry.get("locationId"): entry for entry in _list(timetable, "locationPlanning")}
     locations = {
         location.get("id"): _tree_location(location, planning.get(location.get("id"), {}))
