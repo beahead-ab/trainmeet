@@ -180,7 +180,7 @@ describe("the start page (S1, H52)", () => {
   });
 
   it("keeps the hub's own settings to the one with the PIN (H18, H56)", () => {
-    const html = renderToStaticMarkup(<SettingsPage admin owner={false} now={null} hubName="Testhubben" version={null} automation={null} automationSaved={0} />);
+    const html = renderToStaticMarkup(<SettingsPage admin owner={false} now={null} hubName="Testhubben" version={null} automation={null} />);
     expect(html).toContain("Logga in med hubbens PIN-kod för att se AI-tjänsten.");
     expect(html).not.toContain('id="ai-connect"');
     expect(html).not.toContain("Byt PIN");
@@ -287,7 +287,7 @@ describe("Pi:ns nät under the gear (SYNK-26, H45)", () => {
 
 describe("Namn och PIN under the gear (SYNK-07, H46)", () => {
   it("lets the administrator rename the hub and change the PIN, and tells how a forgotten one is set", () => {
-    const html = renderToStaticMarkup(<SettingsPage admin now={null} hubName="Testhubben" version={null} automation={null} automationSaved={0} />);
+    const html = renderToStaticMarkup(<SettingsPage admin now={null} hubName="Testhubben" version={null} automation={null} />);
     expect(html).toContain('id="hub-name"');
     expect(html).toContain('value="Testhubben"');
     expect(html).toContain("Spara namnet");
@@ -297,7 +297,7 @@ describe("Namn och PIN under the gear (SYNK-07, H46)", () => {
     expect(html).toContain("trainmeet-ny-pin.txt");
   });
   it("shows only the name to the one who is not logged in", () => {
-    const html = renderToStaticMarkup(<SettingsPage admin={false} now={null} hubName="Testhubben" version={null} automation={null} automationSaved={0} />);
+    const html = renderToStaticMarkup(<SettingsPage admin={false} now={null} hubName="Testhubben" version={null} automation={null} />);
     expect(html).toContain("Testhubben");
     expect(html).not.toContain('id="hub-name"');
     expect(html).not.toContain("Byt PIN");
@@ -410,7 +410,7 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
     trains: [],
   } as never;
   const settings = (admin: boolean, running: Now | null) =>
-    renderToStaticMarkup(<SettingsPage admin={admin} now={running} hubName="Testhubben" version={null} automation={admin ? automation : null} automationSaved={0} />);
+    renderToStaticMarkup(<SettingsPage admin={admin} now={running} hubName="Testhubben" version={null} automation={admin ? automation : null} />);
 
   it("shows the three heaps inside a meet, and only Den här hubben outside one", () => {
     expect(heaps(now).map((heap) => heap.label)).toEqual(["I paketet", "Under träffen", "Den här hubben"]);
@@ -445,19 +445,19 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
 
   it("connects own AI under Den här hubben, and never shows the key (H58, H70)", () => {
     expect(heaps(null)[0]?.items.map(([id]) => id)).toEqual(["hubben", "natet", "traffens-wifi", "uppdatering", "molnet", "ai"]);
-    const none = renderToStaticMarkup(<SettingsPage admin now={null} hubName="Testhubben" version={null} automation={null} automationSaved={0} ai={null} />);
+    const none = renderToStaticMarkup(<SettingsPage admin now={null} hubName="Testhubben" version={null} automation={null} ai={null} />);
     expect(none).toContain("Ingen egen AI är inkopplad");
     expect(none).toContain('id="ai-connect" type="button" class="primar" disabled=""');
     expect(none).toContain("Koppla in och prova");
     expect(none).not.toContain('id="ai-off"');
     const ai = { format: "claude", address: "https://api.anthropic.com", model: "en-modell", key_set: true, checked: "2026-11-16T03:00:00Z" } as const;
-    const set = renderToStaticMarkup(<SettingsPage admin now={null} hubName="Testhubben" version={null} automation={null} automationSaved={0} ai={ai} />);
+    const set = renderToStaticMarkup(<SettingsPage admin now={null} hubName="Testhubben" version={null} automation={null} ai={ai} />);
     expect(set).toContain("Inkopplad · en-modell");
     expect(set).toContain('placeholder="Sparad"');
     expect(set).toContain('id="ai-key" type="password"');
     expect(set).toContain('id="ai-off"');
     expect(set).toContain('id="ai-connect" type="button" class="primar">Spara och prova');
-    expect(renderToStaticMarkup(<SettingsPage admin={false} now={null} hubName="Testhubben" version={null} automation={null} automationSaved={0} />)).toContain("Logga in med hubbens PIN-kod för att se AI-tjänsten.");
+    expect(renderToStaticMarkup(<SettingsPage admin={false} now={null} hubName="Testhubben" version={null} automation={null} />)).toContain("Logga in med hubbens PIN-kod för att se AI-tjänsten.");
   });
 
   it("lets the administrator change Automatiken and save it whole, and asks others to log in", () => {
@@ -473,7 +473,7 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
   it("lets the administrator change the places' numbers, and asks others to log in (TRAFIK-06)", () => {
     expect(heaps(now)[1]?.items.map(([id]) => id)).toContain("telefon");
     const phones = [{ place: "nby", phone: "101" }];
-    const html = renderToStaticMarkup(<SettingsPage admin now={now} hubName="Testhubben" version={null} automation={automation} automationSaved={0} phones={phones} />);
+    const html = renderToStaticMarkup(<SettingsPage admin now={now} hubName="Testhubben" version={null} automation={automation} phones={phones} />);
     expect(html).toContain('<label for="phone-nby" class="etikett">Norrby (Nby)</label>');
     expect(html).toContain('value="101"');
     expect(html).toContain('id="phone-save" type="button" class="primar" disabled=""');
