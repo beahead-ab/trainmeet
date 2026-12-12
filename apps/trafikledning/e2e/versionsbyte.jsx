@@ -1,0 +1,53 @@
+// The real App, with synthetic meetings, controlled polls and no live writes.
+import React from "react";
+import { createRoot } from "react-dom/client";
+import "@trainmeet/design/design.css";
+import "@trainmeet/hubben/hubben.css";
+import "../src/trafikledning.css";
+import { App } from "../src/App";
+import { api, hub } from "../src/api";
+
+const timers = new Map();
+let number = 0;
+window.setInterval = (fn, delay) => { timers.set(++number, { fn, delay }); return number; };
+window.clearInterval = id => timers.delete(id);
+window.tick = ms => [...timers.values()].filter(t => t.delay === ms).forEach(t => t.fn());
+
+let revision = "a1";
+let admin = true;
+let waiting = false;
+let allow = true;
+let held = {};
+window.hold = name => { held[name] = true; };
+window.pending = name => typeof held[name] === "function";
+window.release = name => { held[name](); delete held[name]; };
+const respond = (name, value) => held[name] === true
+  ? new Promise(resolve => { held[name] = () => resolve(value); })
+  : Promise.resolve(value);
+window.visit = (next, queued) => { revision = next; waiting = queued; window.tick(2000); };
+window.access = (next, loggedIn) => { admin = next; allow = loggedIn; window.tick(15000); };
+const trains = () => [revision.startsWith("a") ? "41" : "999"];
+hub.info = async () => ({ name: "Provhubben", logged_in: allow, admin, person: allow ? "Test" : null });
+hub.version = async () => null;
+hub.clients = hub.meets = async () => [];
+hub.logOut = () => { allow = admin = false; return respond("logout", {}); };
+hub.now = () => respond("now", {
+  meet_id: revision[0], name: "Träff " + revision[0], version: 1, switch_revision: revision,
+  traffic_day: "sat", game_day: 1, places: [], legs: [], clearances: [],
+  changes: [{ change_id: "c1", status: "applied", change: { kind: "cancel", train: "t23" }, train_number: "23", made: "06:00" }],
+  clock: { time: "14:30", seconds: 52200, speed: 4, running: false, game_day: 1 },
+  switch: waiting ? { version: 2, waits_for: trains() } : null,
+});
+api.package = api.automation = async () => null;
+api.versions = meet => {
+  const versions = held.versions === true ? [1, 2, 3] : [1, 2];
+  return respond("versions", versions.map(n => ({ meet, number: n })));
+};
+api.switchPreview = version => respond("preview", { version, revision, changes: [], waits_for: trains() });
+window.sent = [];
+const write = kind => async body => { window.sent.push([kind, body]); return respond("write", {}); };
+api.switchVersion = write("switch");
+api.forceSwitch = write("force");
+api.callOffSwitch = write("call-off");
+history.replaceState(null, "", "/drift");
+createRoot(document.getElementById("root")).render(<App />);

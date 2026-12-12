@@ -28,6 +28,17 @@ def hub(tmp_path: Path) -> TestClient:
     return client
 
 
+def decision(hub: TestClient) -> dict[str, Any]:
+    preview = hub.get(DRIFT + "/switch/2").json()
+    assert preview["revision"] == hub.get(DRIFT + "/now").json()["switch_revision"]
+    return {key: preview[key] for key in ("revision", "version", "waits_for")}
+
+
+def pending(hub: TestClient) -> dict[str, Any]:
+    now = hub.get(DRIFT + "/now").json()
+    return {"revision": now["switch_revision"], **now["switch"]}
+
+
 @pytest.mark.parametrize("force", [False, True])
 @pytest.mark.parametrize("replicated", [False, True])
 def test_withdrawal_while_waiting(hub: TestClient, force: bool, replicated: bool) -> None:
@@ -52,7 +63,7 @@ def test_withdrawal_while_waiting(hub: TestClient, force: bool, replicated: bool
     send("asn", Action.CLEARANCE_RESPONSE, clearance_id="c", approved=True)
     send("nby", Action.TRAIN_DEPARTED, call="t103-nby")
     assert hub.get(DRIFT + "/switch/2").json()["waits_for"] == ["103"]
-    assert hub.post(DRIFT + "/switch", json={"version": 2}).json()["kind"] == "version.waiting"
+    assert hub.post(DRIFT + "/switch", json=decision(hub)).json()["kind"] == "version.waiting"
     if replicated:
         target, data = running.versions.stored(MEET, 2)
         assert running.versions.receive(
@@ -61,7 +72,7 @@ def test_withdrawal_while_waiting(hub: TestClient, force: bool, replicated: bool
     else:
         running.versions.withdraw(MEET, 2)
     if force:
-        refused = hub.post(DRIFT + "/switch/force")
+        refused = hub.post(DRIFT + "/switch/force", json=pending(hub))
         assert refused.status_code == 409 and "tillbakadragen" in refused.json()["detail"]
     else:
         send("asn", Action.TRAIN_ARRIVED, call="t103-asn")
@@ -78,9 +89,58 @@ def test_withdrawal_while_waiting(hub: TestClient, force: bool, replicated: bool
 
 def test_withdrawal_after_switch_keeps_replay_and_log(hub: TestClient) -> None:
     running: Running = hub.app.state.running  # type: ignore[attr-defined]
-    assert hub.post(DRIFT + "/switch", json={"version": 2}).json()["kind"] == "version.switched"
+    assert hub.post(DRIFT + "/switch", json=decision(hub)).json()["kind"] == "version.switched"
     running.versions.withdraw(MEET, 2)
     now = hub.get(DRIFT + "/now").json()
     assert now["version"] == 2 and now["withdrawn"]
     assert any(e["kind"] == "version.switched" for e in hub.get(DRIFT + "/log").json())
     assert running.versions.package(MEET, 2).meet.id == MEET
+
+
+@pytest.mark.parametrize("same_meet", [True, False])
+def test_new_run_refuses_old_decision(hub: TestClient, same_meet: bool) -> None:
+    old = decision(hub)
+    meet = MEET if same_meet else "annan"
+    if not same_meet:
+        running: Running = hub.app.state.running  # type: ignore[attr-defined]
+        for number in (1, 2):
+            package = VERSIONS[number]
+            changed = package.meet.model_copy(update={"id": meet})
+            data = package.model_copy(update={"meet": changed}).model_dump_json().encode()
+            running.versions.publish(meet, data)
+    assert hub.post(DRIFT + "/start", json={"meet": meet, "version": 1}).status_code == 201
+    fresh = decision(hub)
+    assert old["revision"] != fresh["revision"]
+    assert hub.post(DRIFT + "/switch", json={"version": 2}).status_code == 422
+    reply = hub.post(DRIFT + "/switch", json=old)
+    assert reply.status_code == 409 and "Granska versionsbytet" in reply.json()["detail"]
+    assert hub.get(DRIFT + "/now").json()["version"] == 1
+    assert hub.post(DRIFT + "/switch", json=fresh).status_code == 200
+
+
+def test_new_waits_and_requeued_target_need_new_decisions(hub: TestClient) -> None:
+    old = decision(hub)
+    running: Running = hub.app.state.running  # type: ignore[attr-defined]
+    store = running.store
+    run = store.current()
+    store.command(
+        run,
+        station.Command(
+            message_id=uuid4().hex,
+            client_id="tkl-nby",
+            place="nby",
+            context=store.state(run).context,
+            action=Action.CLEARANCE_REQUEST,
+            payload={"call": "t103-nby", "section": "s-nby-asn", "clearance_id": "c"},
+        ),
+    )
+    assert hub.post(DRIFT + "/switch", json={**old, "force": True}).status_code == 409
+    assert hub.post(DRIFT + "/switch", json=decision(hub)).status_code == 200
+    first = pending(hub)
+    assert first["waits_for"] == ["103"]
+    assert hub.post(DRIFT + "/switch/call-off", json=first).status_code == 200
+    assert hub.post(DRIFT + "/switch", json=decision(hub)).status_code == 200
+    for action in ("/force", "/call-off"):
+        assert hub.post(DRIFT + "/switch" + action, json=first).status_code == 409
+    assert hub.post(DRIFT + "/switch/force", json=pending(hub)).status_code == 200
+    assert hub.get(DRIFT + "/now").json()["version"] == 2

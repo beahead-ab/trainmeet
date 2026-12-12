@@ -40,6 +40,9 @@ export function useHub(): Hub {
   const [version, setVersion] = useState<Version | null>(null);
   const [now, setNow] = useState<Now | null>(null);
   const nowAt = useRef(0);
+  const infoRead = useRef(0);
+  const nowRead = useRef(0);
+  const nowApplied = useRef(0);
   const [clients, setClients] = useState<Client[]>([]);
   const [meets, setMeets] = useState<MeetSummary[]>([]);
   const [menu, setMenu] = useState<Menu>(null);
@@ -58,8 +61,10 @@ export function useHub(): Hub {
   const asked = askedChoice(window.location.search, choices);
 
   const readInfo = useCallback(async () => {
+    const read = ++infoRead.current;
     try {
-      setInfo(await hub.info());
+      const answer = await hub.info();
+      if (read === infoRead.current) setInfo(answer);
     } catch {
       // The hub is out of reach; the next answer brings it back.
     }
@@ -75,8 +80,11 @@ export function useHub(): Hub {
   );
 
   const readNow = useCallback(async () => {
+    const read = ++nowRead.current;
     try {
       const next = await hub.now();
+      if (read < nowApplied.current) return;
+      nowApplied.current = read;
       nowAt.current = performance.now();
       setNow(next);
     } catch {
@@ -179,6 +187,8 @@ export function useHub(): Hub {
 
   const logOut = async () => {
     connection.current++;
+    infoRead.current++;
+    setInfo(null);
     setMenu(null);
     setJoining(null);
     let away: string | null | undefined = null;
