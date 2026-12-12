@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { idLoginAddress, LEVELS, type Level } from "./api";
 import { clockText } from "./clock";
 import type { Lok, LokState } from "./store";
-import { TEXT, type Language } from "./text";
+import { LANGUAGES, LANGUAGE_NAMES, TEXT } from "./text";
 import { ClockPill, Problem } from "./ui";
 
 // Kom in (LOK-01, LOK-16, LOK-32, main.jpg): the QR code led here. A name, a language and a
@@ -16,7 +16,7 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
   useEffect(() => {
     if (person) setName((typed) => typed || person);
   }, [person]);
-  const [language, setLanguage] = useState<Language>(state.language);
+  const language = state.language;
   const [level, setLevel] = useState<Level>("easy");
   const [code, setCode] = useState(state.code ?? "");
   const text = TEXT[language];
@@ -50,9 +50,9 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
         </label>
         <fieldset className="lok-val">
           <legend>{text.language}</legend>
-          {(["sv", "en"] as Language[]).map((choice) => (
-            <button key={choice} type="button" className="lok-chip" aria-pressed={language === choice} onClick={() => setLanguage(choice)}>
-              {TEXT[choice].languages[choice]}
+          {LANGUAGES.map((choice) => (
+            <button key={choice} type="button" className="lok-chip" lang={choice} aria-pressed={language === choice} onClick={() => lok.setLanguage(choice)}>
+              {LANGUAGE_NAMES[choice]}
             </button>
           ))}
         </fieldset>
