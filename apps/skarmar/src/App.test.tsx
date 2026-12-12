@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { outputJoinFrom, type Package, type ScreenPicture } from "./api";
-import { clockText, outputName, Screen } from "./App";
+import { clockText, outputName, RefreshGenerations, Screen } from "./App";
 import { Skarmlas } from "./Las";
 import { clockSeconds, handAngles, hands, type ClockFace } from "./Klocka";
 import { rowsOf } from "./Diagram";
@@ -146,6 +146,36 @@ describe("a meet screen (SKARM-14)", () => {
     expect(html).toContain('class="banoversikt"');
     expect(html).toContain("Nästa händelser");
     expect(html).toContain("Norrby → Åsen");
+  });
+});
+
+describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
+  it("ignores delayed A after newer B and invalidates B on disconnect", async () => {
+    const refreshes = new RefreshGenerations();
+    const aIsCurrent = refreshes.start();
+    const bIsCurrent = refreshes.start();
+    let answerA!: (value: string) => void;
+    let answerB!: (value: string) => void;
+    const a = new Promise<string>((resolve) => {
+      answerA = resolve;
+    });
+    const b = new Promise<string>((resolve) => {
+      answerB = resolve;
+    });
+    const committed: string[] = [];
+    const commit = async (answer: Promise<string>, current: () => boolean) => {
+      const value = await answer;
+      if (current()) committed.push(value);
+    };
+    const aDone = commit(a, aIsCurrent);
+    const bDone = commit(b, bIsCurrent);
+    answerB("B");
+    await bDone;
+    answerA("A");
+    await aDone;
+    expect(committed).toEqual(["B"]);
+    refreshes.cancel();
+    expect(bIsCurrent()).toBe(false);
   });
 });
 
