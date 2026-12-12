@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Now, Package, Participant } from "@trainmeet/hubben";
 import provbanan from "../../../contracts/examples/provbanan.meet.json";
-import { Connect, DeltagarePage, languageOf, Share, TEXT } from "./Deltagare";
+import { Connect, DeltagarePage, languageOf, ParticipantReads, Share, TEXT } from "./Deltagare";
 
 const now = {
   meet_id: "provbanan",
@@ -101,5 +101,30 @@ describe("Swedish and English first (DELT-14)", () => {
     expect(html).toContain("Running · ×4 · Saturday · day 2");
     expect(html).toContain("You see the traffic.");
     expect(html).toContain("leaves Norrby for Åsen");
+  });
+});
+
+
+describe("Deltagarna: access changes without stale answers (#488, DELT-05)", () => {
+  it("uses the newest participant answer after login", async () => {
+    const reads = new ParticipantReads();
+    let firstResolve: ((value: Participant) => void) | undefined;
+    let secondResolve: ((value: Participant) => void) | undefined;
+    const first = new Promise<Participant>((resolve) => {
+      firstResolve = resolve;
+    });
+    const second = new Promise<Participant>((resolve) => {
+      secondResolve = resolve;
+    });
+    const seen: Participant[] = [];
+
+    const oldRead = reads.read(() => first, (value) => seen.push(value));
+    const newRead = reads.read(() => second, (value) => seen.push(value));
+    secondResolve?.(onSite);
+    await newRead;
+    firstResolve?.(outside);
+    await oldRead;
+
+    expect(seen).toEqual([onSite]);
   });
 });
