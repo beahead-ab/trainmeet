@@ -22,7 +22,7 @@ const client = (change: Partial<Client>) => ({ client_id: "c1", name: "Box 12", 
 
 group("Klienter and Logg (TRAFIK-04, TRAFIK-07)", () => {
   it("says what a client is, where it works and how", () => {
-    expect(clientDetails(client({ places: ["nby"], side: "left", display: { rows: 4, cols: 20 } as Client["display"], language: "en" }), now)).toBe("Webbox · Ansluten · Norrby · vänster · 20×4 · English");
+    expect(clientDetails(client({ places: ["nby"], side: "left", display: { rows: 4, cols: 20 } as Client["display"], language: "en" }), now)).toBe("Webbox · Godkänd · Norrby · vänster · 20×4 · English");
     expect(clientDetails(client({ kind: "screen", status: "approved" }), now)).toBe("Skärm · Väntar på en vy");
     expect(clientDetails(client({ kind: "tkl", status: "waiting" }), now)).toBe("TKL · Väntar");
     expect(waitingCount([client({ status: "waiting" }), client({})])).toBe(1);
