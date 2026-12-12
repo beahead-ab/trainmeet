@@ -1,10 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Frame } from "./api";
-import { BoxPage, onProvbanan, type BoxPageProps } from "./App";
+import { BoxPage, onProvbanan, SessionFrames, type BoxPageProps, type FrameVisit } from "./App";
 
 const session = { client_id: "c1", session_key: "k".repeat(40), name: "Box 12" };
-const frame = { station: "Norrby", lines: ["Norrby          ", "1:Begär         "], keys: { "1": { label: "Begär", short: "Begär", acts: true } }, view_token: "v1", attention: { epoch: "e", seq: 1, kind: null }, entry: { lines: [], labels: {} }, status: "Ingen klarering", requests: { label: "1 begäran väntar", count: 1 } } as unknown as Frame;
+const frame = { station: "Norrby", lines: ["Norrby          ", "1:Begär         "], keys: { "1": { label: "Begär", short: "Begär", acts: true } }, view_token: "v1", revision: 1, view_revision: 1, attention: { epoch: "e", seq: 1, kind: null }, entry: { context: "e:nby", lines: [], labels: {} }, status: "Ingen klarering", requests: { label: "1 begäran väntar", count: 1 } } as unknown as Frame;
+
+const frameAt = (context: string, revision: number, viewRevision: number, text: string) => ({
+  ...frame,
+  lines: [text.padEnd(16), frame.lines[1]],
+  revision,
+  view_revision: viewRevision,
+  entry: { ...frame.entry, context },
+}) as Frame;
 
 const render = (change: Partial<BoxPageProps> = {}) =>
   renderToStaticMarkup(<BoxPage provbanan={false} hubName="Testhubben" session={null} frame={null} entry={null} message="" loginError="" code="" {...change} />);
@@ -21,6 +29,43 @@ describe("TMBox web (BOXWEB-01, BOXWEB-10)", () => {
     expect(trial).toContain('value="123456"');
     expect(onProvbanan("/provbanan/box")).toBe(true);
     expect(onProvbanan("/box")).toBe(false);
+  });
+
+  it("keeps a newer SSE frame over delayed HTTP and expires every answer on rejoin", async () => {
+    const sessions = new SessionFrames();
+    const first = sessions.begin();
+    let answerHttp!: (value: Frame) => void;
+    const delayedHttp = new Promise<Frame>((resolve) => {
+      answerHttp = resolve;
+    });
+    let shown = "";
+    const show = (visit: FrameVisit, next: Frame) => {
+      if (visit.accept(next)) shown = next.lines[0]?.trim() ?? "";
+    };
+    const httpDone = delayedHttp.then((next) => show(first, next));
+
+    show(first, frameAt("e:nby", 12, 2, "NY SSE REV 12"));
+    answerHttp(frameAt("e:nby", 10, 0, "GAMMAL REV 10"));
+    await httpDone;
+    expect(shown).toBe("NY SSE REV 12");
+    expect(first.accept(frameAt("e:nby", 12, 1, "GAMMAL ACK"))).toBe(false);
+
+    const second = sessions.begin();
+    expect(first.current()).toBe(false);
+    expect(second.accept(frameAt("e:nby", 1, 0, "NY SESSION"))).toBe(true);
+    expect(first.accept(frameAt("e:nby", 99, 0, "SEN GAMMAL"))).toBe(false);
+    let left = false;
+    if (first.current()) left = true;
+    expect(left).toBe(false);
+    second.cancel();
+    expect(second.current()).toBe(false);
+  });
+
+  it("accepts a lower revision only when the entry context changed, as the firmware does", () => {
+    const visit = new SessionFrames().begin();
+    expect(visit.accept(frameAt("e:nby", 12, 2, "NORRBY"))).toBe(true);
+    expect(visit.accept(frameAt("e:nby", 11, 9, "GAMMAL"))).toBe(false);
+    expect(visit.accept(frameAt("e:asn", 1, 0, "ÅSEN"))).toBe(true);
   });
 
   it("is built as the old web box: tmbox-case > lcd-frame > lcd, and 16 keys with A–D as function keys", () => {
