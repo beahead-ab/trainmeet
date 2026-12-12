@@ -7,7 +7,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { DeckFace, DeckView, Interlocking, Panel } from "./api";
-import { DeckGrid, DeckKey, DeckPanel } from "./Deck";
+import { DeckGrid, DeckKey, DeckPanel } from "./Deck.tsx";
 import { facesOf, Holds, keyStyle, readDeck, REMOTE_ROLE, saveDeck, serialFor, soundOf, textSize } from "./deck";
 import { drawing, filled } from "./stallverk";
 

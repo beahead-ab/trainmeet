@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CadDiff, CadSource, FromCad } from "./api";
 import { DiffView, FromCadView, type FromCadProps } from "./FranCad";
 import { wayIn } from "./laddaupp";
-import { cadWay, WaysIn } from "./Rita";
+import { cadWay, WaysIn } from "./Rita.tsx";
 import { confirmAll, FROM_CAD, proposed, type FullDrawing } from "./rita";
 import { provby } from "./ritaprov";
 

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api, Problem, type CadDiff, type Finding, type Position, type Rita as RitaView, type Route, type SignalType, type SwitchControl, type SwitchType, type TrackCircuit, type Upload } from "./api";
 import { DiffView, FranCad } from "./FranCad";
-import { LaddaUpp } from "./LaddaUpp";
+import { LaddaUpp } from "./LaddaUpp.tsx";
 import { wayIn } from "./laddaupp";
 import {
   addDrag,
@@ -76,7 +76,7 @@ import {
   type Ref,
   type Side,
 } from "./rita";
-import { RoutesView } from "./Sparplan";
+import { RoutesView } from "./Sparplan.tsx";
 import { SIGNAL_NAMES } from "./sparplan";
 
 export type Tool = "select" | "track" | "switch" | "derailer" | "signal" | "boundary" | "buffer" | "exit" | "junction" | "halt";

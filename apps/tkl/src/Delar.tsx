@@ -17,7 +17,7 @@
 // interlocking with ?roll=rangerare in the specification).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Problem, type Connection, type Interlocking, type InterlockingAnswer, type PartCalls, type PartRouteOut, type PartShown, type PartSide, type PartStreet, type PartTrains, type TrackPlan } from "./api";
-import { DeckPanel } from "./Deck";
+import { DeckPanel } from "./Deck.tsx";
 import { readDeck, saveDeck } from "./deck";
 import { areaOf, atEnd, boxOf, givePress, outPress, partOf, placeLine, readyLine, stepTo } from "./delar";
 import { tone } from "./ljud";
