@@ -40,7 +40,7 @@ describe("TMBox web (BOXWEB-01, BOXWEB-10)", () => {
     });
     let shown = "";
     const show = (visit: FrameVisit, next: Frame) => {
-      if (visit.accept(next)) shown = next.lines[0].trim();
+      if (visit.accept(next)) shown = next.lines[0]?.trim() ?? "";
     };
     const httpDone = delayedHttp.then((next) => show(first, next));
 
