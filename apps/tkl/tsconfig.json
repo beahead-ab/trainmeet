@@ -13,6 +13,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": ["vite/client"],
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
   "include": ["src", "vite.config.ts", "../../contracts/tkl.d.ts"]

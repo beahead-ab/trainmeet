@@ -5,9 +5,9 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { DrawingJob, DrawingQuestion, DrawingRead, Upload } from "./api";
-import { UploadView, type UploadProps } from "./LaddaUpp";
+import { UploadView, type UploadProps } from "./LaddaUpp.tsx";
 import { inOrder, OFFLINE, open, priceText, summaryText, wayIn } from "./laddaupp";
-import { Canvas, WaysIn } from "./Rita";
+import { Canvas, WaysIn } from "./Rita.tsx";
 import { confirmAll, proposed, READ, type FullDrawing } from "./rita";
 import { provby } from "./ritaprov";
 

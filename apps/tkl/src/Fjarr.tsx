@@ -31,7 +31,7 @@ import { Pin } from "./Installningar";
 import { revisionOf } from "./niva0";
 import { screenNumber } from "./skal";
 import { Handelser, Klarering, Tag } from "./Stallverket";
-import { DeckPanel } from "./Deck";
+import { DeckPanel } from "./Deck.tsx";
 import { tone } from "./ljud";
 import { readDeck, REMOTE_ROLE, saveDeck } from "./deck";
 import "./fjarr.css";
