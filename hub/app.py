@@ -7,6 +7,7 @@ import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any, Final
@@ -187,7 +188,7 @@ def create_app(
     # Push (F20): with Apple's key here, otherwise through the cloud, otherwise pretend.
     pushes = Senders(
         (lambda found: ApnsPush(found) if found else None)(ApnsSettings.from_env()),
-        CloudPush(follower.send, lambda: running.meet),
+        CloudPush(partial(follower.send, timeout=5.0), lambda: running.meet),
         FakePush(),
         lambda: any(reach.meet == running.meet for reach in links.reaches()),
     )
@@ -202,7 +203,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = Event()
-        chores: list[tuple[str, Callable[[], object]]] = [("Notiserna", pusher.round)]
+        chores: list[tuple[str, Callable[[], object]]] = []
         if usb:
             # A forgotten PIN, with a file on the USB stick (H46).
             chores.append(("PIN-filen", lambda: take_pin_file(Path(usb), login)))
@@ -210,6 +211,10 @@ def create_app(
             target=_ticker, args=(running, stop, chores), name="automatiken", daemon=True
         )
         thread.start()
+        notices = Thread(
+            target=pusher.run, args=(stop, TICK_SECONDS), name="notiserna", daemon=True
+        )
+        notices.start()
         synk = Thread(target=follower.run, args=(stop,), name="synken", daemon=True)
         synk.start()
         # FastClock, when it is the meet's clock (F12): read in a thread of its own, so that a
@@ -231,6 +236,8 @@ def create_app(
             if boxes is not None:
                 boxes.stop()
             thread.join(timeout=5)
+            # At most one network request in flight. Never drain a backlog on shutdown.
+            notices.join(timeout=1)
 
     # The interactive API pages are off: they load scripts from another site. The contracts
     # get their own readable pages in step 1, part 2.

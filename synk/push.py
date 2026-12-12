@@ -100,7 +100,7 @@ class FakePush:
                 "body": sent.body,
                 "device": sent.device,
             }
-            for sent in reversed(self.sent)
+            for sent in reversed(self.sent.copy())
         ]
 
 
@@ -120,7 +120,7 @@ class CloudPush:
 
     def send(self, pushes: list[Push]) -> None:
         meet = self._meet()
-        if meet is None or not pushes:
+        if meet is None or not pushes or any(p.notice.context.meet_id != meet for p in pushes):
             return
         body = PushBatch(pushes=pushes).model_dump_json().encode()
         try:
