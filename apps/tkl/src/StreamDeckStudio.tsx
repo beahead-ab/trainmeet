@@ -43,10 +43,10 @@ import {
   type Panel,
   type Route,
 } from "./api";
-import { DeckKey as DeckKeyFace, hidApi } from "./Deck";
+import { DeckKey as DeckKeyFace, hidApi } from "./Deck.tsx";
 import { REMOTE_ROLE } from "./deck";
 import { connect, hasHid, notConnected, NOT_HERE, OWNED, type HidDeck } from "./deckhid";
-import { PanelView } from "./Sparplan";
+import { PanelView } from "./Sparplan.tsx";
 import {
   ACTION_NAMES,
   bare,

@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "./api";
 import { remoteTab } from "./App";
-import { placesIn, readFjarrScreen } from "./Fjarr";
+import { placesIn, readFjarrScreen } from "./Fjarr.tsx";
 import { arrowOf, choose, COLOURS, drawPicture, fjarrHappenings, lineOrder, modeOf, partAsks, partRings, readyLists, readyStep, reasonText, routeLabel, routesFrom, sentState, SKIN, timeLeft, type Choice } from "./fjarr";
 import type { Fjarr, OverviewPlace, RemoteRouteHere } from "./fjarrapi";
 import { FjarrbildView, KlaraAttSkicka, Lagda, Vantar } from "./Fjarrbild";

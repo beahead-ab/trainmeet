@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Draft } from "./api";
 import { BanaPage, Karta } from "./Bana";
 import type { Package } from "./data";
-import { GrafPage, sheet } from "./Graf";
+import { GrafPage, sheet } from "./Graf.tsx";
 import { DAY, lines, marksOf, onLine, runs, times, trafficDays } from "./graf";
 import { layout, links } from "./karta";
 
