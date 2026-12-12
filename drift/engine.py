@@ -398,6 +398,7 @@ class Drift:
         now: datetime,
         version: int = VERSION,
         packages: Callable[[int], MeetPackage] | None = None,
+        can_switch: Callable[[int], bool] | None = None,
     ) -> None:
         # The version that runs, and the package Drift goes by: the version with the
         # driftändringar laid on top, in the order they applied (DRIFT-41).
@@ -407,6 +408,8 @@ class Drift:
         # The run's first version, and how to read another one for a version switch (DRIFT-29).
         self.start_package, self.start_version = package, version
         self.packages = packages
+        self.can_switch = can_switch
+        self.withdrawn_switch: int | None = None
         self.history: list[events.DriftEvent] = []
         self.traffic_day = package.meet.traffic_week.start_weekday
         self.game_day = 1
@@ -770,6 +773,8 @@ class Drift:
         if request.version == self.version:
             raise Refused(Reason.SAME_VERSION)
         waits = self.switch_waits_for(request.version)
+        if self.can_switch is not None and not self.can_switch(request.version):
+            raise Refused(Reason.UNKNOWN_VERSION)
         switch = {
             "version": request.version,
             "drop": [c for c in request.drop if c in self.changes],
@@ -787,12 +792,23 @@ class Drift:
         )
         self._apply_if_waiting(now)
 
+    def _still_available(self, waiting: events.VersionSwitch, now: datetime) -> bool:
+        if self.can_switch is None or self.can_switch(waiting.version):
+            return True
+        # Keep the arrival (or other action) and record why the queued switch ended.
+        self._record(
+            events.EventKind.VERSION_CALLED_OFF, {"withdrawn_version": waiting.version}, now
+        )
+        return False
+
     def force_switch(self, now: datetime) -> None:
         """Tvinga igenom the waiting switch, with what was kept and let go (H38)."""
         self._writable()
         waiting = self.waiting_switch
         if waiting is None:
             raise Refused(Reason.NO_SWITCH_WAITING)
+        if not self._still_available(waiting, now):
+            return
         forced = waiting.model_copy(update={"forced": True}).model_dump(mode="json")
         self._transition(
             "version",
@@ -904,10 +920,14 @@ class Drift:
                 self.transition = None
                 self.locked = None
             case events.EventKind.VERSION_WAITING:
+                self.withdrawn_switch = None
                 self.waiting_switch = events.VersionSwitch.model_validate(event.data)
             case events.EventKind.VERSION_CALLED_OFF:
+                withdrawn = event.data.get("withdrawn_version")
+                self.withdrawn_switch = withdrawn if isinstance(withdrawn, int) else None
                 self.waiting_switch = None
             case events.EventKind.VERSION_SWITCHED:
+                self.withdrawn_switch = None
                 switch = events.VersionSwitch.model_validate(event.data)
                 self.base = self._version(switch.version)
                 self.version = switch.version
@@ -2821,6 +2841,8 @@ class Drift:
             self.apply_waiting(now)
         waiting = self.waiting_switch
         if waiting is not None and not self.switch_waits_for(waiting.version):
+            if not self._still_available(waiting, now):
+                return
             self._transition(
                 "version",
                 now,
