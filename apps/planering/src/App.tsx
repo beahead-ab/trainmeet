@@ -358,6 +358,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "forarna" && (
           <ForarnaPage
+            onPending={onPending}
             admin={admin}
             meet={route.meet}
             draft={draft}

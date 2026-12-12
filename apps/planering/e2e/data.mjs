@@ -257,6 +257,58 @@ try {
     assert.equal(await page.locator("#versions button").count(), 0);
     await page.close();
   }
+  for (const width of [1920, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1245 : 844 } });
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(same => { window.same = same; window.failFirst = same; }, width === 320);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/forarna.html");
+    if (width === 320) await page.getByRole("button", {name:"Försök igen"}).click();
+    const field = page.locator("#instruktioner-text");
+    const language = page.locator("#forarna-instruktioner select");
+    const submit = page.locator("#forarna-instruktioner button[type=submit]");
+    const driver = page.locator("#forarna-papper input[value=driver]");
+    await submit.waitFor();
+    await driver.waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.ok(await field.evaluate(el => el.clientWidth >= el.parentElement.parentElement.clientWidth - 4));
+    assert.ok(await driver.evaluate(el => el.getBoundingClientRect().right <= el.nextElementSibling.getBoundingClientRect().left));
+    if (process.env.PROV_BILDER) {
+      await page.screenshot({path:join(process.env.PROV_BILDER,"forarna-"+width+".png")});
+      await field.evaluate(el => el.scrollIntoView({block:"center"}));
+      await page.screenshot({path:join(process.env.PROV_BILDER,"instruktioner-"+width+".png")});
+    }
+    const original = await field.inputValue();
+    await field.fill("Svensk text");
+    await language.selectOption("en");
+    assert.equal(await field.inputValue(), width === 320 ? original : "Read first.");
+    await field.fill("English notes");
+    await language.selectOption("sv");
+    assert.equal(await field.inputValue(), "Svensk text");
+    await submit.click();
+    await page.waitForFunction(() => window.sent.length === 1);
+    assert.equal(await page.evaluate(() => window.sent[0].language), "sv");
+    await field.fill("Nyare svensk text");
+    await page.evaluate(() => window.finishText(true));
+    await page.locator("#forarna-instruktioner button[type=submit]:enabled").waitFor();
+    assert.equal(await field.inputValue(), "Nyare svensk text");
+    await language.selectOption("en");
+    assert.equal(await field.inputValue(), "English notes");
+    await submit.click();
+    await page.waitForFunction(() => window.sent.length === 2);
+    await page.evaluate(() => window.finishText(false));
+    await page.locator("#forarna-instruktioner button[type=submit]:enabled").waitFor();
+    assert.equal(await field.inputValue(), "English notes");
+    await driver.click();
+    await page.waitForFunction(() => !!window.finishChoice);
+    await page.evaluate(() => { window.homeGeneration = 2; window.dispatchEvent(new Event("focus")); });
+    await page.getByText(/Dina osparade ändringar/).waitFor();
+    await page.evaluate(() => window.finishChoice());
+    await page.locator("#forarna-papper input[value=driver]:disabled").waitFor();
+    assert.ok(await page.locator("#forarna-papper input[value=meet]").isChecked());
+    assert.equal(await field.inputValue(), "English notes");
+    await page.close();
+  }
 } finally {
   await browser?.close();
   await server.close();
