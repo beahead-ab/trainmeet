@@ -309,6 +309,63 @@ try {
     assert.equal(await field.inputValue(), "English notes");
     await page.close();
   }
+  // S2, H40. A restart is a confirmation of the displayed meet, version and day.
+  for (const width of [1920, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 779 : 844 } });
+    page.setDefaultTimeout(7500);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?list");
+    await page.locator("#id-meets .vem").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    assert.match(await page.locator("#id-meets .vem").first().innerText(), /Värnamo 2026\nExempelklubben/);
+    const shot = async name => {
+      if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,name+"-"+width+".png")});
+    };
+    await shot("traffar");
+    const toggle = page.locator("#change-meet");
+    await toggle.click();
+    const menu = page.locator("#byt-traff");
+    const restart = page.locator("#restart-meet");
+    await restart.waitFor();
+    await shot("byt");
+    assert.ok(await menu.evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await restart.click();
+    await page.locator("#new-day").selectOption("mon");
+    assert.match(await restart.innerText(), /^Börja om/);
+    await restart.click();
+    await page.evaluate(() => { window.other = true; });
+    await toggle.filter({hasText:"Värnamo"}).waitFor();
+    assert.match(await restart.innerText(), /^Börja om/);
+    assert.equal(await page.locator("#new-day").inputValue(), "sat");
+    await restart.click();
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+    await toggle.click();
+    await toggle.click();
+    assert.match(await restart.innerText(), /^Börja om/);
+    await menu.getByText("Grimslöv 2027").click();
+    assert.deepEqual(await page.evaluate(() => window.sent), [{meet:"grimslov", version:4, traffic_day:"sat", game_day:1}]);
+    await page.close();
+  }
+  for (const width of [320, 390, 760, 768, 820, 1024, 1920]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1244 : 844 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    await page.locator("tr").first().waitFor();
+    const tabs = page.locator(".tm-flikar");
+    assert.ok(await tabs.evaluate(el => el.clientWidth > 0 && document.documentElement.scrollWidth <= innerWidth));
+    for (const label of ["Bana", "Graf", "Versioner", "Förarna", "Klockan"]) {
+      const link = tabs.getByText(label, {exact:true});
+      await link.focus();
+      assert.ok(await link.evaluate(a => a.getBoundingClientRect().right <= innerWidth && a.getBoundingClientRect().left >= 0));
+      assert.ok((await link.getAttribute("href")).startsWith("/planering/grimslov/"));
+    }
+    if (width === 390) {
+      await tabs.getByText("Versioner", {exact:true}).press("Enter");
+      await page.waitForURL("**/planering/grimslov/versioner");
+      await page.locator("#versions").getByText("Version 4", {exact:true}).waitFor();
+    }
+    await page.close();
+  }
 } finally {
   await browser?.close();
   await server.close();

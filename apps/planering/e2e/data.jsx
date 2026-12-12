@@ -66,7 +66,8 @@ hub.now = async () => ({
 });
 planning.home = async meet => ({ meet, here: true, hub_name: "Molnet", generation: window.homeGeneration ?? 0 });
 planning.check = async () => ({findings:[{id:"f", severity:"conflict", refs:[], message:"Kontroll"}]});
-planning.versions = async () => [{number:4}];
+planning.versions = async () => [{number:4, published:"2027-03-12T09:14:00Z", checksum:"a".repeat(64)}];
+planning.followers = async () => [];
 let current = draft;
 let release;
 window.openMeet = (id) => {
@@ -100,5 +101,25 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
     resolve(current);
   };
 });
-history.replaceState(null, "", "/planering/grimslov/data");
+const list = location.search.includes("list");
+if (list) {
+  const summaries = [
+    ["grimslov", "Grimslöv 2027", "2027-03-27", "2027-03-29", 4, 64, 4, null],
+    ["varnamo", "Värnamo 2026", "2026-11-13", "2026-11-15", 4, 212, 6, "Pi Värnamo"],
+    ["mellby", "Höstträff Mellby", "2026-12-06", "2026-12-07", 2, 38, null, null],
+    ["alby", "Vårträff 2026", "2026-04-04", "2026-04-05", 3, 96, 9, null],
+  ].map(([id, name, first_date, last_date, level, trains, number, home]) => ({
+    meet: { id, name, first_date, last_date, country: "se" }, home, level, trains,
+    questions: number ? 0 : 3, versions: number ? [{ number, published: first_date + "T14:32:00Z" }] : [],
+  }));
+  hub.meets = planning.meets = async () => summaries;
+  hub.info = async () => ({ name: "Exempelklubben", logged_in: true, person: "CW", may_run: true });
+  planning.idMeets = async () => summaries.slice(1, 3).map(({meet}) => ({
+    ...meet, hub_meet: meet.id, club_name: "Exempelklubben", starts_on: meet.first_date, ends_on: meet.last_date,
+  }));
+  hub.start = async d => { window.sent.push(d); };
+  const initial = hub.now;
+  hub.now = async () => window.other ? { ...await initial(), meet_id: "varnamo", name: "Värnamo 2026", version: 6 } : initial();
+}
+history.replaceState(null, "", list ? "/planering" : "/planering/grimslov/data");
 createRoot(document.getElementById("root")).render(<App />);
