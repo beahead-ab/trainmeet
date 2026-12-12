@@ -1,8 +1,15 @@
 """Tellurian's planning file (JSON), read with code and without AI: level 4, the key.
 
-The planning program saves the whole plan as .NET's reference-preserving JSON: an object may
-carry "$id", a repeat of it is {"$ref": id}, and lists sit in {"$values": [...]}. Nothing in
-the file is run.
+The planning program (Tellurian Planner) has saved the plan in two forms. Up to 1.4.7 it is
+.NET's reference-preserving JSON: an object may carry "$id", a repeat of it is {"$ref": id},
+and lists sit in {"$values": [...]}, with PascalCase names and enums as numbers (schema 0).
+From 1.5.0 the plan sits in an envelope with its schema version, {"format": "tellurian-plan",
+"schemaVersion": n, "appVersion": ..., "plan": {...}}, as a tree with camelCase names, enums by
+name and references by id: 1.5.0–1.7.1 write schema 5 and 1.8.0–1.10.0 schema 7, where the
+planner's own data left the layout for the timetable. A tree is raised to 7 as the program's
+own migrations do it (Tellurian.Trains.Models, PlanFiles/SchemaVersion2–7) and then read as
+the form below; a newer schema than 7 is refused rather than read in part. Nothing in the file
+is run.
 
 What is read, and how (ported from the old Cloud's planning_json, made plain):
 - Operation locations become places. The kind comes from the file: manned, shadow yard, remote
@@ -21,7 +28,8 @@ What is read, and how (ported from the old Cloud's planning_json, made plain):
 - The settings give the clock and the game week; the meet's own name, dates and country stay.
 - Train types go through the rulebook. A type whose content neither the file nor the rulebook
   knows becomes a question. The train number never decides it.
-- Participants, vehicle contributions and owners are personal data and are never read.
+- Participants, vehicle contributions and owners are personal data and are never read. A tree
+  is read through a view that copies only the fields read here, so they never come along.
 """
 
 from __future__ import annotations
@@ -81,6 +89,12 @@ MAX_CALLS: Final = 20_000
 LEVEL: Final = 4
 #: The program's Content on a train category.
 CONTENT: Final[dict[int, TrainContent]] = {1: "passengers", 2: "goods"}
+#: What a plan file's envelope says it is (PlanFile.Format).
+FORMAT: Final = "tellurian-plan"
+#: The newest schema version read: what Planner 1.8.0–1.10.0 write.
+NEWEST_SCHEMA: Final = 7
+#: The planning program's versions that write each schema version.
+PLANNER: Final = {5: "1.5–1.7", 7: "1.8–1.10"}
 #: The session mask has two weeks; bit 0 and bit 7 are both Monday.
 WEEK: Final = 0b1111111
 WEEKDAYS: Final = list(Weekday)
@@ -207,6 +221,322 @@ def problem(data: dict[str, Any]) -> str:
     return ""
 
 
+# --- The envelope and the tree (Planner 1.5.0 and later) ---------------------------------------
+
+
+def unwrap(data: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """The file's schema version and the plan. A file without the envelope is schema 0, the plan
+    alone. A newer schema version than this reads is refused, as the program refuses one."""
+    if "format" not in data and "schemaVersion" not in data:
+        return 0, data
+    kind = data.get("format")
+    if kind != FORMAT:
+        named = _plain(kind, 40) if isinstance(kind, str) else ""
+        raise PlanError(
+            "Filen är inte en plan från planeringsprogrammet"
+            + (f" utan en annan sorts fil ({named})." if named else ".")
+        )
+    version = data.get("schemaVersion")
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise PlanError("Planens schemaversion går inte att läsa.")
+    if version > NEWEST_SCHEMA:
+        raise PlanError(
+            f"Planen är sparad i en nyare version av planeringsprogrammet (schemaversion "
+            f"{version}) än TrainMeet läser, som är till och med {NEWEST_SCHEMA} "
+            f"(Planner {PLANNER[NEWEST_SCHEMA]}). Den lästes inte."
+        )
+    plan = data.get("plan")
+    if not isinstance(plan, dict):
+        raise PlanError("Filen har planeringsprogrammets omslag men ingen plan.")
+    return version, plan
+
+
+def _list(item: Any, key: str) -> list[dict[str, Any]]:
+    value = item.get(key) if isinstance(item, dict) else None
+    return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
+
+
+def _raise_to_newest(plan: dict[str, Any], version: int) -> None:
+    """A tree of schema 1–6 raised to 7 in place, in what is read here, as the program's own steps
+    do it. Version 2 renamed a place's "$type" to "kind" and a track's "number" to "designation";
+    version 7 moved the planner's own data from the layout to the timetable, and a place's phone
+    number and instructions to the timetable's locationPlanning. Steps 3–6 change nothing read."""
+    timetable = plan.get("timetable")
+    layout = timetable.get("layout") if isinstance(timetable, dict) else None
+    if not isinstance(timetable, dict) or not isinstance(layout, dict):
+        return
+    locations = _list(layout, "operationLocations")
+    if version < 2:
+        for location in locations:
+            if "$type" in location:
+                location.setdefault("kind", location.pop("$type"))
+            for track in _list(location, "tracks"):
+                if "number" in track:
+                    track.setdefault("designation", track.pop("number"))
+    if version < 7:
+        for name in TREE_TIMETABLE:
+            if name in layout:
+                value = layout.pop(name)
+                if name not in timetable and value is not None:
+                    timetable[name] = value
+        planning = [
+            {"locationId": location.get("id"), **moved}
+            for location in locations
+            if (moved := {k: location.pop(k) for k in TREE_PLANNING if k in location})
+        ]
+        if planning and "locationPlanning" not in timetable:
+            timetable["locationPlanning"] = planning
+
+
+#: What version 7 moved from the layout to the timetable, and from a place to locationPlanning.
+TREE_TIMETABLE: Final = (
+    "settings",
+    "companies",
+    "timetableStretches",
+    "dispatchStretches",
+    "topologyPositions",
+)
+TREE_PLANNING: Final = ("phoneNumber", "instructions")
+#: The enums the tree writes by name, as the numbers the older form has.
+TREE_CONTENT: Final = {"none": 0, "passenger": 1, "cargo": 2}
+TREE_DIFFICULTY: Final = {"easy": 1, "medium": 2, "experienced": 3}
+#: .NET's DayOfWeek, Sunday first, as the older form writes the first day of the game week.
+TREE_DAYS: Final = {
+    name: number
+    for number, name in enumerate(
+        ("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
+    )
+}
+
+
+def _enum(value: Any, names: dict[str, int]) -> Any:
+    """A tree's enum by name as its number; flags ("Passenger, Cargo") are added together. A
+    number stays, and a name nobody knows is left out."""
+    if not isinstance(value, str):
+        return value
+    parts = [names.get(part.strip().casefold()) for part in value.split(",")]
+    return sum(part for part in parts if part is not None) if None not in parts else None
+
+
+def _check_location_ids(locations: list[Any]) -> None:
+    """Check before indexing: a duplicate would silently replace the first station."""
+    seen: set[str] = set()
+    for row, location in enumerate(locations, start=1):
+        key = location.get("id") if isinstance(location, dict) else None
+        if isinstance(key, bool) or not isinstance(key, (int, str)) or not str(key).strip():
+            raise PlanError(f"Driftplats {row} saknar ett giltigt id.")
+        identity = str(key).strip()
+        if identity in seen:
+            raise PlanError(f"Driftplats {row} har samma id som en tidigare driftplats.")
+        seen.add(identity)
+
+
+def from_tree(plan: dict[str, Any], version: int) -> dict[str, Any]:
+    """A tree plan (schema 1–7) as the older form the import reads, raised to 7 first. The view
+    copies only what is read: participants, vehicle contributions, owners, vehicles and modules
+    are never part of it."""
+    _raise_to_newest(plan, version)
+    timetable = plan.get("timetable")
+    layout = timetable.get("layout") if isinstance(timetable, dict) else None
+    if not isinstance(timetable, dict) or not isinstance(layout, dict):
+        raise PlanError("Filen är inte planeringsprogrammets plan: timetable.layout saknas.")
+    if not isinstance(layout.get("operationLocations"), list):
+        raise PlanError(
+            "Filen är inte planeringsprogrammets plan: banans driftplatser "
+            "(operationLocations) saknas."
+        )
+    if not isinstance(timetable.get("trains"), list):
+        raise PlanError(
+            "Filen är inte planeringsprogrammets plan: tågen (timetable.trains) saknas."
+        )
+    _check_location_ids(layout["operationLocations"])
+    planning = {entry.get("locationId"): entry for entry in _list(timetable, "locationPlanning")}
+    locations = {
+        location.get("id"): _tree_location(location, planning.get(location.get("id"), {}))
+        for location in _list(layout, "operationLocations")
+    }
+    stretches = {
+        stretch.get("id"): {
+            "Id": stretch.get("id"),
+            "StartId": stretch.get("startId"),
+            "EndId": stretch.get("endId"),
+            "Distance": stretch.get("distance"),
+            "TracksCount": stretch.get("tracksCount"),
+        }
+        for stretch in _list(layout, "trackStretches")
+    }
+
+    def along(item: dict[str, Any]) -> list[dict[str, Any]]:
+        ids = item.get("stretchIds")
+        return [stretches[i] for i in ids if i in stretches] if isinstance(ids, list) else []
+
+    # A train part is written once, by its schedule or the first duty that holds it; a duty
+    # names all of its parts by id (partIds).
+    parts = {
+        part.get("id"): part
+        for owner in (*_list(plan, "schedules"), *_list(plan, "driverDuties"))
+        for part in _list(owner, "parts")
+        if part.get("id") is not None
+    }
+    settings = timetable.get("settings")
+    general = settings.get("general") if isinstance(settings, dict) else None
+    speed = settings.get("timeAndSpeed") if isinstance(settings, dict) else None
+    general = general if isinstance(general, dict) else {}
+    view_layout = {
+        "OperationLocations": list(locations.values()),
+        "TrackStretches": list(stretches.values()),
+        "DispatchStretches": [
+            {
+                "Id": dispatch.get("id"),
+                "From": locations.get(dispatch.get("fromId")),
+                "To": locations.get(dispatch.get("toId")),
+                "Stretches": along(dispatch),
+            }
+            for dispatch in _list(timetable, "dispatchStretches")
+        ],
+        "TimetableStretches": [
+            {
+                "Id": line.get("id"),
+                "Number": line.get("number"),
+                "Description": line.get("description"),
+                "Color": line.get("color"),
+                "Stretches": along(line),
+            }
+            for line in _list(timetable, "timetableStretches")
+        ],
+        "TopologyPositions": [
+            {"LocationId": point.get("locationId"), "X": point.get("x"), "Y": point.get("y")}
+            for point in _list(timetable, "topologyPositions")
+        ],
+        "Companies": [
+            {"Id": company.get("id"), "Signature": company.get("signature")}
+            for company in _list(timetable, "companies")
+        ],
+        "Settings": {
+            "General": {
+                "FirstSessionStartTime": general.get("firstSessionStartTime"),
+                "StartDay": _enum(general.get("startDay"), TREE_DAYS),
+                "MaxSessions": general.get("maxSessions"),
+                "RunsOverMidnight": general.get("runsOverMidnight"),
+                "ValidFrom": general.get("validFrom"),
+                "ValidTo": general.get("validTo"),
+            },
+            "TimeAndSpeed": {
+                "FastClockSpeed": speed.get("fastClockSpeed") if isinstance(speed, dict) else None
+            },
+        },
+    }
+    return {
+        "Timetable": {
+            "Layout": view_layout,
+            "TrainCategories": [
+                {
+                    "Id": category.get("id"),
+                    "Prefix": category.get("prefix"),
+                    "Name": category.get("name"),
+                    "Content": _enum(category.get("content"), TREE_CONTENT),
+                    "IsShunting": category.get("isShunting"),
+                    "CompanyId": category.get("companyId"),
+                }
+                for category in _list(timetable, "trainCategories")
+            ],
+            "Trains": [_tree_train(train) for train in _list(timetable, "trains")],
+        },
+        "DriverDuties": [
+            {
+                "Id": duty.get("id"),
+                "Identity": duty.get("identity"),
+                "Difficulty": _enum(duty.get("difficulty"), TREE_DIFFICULTY),
+                "Parts": _duty_parts(duty, parts),
+            }
+            for duty in _list(plan, "driverDuties")
+        ],
+        "Schedules": [
+            {
+                "Id": schedule.get("id"),
+                "Number": schedule.get("number"),
+                "Parts": _tree_parts(schedule),
+            }
+            for schedule in _list(plan, "schedules")
+        ],
+        "GeneralInstructions": plan.get("generalInstructions"),
+        "Program": plan.get("program"),
+    }
+
+
+def _tree_location(location: dict[str, Any], planning: dict[str, Any]) -> dict[str, Any]:
+    controller = location.get("controlledById")
+    return {
+        "$type": location.get("kind"),
+        "Id": location.get("id"),
+        "Name": location.get("name"),
+        "Signature": location.get("signature"),
+        "IsShadow": location.get("isShadow"),
+        "IsManned": location.get("isManned"),
+        "ControlledBy": {"Id": controller} if controller is not None else None,
+        "PhoneNumber": planning.get("phoneNumber"),
+        "Instructions": planning.get("instructions"),
+        "Tracks": [
+            {
+                "Id": track.get("id"),
+                "Number": track.get("designation"),
+                "DisplayOrder": track.get("displayOrder"),
+                "IsScheduled": track.get("isScheduled"),
+            }
+            for track in _list(location, "tracks")
+        ],
+    }
+
+
+def _tree_train(train: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "Id": train.get("id"),
+        "Number": train.get("number"),
+        "CategoryId": train.get("categoryId"),
+        "CompanyId": train.get("companyId"),
+        "Sessions": train.get("sessions"),
+        "Calls": [
+            {
+                "Id": call.get("id"),
+                "TrackId": call.get("trackId"),
+                "Sequence": call.get("sequence"),
+                "Arrival": call.get("arrival"),
+                "Departure": call.get("departure"),
+                "IsArrival": call.get("isArrival"),
+                "IsDeparture": call.get("isDeparture"),
+                "Notes": [
+                    {
+                        "Texts": [
+                            {"Text": text.get("text"), "LanguageCode": text.get("languageCode")}
+                            for text in _list(note, "texts")
+                        ]
+                    }
+                    for note in _list(call, "notes")
+                ],
+            }
+            for call in _list(train, "calls")
+        ],
+    }
+
+
+def _tree_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"FromId": part.get("fromId"), "ToId": part.get("toId")} for part in _list(item, "parts")
+    ]
+
+
+def _duty_parts(duty: dict[str, Any], parts: dict[Any, dict[str, Any]]) -> list[dict[str, Any]]:
+    """A duty's parts in order: by partIds where the duty has them, otherwise its own."""
+    ids = duty.get("partIds")
+    if not isinstance(ids, list) or not ids:
+        return _tree_parts(duty)
+    return [
+        {"FromId": part.get("fromId"), "ToId": part.get("toId")}
+        for part_id in ids
+        if (part := parts.get(part_id)) is not None
+    ]
+
+
 # --- Small readers -----------------------------------------------------------------------------
 
 
@@ -301,16 +631,18 @@ class _Reading:
 
 def read(data: bytes, *, meet: Meet, source: Source) -> ImportResult:
     """Tellurian's planning file as a draft for the meet. Raises PlanError when it is not a plan."""
-    plan_data = load(data)
+    version, content = unwrap(load(data))
+    plan_data = from_tree(content, version) if version else content
     found = problem(plan_data)
     if found:
         raise PlanError("Filen är inte planeringsprogrammets plan: " + found + ".")
-    return _Importer(plan_data, meet, source).run()
+    return _Importer(plan_data, meet, source, version).run()
 
 
 class _Importer:
-    def __init__(self, data: dict[str, Any], meet: Meet, source: Source) -> None:
+    def __init__(self, data: dict[str, Any], meet: Meet, source: Source, version: int = 0) -> None:
         self.data = data
+        self.version = version
         self.meet = meet
         self.plan = _Plan(data)
         self.timetable: dict[str, Any] = self.plan.get(data, "Timetable") or {}
@@ -327,6 +659,12 @@ class _Importer:
 
     # The order matters: places, then sections, then trains, then what points at trains.
     def run(self) -> ImportResult:
+        if self.version:
+            planner = PLANNER.get(self.version)
+            self.reading.notes.append(
+                f"Planen har planeringsprogrammets format med schemaversion {self.version}"
+                + (f", som Planner {planner} sparar." if planner else ".")
+            )
         self._read_places()
         sections = self._sections()
         self.categories = {
@@ -707,11 +1045,7 @@ class _Importer:
                 first_day = arrival_day if arrival is not None else departure_day
                 if departure is not None and departure_day > first_day:
                     late_departures += 1
-            notes = [
-                text
-                for note in self.plan.items(call, "Notes")
-                if (text := _text(note.get("Text") or note.get("Note")))
-            ]
+            notes = [text for note in self.plan.items(call, "Notes") if (text := self._note(note))]
             at = (
                 f"Calls Id {plan_id}"
                 if plan_id is not None
@@ -737,6 +1071,21 @@ class _Importer:
                 f"Tåg {number} går från ett uppehåll först nästa dygn; dygnet gäller ankomsten."
             )
         return calls
+
+    def _note(self, note: dict[str, Any]) -> str:
+        """A call note's text. The program keeps it per language (TextCallNote, Texts); the
+        meet's language is taken when it is there, otherwise the first."""
+        plain = _text(note.get("Text") or note.get("Note"))
+        if plain:
+            return plain
+        texts = [
+            (_MARKERS.get(_text(entry.get("LanguageCode")).casefold()[:2]), text)
+            for entry in self.plan.items(note, "Texts")
+            if (text := _text(entry.get("Text")))
+        ]
+        return next((text for code, text in texts if code == self.language), "") or next(
+            (text for _code, text in texts), ""
+        )
 
     def _shunting(
         self, train: dict[str, Any], category: dict[str, Any], number: str
@@ -1042,10 +1391,14 @@ class _Importer:
         else:
             speed = 1.0
             self.reading.notes.append("Filen anger ingen klockhastighet; 1× tills du ändrar.")
-        first_weekday = _int(general.get("StartDay"))
+        # .NET's DayOfWeek: Sunday is 0 and Monday 1, the default (7 is read as Sunday too).
+        given_day = general.get("StartDay")
+        first_weekday = 1 if given_day is None else _int(given_day)
         sessions = _int(general.get("MaxSessions"))
         week = TrafficWeek(
-            start_weekday=WEEKDAYS[first_weekday - 1] if 1 <= first_weekday <= 7 else Weekday.MON,
+            start_weekday=WEEKDAYS[(first_weekday - 1) % 7]
+            if 0 <= first_weekday <= 7
+            else Weekday.MON,
             days=sessions if 1 <= sessions <= 31 else 1,
             runs_over_midnight=general.get("RunsOverMidnight") is True,
         )

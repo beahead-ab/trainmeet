@@ -46,7 +46,7 @@ const ADDRESS: Record<Page, string> = {
   installningar: "/installningar",
 };
 
-const MAIN: Partial<Record<Page, string>> = { start: "startsida", klienter: "klientsida", deltagare: "deltagare", provbanan: "provsida", installningar: "installningssida" };
+const MAIN: Partial<Record<Page, string>> = { start: "startsida", klienter: "klientsida", logg: "loggsida", deltagare: "deltagare", provbanan: "provsida", installningar: "installningssida" };
 
 export function App() {
   const [path, setPath] = useState(() => window.location.pathname);
@@ -282,7 +282,7 @@ export function App() {
   return (
     <>
       <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} />
-      <main id="innehall" className={MAIN[page] ?? "drift"}>
+      <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
         {(page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in)) && (
           <DeltagarePage
@@ -341,7 +341,7 @@ export function App() {
           />
         )}
         {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={(change) => void onClient(change)} onMessage={say} />}
-        {page === "logg" && <LoggPage admin={admin} now={now} pkg={pkg} clients={clients} navigate={navigate} onMessage={say} />}
+        {page === "logg" && <LoggPage admin={admin} now={now} pkg={pkg} clients={clients} navigate={navigate} onClock={(control) => void onClock(control)} />}
         {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
