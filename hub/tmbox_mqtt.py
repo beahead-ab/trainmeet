@@ -552,10 +552,55 @@ class Announce:
             self._process = None
 
 
+class MeetAnnouncement:
+    """H36: advertise only while Drift has a current run, independently of MQTT traffic."""
+
+    def __init__(self, running: Running, service: Announce) -> None:
+        self.running = running
+        self.service = service
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._watch, name="tmbox-dns-sd", daemon=True)
+        self._active = False
+
+    def refresh(self) -> None:
+        try:
+            self.running.store.current()
+        except MissingRun:
+            active = False
+        else:
+            active = True
+        if active != self._active:
+            if active:
+                self.service.start()
+            else:
+                self.service.stop()
+            self._active = active
+
+    def _watch(self) -> None:
+        try:
+            while not self._stop.is_set():
+                try:
+                    self.refresh()
+                except Exception:
+                    LOG.exception("Kunde inte kontrollera träffen för DNS-SD")
+                    self.service.stop()
+                    self._active = False
+                self._stop.wait(1)
+        finally:
+            self.service.stop()
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=6)
+
+
 class Boxes:
     """The bridge and the announcement together, started and stopped with the hub."""
 
-    def __init__(self, bridge: Bridge, announce: Announce | None) -> None:
+    def __init__(self, bridge: Bridge, announce: MeetAnnouncement | None) -> None:
         self.bridge, self.announce = bridge, announce
 
     def start(self) -> None:
@@ -581,5 +626,5 @@ def from_environment(running: Running, hub_id: Callable[[], str]) -> Boxes | Non
     announce = None
     if os.environ.get("TRAINMEET_TMBOX_ANNOUNCE", "1").strip() != "0":
         http = int(os.environ.get("TRAINMEET_HTTP_PORT", "").strip() or 80)
-        announce = Announce(hub, port, http)
+        announce = MeetAnnouncement(running, Announce(hub, port, http))
     return Boxes(bridge, announce)
