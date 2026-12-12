@@ -191,7 +191,7 @@ export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?:
             {given.code.slice(0, 3)} {given.code.slice(3)}
           </p>
           <p className="liten">{`Trafikledare · gäller en gång, ${remaining(given.expires, at)} kvar. Koden visas bara nu.`}</p>
-          <button type="button" className="tm-knapp" onClick={dismiss}>
+          <button type="button" className="tm-knapp primar" onClick={dismiss}>
             Klar
           </button>
         </div>

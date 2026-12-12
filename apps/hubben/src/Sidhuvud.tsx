@@ -262,7 +262,9 @@ function Anslut({ joining, at }: { joining: Joining | null; at: number }) {
   return (
     <section id="connect-panel" className="anslut" aria-label="Anslut">
       <div>
-        <p className="etikett">Anslut en box, en TKL eller en skärm med koden</p>
+        <p className="etikett">På träffnätet</p>
+        <p className="liten">TKL hittar en annonserande hubb själv. Godkänn driftplatsen i Klienter.</p>
+        <p className="etikett">Kod för webbläsare, telefoner och TKL över internet</p>
         <p id="connect-code" className="anslutkod">
           {joining?.code ?? "------"}
         </p>
