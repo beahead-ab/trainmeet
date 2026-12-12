@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cloudLoginAddress, hub, type AiService, type AiServiceChange, type Automation, type ClockSource, type TellurianSettings, type AutomationSettings, type CloudLink, type DaySettings, type MeetWifi, type Now, type PlacePhone, type UpdateStatus, type Version, type WifiProfile, type WifiStatus } from "./api";
 import { DISTURBANCES, LOST, WHERE, dayName } from "./drift";
 import { Built } from "./StartPage";
@@ -18,13 +18,12 @@ export type SettingsProps = {
   hubName: string;
   version: Version | null;
   automation: Automation | null;
-  /** Changes when Automatiken's settings were saved, so that the form starts over from them. */
-  automationSaved: number;
-  onAutomation?: (settings: AutomationSettings) => void;
+  meetScope?: string;
+  onAutomation?: (settings: AutomationSettings) => Promise<boolean>;
   onDay?: (settings: DaySettings) => void;
   /** The places' game numbers, read only by the administrator (H30). */
   phones?: PlacePhone[] | null;
-  onPhones?: (changes: PlacePhone[]) => void;
+  onPhones?: (changes: PlacePhone[]) => Promise<void>;
   /** Egen AI (H58), read only by the administrator; null when none is connected. */
   ai?: AiService | null;
   /** Resolves true when the hub checked the model and kept the setting. */
@@ -72,13 +71,24 @@ export function heaps(now: Now | null): Heap[] {
 
 export function SettingsPage(props: SettingsProps) {
   const { now, hubName, version, owner = props.admin } = props;
+  const container = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const header = document.querySelector(".hubbhuvud");
+    const target = container.current;
+    if (!header || !target) return;
+    const measure = () => target.style.setProperty("--header-height", header.getBoundingClientRect().height + "px");
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
   return (
     <>
       <div className="sidrubrik">
         <h1>Inställningar</h1>
         <p className="liten">{now ? `${now.name} · tre högar · nås med kugghjulet i sidhuvudet` : "Den här hubben · ingen träff körs"}</p>
       </div>
-      <div className="installningar">
+      <div className="installningar" ref={container}>
         <nav className="kort hogar" aria-label="Inställningar">
           {heaps(now).map((heap) => (
             <div key={heap.label} className="hog">
@@ -97,12 +107,16 @@ export function SettingsPage(props: SettingsProps) {
           ))}
         </nav>
         <div className="kortlista">
-          {now && <Meet now={now} />}
-          {now && <Klockan admin={props.admin} now={now} />}
-          {now && <TellurianDispatch admin={props.admin} now={now} />}
-          {now && <Automatik {...props} now={now} />}
-          {now && <Dygnsskifte {...props} now={now} />}
-          {now && <Telefon {...props} now={now} />}
+          {now && (
+            <Fragment key={JSON.stringify([props.meetScope, props.admin])}>
+              <Meet now={now} />
+              <Klockan admin={props.admin} now={now} />
+              <TellurianDispatch admin={props.admin} now={now} />
+              <Automatik {...props} now={now} />
+              <Dygnsskifte {...props} now={now} />
+              <Telefon {...props} now={now} />
+            </Fragment>
+          )}
           <TraffensWifi admin={owner} />
           <section id="hubben" className="kort" aria-labelledby="hubben-rubrik">
             <h2 id="hubben-rubrik">Namn och version</h2>
@@ -1006,15 +1020,11 @@ export function newSeed(random: () => number = Math.random): string {
 }
 
 /** Under träffen: Automatiken (F14, F15, H42), changed as a whole and saved with Spara. */
-function Automatik({ admin, now, automation, automationSaved, onAutomation }: SettingsProps & { now: Now }) {
+function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { now: Now }) {
   const saved = automation?.settings ?? null;
-  const [draft, setDraft] = useState<AutomationSettings | null>(saved);
-  const [filledAt, setFilledAt] = useState(automationSaved);
-  // The form starts from what the hub has: when it first comes, and after each save.
-  if (saved && (!draft || filledAt !== automationSaved)) {
-    setDraft(saved);
-    setFilledAt(automationSaved);
-  }
+  const [edits, setDraft] = useState<AutomationSettings | null>(null);
+  const [saving, setSaving] = useState(false);
+  const draft = edits ?? saved;
   if (!admin) {
     return (
       <section id="automatik" className="kort" aria-labelledby="automatik-rubrik">
@@ -1033,6 +1043,18 @@ function Automatik({ admin, now, automation, automationSaved, onAutomation }: Se
   }
   const change = (part: Partial<AutomationSettings>) => setDraft({ ...draft, ...part });
   const changed = !sameSettings(draft, saved);
+  const save = async () => {
+    if (!onAutomation || saving) return;
+    setSaving(true);
+    try {
+      if (await onAutomation({ ...draft, seed: draft.seed.trim() })) {
+        // An edit made after this press is still unsaved.
+        setDraft((latest) => latest === draft ? null : latest);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <section id="automatik" className="kort" aria-labelledby="automatik-rubrik">
       <h2 id="automatik-rubrik">Automatik</h2>
@@ -1113,13 +1135,13 @@ function Automatik({ admin, now, automation, automationSaved, onAutomation }: Se
       </div>
       <div className="installningsfot">
         <span id="settings-state" className="liten" role="status">
-          {changed ? "Ändrat, inte sparat" : "Inget ändrat"}
+          {saving ? "Sparar …" : changed ? "Ändrat, inte sparat" : "Inget ändrat"}
         </span>
         <span className="rad">
-          <button type="button" disabled={!changed} onClick={() => setDraft(saved)}>
+          <button type="button" disabled={saving || !changed} onClick={() => setDraft(null)}>
             Avbryt
           </button>
-          <button id="settings-save" type="button" className="primar" disabled={!changed} onClick={() => onAutomation?.({ ...draft, seed: draft.seed.trim() })}>
+          <button id="settings-save" type="button" className="primar" disabled={saving || !changed} onClick={() => void save()}>
             Spara
           </button>
         </span>
@@ -1192,13 +1214,9 @@ function Dygnsskifte({ admin, now, onDay }: SettingsProps & { now: Now }) {
  * package's. Empty takes a number away. */
 function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now }) {
   const saved = Object.fromEntries((phones ?? []).map((item) => [item.place, item.phone ?? ""]));
-  const key = JSON.stringify(saved);
-  const [draft, setDraft] = useState<Record<string, string>>(saved);
-  const [filledFrom, setFilledFrom] = useState(key);
-  if (filledFrom !== key) {
-    setDraft(saved);
-    setFilledFrom(key);
-  }
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const draft = { ...saved, ...edits };
   if (!admin || !phones) {
     return (
       <section id="telefon" className="kort" aria-labelledby="telefon-rubrik">
@@ -1208,6 +1226,15 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
     );
   }
   const changes = phones.filter((item) => (draft[item.place] ?? "").trim() !== (item.phone ?? "")).map((item) => ({ place: item.place, phone: (draft[item.place] ?? "").trim() || null }));
+  const save = async () => {
+    if (!onPhones || saving) return;
+    setSaving(true);
+    try {
+      await onPhones(changes);
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <section id="telefon" className="kort" aria-labelledby="telefon-rubrik">
       <h2 id="telefon-rubrik">Telefonnummer</h2>
@@ -1217,18 +1244,18 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
           <label htmlFor={`phone-${place.place}`} className="etikett">
             {`${place.name} (${place.code})`}
           </label>
-          <input id={`phone-${place.place}`} inputMode="tel" maxLength={24} autoComplete="off" className="tal" value={draft[place.place] ?? ""} onChange={(event) => setDraft({ ...draft, [place.place]: event.target.value })} />
+          <input id={`phone-${place.place}`} inputMode="tel" maxLength={24} autoComplete="off" className="tal" value={draft[place.place] ?? ""} onChange={(event) => setEdits({ ...edits, [place.place]: event.target.value })} />
         </div>
       ))}
       <div className="installningsfot">
         <span id="phone-state" className="liten" role="status">
-          {changes.length ? `${changes.length} ändrade, inte sparade` : "Inget ändrat"}
+          {saving ? "Sparar …" : changes.length ? `${changes.length} ändrade, inte sparade` : "Inget ändrat"}
         </span>
         <span className="rad">
-          <button type="button" disabled={!changes.length} onClick={() => setDraft(saved)}>
+          <button type="button" disabled={saving || !changes.length} onClick={() => setEdits({})}>
             Avbryt
           </button>
-          <button id="phone-save" type="button" className="primar" disabled={!changes.length} onClick={() => onPhones?.(changes)}>
+          <button id="phone-save" type="button" className="primar" disabled={saving || !changes.length} onClick={() => void save()}>
             Spara
           </button>
         </span>
