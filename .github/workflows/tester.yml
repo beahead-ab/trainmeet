@@ -85,6 +85,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Prova webbserverns båda adresser för Hubben
+        run: |
+          docker run --rm --network none -v "$PWD/deploy/testmiljo:/cfg:ro" \
+            -e HUB_DOMAIN=hub.trainmeet.se -e PI_DOMAIN=test.pi.trainmeet.app \
+            -e TKL_DOMAIN=test.tkl.trainmeet.app -e CATALOG_DOMAIN=test.catalog.trainmeet.app \
+            -e CAD_DOMAIN=test.cad.trainmeet.app -e ID_DOMAIN=test.id.trainmeet.app \
+            -e TAGS_DOMAIN=trainmeet.app caddy:2 sh -ec '
+              cat /cfg/Caddyfile /cfg/tidigare-hubb.caddy > /tmp/Caddyfile
+              caddy validate --config /tmp/Caddyfile'
+
       - name: Bygg bilden
         run: >
           docker build -f hub/Dockerfile -t trainmeet-hub:prov
@@ -2059,6 +2069,15 @@ jobs:
           # och Catalog stannade när hinken fanns (22 november).
           PICTURES_KEY: ${{ steps.server.outputs.pictures_key }}
         run: |
+          # W25. A parked domain also answers in DNS. Never switch ID and the hub to it.
+          if [ "$DOMAIN" = hub.trainmeet.se ]; then
+            if [ "$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u)" != "$IP" ]; then
+              echo "::error::hub.trainmeet.se pekar inte enbart på Hubbens server. Den tidigare konfigurationen ligger kvar."
+              exit 1
+            fi
+            printf '\n' >> deploy/testmiljo/Caddyfile
+            cat deploy/testmiljo/tidigare-hubb.caddy >> deploy/testmiljo/Caddyfile
+          fi
           # Plats för de nya bilderna först (23 november: disken var full, och docker load
           # stannade). Bilderna som containrarna kör står kvar; äldre versioner och det som blev
           # över från en avbruten laddning tas bort. Diskens läge står i loggen före och efter.
@@ -2152,7 +2171,7 @@ jobs:
             if [ "$i" = 7 ]; then $SSH "$TARGET" 'cd /srv/trainmeet && docker compose restart caddy'; fi
             if curl -fsS "https://$DOMAIN/api/version" | grep -q "\"commit\":\"$TAG\""; then
               {
-                echo "### Testhubben är ute"
+                echo "### Hubben är ute"
                 echo ""
                 echo "- https://$DOMAIN"
                 echo "- Ändring: ${PR:+#$PR }$TITLE"
