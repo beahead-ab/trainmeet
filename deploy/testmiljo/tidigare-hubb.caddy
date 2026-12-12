@@ -1,0 +1,13 @@
+# Added only when hub.trainmeet.se is the configured public address.
+# Keep API clients, connected Pi devices and WebSockets on the same backend.
+test.hub.trainmeet.app {
+	import skydd
+	@page {
+		method GET HEAD
+		header Accept *text/html*
+		not path /api/* /relay/*
+	}
+	redir @page https://hub.trainmeet.se{uri} 302
+	redir /api/hub/id/login https://hub.trainmeet.se{uri} 302
+	reverse_proxy hub:8080
+}

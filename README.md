@@ -4,6 +4,8 @@ TrainMeet är programvaran för modelltågsträffar med trafikspel: stationer so
 
 Det här repot är nästa generation. All ny kod ligger här, med en mapp per del. Den ersätter TrainMeet Server, TrainMeet Cloud och de gamla TKL-repona, som ligger kvar som referens tills den nya generationen är klar och provad.
 
+[Öppna apparna eller prova utan konto](https://www.trainmeet.se/#appar) · [Följ bygget](https://www.trainmeet.se/#laget) · [Läs hela specen](https://platform.trainmeet.app/spec)
+
 ## Delarna
 
 | Mapp | Del | Körs |
