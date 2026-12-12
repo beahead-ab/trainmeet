@@ -64,6 +64,7 @@ hub.now = async () => ({
   meet_id: "grimslov", name: draft.meet.name, version: 4, traffic_day: "sat", game_day: 1,
   clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
 });
+planning.home = async meet => ({ meet, here: true, hub_name: "Molnet", generation: window.homeGeneration ?? 0 });
 planning.check = async () => ({findings:[{id:"f", severity:"conflict", refs:[], message:"Kontroll"}]});
 planning.versions = async () => [{number:4}];
 let current = draft;
