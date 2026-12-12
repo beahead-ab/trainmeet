@@ -182,6 +182,22 @@ try {
     await readOnly();
     await page.close();
   }
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    const row = page.locator("tr").filter({hasText:"Mly"}).first();
+    await row.click();
+    const phone = page.getByLabel("Telefon Mellby");
+    await phone.fill("208");
+    await phone.press("Enter");
+    await page.locator("#save:enabled").waitFor();
+    await page.evaluate(() => { window.homeGeneration = 2; window.dispatchEvent(new Event("focus")); });
+    await page.getByText(/Dina osparade ändringar/).waitFor();
+    assert.equal(await page.locator("#save").count(), 0);
+    assert.match(await row.innerText(), /208/);
+    await page.close();
+  }
   for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1417 : 844 } });
     page.setDefaultTimeout(5000);
@@ -209,6 +225,36 @@ try {
     await page.locator("#versions").getByRole("button", { name: "Avbryt" }).click();
     assert.equal(await page.locator("#withdraw-confirm").count(), 0);
     if (width < 400) assert.ok(await page.locator(".lista-kort").evaluate(el => el.scrollWidth > el.clientWidth));
+    await withdraw.click();
+    await page.evaluate(() => window.moveHome({ here: true, generation: 0, slow: true }));
+    await page.evaluate(() => window.moveHome({ here: false, generation: 1, hub_name: "Pi B" }));
+    await page.locator("#reclaim").waitFor();
+    await page.evaluate(() => window.releaseHome());
+    const readOnly = async () => {
+      await page.locator("#versions tr").first().waitFor();
+      assert.equal(await page.locator("#publish, #versions button, #proposals button, #double-track button, #deviations button, #link-code").count(), 0);
+      assert.ok(await page.locator("#exports").isVisible());
+    };
+    await readOnly();
+    await page.locator("#reclaim").click();
+    await page.locator("#reclaim-confirm").waitFor();
+    await page.evaluate(() => window.moveHome(null));
+    await page.locator("#reclaim-confirm").waitFor({state:"detached"});
+    await readOnly();
+    await page.evaluate(() => window.moveHome({ here: true, generation: 2, hub_name: "Molnet" }));
+    await page.locator("#publish:enabled").waitFor();
+    assert.equal(await page.locator("#withdraw-confirm").count(), 0);
+    // Simulated home change between reading and publishing, then loss of PIN rights.
+    await page.locator("#publish").click();
+    await page.locator("#reclaim").waitFor({ timeout: 3500 });
+    await readOnly();
+    await page.locator("#reclaim").click();
+    await page.locator("#reclaim-confirm").click();
+    await page.locator("#reclaim").waitFor({state:"detached"});
+    await readOnly();
+    await page.evaluate(() => window.moveHome({ here: true, generation: 4, hub_name: "Molnet" }));
+    await page.locator("#publish:enabled").waitFor();
+    assert.equal(await page.locator("#versions button").count(), 0);
     await page.close();
   }
 } finally {

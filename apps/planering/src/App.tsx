@@ -1,6 +1,6 @@
-import { Sidhuvud, useHub } from "@trainmeet/hubben";
+import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useState } from "react";
-import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type Version } from "./api";
+import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type Version } from "./api";
 import { BanaPage } from "./Bana";
 import { DataPage } from "./Data";
 import { ForarnaPage } from "./Forarna";
@@ -43,10 +43,65 @@ export function App() {
   // History can go directly from one meet's Data to another. Even equal
   // station IDs and draft revisions must never share editors or responses.
   const key = route.page === "traffar" ? "list" : "meet:" + route.meet;
-  return <PlanningSession key={key} route={route} setPath={setPath} />;
+  return <PlanningHome key={key} route={route} setPath={setPath} />;
 }
 
-function PlanningSession({ route, setPath }: { route: Route; setPath: (path: string) => void }) {
+type PlanningProps = { route: Route; setPath: (path: string) => void };
+
+// SYNK-16. Only the home can change the plan. A new generation also needs
+// a fresh draft, rights, checks and versions, even after a trip there and back.
+function PlanningHome(props: PlanningProps) {
+  const meet = props.route.page === "traffar" ? null : props.route.meet;
+  const [attempt, retry] = useState(0);
+  const refresh = useCallback(() => retry(previous => previous + 1), []);
+  const [state, setState] = useState<{ generation: number; home: Home | null } | null>(null);
+  useEffect(() => {
+    if (meet === null) return;
+    let latest = 0;
+    let timeout: number;
+    const unavailable = () => setState(old => ({ generation: old?.generation ?? -1, home: null }));
+    const read = () => {
+      const request = ++latest;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(unavailable, 4500);
+      void planning.home(meet).then(
+        home => {
+          if (request !== latest) return;
+          window.clearTimeout(timeout);
+          if (home?.meet !== meet || !Number.isInteger(home.generation)) return unavailable();
+          setState(old => old && old.generation > home.generation ? old : { generation: home.generation, home });
+        },
+        () => {
+          if (request !== latest) return;
+          window.clearTimeout(timeout);
+          unavailable();
+        },
+      );
+    };
+    read();
+    const timer = window.setInterval(read, 5000);
+    window.addEventListener("focus", read);
+    return () => {
+      latest++;
+      window.clearTimeout(timeout);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", read);
+    };
+  }, [meet, attempt]);
+  const generation = state?.generation ?? 0;
+  const [editing, setEditing] = useState<number | null>(null);
+  const pinned = editing ?? generation;
+  const onPending = useCallback((pending: boolean) => setEditing(pending ? pinned : null), [pinned]);
+  const changed = editing !== null && editing !== generation;
+  return <PlanningSession refresh={refresh} key={pinned} {...props} home={state?.home ?? null} changed={changed} onPending={onPending} />;
+}
+
+function PlanningSession({ route, setPath, home, refresh, changed, onPending }: PlanningProps & {
+  home: Home | null;
+  refresh: () => void;
+  changed: boolean;
+  onPending: (pending: boolean) => void;
+}) {
   // Visa i rutnätet opens Data with a block and a search from the address.
   // Välj träff åt Pi:n (F16): a Pi sent the browser here with ?koppla=pi.
   const asked = Object.fromEntries(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)) as { block?: string; sok?: string; koppla?: string };
@@ -55,7 +110,19 @@ function PlanningSession({ route, setPath }: { route: Route; setPath: (path: str
   // Planering: the PIN holder plans every meet (H18); someone logged in with TrainMeet ID the
   // meets where ID makes them Administratör or Arrangör (PLAN-19, #78). Someone let in with a
   // one-time code runs the traffic only (H56).
-  const { owner, act, say, fail } = hubState;
+  const { owner, say, fail: report } = hubState;
+  const fail = useCallback((error: unknown) => {
+    report(error);
+    if (error instanceof Problem && error.status === 409) refresh();
+  }, [refresh, report]);
+  const act = (action: () => Promise<void>) => hubState.act(async () => {
+    try {
+      await action();
+    } catch (error) {
+      if (error instanceof Problem && error.status === 409) refresh();
+      throw error;
+    }
+  });
   const loggedIn = hubState.info?.logged_in === true;
   const person = loggedIn && Boolean(hubState.info?.person);
   // A list obtained before the latest login change must not grant permissions.
@@ -68,7 +135,8 @@ function PlanningSession({ route, setPath }: { route: Route; setPath: (path: str
   // Publicera and Dra tillbaka have rights of their own (PLAN-19, PLAN-24): the Arrangör
   // publishes only with Får publicera at the meet, and only Administratör withdraws.
   const mine = !loggedIn || meet === null ? undefined : meets?.find((summary) => summary.meet.id === meet);
-  const admin = owner || (mine?.may_plan ?? false);
+  const planner = owner || (mine?.may_plan ?? false);
+  const admin = planner && home?.here === true && !changed;
   const mayPublish = owner || (mine?.may_publish ?? false);
   const mayWithdraw = owner || (mine?.may_withdraw ?? false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -238,10 +306,14 @@ function PlanningSession({ route, setPath }: { route: Route; setPath: (path: str
     <>
       <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
+        {changed && <p className="kort varning" role="status">Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.</p>}
+        {meet && !home && <p role="status">Kontrollerar träffens hem. Du kan läsa under tiden.</p>}
+        {meet && home && !home.here && <p className="kort varning" role="status">Träffens hem är {home.hub_name}. Här kan du läsa. Gör ändringar och publicera där.</p>}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
         {route.page === "traffar" && <TraffarPage admin={owner} person={person} idMeets={idMeets} meets={meets} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
         {route.page === "data" && (
           <DataPage
+            onPending={onPending}
             admin={admin}
             meet={route.meet}
             draft={draft}
@@ -300,8 +372,13 @@ function PlanningSession({ route, setPath }: { route: Route; setPath: (path: str
         {route.page === "versioner" && (
           <VersionerPage
             admin={admin}
-            mayPublish={mayPublish}
-            mayWithdraw={mayWithdraw}
+            key={JSON.stringify([scope, planner, mayPublish, mayWithdraw, home?.here])}
+            home={home}
+            planner={planner}
+            mayReclaim={owner}
+            onSyncError={fail}
+            mayPublish={admin && mayPublish}
+            mayWithdraw={admin && mayWithdraw}
             meet={route.meet}
             draft={draft}
             check={check}
