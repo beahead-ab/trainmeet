@@ -185,7 +185,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.drift-1.day": drift.DayStatus,
     "trainmeet.drift-1.phone": drift.PlacePhone,
     "trainmeet.drift-1.make-change": drift.MakeChange,
-    "trainmeet.drift-1.switch": drift.SwitchVersion,
+    "trainmeet.drift-1.switch": drift.SwitchRequest,
+    "trainmeet.drift-1.switch-check": drift.SwitchCheck,
     "trainmeet.drift-1.switch-preview": drift.SwitchPreview,
     "trainmeet.drift-1.approve": drift.Approve,
     "trainmeet.drift-1.refuse": drift.Refuse,
@@ -773,8 +774,22 @@ def openapi() -> str:
         "get", "/api/drift/1/switch/{version}", "switchPreview", d + "switch-preview", bearer=True
     )
     route("post", "/api/drift/1/switch", "switchVersion", d + "event", d + "switch", bearer=True)
-    route("post", "/api/drift/1/switch/force", "forceSwitch", d + "event", bearer=True)
-    route("post", "/api/drift/1/switch/call-off", "callOffSwitch", d + "event", bearer=True)
+    route(
+        "post",
+        "/api/drift/1/switch/force",
+        "forceSwitch",
+        d + "event",
+        d + "switch-check",
+        bearer=True,
+    )
+    route(
+        "post",
+        "/api/drift/1/switch/call-off",
+        "callOffSwitch",
+        d + "event",
+        d + "switch-check",
+        bearer=True,
+    )
     route("post", "/api/drift/1/unlock", "unlockDrift", d + "event", bearer=True)
     route(
         "post",
