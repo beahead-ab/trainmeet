@@ -143,8 +143,44 @@ export function runs(train: Train, rows: Map<string, number>, day: string): Poin
 /** A finding as a mark in the graph: a ring at a moment, or a band between two places. */
 export type Mark = { number: number; severity: string; message: string; place?: string; minute?: number | null; days?: string[]; from?: string; to?: string };
 
+type Visit = { train: Train; call: Call };
+
+/** Same half-open station occupation as PLAN-35 B in planering/check.py.
+ * A visit crossing the week boundary also meets visits early on Monday. */
+function occupations({ train, call }: Visit): [number, number][] {
+  const { arrival, departure } = times(call);
+  const first = arrival ?? departure;
+  if (first === null) return [];
+  const duration = call.stops === false ? 1 : (departure ?? first) - first;
+  if (duration <= 0) return [];
+  const week = WEEK.length * DAY;
+  const result: [number, number][] = [];
+  for (const day of train.days as (typeof WEEK)[number][]) {
+    const start = (WEEK.indexOf(day) * DAY + first) % week;
+    const end = start + duration;
+    result.push([start, end]);
+    if (end > week) result.push([start - week, end - week]);
+  }
+  return result;
+}
+
+function trackOverlap(a: Visit, b: Visit) {
+  const days = new Set<string>();
+  let minute: number | null = null;
+  const other = occupations(b);
+  for (const [start, end] of occupations(a)) {
+    for (const [from, to] of other) {
+      const at = Math.max(start, from);
+      if (at < 0 || at >= Math.min(end, to)) continue;
+      days.add(WEEK[Math.floor(at / DAY)] as string);
+      minute = at % DAY;
+    }
+  }
+  return { minute, days: WEEK.filter((day) => days.has(day)) };
+}
+
 export function marksOf(pkg: Package, findings: { severity: string; message: string; code: string; refs?: string[] }[]): Mark[] {
-  const calls = new Map<string, { train: Train; call: Call }>();
+  const calls = new Map<string, Visit>();
   for (const train of pkg.trains ?? []) for (const call of train.calls) calls.set(call.id, { train, call });
   return findings.map((finding, index) => {
     const refs = finding.refs ?? [];
@@ -154,10 +190,16 @@ export function marksOf(pkg: Package, findings: { severity: string; message: str
       mark.to = refs[1];
     } else if (finding.code === "track_conflict") {
       const hit = calls.get(refs[1] ?? "");
-      const { arrival, departure } = times(hit?.call ?? {});
       mark.place = refs[0];
-      mark.minute = arrival ?? departure;
-      mark.days = (hit?.train.days as string[] | undefined) ?? [];
+      if (refs.length >= 3) {
+        const other = calls.get(refs[2] ?? "");
+        if (hit && other) Object.assign(mark, trackOverlap(hit, other));
+      } else if (hit) {
+        // Older findings may have just one visit.
+        const { arrival, departure } = times(hit.call);
+        mark.minute = arrival ?? departure;
+        mark.days = hit.train.days;
+      }
     }
     return mark;
   });
