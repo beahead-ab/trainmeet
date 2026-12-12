@@ -161,6 +161,7 @@ def test_old_hub_links_follow_the_switch_but_api_clients_still_reach_the_hub() -
     assert "not path /api/* /relay/*" in old and "reverse_proxy hub:8080" in old
     assert "redir /api/hub/id/login https://hub.trainmeet.se{uri} 302" in old
     workflow = (ROOT / ".github" / "workflows" / "tester.yml").read_text()
+    assert "vars.TESTHUB_DOMAIN || 'hub.trainmeet.se'" in workflow
     gate = workflow.split('if [ "$DOMAIN" = hub.trainmeet.se ]; then')[1].split("# Plats")[0]
     assert gate.index("getent ahostsv4") < gate.index("exit 1") < gate.index("tidigare-hubb")
 

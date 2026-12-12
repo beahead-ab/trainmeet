@@ -141,7 +141,7 @@ def check_address(address: str) -> str:
     parts = urlsplit(address.strip())
     host = (parts.hostname or "").casefold()
     if parts.scheme not in ("https", "http") or not host or parts.query or parts.fragment:
-        raise BadAddress("Skriv molnhubbens adress, till exempel https://test.hub.trainmeet.app.")
+        raise BadAddress("Skriv molnhubbens adress, till exempel https://hub.trainmeet.se.")
     if parts.scheme == "http" and not _nearby(host):
         raise BadAddress("Molnhubbens adress ska börja med https://.")
     return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"

@@ -702,7 +702,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
 export const LINKED: Record<string, string> = {
   kopplad: "Pi:n är kopplad och följer träffen.",
   pin: "Logga in med hubbens PIN-kod först.",
-  adress: "Skriv molnhubbens adress, till exempel https://test.hub.trainmeet.app. Den ska börja med https://.",
+  adress: "Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://.",
   "svarar-inte": "Molnhubben svarar inte på den adressen. Pi:n behöver internet.",
   gammal: "Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan.",
   "gick-ut": "Kopplingen gick ut, eller började i en annan webbläsare. Börja om.",
@@ -723,7 +723,7 @@ const linkedSaid = () => {
  * fetches each version the moment it is published. */
 export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initial?: CloudLink[]; initialSaid?: string }) {
   const [clouds, setClouds] = useState<CloudLink[] | null>(initial ?? null);
-  const [address, setAddress] = useState("https://test.hub.trainmeet.app");
+  const [address, setAddress] = useState("https://hub.trainmeet.se");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(() => initialSaid ?? linkedSaid());

@@ -42,7 +42,7 @@ export function helpHref(helpUrl: string, path: string, version: CatalogVersion 
 function everyApp(t: T, host: string): SwitcherApp[] {
   const test = host.startsWith("test.") || host.startsWith("localhost") || host.startsWith("127.");
   return [
-    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: test ? "https://test.hub.trainmeet.app" : undefined },
+    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: test ? "https://hub.trainmeet.se" : undefined },
     { product: "TKL", label: "TrainMeet TKL", what: t("appTkl") },
     { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: test ? "https://test.cad.trainmeet.app" : undefined },
     { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog") },
