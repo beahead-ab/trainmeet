@@ -220,11 +220,36 @@ function makeBlocks(context: Context): AnyBlock[] {
   // Kopplad (PLAN-05): a station's outside among the sources, coupled to the place in advance.
   const stations = draft.stations ?? [];
   const stationName = (id: string | null) => (id ? (stations.find((s) => s.outside.station_id === id)?.outside.name ?? id) : null);
+  // A published coupling can pin an older outside than the latest imported one.
+  const stationDetails = (place: Place): [string, ReactNode][] => {
+    const pinned = place.station;
+    const id = value("station", place.id, pinned?.station_id ?? null);
+    if (!id) return pinned ? [["Kopplad", "Kopplas loss när du sparar"]] : [];
+    const current = pinned?.station_id === id ? pinned : null;
+    const station = current ?? stations.find(s => s.outside.station_id === id);
+    if (!station) return [["Kopplad", "Stationens utsida saknas"]];
+    const outside = station.outside;
+    const side = (value: string) => value === "left" ? "Vänster" : "Höger";
+    const exits = outside.exits.map(exit => {
+      const connected = Object.entries(current?.exit_map ?? {})
+        .filter(([, mapped]) => mapped === exit.id)
+        .map(([section]) => section);
+      return <div key={exit.id}>{exit.name ?? exit.id} · {side(exit.side)}{connected.length ? " → " + connected.join(", ") : ""}</div>;
+    });
+    const sides = (outside.sides ?? []).map(item => side(item.side) + " " + item.label);
+    return [
+      ["Stationens utsida", outside.name + " · v" + station.version + (current ? "" : " · osparat val")],
+      ["Stationsspår", outside.tracks.map(track => track.label).join(" · ")],
+      ["Utfarter", exits],
+      ["Sidor", sides.join(" · ") || "–"],
+    ];
+  };
   const stationCell = (place: Place) => {
     const shown = value("station", place.id, place.station?.station_id ?? null);
     // A part follows its station's coupling (PLAN-34): it is coupled with the station, not here.
     if (place.part_of) return <span>{`${stationName(place.station?.station_id ?? null) ?? "–"} · del`}</span>;
-    if (!admin || !stations.length || selectedRef !== `place:${place.id}`) return shown ? <span>{stationName(shown)}</span> : <span className="svag">–</span>;
+    const pinned = shown && place.station?.station_id === shown ? place.station : null;
+    if (!admin || !stations.length || selectedRef !== `place:${place.id}`) return shown ? <span>{pinned?.outside.name ?? stationName(shown)}</span> : <span className="svag">–</span>;
     return (
       <select
         className="cell"
@@ -237,9 +262,10 @@ function makeBlocks(context: Context): AnyBlock[] {
         }}
       >
         <option value="">–</option>
-        {stations.map((s) => (
-          <option key={s.outside.station_id} value={s.outside.station_id}>{`${s.outside.name} · version ${s.version}`}</option>
-        ))}
+        {stations.map((s) => {
+          const entry = pinned?.station_id === s.outside.station_id ? pinned : s;
+          return <option key={s.outside.station_id} value={s.outside.station_id}>{`${entry.outside.name} · version ${entry.version}`}</option>;
+        })}
       </select>
     );
   };
@@ -450,6 +476,7 @@ function makeBlocks(context: Context): AnyBlock[] {
             .map((track) => track.name)
             .join(" ") || "–",
         ],
+        ...stationDetails(place),
         ["Instruktioner", Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
       ],
     }),

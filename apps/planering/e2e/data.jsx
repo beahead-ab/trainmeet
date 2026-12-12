@@ -24,7 +24,23 @@ const sections = [["FyN","Vby"],["Vby","Eku","Mly"],["Mly","Trp","Öby"],["Öby"
   parts: path.slice(1).map((to_place,j) => ({ id: i+"-"+j, from_place: path[j], to_place })),
 }));
 const sources = rows(6, (i) => ({ id: String(i), filename: "plan-" + i, kind: ["json","station_lists","track_picture","graph_picture","station_outside","json"][i] }));
+const outside = {
+  format: "trainmeet.station-outside/1", station_id: "mly-tkl", name: "TKL Mellby",
+  tracks: ["1","2","3","4","5a","5b"].map(id => ({ id, label: id })),
+  exits: [
+    { id: "west", name: "Mot Västby", side: "left" },
+    { id: "east", name: "Mot Östby", side: "right" },
+    { id: "branch", name: "Mot Sjöhagen", side: "right" },
+  ],
+  sides: [{side:"left",label:"mot Västby"},{side:"right",label:"mot Östby"}],
+};
+const station = { outside, version: 3, station_id: outside.station_id, exit_map: { B: "west", C: "east", E: "branch" } };
+places.find(p => p.id === "Mly").station = station;
 const draft = {
+  stations: [
+    { outside, version: 3, source: "4" },
+    { outside: { ...outside, name: "Alternativ", station_id: "alt", sides: [] }, version: 1, source: "4" },
+  ],
   revision: 4, meet: { id: "grimslov", name: "Grimslöv 2027", clearance_mode: "requested" },
   package: {
     places, sections, trains: rows(64, (i) => ({
@@ -77,7 +93,9 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
       const edit = body.changes.findLast(change => change.place === p.id);
       return { ...p, phone: edit ? edit.phone : p.phone, tracks: [...p.tracks].reverse() };
     });
-    current = {...draft, revision: current.revision + 1, package: {...draft.package, places: updated}};
+    current = {...draft, revision: current.revision + 1,
+      stations: draft.stations.map(s => s.version === 3 ? {...s, version: 4} : s),
+      package: {...draft.package, places: updated}};
     resolve(current);
   };
 });

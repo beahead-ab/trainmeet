@@ -20,10 +20,39 @@ try {
     await phone.focus();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,"data-"+width+".png")});
+    const info = page.locator("#detail dl");
+    assert.match(await info.innerText(), /TKL Mellby · v3/);
+    assert.match(await info.innerText(), /Mot Västby · Vänster → B/);
+    assert.match(await info.innerText(), /Mot Östby · Höger → C/);
+    assert.match(await info.innerText(), /Mot Sjöhagen · Höger → E/);
+    if (process.env.PROV_BILDER) {
+      await info.evaluate(el => el.scrollIntoView({block:"center"}));
+      await page.screenshot({path:join(process.env.PROV_BILDER,"utsida-"+width+".png")});
+    }
     const save = page.locator("#save");
     await page.locator("#undo").click();
     assert.equal(await phone.inputValue(), "201");
     assert.ok(await save.isDisabled());
+    await phone.fill("");
+    await phone.press("Tab");
+    assert.equal(await phone.inputValue(), "");
+    await page.locator("#undo").click();
+    assert.equal(await phone.inputValue(), "201");
+    await phone.focus();
+    await phone.press("Tab");
+    assert.ok(await save.isDisabled());
+    const station = page.getByLabel("Station för Mellby");
+    await station.selectOption("alt");
+    assert.match(await info.innerText(), /Alternativ · v1 · osparat val/);
+    assert.ok(!(await info.innerText()).includes("→ B"));
+    await station.selectOption("");
+    assert.ok(!(await info.innerText()).includes("Utfarter"));
+    await page.locator("#undo").click();
+    await page.locator("#undo").click();
+    assert.match(await info.innerText(), /TKL Mellby · v3/);
+    await phone.fill("202");
+    await phone.press("Enter");
+    await page.locator("#undo").click();
     await page.locator("#redo").click();
     assert.equal(await phone.inputValue(), "202");
     await save.click();
@@ -34,6 +63,8 @@ try {
     await page.evaluate(() => window.reply(200));
     await page.getByText("Ändringen är sparad.",{exact:true}).waitFor();
     const detail = page.locator("#detail .par").filter({hasText:"Telefon"}).locator("dd");
+    assert.match(await info.innerText(), /TKL Mellby · v3/); // v4 is available but not pinned
+    assert.match(await station.locator("option:checked").innerText(), /version 3/);
     assert.equal(await detail.innerText(), "203");
     assert.ok(await save.isEnabled());
     await page.locator("#undo").click();
