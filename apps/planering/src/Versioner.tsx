@@ -11,6 +11,10 @@ import { when } from "./text";
 // goes on, with a warning in Nu (H68).
 
 export type VersionerProps = {
+  home?: Home | null;
+  planner?: boolean;
+  mayReclaim?: boolean;
+  onSyncError?: (error: unknown) => void;
   admin: boolean;
   /** Publicera (PLAN-24): the Arrangör only with Får publicera at the meet. Default: admin. */
   mayPublish?: boolean;
@@ -34,7 +38,7 @@ export type VersionerProps = {
   onTakeBack?: (deviation: Deviation) => void;
 };
 
-export function VersionerPage({ admin, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
+export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
   const next = (versions?.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
@@ -192,8 +196,8 @@ export function VersionerPage({ admin, mayPublish = admin, mayWithdraw = admin, 
           </tbody>
         </table>
       </section>
-      {planned && <Exportera admin={admin} meet={meet} versions={versions ?? []} />}
-      {planned && <KopplaPi admin={admin} meet={meet} />}
+      {planned && <Exportera admin={planner} meet={meet} versions={versions ?? []} />}
+      {planned && home !== null && <KopplaPi admin={admin} meet={meet} home={home} mayReclaim={mayReclaim} onSyncError={onSyncError} />}
     </>
   );
 }
@@ -203,9 +207,8 @@ const clock = (at: string) => new Date(at).toLocaleTimeString("sv-SE", { hour: "
 /** Koppla en Pi (SYNK-02, H11, F16): the Pi logs in and chooses the meet under Den här hubben →
  * Molnet (ValjTraff), or, as the reserve, gives a six-digit code from here. The Pi then fetches
  * each version the moment it is published; it always calls out. */
-export function KopplaPi({ admin, meet, initial, initialHome }: { admin: boolean; meet: string; initial?: Follower[]; initialHome?: Home }) {
+export function KopplaPi({ admin, meet, initial, home, mayReclaim = false, onSyncError }: { admin: boolean; mayReclaim?: boolean; meet: string; initial?: Follower[]; home?: Home; onSyncError?: (error: unknown) => void }) {
   const [followers, setFollowers] = useState<Follower[] | null>(initial ?? null);
-  const [home, setHome] = useState<Home | null>(initialHome ?? null);
   const [code, setCode] = useState<LinkCode | null>(null);
   const [said, setSaid] = useState("");
   const [asking, setAsking] = useState(false);
@@ -213,7 +216,6 @@ export function KopplaPi({ admin, meet, initial, initialHome }: { admin: boolean
     if (initial) return;
     const read = () => {
       void planning.followers(meet).then(setFollowers, () => undefined);
-      void planning.home(meet).then(setHome, () => undefined);
     };
     read();
     const timer = window.setInterval(read, 5000);
@@ -224,6 +226,7 @@ export function KopplaPi({ admin, meet, initial, initialHome }: { admin: boolean
     try {
       setCode(await planning.linkCode(meet));
     } catch (error) {
+      onSyncError?.(error);
       setSaid(error instanceof Error ? error.message : "Det gick inte.");
     }
   };
@@ -233,15 +236,17 @@ export function KopplaPi({ admin, meet, initial, initialHome }: { admin: boolean
       setFollowers((before) => (before ?? []).filter((f) => f.hub_id !== follower.hub_id));
       setSaid(`${follower.hub_name} följer inte längre träffen.`);
     } catch (error) {
+      onSyncError?.(error);
       setSaid(error instanceof Error ? error.message : "Det gick inte.");
     }
   };
   const reclaim = async () => {
     setAsking(false);
     try {
-      setHome(await planning.reclaim(meet));
-      setSaid("Träffens hem är här igen.");
+      await planning.reclaim(meet);
+      setSaid("Hämtar träffens uppgifter på nytt.");
     } catch (error) {
+      onSyncError?.(error);
       setSaid(error instanceof Error ? error.message : "Det gick inte.");
     }
   };
@@ -250,7 +255,7 @@ export function KopplaPi({ admin, meet, initial, initialHome }: { admin: boolean
       <section id="pi" className="kort varning" aria-labelledby="pi-rubrik">
         <h2 id="pi-rubrik">{`Träffens hem är ${home.hub_name}`}</h2>
         <p className="liten">{`${home.hub_name} tog hem träffen${home.since ? ` ${when(home.since)}` : ""}. Där planeras och publiceras den nu, och den här hubben följer versionerna. Här kan du titta, inte ändra.`}</p>
-        {admin && (
+        {mayReclaim && (
           <div className="rad">
             {asking ? (
               <>
@@ -483,7 +488,7 @@ function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { ad
           {[`Tidigare: ${count("taken")} tagna med`, `${count("rejected")} avslagna`, count("withdrawn") ? `${count("withdrawn")} återtagna i Drift` : ""].filter(Boolean).join(" · ")}
         </p>
       )}
-      {!admin && waiting.length > 0 && <p className="liten">Logga in för att ta med eller avslå.</p>}
+      {!admin && waiting.length > 0 && <p className="liten">För att ta med eller avslå behöver du planera i träffens hem.</p>}
     </section>
   );
 }
