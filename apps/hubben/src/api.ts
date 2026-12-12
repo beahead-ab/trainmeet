@@ -55,7 +55,7 @@ const detail = (answer: unknown, otherwise: string) => {
 };
 
 /** One call to the hub: GET without a body, POST with one; a no becomes a Problem. */
-export async function call<T>(path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
+export async function call<T>(path: string, body?: unknown, extra: Record<string, string> = {}, onHeaders?: (headers: Headers) => void): Promise<T> {
   const sending = body !== undefined;
   const response = await fetch(path, {
     method: sending ? "POST" : "GET",
@@ -67,6 +67,7 @@ export async function call<T>(path: string, body?: unknown, extra: Record<string
   if (!response) throw new Problem("Kontakten med Hubben bröts. Försöker igen …", 0);
   const answer: unknown = await response.json().catch(() => ({}));
   if (!response.ok) throw new Problem(detail(answer, "Det gick inte."), response.status);
+  onHeaders?.(response.headers);
   return answer as T;
 }
 
