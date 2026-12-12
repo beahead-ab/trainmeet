@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Korplan } from "./api";
 import type { LokState } from "./store";
 import { Screen } from "./App";
+import { LANGUAGES, LANGUAGE_NAMES, TEXT } from "./text";
 import { CLOCK, korplan, lokWith, me, offer, presence, row, rows, services } from "./testdata";
 
 // The app as the phone draws it, from the hub's answers (LOK-36, LOK-38).
@@ -26,6 +27,22 @@ function draw(state: Partial<LokState>, time = "06:03:40", clock: Partial<typeof
 }
 
 const order = (html: string, ...parts: string[]) => parts.map((part) => html.indexOf(part));
+
+describe("the five driver languages (ST10)", () => {
+  it.each(LANGUAGES)("offers all languages, then reads the matching instructions in %s", language => {
+    const join = draw({ phase: "join", language }).html;
+    const profile = draw({ me: me(), route: "jag", language }).html;
+    expect(join).toContain(TEXT[language].whatsYourName);
+    for (const name of Object.values(LANGUAGE_NAMES)) {
+      expect(join).toContain(`>${name}</button>`);
+      expect(profile).toContain(`>${name}</option>`);
+    }
+    const text = Object.fromEntries(LANGUAGES.map(code => [code, `Instructions-${code}`]));
+    const instructions = draw({ me: me(), language, route: "instruktioner", instructions: { text, pdf: null, filename: null } }).html;
+    expect(instructions).toContain(`Instructions-${language}`);
+    expect(draw({ me: me(), route: "korplan", language, korplan: korplan() }).html).toContain(TEXT[language].tabs.korplan);
+  });
+});
 
 describe("an app of its own with the header of every product (LOK-36) and four tabs (LOK-38)", () => {
   it("has the TRAINMEET sign, LOKFÖRAREN in dots, the meet clock and Körplan, Tåg, Förare and Jag", () => {

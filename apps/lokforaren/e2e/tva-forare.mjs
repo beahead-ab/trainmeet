@@ -121,7 +121,37 @@ async function guest(browser) {
   await card.locator(".stopped").waitFor();
   check(await connected.isVisible(), "Anslutningen visades inte när klockan svarade igen.");
   check((await name.inputValue()) === "Kim" && (await medium.getAttribute("aria-pressed")) === "true", "Namn eller nivå försvann vid återkomst.");
+  for (const [language, heading] of [["da", "Hvad hedder du?"], ["nb", "Hva heter du?"], ["en", "What is your name?"], ["de", "Wie heißt du?"]]) {
+    await page.locator(`button[lang="${language}"]`).click();
+    await page.getByRole("heading", { name: heading }).waitFor();
+    await checkWidth(page, language);
+  }
+  await page.reload();
+  await page.getByRole("heading", { name: "Wie heißt du?" }).waitFor();
+  await screenshot(page, "kom-in-de");
   await context.close();
+}
+
+async function checkWidth(page, language) {
+  await page.locator(`html[lang="${language}"]`).waitFor();
+  const outside = await page.evaluate(() => [...document.querySelectorAll("main, main button, main a, main select, main input:not(.lok-dold), .tm-sidhuvud")]
+    .filter(el => el.getBoundingClientRect().right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 1)
+    .map(el => el.className || el.tagName));
+  check(!outside.length, `För bred i ${language} vid ${page.viewportSize().width} px · ${outside.join(", ")}`);
+}
+
+async function languages(page) {
+  const setting = page.locator("select").filter({ has: page.locator('option[value="nb"]') });
+  check(await setting.locator("option").count() === 5, "Jag saknar ett språk.");
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    for (const code of ["da", "nb", "en", "de", "sv"]) {
+      await setting.selectOption(code);
+      await checkWidth(page, code);
+      if (width === 320 && code === "de") await screenshot(page, "jag-de");
+    }
+  }
+  await page.setViewportSize(PHONE.viewport);
 }
 
 const errors = [];
@@ -200,6 +230,9 @@ try {
   check(await join.isVisible(), "Det sena svaret släppte in Bo igen.");
   check((await bo.getByLabel("Namn").inputValue()) === "", "Den tidigare förarens namn är kvar.");
   await screenshot(bo, "lamnat");
+  await anna.getByRole("link", { name: "Jag" }).last().click();
+  await anna.locator(".lok-installningar").waitFor();
+  await languages(anna);
   await guest(browser);
 
   check(errors.length === 0, `Fel i sidan:\n${errors.join("\n")}`);
