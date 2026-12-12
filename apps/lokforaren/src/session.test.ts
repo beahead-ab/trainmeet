@@ -91,7 +91,7 @@ describe("one participation at a time (LOK-25, LOK-40)", () => {
     vi.spyOn(api, "now").mockResolvedValue({
       name: "Nästa träff", meet_id: "b", version: 1, traffic_day: "mon", game_day: 1,
       places: [], legs: [], clearances: [], clock: { ...CLOCK, seconds: 123, running: false },
-      jump: null, day: null, switch: null, locked: null, withdrawn: false, leader: null, external_clock: null, tellurian: null,
+      jump: null, day: null, switch: null, locked: null, withdrawn_switch: null, withdrawn: false, leader: null, external_clock: null, tellurian: null,
     });
     const old = lok.loadKorplan();
     await lok.refresh();

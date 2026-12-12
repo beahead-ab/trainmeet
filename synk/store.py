@@ -15,10 +15,10 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock
+from threading import Lock, RLock
 from typing import Final
 
 from pydantic import ValidationError
@@ -71,6 +71,7 @@ class Versions:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._lock = Lock()
+        self._withdrawals = RLock()
         # Ready before any thread uses Planering's file, which the stores share (core/sqlite.py).
         prepare(path, _SCHEMA)
 
@@ -100,6 +101,18 @@ class Versions:
     def versions(self, meet: str) -> list[Version]:
         with self._reading() as db:
             return _versions(db, meet)
+
+    @contextmanager
+    def switch_target(self, meet: str, number: int) -> Iterator[bool]:
+        """Keep a live decision valid through Drift's commit. Withdrawals here and via
+        Synk take the same lock only for the update, after acquiring the database writer.
+        Historical package reads never depend on the withdrawal mark."""
+        with self._withdrawals:
+            with self._reading() as db:
+                row = db.execute(
+                    "SELECT info FROM version WHERE meet_id=? AND number=?", (meet, number)
+                ).fetchone()
+            yield row is not None and Version.model_validate_json(row[0]).withdrawn is None
 
     def stored(self, meet: str, number: int) -> tuple[Version, bytes]:
         """The version and its package as the bytes it was published as, checked against the
@@ -155,7 +168,7 @@ class Versions:
         changed. Raises Damaged, or SyncError if the number is taken by other bytes."""
         if checksum(json.loads(data)) != version.checksum:
             raise Damaged(f"Version {version.number} kom inte hel. Den hämtas igen.")
-        with self._transaction() as db:
+        with ExitStack() as pending, self._transaction() as db:
             row = db.execute(
                 "SELECT info FROM version WHERE meet_id=? AND number=?",
                 (version.meet, version.number),
@@ -170,6 +183,7 @@ class Versions:
             if kept.checksum != version.checksum:
                 raise SyncError(f"Version {version.number} finns redan här med ett annat innehåll.")
             if kept.withdrawn is None and version.withdrawn is not None:
+                pending.enter_context(self._withdrawals)
                 db.execute(
                     "UPDATE version SET info=? WHERE meet_id=? AND number=?",
                     (
@@ -185,7 +199,7 @@ class Versions:
         """Dra tillbaka en version (PLAN-18, F21): it can no longer be started or switched to,
         but it stays, frozen, so that history and logs hold. A meet that runs it goes on, with
         a warning (H68)."""
-        with self._transaction() as db:
+        with ExitStack() as pending, self._transaction() as db:
             row = db.execute(
                 "SELECT info FROM version WHERE meet_id=? AND number=?", (meet, number)
             ).fetchone()
@@ -194,6 +208,7 @@ class Versions:
             version = Version.model_validate_json(row[0])
             if version.withdrawn is not None:
                 raise SyncError("Versionen är redan tillbakadragen.")
+            pending.enter_context(self._withdrawals)
             withdrawn = version.model_copy(update={"withdrawn": datetime.now(UTC)})
             db.execute(
                 "UPDATE version SET info=? WHERE meet_id=? AND number=?",
