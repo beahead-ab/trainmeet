@@ -598,7 +598,7 @@ export function CheckInSheet({ lok, state }: { lok: Lok; state: LokState }) {
         className="lok-knapp stor"
         disabled={state.busy}
         onClick={() => {
-          void lok.profile({ state: "pause" }).then(() => lok.open(null));
+          void lok.profile({ state: "pause" }).then((done) => done && lok.open(null));
         }}
       >
         {text.orPause}

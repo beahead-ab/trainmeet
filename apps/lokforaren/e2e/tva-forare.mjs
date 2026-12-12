@@ -133,6 +133,29 @@ try {
   await bo.getByText("Anna").first().waitFor();
   await screenshot(bo, "forare");
 
+  // Håll kvar en riktig läsning från Bo tills han har lämnat träffen (#486).
+  await bo.getByRole("link", { name: "Jag" }).last().click();
+  await screenshot(bo, "jag");
+  const held = Promise.withResolvers();
+  await bo.route("**/api/drift/1/drivers/me", async route => {
+    const response = await route.fetch();
+    held.resolve({ route, response });
+  }, { times: 1 });
+  await bo.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const { route, response } = await held.promise;
+  check(response.ok(), "Kunde inte läsa föraren innan han lämnade träffen.");
+  await bo.getByRole("button", { name: "Lämna träffen", exact: true }).click();
+  await bo.getByRole("button", { name: "Ja, lämna träffen" }).click();
+  const join = bo.getByRole("heading", { name: "Vad heter du?" });
+  await join.waitFor();
+  const finished = bo.waitForEvent("requestfinished", request => request === route.request());
+  await route.fulfill({ response });
+  await finished;
+  await bo.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  check(await join.isVisible(), "Det sena svaret släppte in Bo igen.");
+  check((await bo.getByLabel("Namn").inputValue()) === "", "Den tidigare förarens namn är kvar.");
+  await screenshot(bo, "lamnat");
+
   check(errors.length === 0, `Fel i sidan:\n${errors.join("\n")}`);
   console.log("Lokföraren: två telefoner, den första tar tjänsten, den andra får beskedet att den är tagen, och trafikledningen ser Försenad.");
 } catch (error) {
