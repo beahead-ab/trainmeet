@@ -56,13 +56,18 @@ function PlanningSession({ route, setPath }: { route: Route; setPath: (path: str
   // meets where ID makes them Administratör or Arrangör (PLAN-19, #78). Someone let in with a
   // one-time code runs the traffic only (H56).
   const { owner, act, say, fail } = hubState;
-  const person = Boolean(hubState.info?.person);
+  const loggedIn = hubState.info?.logged_in === true;
+  const person = loggedIn && Boolean(hubState.info?.person);
+  // A list obtained before the latest login change must not grant permissions.
+  const scope = JSON.stringify([hubState.info?.logged_in, owner, hubState.info?.person]);
   const [ok, setOk] = useState(false);
-  const [meets, setMeets] = useState<MeetSummary[] | null>(null);
-  const [idMeets, setIdMeets] = useState<IdMeetChoice[] | null>(null);
+  const [list, setList] = useState<{ scope: string; rows: MeetSummary[] } | null>(null);
+  const [choices, setChoices] = useState<{ scope: string; rows: IdMeetChoice[] } | null>(null);
+  const meets = list?.scope === scope ? list.rows : null;
+  const idMeets = choices?.scope === scope ? choices.rows : null;
   // Publicera and Dra tillbaka have rights of their own (PLAN-19, PLAN-24): the Arrangör
   // publishes only with Får publicera at the meet, and only Administratör withdraws.
-  const mine = meet === null ? undefined : meets?.find((summary) => summary.meet.id === meet);
+  const mine = !loggedIn || meet === null ? undefined : meets?.find((summary) => summary.meet.id === meet);
   const admin = owner || (mine?.may_plan ?? false);
   const mayPublish = owner || (mine?.may_publish ?? false);
   const mayWithdraw = owner || (mine?.may_withdraw ?? false);
@@ -95,15 +100,21 @@ function PlanningSession({ route, setPath }: { route: Route; setPath: (path: str
   );
 
   // The list says which meets the one logged in may plan, so it is read on every page.
-  const loggedIn = hubState.info?.logged_in;
   useEffect(() => {
-    void planning.meets().then(setMeets, (error: unknown) => fail(error));
-  }, [meet, loggedIn]);
-
-  useEffect(() => {
-    if (!person || meet !== null) return setIdMeets(null);
-    void planning.idMeets().then(setIdMeets, (error: unknown) => fail(error));
-  }, [person, meet]);
+    let active = true;
+    setList(null);
+    setChoices(null);
+    const failed = (error: unknown) => { if (active) fail(error); };
+    void planning.meets().then(rows => {
+      if (active) setList({ scope, rows });
+    }, failed);
+    if (person && meet === null) {
+      void planning.idMeets().then(rows => {
+        if (active) setChoices({ scope, rows });
+      }, failed);
+    }
+    return () => { active = false; };
+  }, [scope, person, meet, fail]);
 
   useEffect(() => {
     if (meet === null) return;

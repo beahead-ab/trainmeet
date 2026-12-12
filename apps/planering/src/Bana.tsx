@@ -65,9 +65,19 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
   // CAD's assembly comes first for the map (import 5): the picture is not drawn under it.
   const cadMap = Boolean(draft.assembly && facts.byRef.get("display:map")?.origins.some((origin) => origin.source === draft.assembly?.source));
   const unsure = new Set((draft.facts ?? []).filter((fact) => fact.certainty === "unsure").map((fact) => fact.ref));
-  const doubtful = [...unsure].filter((ref) => ref.startsWith("place:") || ref.startsWith("section:"));
   const confirmable = [...unsure].filter((ref) => /^(place|section|part):/.test(ref));
   const sections = pkg.sections ?? [];
+  const labels = new Map<string, string>();
+  if (confirmable.length) {
+    const names = new Map(pkg.places.map(place => [place.id, place.name]));
+    for (const [id, name] of names) labels.set(`place:${id}`, name);
+    for (const item of sections) {
+      labels.set(`section:${item.id}`, `Sträcka ${names.get(item.place_a) ?? item.place_a} – ${names.get(item.place_b) ?? item.place_b}`);
+      for (const part of item.parts ?? []) {
+        labels.set(`part:${part.id}`, `Delsträcka ${names.get(part.from_place) ?? part.from_place} – ${names.get(part.to_place) ?? part.to_place}`);
+      }
+    }
+  }
   const section = choice?.kind === "section" ? sections.find((item) => item.id === choice.id) : undefined;
   const place = choice?.kind === "place" ? pkg.places.find((item) => item.id === choice.id) : undefined;
 
@@ -86,15 +96,19 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
   return (
     <>
       {heading}
-      {doubtful.length > 0 && (
+      {confirmable.length > 0 && (
         <div className="notis" id="unsure">
-          <b>{`▲ ${plural(doubtful.length, "uppgift", "uppgifter")} är osäkra.`}</b>{" "}
+          <b>{`▲ ${plural(confirmable.length, "uppgift", "uppgifter")} är ${confirmable.length === 1 ? "osäker" : "osäkra"}.`}</b>{" "}
           {admin ? "Bekräfta dem på kartan en i taget, eller alla på en gång om banan stämmer." : "Kontrollera dem under Data, med filtret Osäker."}
           {admin && (
-            <button type="button" id="confirm-all" className="sekundar" onClick={() => void saveNow(confirmable.map((ref) => ({ confirm: ref })), `${plural(confirmable.length, "uppgift", "uppgifter")} bekräftade.`)}>
+            <button type="button" id="confirm-all" className="sekundar" onClick={() => void saveNow(confirmable.map((ref) => ({ confirm: ref })), `${plural(confirmable.length, "uppgift", "uppgifter")} ${confirmable.length === 1 ? "bekräftad" : "bekräftade"}.`)}>
               Bekräfta alla
             </button>
           )}
+          <details>
+            <summary>Visa osäkra uppgifter</summary>
+            <ul>{confirmable.map(ref => <li key={ref}>{labels.get(ref) ?? ref}</li>)}</ul>
+          </details>
         </div>
       )}
       <div className="bana-yta" id="map-page">
@@ -444,10 +458,23 @@ function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { 
         </div>
         <div className="par">
           <dt>Sidor och utfarter</dt>
-          <dd className="liten">Kommer från stationernas utsida när ställverken ansluter.</dd>
+          <dd id="section-exits">
+            {[section.place_a, section.place_b].map((id, index) => {
+              const station = pkg.places.find(item => item.id === id)?.station;
+              const exitId = station?.exit_map?.[section.id];
+              const exit = exitId ? station?.outside.exits.find(item => item.id === exitId) : undefined;
+              const side = (index === 0 ? section.side_at_a : section.side_at_b) ?? exit?.side;
+              const label = side === "left" ? "vänster" : side === "right" ? "höger" : "sida saknas";
+              return (
+                <div key={id}>
+                  {nameOf(pkg, id)} · {label} · {exit ? exit.name ?? exit.id : "utfart saknas"}
+                </div>
+              );
+            })}
+          </dd>
         </div>
       </dl>
-      {admin && <Confirm refs={[...unsure].filter((ref) => ref === `section:${section.id}` || ref.startsWith(`part:${section.id}.`))} what="Sträckan" onSave={onSave} />}
+      {admin && <Confirm refs={[...unsure].filter((ref) => ref === `section:${section.id}` || parts.some(part => ref === `part:${part.id}`))} what="Sträckan" onSave={onSave} />}
       {admin && lengthFact?.certainty === "likely" && (
         <div className="bekrafta">
           <p className="liten">Längden kommer ur anläggningen i CAD. Stämmer den med banan på träffen?</p>
