@@ -79,6 +79,51 @@ async function search(page, number) {
   await page.getByText(`Träff på numret ${number}`).waitFor();
 }
 
+// Kom in, som i lok/main.jpg. En egen gäst utan kaka. Simulera klockan och
+// anslutningen här så att vi inte behöver stoppa den gemensamma Provbanan.
+async function guest(browser) {
+  const context = await browser.newContext({ ...PHONE, serviceWorkers: "block" });
+  const page = await context.newPage();
+  page.on("pageerror", error => errors.push(String(error)));
+  const clock = { seconds: 4 * 3600 + 48 * 60, speed: 4, game_day: 1, running: true };
+  let offline = false;
+  await page.clock.install();
+  await page.route("**/api/hub", route => route.fulfill({ json: { id_login: true, person: null } }));
+  await page.route("**/api/drift/1/now", route => route.fulfill({ json: { name: "Höstträffen", clock, places: [] } }));
+  await page.route("**/api/drift/1/drivers/me", route => route.fulfill({ status: 401, json: {} }));
+  await page.route("**/api/drift/1/drivers/clock", route => offline ? route.abort() : route.fulfill({ json: { clock } }));
+  await page.goto(`${BASE}/lokforaren/`);
+  const name = page.getByLabel("Namn", { exact: true });
+  const medium = page.getByRole("button", { name: "Medel" });
+  const connected = page.getByText("Du är ansluten till träffen");
+  await name.fill("Kim");
+  await medium.click();
+  await name.focus();
+  await page.evaluate(() => document.fonts.ready);
+  await screenshot(page, "kom-in-kim");
+  const card = page.locator(".lok-traffkort");
+  const colours = await card.evaluate(el => [el, el.querySelector(".tm-mono"), el.querySelector(".running"), el.querySelector(".running span")].map(node => getComputedStyle(node).color));
+  check(colours[0] === colours[1] && colours[2] === "rgb(74, 212, 118)" && colours[2] === colours[3], "Klockan eller GÅR har tappat sin färg.");
+
+  const rechecked = page.waitForResponse("**/api/drift/1/now");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await (await rechecked).finished();
+  offline = true;
+  await page.clock.fastForward(32000);
+  await card.locator(".lost").waitFor();
+  check(!(await connected.isVisible()), "Kortet visar både ansluten och ingen kontakt.");
+  await page.setViewportSize({ width: 320, height: 640 });
+  check(await card.evaluate(el => el.scrollWidth <= el.clientWidth), "Texten sticker ut på en smal skärm.");
+  await screenshot(page, "kom-in-utan-kontakt");
+  offline = false;
+  clock.running = false;
+  await page.clock.fastForward(10000);
+  await card.locator(".stopped").waitFor();
+  check(await connected.isVisible(), "Anslutningen visades inte när klockan svarade igen.");
+  check((await name.inputValue()) === "Kim" && (await medium.getAttribute("aria-pressed")) === "true", "Namn eller nivå försvann vid återkomst.");
+  await context.close();
+}
+
 const errors = [];
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 try {
@@ -155,6 +200,7 @@ try {
   check(await join.isVisible(), "Det sena svaret släppte in Bo igen.");
   check((await bo.getByLabel("Namn").inputValue()) === "", "Den tidigare förarens namn är kvar.");
   await screenshot(bo, "lamnat");
+  await guest(browser);
 
   check(errors.length === 0, `Fel i sidan:\n${errors.join("\n")}`);
   console.log("Lokföraren: två telefoner, den första tar tjänsten, den andra får beskedet att den är tagen, och trafikledningen ser Försenad.");

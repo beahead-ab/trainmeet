@@ -16,6 +16,29 @@ const second = () => me({ driver: { ...me().driver, id: "forare-b", name: "Bo" }
 afterEach(() => vi.restoreAllMocks());
 
 describe("one participation at a time (LOK-25, LOK-40)", () => {
+  it("keeps the unfinished form mounted when the tab returns, unless the meet ended", async () => {
+    const lok = lokWith({ phase: "join", needsCode: true, problem: "Kod behövs", sessionLost: true });
+    const phases: string[] = [];
+    lok.subscribe(() => phases.push(lok.state.phase));
+    vi.spyOn(api, "me").mockRejectedValue(new Problem("Kom in", 401));
+    vi.spyOn(api, "now").mockRejectedValueOnce(new Problem("offline", 0)).mockRejectedValueOnce(new Problem("Slut", 404));
+    await lok.again();
+    expect(phases.every(phase => phase === "join")).toBe(true);
+    expect(lok.state).toMatchObject({ phase: "join", needsCode: true, problem: "Kod behövs", sessionLost: true });
+    await lok.again();
+    expect(lok.state.phase).toBe("nomeet");
+  });
+
+  it("does not interrupt a submitted join with a visibility check", async () => {
+    const lok = lokWith({ phase: "join" });
+    const read = vi.spyOn(api, "me").mockResolvedValue(second());
+    vi.spyOn(api, "join").mockResolvedValue({ driver: second().driver, key: "synthetic" });
+    const joining = lok.join("Bo", "medium", "sv", null);
+    await Promise.all([joining, lok.again()]);
+    expect(read).toHaveBeenCalledOnce();
+    expect(lok.state).toMatchObject({ phase: "app", me: second(), busy: false });
+  });
+
   it("does not restore the driver or send another request after leaving", async () => {
     const lok = lokWith({ me: me(), korplan: korplan(), services: services(), route: "forare", notice: "Gammalt" });
     const answer = pending<DriverMe>();

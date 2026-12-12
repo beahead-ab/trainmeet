@@ -239,13 +239,17 @@ export class Lok {
 
   private async loadMeet(): Promise<void> {
     const session = this.session;
+    const asked = this.refreshAsked;
     try {
       const now = await api.now();
-      if (session !== this.session) return;
+      if (session !== this.session || asked !== this.refreshAsked) return;
       this.clock.accept(now.clock);
       this.set({ meetName: now.name, places: now.places.map(({ place, code, name }) => ({ place, code, name })) });
-    } catch {
-      if (session === this.session) this.set({ meetName: null, places: [] });
+    } catch (error) {
+      if (session !== this.session || asked !== this.refreshAsked) return;
+      // An interrupted recheck must not discard an unfinished Kom in form.
+      if (this.state.phase === "join" && !(error instanceof Problem && error.status === 404)) return;
+      this.set({ meetName: null, places: [] });
     }
   }
 
@@ -287,12 +291,19 @@ export class Lok {
     } catch (error) {
       if (session !== this.session || asked !== this.refreshAsked) return;
       if (error instanceof Problem && (error.status === 401 || error.status === 404)) {
+        // A visible tab checks /me again. A guest filling in the form has
+        // no cookie yet, so 401 is expected and there is no driver to clear.
+        if (error.status === 401 && this.state.phase === "join") {
+          await this.loadMeet();
+          if (session === this.session && asked === this.refreshAsked && !this.state.meetName) this.set({ phase: "nomeet" });
+          return;
+        }
         const wasIn = this.state.me !== null;
         session = this.nextSession();
         this.clearDriver(error.status === 404 ? "nomeet" : "loading", wasIn);
         if (error.status === 401) {
           await this.loadMeet();
-          if (session === this.session) this.set({ phase: this.state.meetName ? "join" : "nomeet" });
+          if (session === this.session && asked === this.refreshAsked) this.set({ phase: this.state.meetName ? "join" : "nomeet" });
         } else {
           this.set({ meetName: null, places: [] });
         }
@@ -403,6 +414,7 @@ export class Lok {
 
   /** Everything the page shows, after one of Drift's events. */
   async again(): Promise<void> {
+    if (this.state.phase === "join" && this.state.busy) return;
     const session = this.session;
     await this.refresh();
     if (session !== this.session || this.state.phase !== "app") return;
