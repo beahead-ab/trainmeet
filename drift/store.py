@@ -265,6 +265,29 @@ def epoch_of(run_id: str) -> str:
     return sha256(("epoch:" + run_id).encode()).hexdigest()[:16]
 
 
+def switch_revision(run_id: str, drift: Drift) -> str:
+    """A public fingerprint, never the run credential. A clock tick changes nothing.
+    Queuing the same target again is a different decision, even within the same run."""
+    return checksum(
+        {
+            "run": epoch_of(run_id),
+            "context": drift.context.model_dump(mode="json"),
+            "switch": drift.switch_seq,
+            "changes": [(change.id, change.status.value) for change in drift.changes.values()],
+        }
+    )
+
+
+def _check_switch(run_id: str, drift: Drift, check: events.SwitchCheck, *, queued: bool) -> None:
+    if check.revision != switch_revision(run_id, drift):
+        raise Refused(Reason.STALE_MEET_CONTEXT)
+    waiting = drift.waiting_switch
+    if queued != (waiting is not None) or (waiting and waiting.version != check.version):
+        raise Refused(Reason.STALE_REVISION)
+    if check.waits_for != drift.switch_waits_for(check.version):
+        raise Refused(Reason.STALE_REVISION)
+
+
 class PreviewStore:
     def __init__(
         self,
@@ -523,10 +546,11 @@ class PreviewStore:
 
     # --- Versionsbyte (DRIFT-29) and påbörjat och klart (DRIFT-47) ---------------------------
 
-    def switch(self, run_id: str, request: events.SwitchVersion, included: list[str]) -> Drift:
+    def switch(self, run_id: str, request: events.SwitchRequest, included: list[str]) -> Drift:
         with self._transaction() as db:
             now = now_utc()
             drift = self._load(db, run_id, now)
+            _check_switch(run_id, drift, request, queued=False)
             size = len(drift.history)
             drift.switch_version(request, included, now)
             self._save(db, run_id, drift.history[size:])
@@ -550,19 +574,21 @@ class PreviewStore:
             self._save(db, run_id, drift.history[size:])
             return True
 
-    def force_switch(self, run_id: str) -> Drift:
+    def force_switch(self, run_id: str, check: events.SwitchCheck) -> Drift:
         with self._transaction() as db:
             now = now_utc()
             drift = self._load(db, run_id, now)
+            _check_switch(run_id, drift, check, queued=True)
             size = len(drift.history)
             drift.force_switch(now)
             self._save(db, run_id, drift.history[size:])
             return drift
 
-    def call_off_switch(self, run_id: str) -> Drift:
+    def call_off_switch(self, run_id: str, check: events.SwitchCheck) -> Drift:
         with self._transaction() as db:
             now = now_utc()
             drift = self._load(db, run_id, now)
+            _check_switch(run_id, drift, check, queued=True)
             size = len(drift.history)
             drift.call_off_switch(now)
             self._save(db, run_id, drift.history[size:])

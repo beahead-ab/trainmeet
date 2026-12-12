@@ -126,11 +126,13 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
     );
   }
   if (!next) return null;
-  const open = preview?.version === next.number;
+  const open = preview?.version === next.number && preview.revision === now.switch_revision;
   const changes = ((now.changes ?? []) as ChangeNow[]).filter((change) => change.status !== "dropped");
   const included = new Set((preview?.changes ?? []).filter((c) => c.included).map((c) => c.change_id));
   const waits = preview?.waits_for ?? [];
-  const send = (force: boolean) => onSwitch?.({ version: next.number, drop, force });
+  const send = (force: boolean) => {
+    if (open) onSwitch?.({ version: next.number, revision: preview.revision, waits_for: waits, drop, force });
+  };
   return (
     <section id="switch" className="kort" aria-labelledby="switch-title">
       <div className="rad mellan">

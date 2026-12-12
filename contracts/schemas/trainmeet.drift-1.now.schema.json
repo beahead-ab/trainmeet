@@ -1928,6 +1928,20 @@
       "description": "Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
       "title": "Locked"
     },
+    "switch_revision": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Körningen och underlaget för versionsbyte i Nu.",
+      "title": "Switch Revision"
+    },
     "withdrawn_switch": {
       "anyOf": [
         {

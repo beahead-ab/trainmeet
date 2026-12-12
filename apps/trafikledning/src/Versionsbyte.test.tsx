@@ -4,7 +4,7 @@ import type { DriftEvent, Now, PlanVersion } from "./api";
 import { describe as text, shown } from "./drift";
 import { Följer, newer, Spärrad, Tillbakadragen, Versionsbyte } from "./Versionsbyte";
 
-const now = { meet_id: "varnamo", version: 1, changes: [{ change_id: "c1", change: { kind: "cancel", train: "t43" }, status: "applied", train_number: "43", made: "06:00", waiting_for: [] }, { change_id: "c2", change: { kind: "number", train: "t44", number: "144" }, status: "applied", train_number: "44", made: "06:01", waiting_for: [] }] } as unknown as Now;
+const now = { meet_id: "varnamo", switch_revision: "run-a", version: 1, changes: [{ change_id: "c1", change: { kind: "cancel", train: "t43" }, status: "applied", train_number: "43", made: "06:00", waiting_for: [] }, { change_id: "c2", change: { kind: "number", train: "t44", number: "144" }, status: "applied", train_number: "44", made: "06:01", waiting_for: [] }] } as unknown as Now;
 const versions = [1, 2].map((number) => ({ meet: "varnamo", number, published: "2026-11-16T09:00:00Z", checksum: "a".repeat(64) })) as PlanVersion[];
 
 describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
@@ -18,8 +18,10 @@ describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
   });
 
   it("lists the changes: the one taken into the version falls away, the rest kept by default", () => {
-    const preview = { version: 2, changes: [{ change_id: "c1", included: true }, { change_id: "c2", included: false }], waits_for: [] };
+    const preview = { revision: "run-a", version: 2, changes: [{ change_id: "c1", included: true }, { change_id: "c2", included: false }], waits_for: [] };
     const html = renderToStaticMarkup(<Versionsbyte now={now} pkg={null} versions={versions} preview={preview} />);
+    const restarted = renderToStaticMarkup(<Versionsbyte now={{ ...now, switch_revision: "run-b" }} pkg={null} versions={versions} preview={preview} />);
+    expect(restarted).not.toContain('id="switch-go"');
     expect(html).toContain("<b>Inställt tåg 43</b>");
     expect(html).toContain("Med i version 2 · faller bort");
     expect(html).toContain("Ligger kvar ovanpå den nya versionen");
