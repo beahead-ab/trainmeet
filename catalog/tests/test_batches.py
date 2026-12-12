@@ -26,10 +26,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from catalog import reading as photo_reading
 from catalog.app import create_app
 from catalog.batches import Batches
 from catalog.db import Database
 from catalog.fleet import Fleet
+from catalog.id_roles import unavailable
 from catalog.settings import Settings
 from catalog.tests.test_pictures import World, photo, problem, world_with
 from catalog.tests.test_reading import (
@@ -555,6 +557,146 @@ def test_someone_who_edits_leaves_photos_without_ai_and_never_sees_the_owners_dr
 
 
 # --- Removing (CAT-148, CAT-193) -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("target", ["card", "batch", "vehicle"])
+def test_change_after_validation_wins_before_draw(
+    world: World,
+    queue: Batches,
+    pretend: QueueMeter,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    target: str,
+) -> None:
+    """CAT-145, #478. Let a second transaction commit after AI validation, before payment."""
+    validate = photo_reading.understand
+    vehicle = world.vehicle() if target == "vehicle" else None
+    if vehicle is None:
+        made = batch(sent(world.a, many(1)))
+        path = f"{API}/batches/{made.id}"
+        if target == "card":
+            path += f"/cards/{made.cards[0].id}"
+
+    def interleave(text: str) -> photo_reading.Understood:
+        result = validate(text)
+        if vehicle is None:
+            assert world.a.delete(path).status_code == 200
+        else:
+            rows(database_url, "UPDATE vehicle SET version = version + 1 WHERE id = %s", vehicle)
+        return result
+
+    monkeypatch.setattr(photo_reading, "understand", interleave)
+    if vehicle is None:
+        assert queue.work() == 1
+        assert not rows(database_url, "SELECT id FROM batch_card")
+        assert not rows(database_url, "SELECT id FROM batch")
+    else:
+        response = send(world.a, vehicle=vehicle, version=1)
+        assert (response.status_code, response.json().get("code")) == (409, "changed")
+    assert pretend.draws == [] and len(pretend.returned) == 1 and pretend.accounts[MINE] == 100
+    assert rows(database_url, "SELECT status, result FROM reading") == [("discarded", None)]
+
+
+def test_removal_cannot_promise_a_free_discard_during_payment(
+    world: World,
+    queue: Batches,
+    pretend: QueueMeter,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = batch(sent(world.a, many(2)))
+    path = f"{API}/batches/{made.id}"
+    meter = queue.readings.meter
+    assert meter is not None
+    pay = meter.draw
+    outcomes = []
+
+    def during_payment(reservation: UUID, amount: int) -> None:
+        for endpoint in (f"{path}/cards/{made.cards[0].id}", path):
+            response = world.a.delete(endpoint)
+            outcomes.append((response.status_code, response.json().get("code")))
+        pay(reservation, amount)
+
+    monkeypatch.setattr(meter, "draw", during_payment)
+    pretend.draw_fails = "lost"
+    assert queue.work_once()
+    assert outcomes == [(409, "reading_busy"), (409, "reading_busy")]
+    assert [c.status for c in shown(world.a, made.id).cards] == ["ready", "waiting"]
+    assert pretend.draws == [(MINE, 12)] and pretend.returned == []
+    assert rows(database_url, "SELECT status, accepted FROM reading") == [("done", None)]
+    assert world.a.delete(path).status_code == 200
+    assert queue.work() == 0
+
+
+@pytest.mark.parametrize("paid", [True, False])
+def test_recover_a_crash_at_payment(
+    world: World,
+    queue: Batches,
+    pretend: QueueMeter,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    paid: bool,
+    tmp_path: Path,
+) -> None:
+    made = batch(sent(world.a, many(1)))
+    meter = queue.readings.meter
+    assert meter is not None
+    pay = meter.draw
+
+    def interrupted(reservation: UUID, amount: int) -> None:
+        if paid:
+            pay(reservation, amount)
+        raise Crash()
+
+    monkeypatch.setattr(meter, "draw", interrupted)
+    with pytest.raises(Crash):
+        queue.work_once()
+    assert rows(database_url, "SELECT status, accepted IS NOT NULL FROM reading") == [
+        ("pending", True)
+    ]
+    rows(database_url, "UPDATE reading SET expires_at = now() - interval '1 second'")
+    with world_with(database_url, tmp_path, pretend=pretend, batch_queue=False) as again:
+        restarted: Batches = app_of(again.a).state.batches
+        assert restarted.work() == 0
+        assert restarted.recover() == 0
+        card = shown(again.a, made.id).cards[0]
+        assert card.status == ("ready" if paid else "failed")
+        assert card.values.litt == ("Hbis" if paid else "")
+    assert len(pretend.reads) == 1
+    assert pretend.draws == ([(MINE, 12)] if paid else [])
+    assert len(pretend.returned) == (0 if paid else 1)
+    assert pretend.accounts[MINE] == (88 if paid else 100)
+    assert rows(database_url, "SELECT status, accepted FROM reading") == [
+        ("done" if paid else "failed", None)
+    ]
+
+
+def test_lost_draw_and_return_answers_keep_the_paid_result(
+    world: World,
+    queue: Batches,
+    pretend: QueueMeter,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = batch(sent(world.a, many(1)))
+    meter = queue.readings.meter
+    assert meter is not None
+    pretend.draw_fails = "lost"
+
+    def offline(reservation: UUID) -> bool:
+        raise unavailable()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(meter, "give_back", offline)
+        assert queue.work_once()
+        rows(database_url, "UPDATE reading SET expires_at = now() - interval '1 second'")
+        assert queue.work() == 0
+        assert shown(world.a, made.id).cards[0].status == "reading"
+        assert world.a.delete(f"{API}/batches/{made.id}").status_code == 409
+    rows(database_url, "UPDATE reading SET expires_at = now() - interval '1 second'")
+    assert queue.work() == 0
+    assert shown(world.a, made.id).cards[0].status == "ready"
+    assert pretend.draws == [(MINE, 12)] and not pretend.returned and len(pretend.reads) == 1
 
 
 def test_removing_a_card_a_batch_or_the_account_removes_its_files(
