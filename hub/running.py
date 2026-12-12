@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from threading import Lock
@@ -19,6 +20,7 @@ from typing import Final
 from contracts.common import Weekday
 from contracts.drift import DriftEvent, ProposalStatus
 from contracts.meet import MeetPackage
+from contracts.reasons import Reason
 from drift.copy import EventCopy
 from drift.engine import Refused, now_utc
 from drift.exits import ExitMemory
@@ -99,6 +101,15 @@ class Running:
         """The running meet's store."""
         with self._lock:
             return self._store(self.meet, self.version)
+
+    @contextmanager
+    def selected(self, run_id: str) -> Iterator[PreviewStore]:
+        """Keep start/follow from selecting another meet during a version decision."""
+        with self._lock:
+            store = self._store(self.meet, self.version)
+            if store.current() != run_id:
+                raise Refused(Reason.STALE_MEET_CONTEXT)
+            yield store
 
     def start(
         self, meet: str, version: int, traffic_day: Weekday | None, game_day: int

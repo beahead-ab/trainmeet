@@ -1,12 +1,13 @@
 import { DRIFT_TABS, hub, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useState } from "react";
-import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type Package, type PlanVersion, type SwitchPreview, type SwitchVersion } from "./api";
+import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type Package } from "./api";
 import type { DriftChange } from "./changes";
 import { useMeetSettings } from "./useMeetSettings";
 import { SettingsPage } from "./Installningar";
 import { KlienterPage, type ClientAction } from "./Klienter";
 import { LoggPage } from "./Logg";
 import { NuPage } from "./Nu";
+import { SwitchPanel } from "./SwitchPanel";
 import { ProvbananPage } from "./Provbanan";
 import { DeltagarePage } from "./Deltagare";
 import { ForarePage } from "./Forare";
@@ -74,7 +75,7 @@ export function App() {
   const changeState = (now?.changes ?? []).map((change) => change.status).join();
   // Never draw the previous line while the new version is still in flight (SKARM-21).
   const packageKey = admin && now && (page === "nu" || page === "logg")
-    ? JSON.stringify([now.meet_id, now.version, changeCount, changeState])
+    ? JSON.stringify([settings.scope, now.switch_revision, changeCount, changeState])
     : null;
   const pkg = loaded && loaded.key === packageKey ? loaded.pkg : null;
   useEffect(() => {
@@ -145,34 +146,6 @@ export function App() {
     if (await act(() => api.newDay(request))) await readNow();
   };
 
-  // Versionsbyte (TRAFIK-03): the running meet's versions from Planering, and the preview of a
-  // switch before it is made.
-  const [versions, setVersions] = useState<PlanVersion[] | null>(null);
-  const [preview, setPreview] = useState<SwitchPreview | null>(null);
-  const meetId = now?.meet_id;
-  useEffect(() => {
-    if (!admin || page !== "nu" || !meetId || meetId === "provbanan") return setVersions(null);
-    const read = () => void api.versions(meetId).then(setVersions, () => setVersions(null));
-    read();
-    const timer = window.setInterval(read, 15000);
-    return () => window.clearInterval(timer);
-  }, [admin, page, meetId]);
-  const onPreview = async (version: number | null) => {
-    if (version === null) return setPreview(null);
-    await act(async () => setPreview(await api.switchPreview(version)));
-  };
-  const onSwitch = async (request: SwitchVersion) => {
-    if (await act(() => api.switchVersion(request))) {
-      setPreview(null);
-      await readNow();
-    }
-  };
-  const onForceSwitch = async () => {
-    if (await act(() => api.forceSwitch())) await readNow();
-  };
-  const onCallOff = async () => {
-    if (await act(() => api.callOffSwitch())) await readNow();
-  };
   const onUnlock = async () => {
     if (await act(() => api.unlock())) await readNow();
   };
@@ -265,14 +238,14 @@ export function App() {
             onChange={(change) => void onChange(change)}
             onDrop={(id) => void onDrop(id)}
             onForce={(id) => void onForce(id)}
-            switching={{
-              versions,
-              preview,
-              onPreview: (version) => void onPreview(version),
-              onSwitch: (request) => void onSwitch(request),
-              onForce: () => void onForceSwitch(),
-              onCallOff: () => void onCallOff(),
-            }}
+            switching={now?.switch_revision && !now.leader && !now.locked && !settings.denied && now.meet_id !== "provbanan" && (
+              <SwitchPanel
+                key={JSON.stringify([settings.scope, now.switch_revision, now.switch])}
+                now={now}
+                pkg={pkg}
+                hub={hubState}
+              />
+            )}
             onUnlock={() => void onUnlock()}
             onTakeOver={(confirm) => void onTakeOver(confirm)}
             onStart={(choice, day) => void hubState.start(choice, day)}

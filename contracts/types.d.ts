@@ -9327,14 +9327,16 @@ export interface components {
          */
         "trainmeet.drift-1.make-change.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /**
-         * SwitchVersion
-         * @description Byt till en ny version under träffen: the clock, where the trains stand and the open
-         *     clearances go with it. Each driftändring is kept unless let go; one the planner took into
-         *     the new version falls away (H4, H66).
+         * SwitchRequest
+         * @description Byt endast från samma körning och med samma underlag som i förhandsvisningen.
          */
         "trainmeet.drift-1.switch": {
+            /** Revision */
+            revision: string;
             /** Version */
             version: number;
+            /** Waits For */
+            waits_for: string[];
             /**
              * Drop
              * @description Driftändringarna som släpps.
@@ -9350,10 +9352,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * SwitchCheck
+         * @description Förutsättningarna som Trafikledningen har sett före sitt beslut (H38).
+         */
+        "trainmeet.drift-1.switch-check": {
+            /** Revision */
+            revision: string;
+            /** Version */
+            version: number;
+            /** Waits For */
+            waits_for: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * SwitchPreview
          * @description What a switch to a version would do, before it is made.
          */
         "trainmeet.drift-1.switch-preview": {
+            /** Revision */
+            revision: string;
             /** Version */
             version: number;
             /** Changes */
@@ -11712,6 +11730,12 @@ export interface components {
              * @default null
              */
             locked: ("version" | "jump" | "undo" | "day") | null;
+            /**
+             * Switch Revision
+             * @description Körningen och underlaget för versionsbyte i Nu.
+             * @default null
+             */
+            switch_revision: string | null;
             /**
              * Withdrawn Switch
              * @description Väntande byte avbröts när målversionen drogs tillbaka.
@@ -16846,6 +16870,12 @@ export interface components {
              * @default null
              */
             locked: ("version" | "jump" | "undo" | "day") | null;
+            /**
+             * Switch Revision
+             * @description Körningen och underlaget för versionsbyte i Nu.
+             * @default null
+             */
+            switch_revision: string | null;
             /**
              * Withdrawn Switch
              * @description Väntande byte avbröts när målversionen drogs tillbaka.
@@ -30457,7 +30487,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.switch-check"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -30477,7 +30511,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.switch-check"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
