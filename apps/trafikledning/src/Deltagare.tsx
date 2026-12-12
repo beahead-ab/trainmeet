@@ -133,6 +133,8 @@ export type DeltagareProps = {
   language?: Language;
   /** Given in tests; the page reads it from the hub itself. */
   initial?: { participant: Participant; pkg: Package | null };
+  /** Changes as soon as the hub changes this browser's authentication state. */
+  accessKey?: string | number | boolean | null;
   onLogIn: (pin: string) => void;
   /** Engångskoden från trafikledningen (H56). */
   onLogInWithCode?: (code: string) => void;
@@ -147,7 +149,23 @@ export type DeltagareProps = {
  * driftändringar on top of it. */
 const packageKey = (now: Now) => `${now.meet_id}:${now.version}:${(now.changes ?? []).map((change) => `${change.change_id}:${change.status}`).join(",")}`;
 
-export function DeltagarePage({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
+/** Only the newest access read may change the page. A response started before login must not
+ * put the participant back in the anonymous state (#488). */
+export class ParticipantReads {
+  private latest = 0;
+
+  async read(read: () => Promise<Participant>, write: (participant: Participant) => void): Promise<void> {
+    const request = ++this.latest;
+    const found = await read();
+    if (request === this.latest) write(found);
+  }
+
+  cancel(): void {
+    this.latest += 1;
+  }
+}
+
+export function DeltagarePage({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, accessKey = null, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [pkg, setPkg] = useState<Package | null>(initial?.pkg ?? null);
@@ -155,14 +173,18 @@ export function DeltagarePage({ now, elapsedMs, message, language = languageOf(t
   // Back from ID with a login that did not go through: the login is open, with the reason.
   const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
   const key = now ? packageKey(now) : null;
+  const participantReads = useRef(new ParticipantReads());
 
   useEffect(() => {
     if (initial) return;
-    const read = () => void hub.participant().then(setParticipant, () => undefined);
+    const read = () => void participantReads.current.read(() => hub.participant(), setParticipant).catch(() => undefined);
     read();
     const timer = window.setInterval(read, 30000);
-    return () => window.clearInterval(timer);
-  }, [initial]);
+    return () => {
+      window.clearInterval(timer);
+      participantReads.current.cancel();
+    };
+  }, [initial, accessKey]);
 
   useEffect(() => {
     if (initial || !key) return;
