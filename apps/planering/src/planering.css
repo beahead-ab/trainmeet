@@ -91,6 +91,8 @@ h2 {
   box-shadow: var(--skugga);
 }
 .lista-kort {
+  /* Keep the visually hidden heading inside the scrolling table. */
+  position: relative;
   padding: 8px 0 4px;
   overflow-x: auto;
 }
@@ -284,6 +286,10 @@ main.planering button.ikon { min-width: 36px; padding: 6px 10px; font-size: 16px
 .fragor li.tom, .fynd li.tom { border: 0; background: none; padding: 0; color: var(--tm-mute); }
 .fynd li { display: flex; gap: 12px; align-items: baseline; }
 .fynd .pill { min-width: 100px; }
+@media (max-width: 700px) {
+  .fynd li { flex-wrap: wrap; overflow-wrap: anywhere; }
+  .fynd li > .rad { margin-top: 0; }
+}
 .svar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .svar button[aria-pressed="true"] { border-color: var(--tm-blue); color: var(--tm-blue); }
 
