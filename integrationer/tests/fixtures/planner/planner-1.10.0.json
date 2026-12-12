@@ -1,0 +1,1000 @@
+{
+  "format": "tellurian-plan",
+  "schemaVersion": 7,
+  "appVersion": "1.1.5",
+  "plan": {
+    "id": 1,
+    "name": "Provbanan",
+    "timetable": {
+      "layout": {
+        "id": 1,
+        "name": "Provbanan",
+        "countries": [
+          1
+        ],
+        "regions": [],
+        "operationLocations": [
+          {
+            "kind": "Station",
+            "isShadow": true,
+            "isManned": true,
+            "hasPassengerExchange": true,
+            "hasCargoExchange": true,
+            "id": 1,
+            "name": "Skuggan",
+            "signature": "Skg",
+            "countryCode": "SE",
+            "tracks": [
+              {
+                "id": 1,
+                "designation": "11",
+                "displayOrder": 1,
+                "isScheduled": true,
+                "isMain": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 2,
+                "designation": "12",
+                "displayOrder": 2,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 3,
+                "designation": "13",
+                "displayOrder": 3,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              }
+            ]
+          },
+          {
+            "kind": "Station",
+            "isManned": true,
+            "hasPassengerExchange": true,
+            "hasCargoExchange": true,
+            "id": 2,
+            "name": "Norrby",
+            "signature": "Nby",
+            "countryCode": "SE",
+            "owner": "Prov\u00E4gare Norrby",
+            "tracks": [
+              {
+                "id": 4,
+                "designation": "1",
+                "displayOrder": 1,
+                "isScheduled": true,
+                "isMain": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 5,
+                "designation": "2",
+                "displayOrder": 2,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 6,
+                "designation": "3",
+                "displayOrder": 3,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 7,
+                "designation": "4",
+                "displayOrder": 4,
+                "isScheduled": false,
+                "platformLength": 1,
+                "usage": ""
+              }
+            ]
+          },
+          {
+            "kind": "Station",
+            "hasPassengerExchange": true,
+            "hasCargoExchange": true,
+            "id": 3,
+            "name": "Mellan\u00E5",
+            "signature": "Ml\u00E5",
+            "countryCode": "SE",
+            "controlledById": 2,
+            "tracks": [
+              {
+                "id": 8,
+                "designation": "1",
+                "displayOrder": 1,
+                "isScheduled": true,
+                "isMain": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 9,
+                "designation": "2",
+                "displayOrder": 2,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              }
+            ]
+          },
+          {
+            "kind": "Other",
+            "id": 4,
+            "name": "Ekhult",
+            "signature": "Ekh",
+            "countryCode": "SE",
+            "hasPassengerExchange": true,
+            "tracks": [
+              {
+                "id": 10,
+                "designation": "1",
+                "displayOrder": 1,
+                "isScheduled": true,
+                "isMain": true,
+                "platformLength": 1,
+                "usage": ""
+              }
+            ]
+          },
+          {
+            "kind": "Station",
+            "isManned": true,
+            "hasPassengerExchange": true,
+            "hasCargoExchange": true,
+            "id": 5,
+            "name": "S\u00F6rvik",
+            "signature": "Svk",
+            "countryCode": "SE",
+            "tracks": [
+              {
+                "id": 11,
+                "designation": "1",
+                "displayOrder": 1,
+                "isScheduled": true,
+                "isMain": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 12,
+                "designation": "2",
+                "displayOrder": 2,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              },
+              {
+                "id": 13,
+                "designation": "3",
+                "displayOrder": 3,
+                "isScheduled": true,
+                "platformLength": 1,
+                "usage": ""
+              }
+            ]
+          },
+          {
+            "kind": "IndustrialArea",
+            "hasCargoExchange": true,
+            "id": 6,
+            "name": "Fabriken",
+            "signature": "Fab",
+            "countryCode": "SE",
+            "cargoServedFromId": 5,
+            "tracks": [
+              {
+                "id": 14,
+                "designation": "A",
+                "displayOrder": 1,
+                "isScheduled": true,
+                "isMain": true,
+                "usage": ""
+              },
+              {
+                "id": 15,
+                "designation": "B",
+                "displayOrder": 2,
+                "isScheduled": true,
+                "usage": ""
+              }
+            ]
+          }
+        ],
+        "trackStretches": [
+          {
+            "id": 1,
+            "startId": 1,
+            "endId": 2,
+            "distance": 4,
+            "tracksCount": 2,
+            "speed": 80,
+            "isElectrified": true,
+            "moduleIds": []
+          },
+          {
+            "id": 2,
+            "startId": 2,
+            "endId": 3,
+            "distance": 6.5,
+            "tracksCount": 1,
+            "speed": 80,
+            "isElectrified": true,
+            "moduleIds": []
+          },
+          {
+            "id": 3,
+            "startId": 3,
+            "endId": 4,
+            "distance": 3,
+            "tracksCount": 1,
+            "speed": 80,
+            "isElectrified": true,
+            "moduleIds": []
+          },
+          {
+            "id": 4,
+            "startId": 4,
+            "endId": 5,
+            "distance": 3.5,
+            "tracksCount": 1,
+            "speed": 80,
+            "isElectrified": true,
+            "moduleIds": []
+          },
+          {
+            "id": 5,
+            "startId": 5,
+            "endId": 6,
+            "distance": 0.8,
+            "tracksCount": 1,
+            "speed": 80,
+            "isElectrified": true,
+            "moduleIds": []
+          }
+        ],
+        "stretchLines": [],
+        "modules": []
+      },
+      "id": 1,
+      "name": "Provbanan",
+      "settings": {
+        "identity": {
+          "theme": "European",
+          "scaleId": 3,
+          "defaultCountryId": 1
+        },
+        "general": {
+          "useDays": true,
+          "startDay": "Monday",
+          "maxSessions": 2,
+          "validFrom": "2027-03-12",
+          "validTo": "2027-03-14",
+          "startTime": "06:00:00",
+          "endTime": "20:00:00",
+          "runsOverMidnight": true,
+          "firstSessionStartTime": "05:00:00",
+          "trainsPerTicket": 4,
+          "reportFontFamily": "",
+          "showWagonsetCouplingToLocoDrivers": true
+        },
+        "graphicTimetable": {
+          "showDepartureMinutes": true,
+          "minuteSpacing": 2,
+          "kilometerSpacing": 3,
+          "stationSpacing": 100,
+          "trackSpacing": 8,
+          "trainLabelFontSize": 8,
+          "printHourSpacingMm": 18,
+          "printKilometerSpacingMm": 1,
+          "printStationSpacingMm": 20,
+          "printTrackSpacingMm": 2
+        },
+        "timeAndSpeed": {
+          "fastClockSpeed": 4,
+          "slow": {
+            "scaleSpeedKmh": 60,
+            "realSpeedMetersPerSecond": 0.15
+          },
+          "normal": {
+            "scaleSpeedKmh": 100,
+            "realSpeedMetersPerSecond": 0.25
+          },
+          "high": {
+            "scaleSpeedKmh": 200,
+            "realSpeedMetersPerSecond": 0.35
+          },
+          "stationTimings": {
+            "minimumStopMinutes": 3,
+            "locoRunaroundRealMinutes": 5,
+            "trainClearanceRealMinutes": 1
+          },
+          "distanceFactor": 1
+        },
+        "validation": {
+          "validateStationCalls": true,
+          "validateStationTracks": true,
+          "validateStretches": true,
+          "validateTrainSpeed": true,
+          "validateRouteContinuity": true,
+          "validateTrainNumbers": true,
+          "validatePassengerExchange": true,
+          "validateStopPatterns": true,
+          "validateScheduledTracks": true,
+          "validateRequiredStopTimes": true,
+          "validateSchedules": true,
+          "validateLocomotiveCoverage": true,
+          "validateDriverDuties": true,
+          "minTrainSpeedMetersPerClockMinute": 0.3,
+          "maxTrainSpeedMetersPerClockMinute": 10
+        },
+        "integration": {
+          "moduleRegistryApiUrl": "https://moduleregistry.azurewebsites.net"
+        }
+      },
+      "companies": [
+        {
+          "id": 1,
+          "name": "Nordbanans Trafik",
+          "signature": "NTA",
+          "countryId": 1
+        },
+        {
+          "id": 2,
+          "name": "Godsbolaget",
+          "signature": "GB",
+          "countryId": 1
+        }
+      ],
+      "timetableStretches": [
+        {
+          "id": 1,
+          "number": "1",
+          "description": "Nordbanan",
+          "color": "#1f6fb2",
+          "stretchIds": [
+            1,
+            2,
+            3,
+            4
+          ]
+        }
+      ],
+      "dispatchStretches": [
+        {
+          "id": 1,
+          "fromId": 1,
+          "toId": 2,
+          "stretchIds": [
+            1
+          ]
+        },
+        {
+          "id": 2,
+          "fromId": 2,
+          "toId": 3,
+          "stretchIds": [
+            2
+          ]
+        },
+        {
+          "id": 3,
+          "fromId": 3,
+          "toId": 5,
+          "stretchIds": [
+            3,
+            4
+          ]
+        }
+      ],
+      "topologyPositions": [
+        {
+          "locationId": 2,
+          "x": 100,
+          "y": 40
+        },
+        {
+          "locationId": 5,
+          "x": 300,
+          "y": 40
+        }
+      ],
+      "locationPlanning": [
+        {
+          "locationId": 1,
+          "timings": {},
+          "instructions": "",
+          "staffPosts": [],
+          "shiftCount": 1
+        },
+        {
+          "locationId": 2,
+          "timings": {},
+          "phoneNumber": 201,
+          "instructions": "[se]\nRing t\u00E5gklareraren f\u00F6re avg\u00E5ng.\n[da]\nRing f\u00F8r afgang.",
+          "staffPosts": [],
+          "shiftCount": 1
+        },
+        {
+          "locationId": 3,
+          "timings": {},
+          "instructions": "",
+          "staffPosts": [],
+          "shiftCount": 1
+        },
+        {
+          "locationId": 4,
+          "timings": {},
+          "instructions": "",
+          "staffPosts": [],
+          "shiftCount": 1
+        },
+        {
+          "locationId": 5,
+          "timings": {},
+          "phoneNumber": 202,
+          "instructions": "",
+          "staffPosts": [],
+          "shiftCount": 1
+        },
+        {
+          "locationId": 6,
+          "timings": {},
+          "instructions": "",
+          "staffPosts": [],
+          "shiftCount": 1
+        }
+      ],
+      "stationTrackRoutes": [],
+      "stationTrackPlanning": [],
+      "trainCategories": [
+        {
+          "id": 1,
+          "prefix": "Rt",
+          "suffix": "",
+          "content": "Passenger",
+          "name": "Regionalt\u00E5g",
+          "color": "#1f6fb2",
+          "defaultSpeed": 100,
+          "startNumber": 1,
+          "defaultPreparationMinutes": 10,
+          "defaultFinishingMinutes": 10,
+          "stopLocationIds": [
+            1,
+            2,
+            4,
+            5,
+            3
+          ],
+          "companyId": 1
+        },
+        {
+          "id": 2,
+          "prefix": "Gt",
+          "suffix": "",
+          "content": "Cargo",
+          "name": "Godst\u00E5g",
+          "color": "#8a5a00",
+          "defaultSpeed": 100,
+          "startNumber": 1,
+          "defaultPreparationMinutes": 10,
+          "defaultFinishingMinutes": 10,
+          "stopLocationIds": [
+            5,
+            3,
+            2
+          ],
+          "companyId": 2
+        },
+        {
+          "id": 3,
+          "prefix": "Vxl",
+          "suffix": "",
+          "content": "Cargo",
+          "isShunting": true,
+          "name": "V\u00E4xling",
+          "color": "#000000",
+          "defaultSpeed": 100,
+          "startNumber": 1,
+          "defaultPreparationMinutes": 10,
+          "defaultFinishingMinutes": 10,
+          "stopLocationIds": [],
+          "companyId": 2
+        }
+      ],
+      "trains": [
+        {
+          "id": 1,
+          "number": 101,
+          "externalId": "",
+          "companyId": 1,
+          "categoryId": 1,
+          "sessions": 16383,
+          "calls": [
+            {
+              "id": 1,
+              "trackId": 1,
+              "sequence": 1,
+              "arrival": "05:05:00",
+              "departure": "05:10:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 2,
+              "trackId": 4,
+              "sequence": 2,
+              "arrival": "05:18:00",
+              "departure": "05:20:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": [
+                {
+                  "$type": "TextCallNote",
+                  "texts": [
+                    {
+                      "text": "M\u00F6te med 102 i Norrby.",
+                      "languageCode": "sv"
+                    }
+                  ],
+                  "id": 1,
+                  "displayOrder": 1000,
+                  "isDriverNote": true,
+                  "isStationNote": true,
+                  "isForDeparture": true
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "trackId": 8,
+              "sequence": 3,
+              "arrival": "05:28:00",
+              "departure": "05:28:00",
+              "notes": []
+            },
+            {
+              "id": 4,
+              "trackId": 10,
+              "sequence": 4,
+              "arrival": "05:33:00",
+              "departure": "05:34:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 5,
+              "trackId": 11,
+              "sequence": 5,
+              "arrival": "05:40:00",
+              "departure": "05:45:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        },
+        {
+          "id": 2,
+          "number": 102,
+          "externalId": "",
+          "companyId": 1,
+          "categoryId": 1,
+          "sessions": 3999,
+          "calls": [
+            {
+              "id": 6,
+              "trackId": 12,
+              "sequence": 1,
+              "arrival": "05:50:00",
+              "departure": "05:55:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 7,
+              "trackId": 10,
+              "sequence": 2,
+              "arrival": "06:01:00",
+              "departure": "06:02:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 8,
+              "trackId": 9,
+              "sequence": 3,
+              "arrival": "06:08:00",
+              "departure": "06:10:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 9,
+              "trackId": 5,
+              "sequence": 4,
+              "arrival": "06:18:00",
+              "departure": "06:20:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 10,
+              "trackId": 2,
+              "sequence": 5,
+              "arrival": "06:28:00",
+              "departure": "06:30:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        },
+        {
+          "id": 3,
+          "number": 301,
+          "externalId": "",
+          "companyId": 1,
+          "categoryId": 1,
+          "sessions": 12384,
+          "calls": [
+            {
+              "id": 11,
+              "trackId": 4,
+              "sequence": 1,
+              "arrival": "10:00:00",
+              "departure": "10:05:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 12,
+              "trackId": 8,
+              "sequence": 2,
+              "arrival": "10:13:00",
+              "departure": "10:15:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 13,
+              "trackId": 11,
+              "sequence": 3,
+              "arrival": "10:27:00",
+              "departure": "10:30:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        },
+        {
+          "id": 4,
+          "number": 301,
+          "externalId": "",
+          "companyId": 2,
+          "categoryId": 2,
+          "sessions": 16383,
+          "calls": [
+            {
+              "id": 14,
+              "trackId": 13,
+              "sequence": 1,
+              "arrival": "11:00:00",
+              "departure": "11:10:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 15,
+              "trackId": 9,
+              "sequence": 2,
+              "arrival": "11:25:00",
+              "departure": "11:27:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 16,
+              "trackId": 6,
+              "sequence": 3,
+              "arrival": "11:40:00",
+              "departure": "11:45:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        },
+        {
+          "id": 5,
+          "number": 201,
+          "externalId": "",
+          "companyId": 2,
+          "categoryId": 2,
+          "sessions": 2709,
+          "calls": [
+            {
+              "id": 17,
+              "trackId": 6,
+              "sequence": 1,
+              "arrival": "23:30:00",
+              "departure": "23:40:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 18,
+              "trackId": 9,
+              "sequence": 2,
+              "arrival": "23:55:00",
+              "departure": "1.00:02:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 19,
+              "trackId": 10,
+              "sequence": 3,
+              "arrival": "1.00:08:00",
+              "departure": "1.00:08:00",
+              "notes": []
+            },
+            {
+              "id": 20,
+              "trackId": 13,
+              "sequence": 4,
+              "arrival": "1.00:20:00",
+              "departure": "1.00:30:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        },
+        {
+          "id": 6,
+          "number": 202,
+          "externalId": "",
+          "companyId": 2,
+          "categoryId": 2,
+          "sessions": 2709,
+          "calls": [
+            {
+              "id": 21,
+              "trackId": 13,
+              "sequence": 1,
+              "arrival": "00:50:00",
+              "departure": "01:00:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 22,
+              "trackId": 8,
+              "sequence": 2,
+              "arrival": "01:15:00",
+              "departure": "01:18:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 23,
+              "trackId": 6,
+              "sequence": 3,
+              "arrival": "01:35:00",
+              "departure": "01:40:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        },
+        {
+          "id": 7,
+          "number": 901,
+          "externalId": "",
+          "companyId": 2,
+          "categoryId": 3,
+          "sessions": 3999,
+          "calls": [
+            {
+              "id": 24,
+              "trackId": 13,
+              "sequence": 1,
+              "arrival": "07:00:00",
+              "departure": "07:05:00",
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 25,
+              "trackId": 14,
+              "sequence": 2,
+              "arrival": "07:15:00",
+              "departure": "07:40:00",
+              "isArrival": true,
+              "isDeparture": true,
+              "notes": []
+            },
+            {
+              "id": 26,
+              "trackId": 13,
+              "sequence": 3,
+              "arrival": "07:50:00",
+              "departure": "07:55:00",
+              "isArrival": true,
+              "notes": []
+            }
+          ],
+          "cargoFlows": []
+        }
+      ],
+      "sessions": [],
+      "cargoFlowOptions": []
+    },
+    "generalInstructions": "[se]\nK\u00F6r f\u00F6rsiktigt i Ekhult.\n[/se]",
+    "program": "Fredag 18:00: banan \u00F6ppnar.",
+    "scheduledObjects": [
+      {
+        "id": 1,
+        "number": 1,
+        "numberOfUnits": 1,
+        "remark": "L\u00E5nas av Provperson Tv\u00E5",
+        "objectType": "Trainset",
+        "tractionType": "Electric",
+        "class": "X11",
+        "companyId": 1,
+        "scheduleAssignments": [
+          {
+            "id": 1,
+            "sessions": 16383,
+            "scheduleId": 1
+          }
+        ],
+        "units": []
+      },
+      {
+        "id": 2,
+        "number": 2,
+        "numberOfUnits": 1,
+        "objectType": "Locomotive",
+        "tractionType": "Diesel",
+        "class": "T44",
+        "companyId": 2,
+        "scheduleAssignments": [
+          {
+            "id": 2,
+            "sessions": 16383,
+            "scheduleId": 2
+          }
+        ],
+        "units": []
+      }
+    ],
+    "schedules": [
+      {
+        "id": 1,
+        "number": 1,
+        "parts": [
+          {
+            "id": 1,
+            "fromId": 1,
+            "toId": 5
+          },
+          {
+            "id": 2,
+            "fromId": 6,
+            "toId": 10
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "number": 2,
+        "parts": [
+          {
+            "id": 3,
+            "fromId": 14,
+            "toId": 16
+          },
+          {
+            "id": 4,
+            "fromId": 17,
+            "toId": 20
+          },
+          {
+            "id": 5,
+            "fromId": 21,
+            "toId": 23
+          }
+        ]
+      }
+    ],
+    "driverDuties": [
+      {
+        "id": 1,
+        "identity": "1",
+        "sessions": 16383,
+        "difficulty": "Easy",
+        "staffCount": 1,
+        "partIds": [
+          1,
+          2
+        ],
+        "notes": []
+      },
+      {
+        "id": 2,
+        "identity": "2",
+        "sessions": 2709,
+        "difficulty": "Experienced",
+        "staffCount": 1,
+        "partIds": [
+          4,
+          5
+        ],
+        "notes": []
+      },
+      {
+        "id": 3,
+        "identity": "3",
+        "sessions": 12384,
+        "difficulty": "Medium",
+        "staffCount": 1,
+        "parts": [
+          {
+            "id": 6,
+            "fromId": 11,
+            "toId": 13
+          }
+        ],
+        "partIds": [
+          6
+        ],
+        "notes": []
+      }
+    ],
+    "participants": [
+      {
+        "id": 1,
+        "name": "Provperson Ett"
+      },
+      {
+        "id": 2,
+        "name": "Provperson Tv\u00E5"
+      }
+    ],
+    "vehicleContributions": [
+      {
+        "scheduledObjectId": 1,
+        "note": "Provperson Tv\u00E5 har med sig motorvagnen.",
+        "contributors": [
+          {
+            "participantId": 2,
+            "dccAddress": 1101,
+            "note": "Egen X11"
+          }
+        ]
+      }
+    ],
+    "otherVehicles": []
+  }
+}
