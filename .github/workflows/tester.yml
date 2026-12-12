@@ -164,8 +164,8 @@ jobs:
           npm ci --no-audit --no-fund
           node apps/lokforaren/e2e/tva-forare.mjs
 
-      - name: Lokförarens skärmbilder om något gick fel
-        if: failure()
+      - name: Bilder av Lokföraren med provförare
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: lokforaren
