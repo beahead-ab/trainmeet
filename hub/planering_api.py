@@ -35,7 +35,7 @@ from core.clock_pack import MEDIA as CLOCK_MEDIA
 from hub.cad_access import NO_CAD, CadReach
 from hub.hubben import Authorization, SessionCookie, service_of, session_of
 from hub.id_roles import PLANS, publishes, roles_of, withdraws
-from hub.id_tokens import IdTokens
+from hub.id_tokens import IdTokens, NewQuoteNeeded
 from hub.local import PERSON, LocalLogin
 from hub.paper_reading import NoPayer, PaperReadings
 from hub.rights import NOT_LOGGED_IN, Rights
@@ -248,18 +248,34 @@ def router(
             raise HTTPException(422, "Filen är tom.")
         if scanned.needs_ai(data, filename(name)):
             token = session_of(session, authorization)
-            asked = await run_in_threadpool(
-                _scanned,
-                meet,
-                filename(name),
-                data,
-                transcribe,
-                token,
-                ai_by,
-                quote_for,
-                request.headers.get("X-TrainMeet-Quote"),
-                response,
-            )
+            try:
+                asked = await run_in_threadpool(
+                    _scanned,
+                    meet,
+                    filename(name),
+                    data,
+                    transcribe,
+                    token,
+                    ai_by,
+                    quote_for,
+                    request.headers.get("X-TrainMeet-Quote"),
+                    response,
+                )
+            except NewQuoteNeeded:
+                # Already completed pages are saved. Quote only the remaining pages.
+                await run_in_threadpool(planner, meet, session, authorization)
+                asked = await run_in_threadpool(
+                    _scanned,
+                    meet,
+                    filename(name),
+                    data,
+                    None,
+                    token,
+                    ai_by,
+                    transcribe,
+                    None,
+                    response,
+                )
             if isinstance(asked, planning.AiPages):
                 response.status_code = 202
                 return asked.model_dump(mode="json")
@@ -462,10 +478,12 @@ def router(
             [p.digest for p in pages],
             list(pending),
             quote.model_dump(mode="json", exclude={"trainmeet_ai": {"available"}}),
-            (offered[1], str(offered[2].kind), str(offered[2].id)) if offered else None,
+            (offered[1], str(offered[2].kind), str(offered[2].id), offered[3]) if offered else None,
+            (setting.format, setting.address, str(setting.checked)) if setting else None,
         ]
         marker = hashlib.sha256(json.dumps(terms, sort_keys=True).encode()).hexdigest()
-        if transcribe is None or ((metered or accepted is not None) and accepted != marker):
+        require_quote = metered or (left > 0 and setting is not None) or accepted is not None
+        if transcribe is None or (require_quote and accepted != marker):
             if response is not None:
                 response.headers["X-TrainMeet-Quote"] = marker
                 response.headers["X-TrainMeet-Quote-For"] = kind
@@ -491,8 +509,19 @@ def router(
         def transcript(page: scanned.Page) -> str:
             if page.digest in saved:
                 return saved[page.digest]
+            may.require_planner(token, id_meet_of(meet))
             if metered:
                 assert offered is not None and tokens is not None
+                current_offer = _trainmeet_ai(meet, token, left)
+                if (
+                    current_offer is None
+                    or current_offer[1:] != offered[1:]
+                    or current_offer[0].model_copy(update={"available": 0})
+                    != offered[0].model_copy(update={"available": 0})
+                ):
+                    raise NewQuoteNeeded()
+                if offered[3] is None:
+                    raise HTTPException(503, "TrainMeet ID behöver uppdateras innan AI kan läsa.")
                 person, owner = offered[1], offered[2]
                 read = tokens.read(
                     person,
@@ -502,11 +531,14 @@ def router(
                     f"En sida i importen: {name}",
                     8192,
                     amount=0 if offered[0].own_ai else TOKENS_PER_PAGE,
+                    ai_revision=offered[3],
                 )
                 store.keep_transcript(page.digest, read.model, read.text)
                 saved[page.digest] = read.text
                 return read.text
             assert setting is not None
+            if login.ai() != setting:
+                raise NewQuoteNeeded()
             text = ai.ask(service_of(setting), prompt, [page.image], max_tokens=8192)
             store.keep_transcript(page.digest, setting.model, text)
             saved[page.digest] = text
@@ -543,7 +575,7 @@ def router(
 
     def _trainmeet_ai(
         meet: str, token: str | None, pages: int
-    ) -> tuple[planning.TrainMeetAi, str, TokenOwner] | None:
+    ) -> tuple[planning.TrainMeetAi, str, TokenOwner, str | None] | None:
         """TrainMeets AI for the one who asks (#79): in the cloud hub with ID's API, to someone
         logged in with TrainMeet ID. The meet's owner pays (TK16): the club of the meet in ID,
         or else the person. None where it is not offered."""
@@ -566,7 +598,7 @@ def router(
             price=0 if balance.own_ai else TOKENS_PER_PAGE * pages,
             own_ai=balance.own_ai,
         )
-        return offer, person.id, owner
+        return offer, person.id, owner, balance.ai_revision
 
     def _lists(
         meet: str,

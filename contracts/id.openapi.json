@@ -4579,6 +4579,20 @@
             "default": null,
             "description": "Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
             "title": "Own Ai"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken AI och vilket pris förhandsbeskedet gäller.",
+            "title": "Ai Revision"
           }
         },
         "required": [
@@ -4641,6 +4655,20 @@
           },
           "owner": {
             "$ref": "#/components/schemas/trainmeet.id-1.token-reserve.TokenOwner"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "AI-villkoren som personen har godkänt för arbetet.",
+            "title": "Ai Revision"
           },
           "amount": {
             "description": "Noll när kontot har egen AI: mätaren läser då med den och drar inget (TK4).",
@@ -4732,6 +4760,19 @@
           },
           "owner": {
             "$ref": "#/components/schemas/trainmeet.id-1.token-reservation.TokenOwner"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ai Revision"
           },
           "amount": {
             "description": "Det reserverade.",
@@ -4846,6 +4887,20 @@
             "default": null,
             "description": "Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
             "title": "Own Ai"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken AI och vilket pris förhandsbeskedet gäller.",
+            "title": "Ai Revision"
           }
         },
         "required": [
@@ -5103,6 +5158,20 @@
             "default": null,
             "description": "Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
             "title": "Own Ai"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken AI och vilket pris förhandsbeskedet gäller.",
+            "title": "Ai Revision"
           }
         },
         "required": [
@@ -5156,6 +5225,19 @@
           },
           "owner": {
             "$ref": "#/components/schemas/trainmeet.id-1.meter-answer.TokenOwner"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ai Revision"
           },
           "amount": {
             "description": "Det reserverade.",
@@ -5549,6 +5631,20 @@
             "default": null,
             "description": "Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
             "title": "Own Ai"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken AI och vilket pris förhandsbeskedet gäller.",
+            "title": "Ai Revision"
           }
         },
         "required": [
@@ -5602,6 +5698,19 @@
           },
           "owner": {
             "$ref": "#/components/schemas/trainmeet.id-1.meter-search-answer.TokenOwner"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ai Revision"
           },
           "amount": {
             "description": "Det reserverade.",
@@ -7609,6 +7718,20 @@
             "default": null,
             "description": "Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
             "title": "Own Ai"
+          },
+          "ai_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken AI och vilket pris förhandsbeskedet gäller.",
+            "title": "Ai Revision"
           }
         },
         "required": [
