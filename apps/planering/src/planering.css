@@ -642,3 +642,33 @@ a.understruken { text-decoration: underline; }
 .knapprad { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .lada .problem { color: var(--rod); background: #fdf0ef; border: 1px solid #f3c9c4; border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; }
 .knapprad #transcribe { margin-top: 0; }
+
+/* Planering · Förarna (PLAN-40). Keep the payer and its explanation together. */
+#forarna-papper fieldset { min-width: 0; border: 0; padding: 0; margin: 12px 0; }
+#forarna-papper legend { padding: 0; font-weight: 600; }
+#forarna-papper .val {
+  display: flex;
+  flex-direction: row;
+  font-size: 15px;
+  color: var(--tm-text);
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+#forarna-papper .val:has(:checked) { border-color: var(--tm-blue); background: #eef3fc; }
+#forarna-papper .val input { flex: 0 0 20px; width: 20px; height: 20px; min-height: 0; margin: 0; }
+#forarna-papper .val .liten { display: block; }
+#forarna-instruktioner form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#forarna-instruktioner form label { display: grid; gap: 6px; }
+#forarna-instruktioner select { justify-self: start; }
+#forarna-instruktioner textarea {
+  width: 100%; padding: 12px; resize: vertical;
+  font: inherit; font-size: 16px; line-height: 1.5;
+  color: var(--tm-text); background: var(--tm-panel);
+  border: 1px solid #c9c8c2; border-radius: 8px;
+}
+#instruktioner-pdf { overflow-wrap: anywhere; }
