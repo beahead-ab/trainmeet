@@ -150,13 +150,25 @@ describe("a meet screen (SKARM-14)", () => {
 });
 
 describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
-  it("ignores delayed A after newer B and invalidates B on disconnect", () => {
+  it("ignores delayed A after newer B and invalidates B on disconnect", async () => {
     const refreshes = new RefreshGenerations();
     const aIsCurrent = refreshes.start();
     const bIsCurrent = refreshes.start();
+    let answerA!: (value: string) => void;
+    let answerB!: (value: string) => void;
+    const a = new Promise<string>((resolve) => (answerA = resolve));
+    const b = new Promise<string>((resolve) => (answerB = resolve));
     const committed: string[] = [];
-    if (bIsCurrent()) committed.push("B");
-    if (aIsCurrent()) committed.push("A");
+    const commit = async (answer: Promise<string>, current: () => boolean) => {
+      const value = await answer;
+      if (current()) committed.push(value);
+    };
+    const aDone = commit(a, aIsCurrent);
+    const bDone = commit(b, bIsCurrent);
+    answerB("B");
+    await bDone;
+    answerA("A");
+    await aDone;
     expect(committed).toEqual(["B"]);
     refreshes.cancel();
     expect(bIsCurrent()).toBe(false);
