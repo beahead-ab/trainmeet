@@ -2,7 +2,7 @@ import { useState } from "react";
 import { idLoginAddress, LEVELS, trainsOf, type DriverState, type Instructions, type Level } from "./api";
 import { shrinkPhoto } from "./photo";
 import type { Lok, LokState, Theme } from "./store";
-import { TEXT, type Language, type Text } from "./text";
+import { LANGUAGES, LANGUAGE_NAMES, TEXT, type Language, type Text } from "./text";
 import { Avatar, Icon, PageHead, Problem } from "./ui";
 
 // Jag (LOK-27, LOK-32, LOK-34, LOK-41; jag.jpg, instruktioner.jpg): the name and the photo icon,
@@ -148,9 +148,9 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
         <label className="lok-installning">
           <span>{text.language}</span>
           <select value={state.language} onChange={(event) => lok.setLanguage(event.target.value as Language)}>
-            {(["sv", "en"] as Language[]).map((language) => (
-              <option key={language} value={language}>
-                {TEXT[language].languages[language]}
+            {LANGUAGES.map((language) => (
+              <option key={language} value={language} lang={language}>
+                {LANGUAGE_NAMES[language]}
               </option>
             ))}
           </select>
