@@ -56,7 +56,7 @@ function useLog(place: string | null, train: string | null, given?: LogRows) {
         const data = await Promise.race([readLog(place, train), timeout]);
         if (active) setSnapshot({ data, status: "live" });
       } catch (error) {
-        const denied = error instanceof Problem && (error.status === 401 || error.status === 403);
+        const denied = error instanceof Problem && (error.status === 401 || error.status === 403 || error.status === 409);
         if (active) setSnapshot((prev) => ({ data: denied ? null : prev.data, status: "offline" }));
       } finally {
         window.clearTimeout(deadline);
@@ -143,22 +143,26 @@ function LogResults({ now, pkg = null, clients, place, train, search, group, cho
     const file = (whole ? "hela-" : "") + logFile(now, kind, format);
     save(file, format === "csv" ? "text/csv;charset=utf-8" : "application/json", exportText(list, format, now, clients, pkg));
   }
-  async function complete(format: "csv" | "json" | "pdf") {
-    if (busy || (format === "pdf" && !place)) return;
+  async function complete(format: "csv" | "json" | "pdf", selection = false) {
+    if (busy || !live || !data?.run || (format === "pdf" && !place)) return;
     setBusy(true);
     setProblem("");
     try {
-      const journal = await readLog(format === "pdf" ? place : null, null);
+      const journal = await readLog(selection || format === "pdf" ? place : null, selection ? train : null);
       if (!active.current) return;
-      if (now && journal.events.some((event) => event.meet_id !== now.meet_id)) throw new Error("Träffen har bytts. Läs om loggen.");
-      const list = entries(journal, now, clients, pkg);
+      if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Error("Träffen har bytts. Läs om loggen.");
+      const all = entries(journal, now, clients, pkg);
+      const list = selection ? selectEntries(all, search, group).selected : all;
       if (!list.length) throw new Error("Det finns inga rader att exportera.");
       if (format === "pdf" && place) {
         const { stationPdf } = await import("./stationPdf");
         const pdf = await stationPdf(list, place, placeName(now, place), now?.name ?? "Träffen");
+        if (!active.current) return;
+        const check = await readLog(place, null);
+        if (check.run !== data.run) throw new Error("Körningen har bytts. Läs om loggen.");
         if (active.current) save(logFile(now, "logg", "csv").replace(/\.csv$/, "-" + place + ".pdf"), "application/pdf", new Uint8Array(pdf));
       } else if (format !== "pdf") {
-        download(format, list, true);
+        download(format, list, !selection);
       }
     } catch (error) {
       if (active.current) setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
@@ -224,8 +228,8 @@ function LogResults({ now, pkg = null, clients, place, train, search, group, cho
           <details>
             <summary>Exportera urvalet</summary>
             <p>Alla rader som matchar filtren, även de som ännu inte visas. Äldst först.</p>
-            <button id="export-csv" type="button" disabled={!selected.length} onClick={() => download("csv")}>Exportera CSV</button>
-            <button id="export-json" type="button" disabled={!selected.length} onClick={() => download("json")}>Exportera JSON</button>
+            <button id="export-csv" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("csv", true)}>Exportera CSV</button>
+            <button id="export-json" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("json", true)}>Exportera JSON</button>
           </details>
         </aside>
       </div>

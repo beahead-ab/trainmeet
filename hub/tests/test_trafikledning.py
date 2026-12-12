@@ -78,3 +78,15 @@ def test_a_tkl_refused_a_command_is_in_the_log_with_the_reason(hub: TestClient) 
     (refusal,) = hub.get(API + "/refusals").json()
     assert (refusal["what"], refusal["reason"]) == ("train.departed", "departure_not_reserved")
     assert refusal["message"] == "Tåget saknar beviljad klarering."
+
+
+def test_log_and_refusals_identify_the_same_run_even_when_empty(hub: TestClient) -> None:
+    marker = "X-TrainMeet-Run"
+    before = hub.get(API + "/log").headers[marker]
+    assert hub.get(API + "/refusals").headers[marker] == before
+    assert marker not in TestClient(hub.app).get(API + "/log").headers
+    # Another run of the same meet and version must not be mixed into the old log.
+    assert hub.post(API + "/start", json={"version": 1}).is_success
+    after = hub.get(API + "/refusals").headers[marker]
+    assert before != after
+    assert hub.get(API + "/log").headers[marker] == after

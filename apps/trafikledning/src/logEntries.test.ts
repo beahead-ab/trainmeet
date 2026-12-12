@@ -33,14 +33,28 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
 
   it("lets Drift decide both ends of a leg and never guesses a train for a refusal", async () => {
     const arrival = event(1, "train.arrived");
-    const log = vi.spyOn(api, "log").mockResolvedValue([arrival, event(2, "route.state")]);
-    const refused = vi.spyOn(api, "refusals").mockResolvedValue([refusal]);
+    const marker = new Headers({ "X-TrainMeet-Run": "one" });
+    const log = vi.spyOn(api, "log").mockImplementation(async (_place, _train, identify) => {
+      identify?.(marker);
+      return [arrival, event(2, "route.state")];
+    });
+    const refused = vi.spyOn(api, "refusals").mockImplementation(async (identify) => {
+      identify?.(marker);
+      return [refusal];
+    });
     try {
-      expect(await readLog("other", "a")).toEqual({ events: [arrival], refusals: [] });
-      expect(log).toHaveBeenCalledWith("other", "a");
+      expect(await readLog("other", "a")).toEqual({ run: "one", events: [arrival], refusals: [] });
+      expect(log).toHaveBeenCalledWith("other", "a", expect.any(Function));
       expect(refused).not.toHaveBeenCalled();
       expect((await readLog("other", null)).refusals).toEqual([]);
       expect((await readLog("oby", null)).refusals).toEqual([refusal]);
+      log.mockImplementation(async (_place, _train, identify) => {
+        identify?.(new Headers({ "X-TrainMeet-Run": "two" }));
+        return [];
+      });
+      await expect(readLog("oby", null)).rejects.toMatchObject({ status: 409 });
+      refused.mockResolvedValue([]);
+      await expect(readLog(null, null)).rejects.toMatchObject({ status: 409 });
     } finally {
       vi.restoreAllMocks();
     }

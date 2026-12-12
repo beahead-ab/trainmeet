@@ -1,4 +1,4 @@
-import { api, type Client, type DriftEvent, type Now, type Package, type Refusal } from "./api";
+import { api, Problem, type Client, type DriftEvent, type Now, type Package, type Refusal } from "./api";
 import { actorName, csv, describe, eventRows, placeName, refusalRows, shown, trainNumber } from "./drift";
 
 export const groups = {
@@ -12,7 +12,7 @@ export const groups = {
   refused: "Avvisat",
 };
 export type Group = keyof typeof groups;
-export type Journal = { events: DriftEvent[]; refusals: Refusal[] };
+export type Journal = { run?: string; events: DriftEvent[]; refusals: Refusal[] };
 export type LogEntry = {
   group: Exclude<Group, "all">;
   label: string;
@@ -26,8 +26,12 @@ export type LogEntry = {
 /** Keep Drift's place filter: a leg can touch the selected station at either end.
  * A refusal has no train id, so never attribute a refusal to a specific train. */
 export async function readLog(place: string | null, train: string | null): Promise<Journal> {
-  const [events, refusals] = await Promise.all([api.log(place, train), train ? [] : api.refusals()]);
-  return { events: events.filter(shown), refusals: refusals.filter((r) => !place || r.place === place) };
+  const markers: (string | null)[] = [];
+  const identify = (headers: Headers) => { markers.push(headers.get("X-TrainMeet-Run")); };
+  const [events, refusals] = await Promise.all([api.log(place, train, identify), train ? [] : api.refusals(identify)]);
+  const run = markers[0];
+  if (!run || (!train && run !== markers[1])) throw new Problem("Körningen har bytts eller kan inte verifieras. Läs om loggen.", 409);
+  return { run, events: events.filter(shown), refusals: refusals.filter((r) => !place || r.place === place) };
 }
 
 function groupOf(kind: string): LogEntry["group"] {
