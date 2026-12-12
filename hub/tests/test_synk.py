@@ -302,6 +302,7 @@ def test_the_cloud_holds_the_question_until_something_changes(
 
 
 def test_the_address_is_https_except_nearby() -> None:
+    assert check_address("https://hub.trainmeet.se/") == "https://hub.trainmeet.se"
     assert check_address("https://test.hub.trainmeet.app/") == "https://test.hub.trainmeet.app"
     assert check_address("http://hub:8080") == "http://hub:8080"
     assert check_address("http://192.168.1.20") == "http://192.168.1.20"

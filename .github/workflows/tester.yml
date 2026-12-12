@@ -759,7 +759,7 @@ jobs:
           pkill -f "catalog.prov_webblasare" || true
           for i in $(seq 1 10); do pgrep -f "catalog.prov_webblasare" >/dev/null || break; sleep 1; done
 
-  # Lägger ut hubben på test.hub.trainmeet.app när en ändring har slagits ihop med main
+  # Lägger ut hubben på hub.trainmeet.se när en ändring har slagits ihop med main
   # och båda kontrollerna är gröna. Servern skapas första gången (deploy/testmiljo.py).
   # TrainMeet ID: tilläggets tester körs när bilden byggs. Sedan provas inloggningen med en kod
   # till e-posten mot en riktig Keycloak och PostgreSQL, med en låtsad mejlserver, och genom
@@ -1927,7 +1927,7 @@ jobs:
       SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
       SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
       TESTMILJO_TYPE: ${{ vars.TESTMILJO_TYPE }}
-      DOMAIN: ${{ vars.TESTHUB_DOMAIN || 'test.hub.trainmeet.app' }}
+      DOMAIN: ${{ vars.TESTHUB_DOMAIN || 'hub.trainmeet.se' }}
       CATALOG_DOMAIN: ${{ vars.TESTCATALOG_DOMAIN || 'test.catalog.trainmeet.app' }}
       ID_DOMAIN: ${{ vars.TESTID_DOMAIN || 'test.id.trainmeet.app' }}
       PI_DOMAIN: ${{ vars.TESTPI_DOMAIN || 'test.pi.trainmeet.app' }}
