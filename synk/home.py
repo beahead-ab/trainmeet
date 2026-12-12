@@ -81,6 +81,47 @@ class Homes:
                 (meet, hub_id, hub_name, generation, datetime.now(UTC).timestamp()),
             )
 
+    def take(
+        self,
+        meet: str,
+        from_hub_id: str,
+        from_hub_name: str,
+        to_hub_id: str,
+        to_hub_name: str,
+        generation: int,
+    ) -> None:
+        """Move the home from this cloud to one Pi, atomically.
+
+        The caller builds the bundle before this transaction. Its generation must still be the
+        next one when the write lock is taken. Repeating the same successful take is idempotent,
+        so a lost response can be fetched again without moving the home twice.
+        """
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT hub_id, hub_name, generation FROM sync_home WHERE meet_id=?",
+                (meet,),
+            ).fetchone()
+            if row is None:
+                hub_id, hub_name, current_generation = from_hub_id, from_hub_name, 0
+            else:
+                hub_id, hub_name, current_generation = row
+            if hub_id == to_hub_id and current_generation == generation:
+                return
+            if hub_id != from_hub_id:
+                raise HomeError(f"Träffens hem är {hub_name}.")
+            if generation != current_generation + 1:
+                raise HomeError("Träffens hem har ändrats. Försök igen.")
+            db.execute(
+                "INSERT OR REPLACE INTO sync_home VALUES (?, ?, ?, ?, ?)",
+                (
+                    meet,
+                    to_hub_id,
+                    to_hub_name,
+                    generation,
+                    datetime.now(UTC).timestamp(),
+                ),
+            )
+
     def elsewhere(self, me: str) -> dict[str, str]:
         """The meets whose home is another hub: the meet and the home's name."""
         with self._reading() as db:
