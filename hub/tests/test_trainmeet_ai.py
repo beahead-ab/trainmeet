@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import httpx
 from fastapi import HTTPException
@@ -37,7 +38,7 @@ from hub.tests.test_id_roles import (
     make_meet,
 )
 from hub.tests.test_planering import varnamo_plan
-from integrationer import ai
+from integrationer import ai, scanned
 from integrationer.ai import drawn
 from integrationer.tests.test_scanned import transcript
 
@@ -146,17 +147,80 @@ def hub_with(pretend: PretendIdMeter, tmp_path: Any) -> tuple[TestClient, TestCl
 PHOTO = drawn("1234")
 
 
-def send(client: TestClient, meet: str, ai: str | None = None) -> httpx.Response:
+def send(
+    client: TestClient,
+    meet: str,
+    ai: str | None = None,
+    *,
+    kind: str = "lists",
+    quote: str | None = None,
+) -> httpx.Response:
     params = {"name": "Lekby.png"}
+    headers = {"Content-Type": "application/octet-stream"}
     if ai:
-        params |= {"transcribe": "lists", "ai": ai}
+        params |= {"transcribe": kind, "ai": ai}
+        if quote is None:
+            quote = send(client, meet, kind=kind).headers["X-TrainMeet-Quote"]
+        if quote:
+            headers["X-TrainMeet-Quote"] = quote
+    elif kind != "lists":
+        params["quote_for"] = kind
     answer: httpx.Response = client.post(
         f"{API}/meets/{meet}/sources",
         params=params,
         content=PHOTO,
-        headers={"Content-Type": "application/octet-stream"},
+        headers=headers,
     )
     return answer
+
+
+def test_quote_counts_only_the_distinct_pages_that_the_format_reads(tmp_path: Any) -> None:
+    pretend = PretendIdMeter()
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
+    pages = [scanned.pages(drawn(str(i)), "bild.png")[0] for i in range(1234, 1237)]
+    with patch.object(scanned, "pages", return_value=pages):
+        for kind, count in (("lists", 3), ("picture", 1), ("graph", 3)):
+            quote = send(person, meet, kind=kind).json()
+            assert quote["pages"] == count and quote["saved"] == 0
+            assert quote["trainmeet_ai"]["price"] == count * 12
+    with patch.object(scanned, "pages", return_value=[pages[0], pages[0]]):
+        quote = send(person, meet, kind="graph").json()
+        assert quote["pages"] == 1 and quote["trainmeet_ai"]["price"] == 12
+    assert pretend.reserved == [] and pretend.reads == []
+
+
+def test_price_and_recipient_follow_the_format_and_require_new_consent(tmp_path: Any) -> None:
+    pretend = PretendIdMeter(text=transcript(varnamo_plan(), "Lek", "Lek Lekby"))
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
+    lists = send(person, meet).headers["X-TrainMeet-Quote"]
+    for kind in ("picture", "graph"):
+        asked = send(person, meet, kind=kind)
+        assert asked.status_code == 202
+        assert asked.headers["X-TrainMeet-Quote-For"] == kind
+        assert asked.headers["X-TrainMeet-Quote"] != lists
+        assert send(person, meet, "trainmeet", kind=kind, quote=lists).status_code == 202
+
+    assert send(person, meet, "trainmeet", quote="").status_code == 202
+    pretend.own_ai = "egen-modell"
+    own = send(person, meet, "trainmeet", quote=lists)
+    assert own.status_code == 202
+    assert own.json()["trainmeet_ai"]["price"] == 0
+    pretend.own_ai = None
+    changed = send(person, meet, "trainmeet", quote=own.headers["X-TrainMeet-Quote"])
+    assert changed.status_code == 202
+    assert changed.json()["trainmeet_ai"]["price"] == 12
+    assert pretend.reserved == [] and pretend.reads == []
+    confirmed = send(person, meet, "trainmeet", quote=changed.headers["X-TrainMeet-Quote"])
+    assert confirmed.status_code == 201
+    assert len(pretend.reads) == 1
+    assert send(person, meet).json()["saved"] == 1
+    for kind in ("graph", "picture"):
+        fresh = send(person, meet, kind=kind).json()
+        assert fresh["saved"] == 0 and fresh["trainmeet_ai"]["price"] == 12
 
 
 def test_the_club_pays_for_trainmeets_ai_after_being_told(tmp_path: Any) -> None:

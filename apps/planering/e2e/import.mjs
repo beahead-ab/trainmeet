@@ -66,7 +66,25 @@ try {
         await shot("ai");
       }
       await page.locator("#transcribe-picture").click();
+      assert.equal(await page.evaluate(() => window.lastRequest.quoteFor), "picture");
+      assert.equal(await page.evaluate(() => window.lastRequest.kind), undefined);
+      await reply(file, mode);
+      if (by === "trainmeet") await page.locator('[value="trainmeet"]').check();
+      if (mode === "ai") assert.match(await page.locator("#ai-count").innerText(), /1 sida att skriva av · 12 tokens/);
+      await page.locator("#transcribe-picture").click();
+      assert.equal(await page.evaluate(() => window.lastRequest.quote), "picture-"+mode);
       assert.ok(await page.locator("#file").isDisabled());
+      if (mode === "account") {
+        await reply(file, "ai");
+        await page.locator("#drawer-problem").waitFor();
+        assert.ok(await page.locator("#transcribe-picture").isDisabled());
+        await page.locator('[value="trainmeet"]').check();
+        await page.locator("#transcribe-picture").click();
+        await reply(file, "account");
+        await page.locator("#trainmeet-ai").filter({hasText:"kontomodell"}).waitFor();
+        await page.locator('[value="trainmeet"]').check();
+        await page.locator("#transcribe-picture").click();
+      }
       await reply(file);
       await page.locator("#changes").waitFor();
       assert.equal(await page.evaluate(() => window.chosen), by);

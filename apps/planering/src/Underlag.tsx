@@ -93,6 +93,25 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     }
   };
 
+  // A format switch asks only for the price. It must never start the AI.
+  const price = async (kind: Avskrift) => {
+    if (read?.state !== "ai" || !read.file) return;
+    const request = ++latest.current;
+    const { name, file } = read;
+    setRead({ name, state: "reading" });
+    setProblem("");
+    try {
+      const answer = await planning.read(meet, file, undefined, "own", kind);
+      if (request !== latest.current) return;
+      if (!("pages" in answer) || answer.pages.format !== kind) throw new Error("Kunde inte bekräfta priset för valt underlag.");
+      setRead({ name, state: "ai", pages: answer.pages, file });
+    } catch (error) {
+      if (request !== latest.current) return;
+      setRead(read);
+      failed(error);
+    }
+  };
+
   // Skriv av (IMPORT-05): only now does anything go to the AI, as lists or as the track picture.
   const transcribe = async (kind: "lists" | "picture" | "graph", by: AiBy) => {
     if (read?.state !== "ai" || !read.file) return;
@@ -101,8 +120,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     setRead({ name, state: "writing", pages });
     setProblem("");
     try {
-      const answer = await planning.read(meet, file, kind, by);
+      const answer = await planning.read(meet, file, kind, by, undefined, pages.quote);
       if (request !== latest.current) return;
+      if ("pages" in answer) {
+        setProblem("Villkoren för avskriften har ändrats. Kontrollera pris, mottagare och betalare och välj på nytt.");
+      }
       const transcribed = pages.saved === pages.pages ? "Sparad avskrift"
         : by === "own" ? "Egen AI på hubben"
         : pages.trainmeet_ai?.own_ai ? "Egen AI på kontot" : "TrainMeets AI";
@@ -233,7 +255,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
               )}
             </div>
           )}
-          {(read?.state === "ai" || read?.state === "writing") && <Skriv pages={read.pages} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
+          {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind) => void price(kind)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
         </div>
         <footer>
           <button id="apply" type="button" className="primar" disabled={!preview || busy} onClick={() => void apply()}>
@@ -334,9 +356,9 @@ export type AiBy = "own" | "trainmeet";
 /** 12 400 as Swedish writes it, with a space that does not break. */
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 
-export function Skriv({ pages, writing, onWrite }: { pages: AiPages; writing: boolean; onWrite: (kind: Avskrift, by: AiBy) => void }) {
+export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; onPrice?: (kind: Avskrift) => void; writing: boolean; onWrite: (kind: Avskrift, by: AiBy) => void }) {
   const left = pages.pages - pages.saved;
-  const [chosen, setChosen] = useState<Avskrift>("lists");
+  const chosen = pages.format ?? "lists";
   // Egen AI is the first choice; TrainMeets AI is chosen by the planner, after being told
   // where the pages go and who pays (TK12, TK16).
   const offer = pages.trainmeet_ai ?? null;
@@ -344,14 +366,20 @@ export function Skriv({ pages, writing, onWrite }: { pages: AiPages; writing: bo
   const [by, setBy] = useState<AiBy | null>(pages.model ? "own" : null);
   const ready = !left || (by === "own" && Boolean(pages.model)) || (by === "trainmeet" && enough);
   const write = (kind: Avskrift) => {
-    setChosen(kind);
-    onWrite(kind, by ?? "own");
+    if (kind === chosen) onWrite(kind, by ?? "own");
+    else onPrice?.(kind);
   };
-  const label = (kind: Avskrift, text: string) => (writing && chosen === kind ? "Skriver av …" : text);
+  const names = { lists: "stationslista", picture: "banbild", graph: "graf" };
+  const label = (kind: Avskrift, text: string) => {
+    if (chosen !== kind) return "Visa pris för " + names[kind];
+    if (writing) return "Skriver av …";
+    return left ? text : "Läs avskriften";
+  };
   return (
     <div id="ai-pages">
       <div className="andras">
         <b>Filen är skannad och behöver AI</b>
+        <p>Pris för {names[chosen]}. {chosen === "picture" ? "Bara första sidan läses." : "Varje unik sida räknas en gång."}</p>
         <p id="ai-count">
           {`${plural(pages.pages, "sida", "sidor")} att skriva av`}
           {/* The price before the AI starts (IMPORT-05): TrainMeets AI's tokens, 12 a page,
@@ -402,13 +430,13 @@ export function Skriv({ pages, writing, onWrite }: { pages: AiPages; writing: bo
         </div>
       ) : null}
       <div className="knapprad">
-        <button type="button" id="transcribe" className="primar" disabled={writing || !ready} onClick={() => write("lists")}>
+        <button type="button" id="transcribe" className="primar" disabled={writing || (chosen === "lists" && !ready)} onClick={() => write("lists")}>
           {label("lists", left ? `Skriv av ${plural(left, "sida", "sidor")} som stationslista` : "Läs avskriften")}
         </button>
-        <button type="button" id="transcribe-picture" className="sekundar" disabled={writing || !ready} onClick={() => write("picture")}>
+        <button type="button" id="transcribe-picture" className="sekundar" disabled={writing || (chosen === "picture" && !ready)} onClick={() => write("picture")}>
           {label("picture", "Skriv av som banbild")}
         </button>
-        <button type="button" id="transcribe-graph" className="sekundar" disabled={writing || !ready} onClick={() => write("graph")}>
+        <button type="button" id="transcribe-graph" className="sekundar" disabled={writing || (chosen === "graph" && !ready)} onClick={() => write("graph")}>
           {label("graph", "Skriv av som graf")}
         </button>
       </div>
