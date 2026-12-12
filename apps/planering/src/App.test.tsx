@@ -30,6 +30,19 @@ describe("Träffar (S6)", () => {
     expect(html).not.toContain('id="new-meet"');
   });
 
+  it("distinguishes the newest version from a startable copy at another home", () => {
+    const versions = summary.versions as Version[];
+    const withdrawn = { ...versions[0]!, number: 2, withdrawn: "2026-11-16T10:00:00Z" };
+    const show = (rows: Version[]) => renderToStaticMarkup(
+      <TraffarPage admin meets={[{ ...summary, home: "Pi Värnamo", versions: rows }]} navigate={go} />,
+    );
+    expect(show([withdrawn])).toContain("Tillbakadragen");
+    expect(show([withdrawn])).toContain("Ingen startbar version");
+    expect(show([])).not.toContain("Byt träff");
+    expect(show([...versions, withdrawn])).toContain("Version 1 kan väljas i Byt träff");
+    expect(show([...versions, withdrawn])).toContain("Version 2");
+  });
+
   it("gives the administrator Ny träff", () => {
     const html = renderToStaticMarkup(<TraffarPage admin meets={[]} navigate={go} />);
     expect(html).toContain('id="new-meet"');
