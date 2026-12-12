@@ -519,6 +519,12 @@ class Announce:
         self.server_id, self.port, self.http_port = server_id, port, http_port
         self._process: subprocess.Popen[bytes] | None = None
 
+    @property
+    def alive(self) -> bool:
+        if self._process is not None and self._process.poll() is not None:
+            self._process = None
+        return self._process is not None
+
     def command(self) -> list[str]:
         return [
             "avahi-publish-service",
@@ -531,6 +537,8 @@ class Announce:
         ]
 
     def start(self) -> None:
+        if self.alive:
+            return
         if shutil.which("avahi-publish-service") is None:
             LOG.warning("avahi-publish-service saknas: boxarna hittar inte hubben av sig själva")
             return
@@ -549,6 +557,7 @@ class Announce:
                 self._process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self._process.kill()
+                self._process.wait()
             self._process = None
 
 
@@ -561,6 +570,7 @@ class MeetAnnouncement:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._watch, name="tmbox-dns-sd", daemon=True)
         self._active = False
+        self._retry_at = 0.0
 
     def refresh(self) -> None:
         try:
@@ -569,12 +579,22 @@ class MeetAnnouncement:
             active = False
         else:
             active = True
-        if active != self._active:
-            if active:
-                self.service.start()
-            else:
+        if not active or self._stop.is_set():
+            if self._active:
                 self.service.stop()
-            self._active = active
+            self._active = False
+            self._retry_at = 0.0
+            return
+        if self._active and self.service.alive:
+            return
+        self._active = False
+        now = time.monotonic()
+        if now < self._retry_at:
+            return
+        # Bound failed starts, including an Avahi process that exits between ticks.
+        self._retry_at = now + 30
+        self.service.start()
+        self._active = self.service.alive
 
     def _watch(self) -> None:
         try:

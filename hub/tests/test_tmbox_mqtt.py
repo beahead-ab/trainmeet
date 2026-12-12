@@ -510,7 +510,7 @@ def test_only_a_started_meet_is_announced(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("TRAINMEET_TMBOX_ANNOUNCE", "1")
     running = Mock()
     running.store.current.side_effect = [MissingRun(), "A", "A", "B", MissingRun(), "C"]
-    service = Mock()
+    service = Mock(alive=True)
     monkeypatch.setattr(tmbox_mqtt, "Announce", lambda *_: service)
     monkeypatch.setattr(tmbox_mqtt, "Bridge", lambda *args, **kwargs: Mock())
     boxes = tmbox_mqtt.from_environment(running, lambda: "hub-x")
@@ -529,6 +529,83 @@ def test_only_a_started_meet_is_announced(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("TRAINMEET_TMBOX_ANNOUNCE", "0")
     disabled = tmbox_mqtt.from_environment(running, lambda: "hub-x")
     assert disabled is not None and disabled.announce is None
+
+
+def test_announcement_recovers_during_a_meet(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 100.0
+    monkeypatch.setattr(tmbox_mqtt, "time", Mock(monotonic=lambda: now))
+    monkeypatch.setattr(shutil, "which", Mock(side_effect=[None, "avahi", "avahi", "avahi"]))
+    early, first, second = Mock(), Mock(), Mock()
+    early.poll.return_value = 1
+    first.poll.return_value = second.poll.return_value = None
+    spawn = Mock(side_effect=[early, first, second])
+    monkeypatch.setattr(subprocess, "Popen", spawn)
+    running = Mock()
+    service = tmbox_mqtt.Announce("hub-x")
+    watcher = tmbox_mqtt.MeetAnnouncement(running, service)
+    watcher.refresh()  # No Avahi yet.
+    now += 29
+    watcher.refresh()
+    spawn.assert_not_called()
+    now += 1
+    watcher.refresh()  # Avahi exits at startup.
+    assert not service.alive
+    now += 30
+    watcher.refresh()
+    assert service.alive
+    watcher.refresh()
+    first.poll.return_value = 1  # Lost after a successful start.
+    now += 1
+    watcher.refresh()
+    assert not service.alive
+    assert spawn.call_count == 2
+    now += 29
+    watcher.refresh()
+    assert service.alive
+    now += 60
+    watcher.refresh()
+    assert spawn.call_count == 3
+    running.store.current.side_effect = MissingRun()
+    watcher.refresh()
+    second.terminate.assert_called_once_with()
+    assert not service.alive
+
+
+def test_no_retry_after_meet_ends_or_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    running = Mock()
+    service = Mock(alive=False)
+    watcher = tmbox_mqtt.MeetAnnouncement(running, service)
+    monkeypatch.setattr(tmbox_mqtt, "time", Mock(monotonic=Mock(side_effect=[10, 50])))
+    watcher.refresh()
+    running.store.current.side_effect = MissingRun()
+    watcher.refresh()
+    service.start.assert_called_once_with()
+    running.store.current.side_effect = None
+    watcher._stop.set()
+    watcher.refresh()
+    service.start.assert_called_once_with()
+
+
+def test_stop_during_start_cleans_up_the_announcement() -> None:
+    starting = threading.Event()
+    release = threading.Event()
+    service = Mock(alive=True)
+
+    def start() -> None:
+        starting.set()
+        release.wait(timeout=5)
+
+    service.start.side_effect = start
+    watcher = tmbox_mqtt.MeetAnnouncement(Mock(), service)
+    watcher.start()
+    try:
+        assert starting.wait(timeout=5)
+        watcher._stop.set()
+    finally:
+        release.set()
+        watcher.stop()
+    service.stop.assert_called_once_with()
+    assert not watcher._thread.is_alive()
 
 
 def test_missing_avahi_leaves_no_process(monkeypatch: pytest.MonkeyPatch) -> None:
