@@ -95,10 +95,10 @@ describe("the header (S2, TRAFIK-12)", () => {
   });
 
   it("shows Anslut with the code, the box's and the screen's addresses and the QR code", () => {
-    const html = header({ admin: true, menu: "anslut", joining: { code: "123456", url: "https://hub.example/box#kod=123456" }, joinedAt: 7 });
+    const html = header({ admin: true, menu: "anslut", joining: { run: "test-run", code: "123456", url: "https://hub.example/box#kod=123456" }, joinedAt: 7 });
     expect(html).toContain('id="connect-code" class="anslutkod">123456<');
     expect(html).toContain("https://hub.example/skarm#kod=123456");
-    expect(html).toContain('src="/api/drift/1/connect.svg?7"');
+    expect(html).toContain('src="/api/drift/1/connect.svg?7&amp;run=test-run"');
   });
 });
 

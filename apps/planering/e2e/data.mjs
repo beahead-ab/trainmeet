@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [1920, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1575 } });
+    page.setDefaultTimeout(4500);
+    page.on("pageerror", console.error);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    const phone = page.getByLabel("Telefon Mellby");
+    await phone.fill("202");
+    await phone.press("Enter");
+    await phone.focus();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,"data-"+width+".png")});
+    const save = page.locator("#save");
+    await page.locator("#undo").click();
+    assert.equal(await phone.inputValue(), "201");
+    assert.ok(await save.isDisabled());
+    await page.locator("#redo").click();
+    assert.equal(await phone.inputValue(), "202");
+    await save.click();
+    assert.ok(await page.locator("#undo").isDisabled());
+    assert.ok(await page.locator("#redo").isDisabled());
+    await phone.fill("203");
+    await phone.press("Enter");
+    await page.evaluate(() => window.reply(200));
+    await page.getByText("Ändringen är sparad.",{exact:true}).waitFor();
+    const detail = page.locator("#detail .par").filter({hasText:"Telefon"}).locator("dd");
+    assert.equal(await detail.innerText(), "203");
+    assert.ok(await save.isEnabled());
+    await page.locator("#undo").click();
+    assert.equal(await phone.inputValue(), "202");
+    assert.equal(await detail.innerText(), "202");
+    await page.locator("#redo").click();
+    await save.click();
+    assert.deepEqual(await page.evaluate(() => window.sent), [
+      { revision: 4, changes: [{ place: "Mly", phone: "202" }] },
+      { revision: 5, changes: [{ place: "Mly", phone: "203" }] },
+    ]);
+    await page.evaluate(() => window.reply(500));
+    await page.locator("#save:enabled").waitFor();
+    assert.equal(await phone.inputValue(), "203");
+    await page.locator("tr").filter({hasText:"Vby"}).first().click();
+    const other = page.getByLabel("Telefon Västby");
+    await other.fill("207");
+    await other.press("Enter");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await save.click();
+    await page.evaluate(() => window.reply(412));
+    await page.locator("#detail").waitFor({state:"detached"});
+    assert.equal(await page.evaluate(() => window.sent.length), 3);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const conflict = page.locator("#missing-edits");
+    await conflict.waitFor();
+    assert.ok(await save.isDisabled());
+    await page.locator("#undo").click(); // Västby
+    await page.locator("#undo").click(); // Mellby
+    await conflict.waitFor({state:"detached"});
+    await page.locator("tr").filter({hasText:"Vby"}).first().click();
+    await page.locator("#detail").getByRole("button", {name:"5a", exact:true}).click();
+    await page.locator("tr").filter({hasText:"Mly"}).first().waitFor();
+    await page.locator("#redo").click();
+    await page.locator("#redo").click();
+    await conflict.waitFor();
+    assert.ok(await save.isDisabled());
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    assert.equal(await phone.inputValue(), "201"); // reused ID, no implicit replay
+    await conflict.getByRole("button").click();
+    await save.click();
+    assert.deepEqual(await page.evaluate(() => window.sent.at(-1)), {
+      revision: 7, changes: [{ place: "Vby", phone: "207" }],
+    });
+    await page.evaluate(() => window.reply(200));
+    await page.locator("#undo:disabled").waitFor();
+    // Same place IDs and revision, different meet. No inherited edit or late answer.
+    const visit = async (id) => {
+      await page.evaluate((name) => window.openMeet(name), id);
+      await page.getByText("Plan " + id, { exact: true }).waitFor();
+      await save.waitFor();
+    };
+    await visit("A");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("204");
+    await phone.press("Enter");
+    assert.ok(await save.isEnabled());
+    await visit("B");
+    assert.ok(await save.isDisabled());
+    assert.equal(await phone.count(), 0);
+    await page.evaluate(() => window.openMeet("slow"));
+    await page.waitForFunction(() => window.waiting);
+    await visit("A");
+    await page.evaluate(() => window.release());
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+    await settle();
+    assert.equal(await page.title(), "Plan A · Planering");
+    assert.equal(await page.locator(".sidrubrik .overrubrik").textContent(), "Plan A");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("205");
+    await phone.press("Enter");
+    await save.click();
+    await visit("B");
+    await page.evaluate(() => window.reply(200));
+    await settle();
+    assert.equal(await page.locator(".sidrubrik .overrubrik").textContent(), "Plan B");
+    assert.ok(await save.isDisabled());
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}
