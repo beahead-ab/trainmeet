@@ -243,6 +243,17 @@ describe("the meets in ID (ID10)", () => {
     ...change,
   });
 
+  it("does not render a different resource on the current page (#481)", () => {
+    const data = {
+      club: { club, members: [], invitations: [], meets: [] },
+      meet: page(),
+      fleet: { owner: { kind: "fleet" as const, id: kim.id }, title: "Kim Ek", grants: [], invitations: [] },
+    };
+    for (const resource of ["club", "meet", "fleet"] as const) {
+      expect(render({ route: { page: resource, id: sara.id }, data })).not.toContain("<h1>");
+    }
+  });
+
   it("writes a meet's days as one stretch", () => {
     expect(days(autumn, "sv")).toBe("13–15 november 2026");
     expect(days(autumn, "en")).toMatch(/^13\s?–\s?15 November 2026$/); // ICU spaces it in English
