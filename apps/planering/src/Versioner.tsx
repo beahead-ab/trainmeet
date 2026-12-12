@@ -119,7 +119,7 @@ export function VersionerPage({ admin, mayPublish = admin, mayWithdraw = admin, 
       <Forslag admin={admin} draft={draft} next={next} proposals={proposals} busy={busy} onTake={onTake} onReject={onReject} />
       <section className="kort lista-kort" aria-labelledby="versioner-rubrik">
         <h2 id="versioner-rubrik">Versioner</h2>
-        <p className="liten">En version ändras aldrig och tas aldrig bort. Drift kör en version. En tillbakadragen version finns kvar, men kan inte köras.</p>
+        <p className="liten">En version ändras aldrig och tas aldrig bort. En tillbakadragen version kan inte startas eller väljas vid byte. En träff som redan kör den fortsätter med en varning i Nu.</p>
         <table className="tabell">
           <thead>
             <tr>

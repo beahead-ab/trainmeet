@@ -114,6 +114,41 @@ def test_b_a_passage_holds_its_track_a_minute() -> None:
     )
 
 
+@pytest.mark.parametrize(("arrival", "offset"), [("23:58", 0), ("00:01", 1)])
+def test_b_a_stay_continues_into_monday(arrival: str, offset: int) -> None:
+    plan = package()
+    trains = {t.id: t for t in plan.trains}
+
+    def visit(
+        train: Train, day: Weekday, at: str, until: str, shift: int = 0, stops: bool = True
+    ) -> Train:
+        call = next(c for c in train.calls if c.place == "lvh")
+        change = {
+            "track": "1",
+            "arrival": at,
+            "departure": until,
+            "day_offset": shift,
+            "stops": stops,
+        }
+        return train.model_copy(update={"days": [day], "calls": [call.model_copy(update=change)]})
+
+    def conflicts(first: Train, second: Train) -> list[str]:
+        return codes(plan.model_copy(update={"trains": [first, second]}), "track_conflict")
+
+    first = visit(trains["t101"], Weekday.SUN, arrival, "00:06", offset)
+    other = trains["t4501"]
+    expected = ["Tåg 101 och 4501 står på spår 1 i Lövhult samtidigt (00:03)."]
+    assert conflicts(first, visit(other, Weekday.MON, "00:03", "00:07")) == expected
+    assert conflicts(first, visit(other, Weekday.MON, "00:03", "00:03", stops=False)) == expected
+    assert conflicts(first, visit(other, Weekday.MON, "00:03", "00:03")) == []
+    single = visit(other, Weekday.MON, "00:03", "00:03")
+    for field in ("arrival", "departure"):
+        call = single.calls[0].model_copy(update={field: None})
+        assert conflicts(single.model_copy(update={"calls": [call]}), first) == []
+    assert conflicts(first, visit(other, Weekday.MON, "00:06", "00:07")) == []
+    assert conflicts(first, visit(other, Weekday.TUE, "00:03", "00:07")) == []
+
+
 def test_the_check_follows_the_days_and_sunday_runs_into_monday() -> None:
     plan = package()
     trains = {t.id: t for t in plan.trains}

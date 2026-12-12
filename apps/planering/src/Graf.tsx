@@ -290,6 +290,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
                   <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
                   <p>{mark.message}</p>
                   {!onLine(mark, line) && <p className="liten">Inte på den här linjen.</p>}
+                  {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">Inte den här dagen.</p>}
                 </li>
               ))
             ) : (

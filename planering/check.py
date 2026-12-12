@@ -567,20 +567,26 @@ def _track_conflicts(package: MeetPackage) -> list[Finding]:
             span = _span(call)
             if call.track is None or span is None:
                 continue
+            duration = span[1] - span[0]
+            if duration <= 0:
+                continue  # An empty half-open interval cannot overlap another visit.
+            visits = held[(call.place, call.track)]
             for day in train.days:
-                start = WEEKDAYS.index(day) * DAY
-                held[(call.place, call.track)].append(
-                    (start + span[0], start + span[1], train, call)
-                )
+                start = (WEEKDAYS.index(day) * DAY + span[0]) % WEEK
+                end = start + duration
+                visits.append((start, end, train, call))
+                if end > WEEK:
+                    # Keep the whole stay, also where Sunday runs into Monday.
+                    visits.append((start - WEEK, end - WEEK, train, call))
     names = {place.id: place.name for place in package.places}
     found: dict[tuple[str, str, str, str], list[str]] = {}
     for (place, track), spans in held.items():
         spans.sort(key=lambda item: (item[0], item[1]))
         for index, (_start, end, train, call) in enumerate(spans):
             for other_start, _other_end, other, other_call in spans[index + 1 :]:
-                if other_start > end:
+                if other_start >= end:
                     break
-                if other.id == train.id or not other_start < end:
+                if other.id == train.id:
                     continue
                 low, high = sorted((call.id, other_call.id))
                 key = (place, track, low, high)
