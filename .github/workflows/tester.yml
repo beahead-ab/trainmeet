@@ -212,14 +212,16 @@ jobs:
           path: ${{ runner.temp }}/paminnelser
           if-no-files-found: ignore
 
-      - name: Förare vid träffbyte och samtidig tilldelning
+      - name: Anslut och Förare vid träffbyte och samtidig tilldelning
         timeout-minutes: 3
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/forare
-        run: node apps/trafikledning/e2e/forare.mjs
+        run: |
+          node apps/trafikledning/e2e/anslut.mjs
+          node apps/trafikledning/e2e/forare.mjs
 
-      - name: Bilder av Förare
+      - name: Bilder av Anslut och Förare
         if: always()
         uses: actions/upload-artifact@v6
         with:
