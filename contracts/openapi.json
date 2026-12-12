@@ -764,6 +764,16 @@
             }
           }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.switch-check"
+              }
+            }
+          }
+        },
         "security": [
           {
             "clientKey": []
@@ -782,6 +792,16 @@
                 "schema": {
                   "$ref": "#/components/schemas/trainmeet.drift-1.event"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.switch-check"
               }
             }
           }
@@ -18879,12 +18899,26 @@
       },
       "trainmeet.drift-1.switch": {
         "additionalProperties": true,
-        "description": "Byt till en ny version under träffen: the clock, where the trains stand and the open\nclearances go with it. Each driftändring is kept unless let go; one the planner took into\nthe new version falls away (H4, H66).",
+        "description": "Byt endast från samma körning och med samma underlag som i förhandsvisningen.",
         "properties": {
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Revision",
+            "type": "string"
+          },
           "version": {
             "minimum": 1,
             "title": "Version",
             "type": "integer"
+          },
+          "waits_for": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Waits For",
+            "type": "array"
           },
           "drop": {
             "description": "Driftändringarna som släpps.",
@@ -18903,15 +18937,54 @@
           }
         },
         "required": [
-          "version"
+          "revision",
+          "version",
+          "waits_for"
         ],
-        "title": "SwitchVersion",
+        "title": "SwitchRequest",
+        "type": "object"
+      },
+      "trainmeet.drift-1.switch-check": {
+        "additionalProperties": true,
+        "description": "Förutsättningarna som Trafikledningen har sett före sitt beslut (H38).",
+        "properties": {
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "waits_for": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Waits For",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "version",
+          "waits_for"
+        ],
+        "title": "SwitchCheck",
         "type": "object"
       },
       "trainmeet.drift-1.switch-preview": {
         "additionalProperties": true,
         "description": "What a switch to a version would do, before it is made.",
         "properties": {
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Revision",
+            "type": "string"
+          },
           "version": {
             "minimum": 1,
             "title": "Version",
@@ -18936,6 +19009,7 @@
           }
         },
         "required": [
+          "revision",
           "version"
         ],
         "title": "SwitchPreview",
@@ -23981,6 +24055,20 @@
             "default": null,
             "description": "Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
             "title": "Locked"
+          },
+          "switch_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Körningen och underlaget för versionsbyte i Nu.",
+            "title": "Switch Revision"
           },
           "withdrawn_switch": {
             "anyOf": [
@@ -33957,6 +34045,20 @@
             "default": null,
             "description": "Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
             "title": "Locked"
+          },
+          "switch_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Körningen och underlaget för versionsbyte i Nu.",
+            "title": "Switch Revision"
           },
           "withdrawn_switch": {
             "anyOf": [

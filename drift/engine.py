@@ -410,6 +410,7 @@ class Drift:
         self.packages = packages
         self.can_switch = can_switch
         self.withdrawn_switch: int | None = None
+        self.switch_seq = 0
         self.history: list[events.DriftEvent] = []
         self.traffic_day = package.meet.traffic_week.start_weekday
         self.game_day = 1
@@ -920,13 +921,16 @@ class Drift:
                 self.transition = None
                 self.locked = None
             case events.EventKind.VERSION_WAITING:
+                self.switch_seq = event.seq
                 self.withdrawn_switch = None
                 self.waiting_switch = events.VersionSwitch.model_validate(event.data)
             case events.EventKind.VERSION_CALLED_OFF:
+                self.switch_seq = event.seq
                 withdrawn = event.data.get("withdrawn_version")
                 self.withdrawn_switch = withdrawn if isinstance(withdrawn, int) else None
                 self.waiting_switch = None
             case events.EventKind.VERSION_SWITCHED:
+                self.switch_seq = event.seq
                 self.withdrawn_switch = None
                 switch = events.VersionSwitch.model_validate(event.data)
                 self.base = self._version(switch.version)

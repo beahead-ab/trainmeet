@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", error => { errors.push(error.message); console.error(error.message); });
+    const load = async () => {
+      await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/versionsbyte.html");
+      await page.locator("#switch-open").waitFor();
+    };
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const visit = async (id, queued = false) => {
+      await page.evaluate(([id, queued]) => window.visit(id, queued), [id, queued]);
+      await settle();
+    };
+    const hold = name => page.evaluate(name => window.hold(name), name);
+    const release = async name => {
+      await page.waitForFunction(name => window.pending(name), name);
+      await page.evaluate(name => window.release(name), name);
+      await settle();
+    };
+    const open = async train => {
+      await page.locator("#switch-open").click();
+      await page.locator("#switch-go").waitFor();
+      assert.equal(await page.locator("#switch-go").innerText(), "Byt när tåg " + train + " är framme");
+      assert.equal(await page.locator("#switch-changes [aria-pressed=true]").innerText(), "Behåll");
+    };
+    const closed = async () => {
+      await page.locator("#switch-open").waitFor();
+      assert.equal(await page.locator("#switch-open").innerText(), "Byt till version 2");
+      assert.equal(await page.locator("#switch-go,#switch-force,#switch-force-now,#switch-waits").count(), 0);
+    };
+    await load();
+    await open("41");
+    await page.locator("#switch-changes").getByText("Släpp", { exact: true }).click();
+    await hold("now");
+    await visit("a1");
+    await visit("b1");
+    await release("now");
+    await closed();
+    assert.equal(await page.locator("#title").innerText(), "Träff b");
+    await open("999");
+    await visit("b2"); // Same meeting, same version, new run.
+    await closed();
+
+    await visit("a2");
+    await hold("preview");
+    await page.locator("#switch-open").click();
+    await hold("versions");
+    await page.evaluate(() => window.tick(15000));
+    await visit("b3");
+    await closed();
+    await release("versions");
+    await release("preview");
+    await closed();
+    await open("999");
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+    await hold("write");
+    await page.locator("#switch-go").click();
+    await visit("a3", true);
+    await page.locator("#switch-force").waitFor();
+    await visit("b4");
+    await release("write");
+    await closed();
+    await visit("b5", true);
+    await page.locator("#switch-force").click();
+    assert.deepEqual(await page.evaluate(() => window.sent), [
+      ["switch", { version: 2, revision: "b3", waits_for: ["999"], force: false, drop: [] }],
+      ["force", { version: 2, revision: "b5", waits_for: ["999"] }],
+    ]);
+    await visit("a4");
+    await hold("preview");
+    await page.locator("#switch-open").click();
+    await page.evaluate(() => window.access(false, true));
+    await page.locator("#switch").waitFor({ state: "detached" });
+    await release("preview");
+    assert.equal(await page.locator("#switch").count(), 0);
+
+    await load();
+    await hold("preview");
+    await page.locator("#switch-open").click();
+    await hold("logout");
+    await page.locator("#logout").click();
+    await release("preview");
+    assert.equal(await page.locator("#switch").count(), 0);
+    await release("logout");
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+    assert.deepEqual(errors, []);
+    console.log("Versionsbyte", width, "poll, sena svar, omstart, väntande byte, rättigheter och utloggning OK");
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}

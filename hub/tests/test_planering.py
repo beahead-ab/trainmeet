@@ -1093,8 +1093,9 @@ def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestC
     preview = drift.SwitchPreview.model_validate(planned.get(DRIFT + "/switch/2").json())
     assert {c.change_id: c.included for c in preview.changes} == {note_id: True, cancel_id: False}
     assert preview.waits_for == []
-    assert anonymous.post(DRIFT + "/switch", json={"version": 2}).status_code == 401
-    switched = planned.post(DRIFT + "/switch", json={"version": 2})
+    decision = {"version": 2, "revision": preview.revision, "waits_for": preview.waits_for}
+    assert anonymous.post(DRIFT + "/switch", json=decision).status_code == 401
+    switched = planned.post(DRIFT + "/switch", json=decision)
     assert switched.status_code == 200, switched.text
     assert drift.DriftEvent.model_validate(switched.json()).kind == drift.EventKind.VERSION_SWITCHED
     after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
@@ -1107,7 +1108,7 @@ def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestC
     trains = {t["id"]: t for t in package["trains"]}
     assert trains[noted]["note"] == "Ånglok", "from version 2 itself"
     assert cancelled not in trains, "kept on top of version 2"
-    assert planned.post(DRIFT + "/switch", json={"version": 2}).status_code == 409
+    assert planned.post(DRIFT + "/switch", json=decision).status_code == 409
 
 
 def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
@@ -1147,5 +1148,8 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
     assert again.status_code == 409 and "tillbakadragen" in again.json()["detail"]
     assert planned.post(f"{API}/meets/{MEET}/versions/1/withdraw").status_code == 200
     assert planned.get(DRIFT + "/switch/1").status_code == 409
-    back = planned.post(DRIFT + "/switch", json={"version": 1})
+    back = planned.post(
+        DRIFT + "/switch",
+        json={"version": 1, "revision": after.switch_revision, "waits_for": []},
+    )
     assert back.status_code == 409 and "tillbakadragen" in back.json()["detail"]

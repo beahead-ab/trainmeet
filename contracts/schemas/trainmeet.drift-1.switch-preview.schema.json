@@ -28,6 +28,11 @@
   "additionalProperties": true,
   "description": "What a switch to a version would do, before it is made.",
   "properties": {
+    "revision": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Revision",
+      "type": "string"
+    },
     "version": {
       "minimum": 1,
       "title": "Version",
@@ -52,6 +57,7 @@
     }
   },
   "required": [
+    "revision",
     "version"
   ],
   "type": "object"

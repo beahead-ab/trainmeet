@@ -32,6 +32,7 @@ from drift.store import (
     UnknownBox,
     UnknownClient,
     UnknownExit,
+    switch_revision,
 )
 from hub.clock_source import ClockSource
 from hub.hubben import Authorization, SessionCookie, session_of
@@ -86,12 +87,13 @@ def router(
         """The meet that runs, for whoever may run it."""
         token = session_of(session, authorization)
         try:
-            run_id = running.store.current()
+            store = running.store
+            run_id = store.current()
         except MissingRun as error:
             if login.role(token) is None:
                 raise HTTPException(401, NOT_LOGGED_IN) from error
             _error(error)
-        may.require_runner(token, run_id, running.store.package.meet.id_meet)
+        may.require_runner(token, run_id, store.package.meet.id_meet)
         return run_id
 
     def may_start(token: str | None, meet: str, version: int) -> None:
@@ -290,14 +292,16 @@ def router(
         trains it waits for (H4, H38)."""
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        switchable(version)
         try:
-            state = running.store.state(run_id)
-            waits = state.switch_waits_for(version)
+            with running.selected(run_id) as store:
+                switchable(version)
+                state = store.state(run_id)
+                waits = state.switch_waits_for(version)
+                taken = set(running.included(version))
         except failures as error:
             _error(error)
-        taken = set(running.included(version))
         return drift.SwitchPreview(
+            revision=switch_revision(run_id, state),
             version=version,
             changes=[
                 drift.SwitchChange(change_id=change_id, included=change_id in taken)
@@ -307,9 +311,19 @@ def router(
             waits_for=waits,
         ).model_dump(mode="json")
 
+    def switch_error(error: Exception) -> NoReturn:
+        if isinstance(error, Refused) and error.reason in {
+            Reason.STALE_MEET_CONTEXT,
+            Reason.STALE_REVISION,
+        }:
+            raise HTTPException(
+                409, "Träffen eller tågläget har ändrats. Granska versionsbytet på nytt."
+            ) from error
+        _error(error)
+
     @routes.post("/switch")
     def switch(
-        request: drift.SwitchVersion,
+        request: drift.SwitchRequest,
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -317,25 +331,30 @@ def router(
         """Byt till en ny version (TRAFIK-03): made, or waiting for the trains that are out."""
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        switchable(request.version)
         try:
-            state = running.store.switch(run_id, request, running.included(request.version))
+            with running.selected(run_id) as store:
+                switchable(request.version)
+                state = store.switch(run_id, request, running.included(request.version))
         except failures as error:
-            _error(error)
+            switch_error(error)
         kinds = (drift.EventKind.VERSION_SWITCHED, drift.EventKind.VERSION_WAITING)
         return next(e for e in reversed(state.history) if e.kind in kinds).model_dump(mode="json")
 
     @routes.post("/switch/force")
     def force_switch(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        check: drift.SwitchCheck,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
     ) -> dict[str, Any]:
         """Tvinga igenom the switch that waits (H38)."""
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
         try:
-            state = running.store.force_switch(run_id)
+            with running.selected(run_id) as store:
+                state = store.force_switch(run_id, check)
         except failures as error:
-            _error(error)
+            switch_error(error)
         # Commit the cancellation first, then report that forcing it was refused.
         if state.withdrawn_switch is not None:
             _error(Refused(Reason.UNKNOWN_VERSION))
@@ -343,15 +362,19 @@ def router(
 
     @routes.post("/switch/call-off")
     def call_off(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        check: drift.SwitchCheck,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
     ) -> dict[str, Any]:
         """Avbryt bytet that waits."""
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
         try:
-            return running.store.call_off_switch(run_id).history[-1].model_dump(mode="json")
+            with running.selected(run_id) as store:
+                return store.call_off_switch(run_id, check).history[-1].model_dump(mode="json")
         except failures as error:
-            _error(error)
+            switch_error(error)
 
     @routes.post("/unlock")
     def unlock(
@@ -410,12 +433,17 @@ def router(
         (4.4)."""
         response.headers["Cache-Control"] = "no-store"
         try:
-            seen = now(running.store.state(running.store.current()), now_utc())
+            store = running.store
+            run_id = store.current()
+            state = store.state(run_id)
+            seen = now(state, now_utc()).model_copy(
+                update={"switch_revision": switch_revision(run_id, state)}
+            )
         except MissingRun as error:
             _error(error)
-        if running.withdrawn(running.meet, seen.version):
+        if running.withdrawn(seen.meet_id, seen.version):
             seen = seen.model_copy(update={"withdrawn": True})
-        led = running.store.leader(running.store.current())
+        led = store.leader(run_id)
         if led is not None:
             hub_name, heard = led
             silent = max(0, int((now_utc() - heard).total_seconds()))
@@ -427,8 +455,8 @@ def router(
         if tellurian is not None:
             # Tellurian Dispatch i skugga (IMPORT-34): beside Drift, never in it.
             seen = seen.model_copy(update={"tellurian": tellurian.now(seen)})
-        if seen.changes and running.meet != PROVBANAN:
-            answers = running.answers(running.meet)
+        if seen.changes and seen.meet_id != PROVBANAN:
+            answers = running.answers(seen.meet_id)
             seen = seen.model_copy(
                 update={
                     "changes": [
