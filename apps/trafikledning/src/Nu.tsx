@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
 import { Andringar } from "./Andringar";
-import { Följer, Spärrad, Tillbakadragen, Versionsbyte, type SwitchProps } from "./Versionsbyte";
+import { Följer, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
 import { Banoversikt, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DRIVER_MESSAGES, ORDINARY, SPEEDS, STATES, WEEKDAYS, byStation, clockAt, dayDue, dayName, dayNote, dayTitle, jumpNote, jumpText, minuteOf, modeText, partText, placeCode, placeName, stationOf } from "./drift";
@@ -29,7 +29,7 @@ export type NuProps = {
   onDrop?: (id: string) => void;
   onForce?: (id: string) => void;
   /** Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47). */
-  switching?: Omit<SwitchProps, "now" | "pkg">;
+  switching?: ReactNode;
   onUnlock?: () => void;
   onTakeOver?: (confirm: string) => void;
   onStart?: (choice: MeetChoice, day: Weekday) => void;
@@ -376,7 +376,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       {admin && <Spärrad now={now} onUnlock={props.onUnlock} />}
       <Tillbakadragen now={now} />
       <Forarna now={now} />
-      {admin && props.switching && <Versionsbyte now={now} pkg={props.pkg ?? null} {...props.switching} />}
+      {admin && props.switching}
       {admin && (!now.external_clock || now.external_clock.can_control) && (
         <div className="rad" id="clock-controls">
           <button id="clock-toggle" type="button" className="primar" onClick={() => onClock?.({ action: now.clock.running ? "stop" : "start", speed: null, time: null, game_day: null, jump: null })}>

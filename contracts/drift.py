@@ -24,9 +24,9 @@ the dispatcher's login (a local PIN until TrainMeet ID, step 6):
     POST /api/drift/1/changes/{id}/drop  -> DriftEvent                  släpp
     GET  /api/drift/1/package            MeetPackage                    the version with them on
     GET  /api/drift/1/switch/{version}   SwitchPreview                  what a switch would do
-    POST /api/drift/1/switch             SwitchVersion -> DriftEvent    versionsbyte (DRIFT-29)
-    POST /api/drift/1/switch/force       -> DriftEvent                  tvinga igenom (H38)
-    POST /api/drift/1/switch/call-off    -> DriftEvent                  avbryt bytet
+    POST /api/drift/1/switch             SwitchRequest -> DriftEvent    versionsbyte (DRIFT-29)
+    POST /api/drift/1/switch/force       SwitchCheck -> DriftEvent      tvinga igenom (H38)
+    POST /api/drift/1/switch/call-off    SwitchCheck -> DriftEvent      avbryt bytet
     POST /api/drift/1/unlock             -> DriftEvent                  lås upp (DRIFT-47)
 
 The drivers' API, under /api/drift/1/drivers, is described in contracts/driver.py
@@ -386,6 +386,18 @@ class SwitchVersion(Contract):
     )
 
 
+class SwitchCheck(Contract):
+    """Förutsättningarna som Trafikledningen har sett före sitt beslut (H38)."""
+
+    revision: Id
+    version: int = Field(ge=1)
+    waits_for: list[Text]
+
+
+class SwitchRequest(SwitchVersion, SwitchCheck):
+    """Byt endast från samma körning och med samma underlag som i förhandsvisningen."""
+
+
 class SwitchChange(Contract):
     change_id: Id
     included: bool = Field(description="Planeraren har tagit med den i den nya versionen.")
@@ -393,6 +405,8 @@ class SwitchChange(Contract):
 
 class SwitchPreview(Contract):
     """What a switch to a version would do, before it is made."""
+
+    revision: Id
 
     version: int = Field(ge=1)
     changes: list[SwitchChange] = Field(default_factory=list)
@@ -1573,6 +1587,9 @@ class Now(Contract):
     locked: Literal["version", "jump", "undo", "day"] | None = Field(
         default=None,
         description="Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
+    )
+    switch_revision: Id | None = Field(
+        default=None, description="Körningen och underlaget för versionsbyte i Nu."
     )
     withdrawn_switch: int | None = Field(
         default=None, ge=1, description="Väntande byte avbröts när målversionen drogs tillbaka."
