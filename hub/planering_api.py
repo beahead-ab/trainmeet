@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable
@@ -222,6 +223,7 @@ def router(
         response: Response,
         name: str = Query(min_length=1, max_length=300),
         transcribe: Literal["lists", "picture", "graph"] | None = Query(default=None),
+        quote_for: Literal["lists", "picture", "graph"] | None = Query(default=None),
         ai_by: Literal["own", "trainmeet"] = Query(default="own", alias="ai"),
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -247,7 +249,16 @@ def router(
         if scanned.needs_ai(data, filename(name)):
             token = session_of(session, authorization)
             asked = await run_in_threadpool(
-                _scanned, meet, filename(name), data, transcribe, token, ai_by
+                _scanned,
+                meet,
+                filename(name),
+                data,
+                transcribe,
+                token,
+                ai_by,
+                quote_for,
+                request.headers.get("X-TrainMeet-Quote"),
+                response,
             )
             if isinstance(asked, planning.AiPages):
                 response.status_code = 202
@@ -399,6 +410,9 @@ def router(
         transcribe: Literal["lists", "picture", "graph"] | None,
         token: str | None = None,
         ai_by: Literal["own", "trainmeet"] = "own",
+        quote_for: Literal["lists", "picture", "graph"] | None = None,
+        accepted: str | None = None,
+        response: Response | None = None,
     ) -> planning.AiPages | dict[str, Any]:
         """Skannade stationslistor (4c2): the pages to write down first, then, asked to, the
         hub's own AI writes down the pages not already written, and code reads the rows. Each
@@ -410,25 +424,52 @@ def router(
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:
             _fail(error)
-        if transcribe == "picture":
+        if transcribe and quote_for:
+            raise HTTPException(422, "Be om ett pris eller beställ avskriften, inte båda.")
+        kind = transcribe or quote_for or "lists"
+        if kind == "picture":
             pages = pages[:1]
             pages = [scanned.Page(p.number, p.image, _photo(p)) for p in pages]
-        elif transcribe == "graph":
+        elif kind == "graph":
             pages = [scanned.Page(p.number, p.image, _graph_key(p)) for p in pages]
         saved = {p.digest: text for p in pages if (text := store.transcript(p.digest))}
         setting = login.ai()
-        left = len([p for p in pages if p.digest not in saved])
+        pending = {p.digest: p for p in pages if p.digest not in saved}
+        left = len(pending)
         offered = _trainmeet_ai(meet, token, left)
-        if transcribe is None:
-            return planning.AiPages(
-                filename=name,
-                pages=len(pages),
-                saved=len(saved),
-                model=setting.model if setting else None,
-                tokens=scanned.tokens([p for p in pages if p.digest not in saved]),
-                trainmeet_ai=offered[0] if offered else None,
-            )
         metered = ai_by == "trainmeet" and left > 0
+        # The price, payer and recipient must still be the ones the planner saw.
+        # The balance itself can change without changing the price. This is a
+        # comparison, not a credential. Rights and sufficient funds are checked anew.
+        prompt = (
+            track_picture.PHOTO_PROMPT
+            if kind == "picture"
+            else graph_picture.PROMPT
+            if kind == "graph"
+            else scanned.PROMPT
+        )
+        quote = planning.AiPages(
+            filename=name,
+            pages=len(saved) + left,
+            saved=len(saved),
+            model=setting.model if setting else None,
+            tokens=scanned.tokens(list(pending.values()), prompt),
+            trainmeet_ai=offered[0] if offered else None,
+        )
+        terms = [
+            meet,
+            kind,
+            [p.digest for p in pages],
+            list(pending),
+            quote.model_dump(mode="json", exclude={"trainmeet_ai": {"available"}}),
+            (offered[1], str(offered[2].kind), str(offered[2].id)) if offered else None,
+        ]
+        marker = hashlib.sha256(json.dumps(terms, sort_keys=True).encode()).hexdigest()
+        if transcribe is None or ((metered or accepted is not None) and accepted != marker):
+            if response is not None:
+                response.headers["X-TrainMeet-Quote"] = marker
+                response.headers["X-TrainMeet-Quote-For"] = kind
+            return quote
         if metered and offered is None:
             raise HTTPException(
                 422,
@@ -450,13 +491,6 @@ def router(
         def transcript(page: scanned.Page) -> str:
             if page.digest in saved:
                 return saved[page.digest]
-            prompt = (
-                track_picture.PHOTO_PROMPT
-                if transcribe == "picture"
-                else graph_picture.PROMPT
-                if transcribe == "graph"
-                else scanned.PROMPT
-            )
             if metered:
                 assert offered is not None and tokens is not None
                 person, owner = offered[1], offered[2]
@@ -470,10 +504,12 @@ def router(
                     amount=0 if offered[0].own_ai else TOKENS_PER_PAGE,
                 )
                 store.keep_transcript(page.digest, read.model, read.text)
+                saved[page.digest] = read.text
                 return read.text
             assert setting is not None
             text = ai.ask(service_of(setting), prompt, [page.image], max_tokens=8192)
             store.keep_transcript(page.digest, setting.model, text)
+            saved[page.digest] = text
             return text
 
         digest = hashlib.sha256(data).hexdigest()
