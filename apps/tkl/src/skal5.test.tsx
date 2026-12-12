@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../../../contracts/tkl";
 import type { FunctionShown, Interlocking, InterlockingAnswer, Manover, Panel, TrackPlan } from "./api";
 import { along, ease, fotoScene, gaugeOf, hasRealForm, placeTrain, rollOf, trainKind, trainLength, trainsOf, vehicles, type Pt } from "./foto";
-import { Foto } from "./Foto";
+import { Foto } from "./Foto.tsx";
 import { cleaned } from "./ManoverInstallningar";
 import { Panelen } from "./Panelen";
 import { changeScreen, ownerChoices, skinOf, STANDARD, type Screen, type SkinId } from "./skal";

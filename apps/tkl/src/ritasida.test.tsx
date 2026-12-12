@@ -2,7 +2,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Finding, Route } from "./api";
-import { Canvas, FindingsView, TOOLS } from "./Rita";
+import { Canvas, FindingsView, TOOLS } from "./Rita.tsx";
 import { addTrack, geometry, placeDerailer, placeJunction, placeLineExit, placeSignal, placeSwitch } from "./rita";
 import { blank, provby } from "./ritaprov";
 
