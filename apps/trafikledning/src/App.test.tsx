@@ -107,13 +107,23 @@ describe("Nu, Klienter and Logg (S6)", () => {
       { client_id: "s1", name: "Skärm 1", kind: "screen", status: "approved", places: [], side: "both" },
     ] as unknown as Client[];
     const html = renderToStaticMarkup(<KlienterPage admin now={now} clients={clients} navigate={go} />);
-    expect(html).toContain('aria-pressed="false">Väntar<span class="antal">2</span>');
+    expect(html).toContain('Väntar <span>2</span>');
+    expect(html.indexOf('id="waiting-clients"')).toBeLessThan(html.indexOf('aria-label="Visa"'));
+    expect(html).toContain('aria-pressed="true">Alla<span class="antal">2</span>');
     expect(html).toContain(">Tilldela<");
     expect(html).toContain(">Godkänn<");
     expect(html).toContain('class="fara">Återkalla<');
     expect(html).toContain(">Visa<");
     expect(html).toContain('<li class="vantar">');
-    expect(renderToStaticMarkup(<KlienterPage admin now={now} clients={clients} navigate={go} group="screens" />)).not.toContain("Box 12");
+    const screens = renderToStaticMarkup(<KlienterPage admin now={now} clients={clients} navigate={go} group="screens" />);
+    expect(screens).toContain("Box 12");
+    expect(screens).toContain("Skärm 1");
+    expect(screens).not.toContain("TKL Sjv");
+    expect(screens.match(/<b>TKL Fy<\/b>/g)).toHaveLength(1);
+    const assigned = clients.map((c) => ({ ...c, status: "approved" as const }));
+    const done = renderToStaticMarkup(<KlienterPage admin now={now} clients={assigned} navigate={go} />);
+    expect(done).not.toContain('id="waiting-clients"');
+    expect(done.match(/<b>Box 12<\/b>/g)).toHaveLength(1);
   });
 
   it("lists what happened and what the clients were told no to", () => {

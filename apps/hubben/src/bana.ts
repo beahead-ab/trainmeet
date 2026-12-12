@@ -308,3 +308,7 @@ export function summary(traffic: Traffic): string {
     `${traffic.ends.length} slutar här`,
   ].join(" · ");
 }
+
+/** H39: each reminder proves another three real minutes, even at 4×.
+ * Pauses and restarts mean we only know a lower bound. */
+export const reminderMinutes = (count?: number) => (count ?? 0) * 3;

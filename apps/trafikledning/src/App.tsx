@@ -46,7 +46,7 @@ const ADDRESS: Record<Page, string> = {
   installningar: "/installningar",
 };
 
-const MAIN: Partial<Record<Page, string>> = { start: "startsida", deltagare: "deltagare", provbanan: "provsida", installningar: "installningssida" };
+const MAIN: Partial<Record<Page, string>> = { start: "startsida", klienter: "klientsida", deltagare: "deltagare", provbanan: "provsida", installningar: "installningssida" };
 
 export function App() {
   const [path, setPath] = useState(() => window.location.pathname);
@@ -66,14 +66,6 @@ export function App() {
     document.body.classList.toggle("kontrollrummet", isDrift(page));
   }, [page]);
 
-  const readAutomation = useCallback(async () => {
-    try {
-      setAutomation(await api.automation());
-    } catch {
-      setAutomation(null);
-    }
-  }, []);
-
   const [phones, setPhones] = useState<PlacePhone[] | null>(null);
   const readPhones = useCallback(async () => {
     try {
@@ -85,11 +77,29 @@ export function App() {
 
   const running = now !== null;
   useEffect(() => {
-    if (!admin || (page !== "nu" && page !== "installningar") || !running) return setAutomation(null);
-    void readAutomation();
-    const timer = window.setInterval(() => void readAutomation(), 3000);
-    return () => window.clearInterval(timer);
-  }, [admin, page, running, readAutomation]);
+    if (!admin || (page !== "nu" && page !== "klienter" && page !== "installningar") || !running) return setAutomation(null);
+    let active = true;
+    let pending = false;
+    const read = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const next = await api.automation();
+        if (active) setAutomation(next);
+      } catch {
+        if (active) setAutomation(null);
+      } finally {
+        pending = false;
+      }
+    };
+    setAutomation(null);
+    void read();
+    const timer = window.setInterval(read, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [admin, page, running, now?.meet_id, now?.version]);
 
   // The package Drift goes by, for Ny driftändring and Logg's words: read again when a change
   // is made or let go (TRAFIK-02).
@@ -330,7 +340,7 @@ export function App() {
             onPlace={(change) => void onPlace(change)}
           />
         )}
-        {page === "klienter" && <KlienterPage admin={admin} now={now} clients={clients} navigate={navigate} onChange={(change) => void onClient(change)} onMessage={say} />}
+        {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={(change) => void onClient(change)} onMessage={say} />}
         {page === "logg" && <LoggPage admin={admin} now={now} pkg={pkg} clients={clients} navigate={navigate} onMessage={say} />}
         {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
         {page === "provbanan" && <ProvbananPage />}
