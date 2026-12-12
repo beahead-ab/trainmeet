@@ -365,3 +365,31 @@ def test_another_address_drops_the_password_and_is_used() -> None:
     assert opener.open.call_args.args[0].full_url == (
         "https://clock.example.org/api/clocks/A%2FB/time"
     )
+
+
+def test_resume_at_same_minute_uses_new_anchor(fc: Pretend) -> None:
+    fc.reply = provider_status(time="09:15", weekday="NoDay", session=2)
+    fc.clock.poll()
+    assert fc.status().session == 2
+    fc.now += 2
+    fc.reply = FastClockError("Borta")
+    fc.clock.poll()
+    assert not fc.status().available and fc.status().session is None
+    fc.now += 120
+    fc.reply = provider_status(time="09:15", weekday="NoDay", session=2)
+    fc.clock.poll()
+    assert fc.status().time == "09:15:00"
+    fc.now += 2
+    fc.reply = provider_status(time="09:15", weekday="NoDay", session=3)
+    fc.clock.poll()
+    assert (fc.status().time, fc.status().session) == ("09:15:00", 3)
+    fc.now += 30
+    fc.reply = provider_status(time="09:16", weekday="NoDay", session=3)
+    fc.clock.poll()
+    assert fc.status().time == "09:16:00"
+
+
+@pytest.mark.parametrize("value", [None, 0, -1, True, "2", 1.5])
+def test_no_session_for_invalid_values_or_a_weekday(value: object) -> None:
+    assert parse(provider_status(weekday="NoDay", session=value)).session is None
+    assert parse(provider_status(weekday="Monday", session=2)).session is None
