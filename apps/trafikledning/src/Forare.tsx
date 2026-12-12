@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Problem, type DriverAlarm, type DriverOverview, type DriverRow, type DriverSettings, type Joining, type Now, type OneTimeCodeAnswer, type PaperRow, type PaperService, type ServiceOffer, type ServiceRef } from "./api";
 import { languageOf, type Language } from "./Deltagare";
 import { placeName } from "./drift";
@@ -24,7 +24,7 @@ export const TEXT = {
     settingsNote: "Allt är av från början. Bara trafikledningen ändrar valen.",
     reality: "Förarna ser verkligheten: var tåget är enligt stationerna, förseningen och sena mötande tåg",
     clearances: "Förarna ser tågklareringens besked: sträckan klar, spåret och att stationen väntar",
-    arrival: "Framme räknas som ankomst, bara på obemannade driftplatser",
+    arrival: "Framme räknas som ankomst på obemannade driftplatser och på fjärrstyrda spår utan detektering",
     drivers: "Förarna",
     noDrivers: "Inga förare ännu. De kommer in med QR-koden nedan.",
     noService: "Ingen tjänst",
@@ -101,7 +101,7 @@ export const TEXT = {
     settingsNote: "All are off to begin with. Only the dispatcher changes them.",
     reality: "The drivers see reality: where the train is according to the stations, the delay and late oncoming trains",
     clearances: "The drivers see the clearances: the section is clear, the track and that the station waits",
-    arrival: "Arrived counts as the arrival, only at unmanned places",
+    arrival: "Arrived counts as arrival at unstaffed locations and on remotely controlled tracks without detection",
     drivers: "The drivers",
     noDrivers: "No drivers yet. They come in with the QR code below.",
     noService: "No service",
@@ -218,38 +218,83 @@ export function paperMark(offer: ServiceOffer | null | undefined, text: Text): s
   return `${text.paperMark} · ${text.paperStates[offer.paper] ?? offer.paper}`;
 }
 
-export function ForarePage({ loggedIn, now, navigate, onMessage, language = languageOf(typeof navigator === "undefined" ? ["sv"] : (navigator.languages ?? [navigator.language])), initial }: ForareProps) {
+export function ForarePage(props: ForareProps) {
+  // Clear names, paper photos, local choices and the invitation synchronously on switch.
+  const key = JSON.stringify([props.loggedIn, props.now?.meet_id, props.now?.version]);
+  return <DriverSession key={key} {...props} />;
+}
+
+function DriverSession({ loggedIn, now, navigate, onMessage, language = languageOf(typeof navigator === "undefined" ? ["sv"] : (navigator.languages ?? [navigator.language])), initial }: ForareProps) {
   const text = TEXT[language];
   const [overview, setOverview] = useState<DriverOverview | null>(initial?.overview ?? null);
   const [joining, setJoining] = useState<Joining | null>(initial?.joining ?? null);
   const [refused, setRefused] = useState(false);
   const say = useCallback((error: unknown) => onMessage?.(error instanceof Error ? error.message : String(error)), [onMessage]);
 
-  const read = useCallback(async () => {
-    try {
-      setOverview(await api.drivers());
-      setRefused(false);
-    } catch (error) {
-      if (error instanceof Problem && (error.status === 401 || error.status === 403)) setRefused(true);
-      else if (!(error instanceof Problem && error.status === 404)) say(error);
-      setOverview(null);
-    }
-  }, [say]);
-
+  const generation = useRef(0);
+  const acting = useRef(false);
+  const deny = useCallback(() => {
+    setRefused(true);
+    setOverview(null);
+    setJoining(null);
+  }, []);
   const running = now !== null;
   useEffect(() => {
     if (initial || !loggedIn || !running) return;
+    let active = true;
+    let pending = false;
+    const read = async () => {
+      if (pending || acting.current) return;
+      pending = true;
+      const ticket = generation.current;
+      try {
+        const next = await api.drivers();
+        if (!active || ticket !== generation.current) return;
+        setOverview(next);
+        setRefused(false);
+      } catch (error) {
+        if (!active || ticket !== generation.current) return;
+        if (error instanceof Problem && (error.status === 401 || error.status === 403)) deny();
+        else if (!(error instanceof Problem && error.status === 404)) say(error);
+        setOverview(null);
+        setJoining(null);
+      } finally {
+        pending = false;
+      }
+    };
     void read();
-    void api.driverJoining().then(setJoining, () => setJoining(null));
-    const timer = window.setInterval(() => void read(), 3000);
-    return () => window.clearInterval(timer);
-  }, [initial, loggedIn, running, read]);
+    const timer = window.setInterval(read, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [initial, loggedIn, running, deny, say]);
 
+  const authorized = loggedIn && running && !refused && !!overview;
+  useEffect(() => {
+    if (initial || !authorized) return;
+    let active = true;
+    void api.driverJoining().then(
+      (next) => { if (active) setJoining(next); },
+      () => { if (active) setJoining(null); },
+    );
+    return () => { active = false; };
+  }, [initial, authorized, overview?.may_set]);
+
+  useEffect(() => () => { generation.current++; }, []);
   const act = async (doing: () => Promise<DriverOverview>) => {
+    if (acting.current) return;
+    acting.current = true;
+    const ticket = ++generation.current;
     try {
-      setOverview(await doing());
+      const next = await doing();
+      if (ticket === generation.current) setOverview(next);
     } catch (error) {
+      if (ticket !== generation.current) return;
+      if (error instanceof Problem && (error.status === 401 || error.status === 403)) deny();
       say(error);
+    } finally {
+      acting.current = false;
     }
   };
 
@@ -404,7 +449,11 @@ function DriverLine({ row, now, text, free, onHandOut, onTakeBack }: { row: Driv
   const [chosen, setChosen] = useState(free[0] ? refKey(free[0].service) : "");
   const driver = row.driver;
   const details = [text.levels[driver.level] ?? driver.level, driver.state ? (text.states[driver.state] ?? driver.state) : null, row.service ? text.service(row.service.number, (row.service.trains ?? []).join(", ")) : text.noService, paperMark(row.service, text), whereText(row, now, text) || null, row.checkin ? text.checkin(row.checkin.place_name, row.checkin.model_time) : null].filter(Boolean);
-  const pick = free.find((offer) => refKey(offer.service) === chosen) ?? free[0];
+  const pick = free.find((offer) => refKey(offer.service) === chosen);
+  // A concurrent hand-out must never redirect this button to a different service.
+  useEffect(() => {
+    if (!pick && chosen) setChosen("");
+  }, [pick, chosen]);
   return (
     <li className={row.message ? "vantar" : undefined}>
       <div className="vem">
@@ -416,13 +465,14 @@ function DriverLine({ row, now, text, free, onHandOut, onTakeBack }: { row: Driv
         {free.length > 0 && (
           <>
             <select aria-label={`${text.choose}: ${driver.name ?? driver.id}`} value={pick ? refKey(pick.service) : ""} onChange={(event) => setChosen(event.target.value)}>
+              {!pick && <option value="" disabled>{text.choose}</option>}
               {free.map((offer) => (
                 <option key={refKey(offer.service)} value={refKey(offer.service)}>
                   {`${offer.number} · ${offer.start.time ?? ""} ${offer.start.place_name}`}
                 </option>
               ))}
             </select>
-            <button type="button" onClick={() => pick && onHandOut(pick.service)}>
+            <button type="button" disabled={!pick} onClick={() => pick && onHandOut(pick.service)}>
               {text.handOut}
             </button>
           </>
