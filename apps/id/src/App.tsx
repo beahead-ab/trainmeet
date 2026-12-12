@@ -41,7 +41,7 @@ const APP_NAMES: Record<AppKey, string> = { hub: "TrainMeet Hub", tkl: "TrainMee
 export function switcherApps(t: T, host: string, apps?: AppKey[] | null): SwitcherApp[] {
   const test = host.startsWith("test.") || host.startsWith("localhost") || host.startsWith("127.");
   const all = [
-    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: test ? "https://test.hub.trainmeet.app" : undefined },
+    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: test ? "https://hub.trainmeet.se" : undefined },
     { product: "TKL", label: "TrainMeet TKL", what: t("appTkl") },
     { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: test ? "https://test.cad.trainmeet.app" : undefined },
     { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog"), href: test ? "https://test.catalog.trainmeet.app" : undefined },

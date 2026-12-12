@@ -6,7 +6,7 @@
   "description": "Molnet, som Pi:n ser det: en träff Pi:n följer. Nyckeln visas aldrig.",
   "properties": {
     "address": {
-      "description": "Molnhubbens adress, till exempel https://test.hub.trainmeet.app.",
+      "description": "Molnhubbens adress, till exempel https://hub.trainmeet.se.",
       "maxLength": 500,
       "minLength": 1,
       "title": "Address",
