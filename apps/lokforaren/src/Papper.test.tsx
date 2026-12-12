@@ -5,6 +5,7 @@ import { Screen } from "./App";
 import { momentsOf } from "./korplan";
 import type { Page } from "./photo";
 import type { LokState } from "./store";
+import { LANGUAGES } from "./text";
 import { CLOCK, hub, korplan, lokWith, me, offer, PAPER_ID, paperKorplan, paperMe, paperService, presence, price, services } from "./testdata";
 
 // Efter pappret in the phone (LOK-13, LOK-18, LOK-29, LOK-33; foto-saknas.jpg, papper.jpg),
@@ -140,14 +141,14 @@ describe("reading the paper (LOK-29)", () => {
     expect((again.find((c) => c.method === "POST")!.body as FormData).getAll("pages")).toHaveLength(1);
   });
 
-  it("says 402, 403 and 409 as messages: the hub's words in Swedish, and English in English", async () => {
+  it("explains 402, 403 and 409 in all five languages, using the hub's own words in Swedish", async () => {
     const answers = {
       402: { status: 402, body: { detail: "Saldot räcker inte: 10 tokens kvar, 24 behövs. Be trafikledningen om hjälp." } },
       403: { status: 403, body: { detail: LOG_IN } },
       409: { status: 409, body: { detail: "Läsningen kostar nu 36 tokens. Se priset och läs igen." } },
     } as const;
     for (const [status, answer] of Object.entries(answers)) {
-      for (const language of ["sv", "en"] as const) {
+      for (const language of LANGUAGES) {
         const lok = lokReading({ pages: [page(1), page(2)], price: price(), language });
         const { calls } = hub({ [`POST ${DRIVERS}/paper`]: answer, [`GET ${DRIVERS}/paper/price`]: { body: price({ price: 36 }) } });
         expect(await lok.readPaper()).toBe(false);

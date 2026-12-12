@@ -72,6 +72,7 @@ export type LokState = {
   problem: string | null;
   /** A word to the driver: a reminder, a message sent. */
   notice: string | null;
+  /** The confirmation being shown, if any, so it can follow a change of language. */
   sent: DriverMessage | null;
   busy: boolean;
   /** The paper's number beside the plan's, per service (LOK-19). */
@@ -329,7 +330,7 @@ export class Lok {
     const first = this.state.phase !== "app";
     const decided = first ? null : paperDecided(this.state.me?.paper, me.paper);
     this.set({ me, phase: "app", showKorplan: sameService && this.state.showKorplan });
-    if (decided) this.set({ notice: decided.status === "approved" ? this.text.noticeApproved(decided.train_number ?? "") : this.text.noticeRejected(decided.reason) });
+    if (decided) this.set({ sent: null, notice: decided.status === "approved" ? this.text.noticeApproved(decided.train_number ?? "") : this.text.noticeRejected(decided.reason) });
     if (first) {
       this.navigate(this.initial ?? (me.service ? "korplan" : "tag"), true);
       this.initial = null;
@@ -495,7 +496,7 @@ export class Lok {
     const body = text.remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
     this.sound();
     if (this.notifier.allowed()) this.notifier.show(text.app, body);
-    else this.set({ notice: body });
+    else this.set({ sent: null, notice: body });
   }
 
   async askNotifications(): Promise<void> {
@@ -740,7 +741,9 @@ export class Lok {
 
   setLanguage(language: Language): void {
     this.memory.set("sprak", language);
-    this.set({ language });
+    const sent = this.state.sent;
+    const text = TEXT[language];
+    this.set({ language, notice: sent ? text.sent(text.kinds[sent.kind], sent.model_time) : this.state.notice });
   }
 
   setTheme(theme: Theme): void {
@@ -764,7 +767,7 @@ export class Lok {
   }
 
   dismiss(): void {
-    this.set({ notice: null, problem: null });
+    this.set({ notice: null, sent: null, problem: null });
   }
 
   /** The paper's number did not match: look by the start time, and keep the number (LOK-19). */
