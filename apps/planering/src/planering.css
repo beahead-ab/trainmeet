@@ -169,6 +169,41 @@ main.planering button:disabled {
   color: var(--gron);
 }
 
+/* A short date must not become one word per line on the phone. */
+.trafflista .traffdatum { min-width: 10em; }
+.traffdatum span { display: inline-block; white-space: pre; }
+.trafflista td:first-child { min-width: 12em; overflow-wrap: anywhere; }
+#id-meets { list-style: none; padding: 0; }
+#id-meets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--tm-line);
+}
+#id-meets .vem { flex: 1 1 18em; min-width: 0; overflow-wrap: anywhere; }
+#id-meets .liten { display: block; }
+#id-meets .kontroller { max-width: 100%; }
+#id-meets button { white-space: normal; }
+
+/* Planering has no bottom navigation. Keep the tabs on a scrollable row. */
+@media (max-width: 1180px) {
+  .biblioteket .hubbhuvud { flex-wrap: wrap; }
+  .biblioteket .hubbhuvud .tm-flikar {
+    order: 1;
+    display: flex;
+    flex: 1 1 100%;
+    margin-left: 0;
+    min-height: 44px;
+    scrollbar-width: thin;
+  }
+  .biblioteket .hubbhuvud .tm-hoger { min-width: 0; flex-wrap: wrap; flex-shrink: 1; }
+}
+@media (max-height: 520px) {
+  .biblioteket .hubbhuvud { position: relative; }
+}
+
 .tabell {
   width: 100%;
   border-collapse: collapse;
