@@ -16,6 +16,44 @@ const TONES: Record<string, number[]> = {
 /** On /provbanan/box the box joins a Provbanan run; on /box the hub's meet. */
 export const onProvbanan = (path: string) => path.startsWith("/provbanan");
 
+/** The firmware accepts a lower revision only when the entry context itself changed. */
+export function acceptsFrame(before: Frame | null, next: Frame): boolean {
+  if (!before || before.entry.context !== next.entry.context) return true;
+  return next.revision > before.revision || (next.revision === before.revision && next.view_revision >= before.view_revision);
+}
+
+export type FrameVisit = {
+  current: () => boolean;
+  accept: (frame: Frame) => boolean;
+  cancel: () => void;
+};
+
+/** One receiving context per web-box session; old HTTP, SSE and ack answers expire together. */
+export class SessionFrames {
+  private generation = 0;
+
+  begin(): FrameVisit {
+    const generation = ++this.generation;
+    let frame: Frame | null = null;
+    const current = () => generation === this.generation;
+    return {
+      current,
+      accept: (next) => {
+        if (!current() || !acceptsFrame(frame, next)) return false;
+        frame = next;
+        return true;
+      },
+      cancel: () => {
+        if (current()) this.generation += 1;
+      },
+    };
+  }
+
+  invalidate() {
+    this.generation += 1;
+  }
+}
+
 export type BoxPageProps = {
   provbanan: boolean;
   hubName: string;
@@ -157,6 +195,8 @@ export function App() {
   const messageTimer = useRef(0);
   const frameRef = useRef<Frame | null>(null);
   const entryRef = useRef<string | null>(null);
+  const sessionFrames = useRef(new SessionFrames());
+  const activeSession = useRef<FrameVisit | null>(null);
   const code = new URLSearchParams(window.location.hash.slice(1)).get("kod") ?? "";
 
   useEffect(() => {
@@ -211,6 +251,8 @@ export function App() {
   );
 
   const leave = useCallback((text: string) => {
+    sessionFrames.current.invalidate();
+    activeSession.current = null;
     writeSession(null);
     frameRef.current = null;
     entryRef.current = null;
@@ -224,28 +266,50 @@ export function App() {
   // The picture comes over the event stream; one that stops coming is fetched instead.
   useEffect(() => {
     if (!session) return;
+    const visit = sessionFrames.current.begin();
+    activeSession.current = visit;
+    frameRef.current = null;
+    entryRef.current = null;
+    attention.current = null;
+    setFrame(null);
+    setEntry(null);
+    const showCurrent = (next: Frame) => {
+      if (visit.accept(next)) show(next);
+    };
     const stop = new AbortController();
     let running = true;
-    const gone = () => leave(provbanan ? "Provkörningen har gått ut. Anslut igen." : "Boxen är inte längre ansluten. Anslut igen.");
-    void fetchFrame(session).then((got) => (got === "gone" ? leave("Boxen är inte längre ansluten. Anslut igen.") : got && show(got)));
+    const gone = () => {
+      if (visit.current()) leave(provbanan ? "Provkörningen har gått ut. Anslut igen." : "Boxen är inte längre ansluten. Anslut igen.");
+    };
+    void fetchFrame(session).then((got) => {
+      if (!visit.current()) return;
+      if (got === "gone") return gone();
+      if (got) showCurrent(got);
+    });
     void (async () => {
-      while (running) {
+      while (running && visit.current()) {
         try {
-          if ((await follow(session, stop.signal, show)) === "gone") return gone();
+          if ((await follow(session, stop.signal, showCurrent)) === "gone") return gone();
         } catch {
-          if (!running) return;
+          if (!running || !visit.current()) return;
         }
         await new Promise((resolve) => window.setTimeout(resolve, 1000));
       }
     })();
     const fallback = window.setInterval(() => {
       if (performance.now() - updatedAt.current > 2500) {
-        void fetchFrame(session).then((got) => (got === "gone" ? leave("Boxen är inte längre ansluten. Anslut igen.") : got && show(got)));
+        void fetchFrame(session).then((got) => {
+          if (!visit.current()) return;
+          if (got === "gone") return gone();
+          if (got) showCurrent(got);
+        });
       }
     }, 1000);
     return () => {
       running = false;
       stop.abort();
+      visit.cancel();
+      if (activeSession.current === visit) activeSession.current = null;
       window.clearInterval(fallback);
     };
   }, [session, show, leave, provbanan]);
@@ -253,7 +317,8 @@ export function App() {
   const send = useCallback(
     async (key: SendKey) => {
       const current = frameRef.current;
-      if (!session || !current) return;
+      const visit = activeSession.current;
+      if (!session || !current || !visit?.current()) return;
       const sent = await sendKeys(session, {
         command_id: crypto.randomUUID(),
         view_token: current.view_token,
@@ -262,9 +327,11 @@ export function App() {
         entry_context: key.entry_context ?? null,
         boot: null,
       });
+      if (!visit.current()) return;
       if (sent === "gone") return leave("Boxen är inte längre ansluten. Anslut igen.");
       if (sent === "offline") return say("Kontakten med Hubben bröts. Försöker igen …");
       if ("problem" in sent) return say(sent.problem);
+      if (!visit.accept(sent.ack.frame)) return;
       if (sent.ack.status === "rejected" && sent.ack.message) say(sent.ack.message);
       show(sent.ack.frame);
     },
@@ -300,6 +367,8 @@ export function App() {
   }, [onPress]);
 
   const onLogIn = async (name: string, typed: string, display: { rows: 2 | 4; cols: 16 | 20 }) => {
+    const attempt = sessionFrames.current.begin();
+    activeSession.current = null;
     try {
       audio.current ??= new AudioContext();
     } catch {
@@ -307,6 +376,7 @@ export function App() {
     }
     setLoginError("");
     const answer = await logIn({ name, code: typed, display });
+    if (!attempt.current()) return;
     if (!answer.session) return setLoginError(answer.problem);
     const box = { ...answer.session, name };
     writeSession(box);
