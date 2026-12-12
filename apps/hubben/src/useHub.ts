@@ -43,7 +43,7 @@ export function useHub(): Hub {
   const [clients, setClients] = useState<Client[]>([]);
   const [meets, setMeets] = useState<MeetSummary[]>([]);
   const [menu, setMenu] = useState<Menu>(null);
-  const [joining, setJoining] = useState<Joining | null>(null);
+  const [joining, setJoining] = useState<(Joining & { run: string }) | null>(null);
   const [joinedAt, setJoinedAt] = useState(0);
   const [message, say] = useState("");
   const [, setTick] = useState(0);

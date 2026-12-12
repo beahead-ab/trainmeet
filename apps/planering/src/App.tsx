@@ -32,7 +32,21 @@ export const isOwn = (path: string) => {
 
 export function App() {
   const [path, setPath] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    document.body.classList.add("biblioteket");
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   const route = routeOf(path);
+  // History can go directly from one meet's Data to another. Even equal
+  // station IDs and draft revisions must never share editors or responses.
+  const key = route.page === "traffar" ? "list" : "meet:" + route.meet;
+  return <PlanningSession key={key} route={route} setPath={setPath} />;
+}
+
+function PlanningSession({ route, setPath }: { route: Route; setPath: (path: string) => void }) {
   // Visa i rutnätet opens Data with a block and a search from the address.
   // Välj träff åt Pi:n (F16): a Pi sent the browser here with ?koppla=pi.
   const asked = Object.fromEntries(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)) as { block?: string; sok?: string; koppla?: string };
@@ -57,13 +71,6 @@ export function App() {
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const onPop = () => setPath(window.location.pathname);
-    window.addEventListener("popstate", onPop);
-    document.body.classList.add("biblioteket");
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
 
   const tell = useCallback(
     (text: string, good = false) => {
@@ -100,6 +107,7 @@ export function App() {
 
   useEffect(() => {
     if (meet === null) return;
+    let active = true;
     setDraft(null);
     setCheck(null);
     setVersions(null);
@@ -107,14 +115,20 @@ export function App() {
     void (async () => {
       try {
         const found = await planning.draft(meet);
+        if (!active) return;
         setDraft(found);
-        document.title = `${found.meet.name} · Planering`;
         await readVersions(meet);
       } catch (error) {
-        fail(error);
+        if (active) fail(error);
       }
     })();
-  }, [meet, readVersions]);
+    return () => { active = false; };
+  }, [meet, readVersions, fail]);
+
+  // The hub name may arrive after the draft. Prefer the selected plan's title.
+  useEffect(() => {
+    if (draft) document.title = `${draft.meet.name} · Planering`;
+  }, [draft, hubState.info?.name]);
 
   const navigate = useCallback(
     (href: string) => {
@@ -128,7 +142,7 @@ export function App() {
       tell("");
       window.scrollTo(0, 0);
     },
-    [tell],
+    [tell, setPath],
   );
 
   const onCreate = async (fresh: NewMeet) => {

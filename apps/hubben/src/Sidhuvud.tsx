@@ -62,7 +62,7 @@ export type HeaderProps = {
   choices: MeetChoice[];
   asked: string | null;
   menu: Menu;
-  joining: Joining | null;
+  joining: (Joining & { run: string }) | null;
   joinedAt: number;
   navigate: (href: string) => void;
   onMenu: (menu: Menu) => void;
@@ -180,7 +180,7 @@ export function Sidhuvud(props: HeaderProps) {
           )}
         </div>
       </header>
-      {admin && menu === "anslut" && <Anslut joining={props.joining} at={props.joinedAt} />}
+      {admin && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} joining={props.joining} at={props.joinedAt} />}
       {bottom && <BottomNav items={bottom.items} label={bottom.label} navigate={navigate} />}
     </>
   );
@@ -258,30 +258,37 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
 }
 
 /** Anslut (S2): the meet's code, the address a box and a screen open, and the QR code. */
-function Anslut({ joining, at }: { joining: Joining | null; at: number }) {
+function Anslut({ joining, at }: { joining: (Joining & { run: string }) | null; at: number }) {
+  const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
+  if (image === "failed") {
+    return <section id="connect-panel" className="anslut" role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</section>;
+  }
   return (
     <section id="connect-panel" className="anslut" aria-label="Anslut">
       <div>
         <p className="etikett">På träffnätet</p>
         <p className="liten">TKL hittar en annonserande hubb själv. Godkänn driftplatsen i Klienter.</p>
         <p className="etikett">Kod för webbläsare, telefoner och TKL över internet</p>
-        <p id="connect-code" className="anslutkod">
-          {joining?.code ?? "------"}
-        </p>
-        <p className="liten">
-          Eller skanna koden med telefonen. Boxen öppnas på{" "}
-          <span id="connect-url" className="tm-mono">
-            {joining?.url ?? ""}
-          </span>
-        </p>
-        <p className="liten">
-          En skärm öppnar{" "}
-          <span id="connect-screen" className="tm-mono">
-            {joining?.url.replace("/box#", "/skarm#") ?? ""}
-          </span>
-        </p>
+        {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
+        <div hidden={image !== "ready"}>
+          <p id="connect-code" className="anslutkod">
+            {joining?.code ?? "------"}
+          </p>
+          <p className="liten">
+            Eller skanna koden med telefonen. Boxen öppnas på{" "}
+            <span id="connect-url" className="tm-mono">
+              {joining?.url ?? ""}
+            </span>
+          </p>
+          <p className="liten">
+            En skärm öppnar{" "}
+            <span id="connect-screen" className="tm-mono">
+              {joining?.url.replace("/box#", "/skarm#") ?? ""}
+            </span>
+          </p>
+        </div>
       </div>
-      {joining && <img id="connect-qr" src={connectPicture(at)} alt="QR-kod som öppnar boxen med koden" width={180} height={180} />}
+      {joining && <img id="connect-qr" hidden={image !== "ready"} onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(at, joining.run)} alt="QR-kod som öppnar boxen med koden" width={180} height={180} />}
     </section>
   );
 }

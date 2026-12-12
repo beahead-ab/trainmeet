@@ -621,7 +621,11 @@ def router(
     ) -> dict[str, Any]:
         """Anslut (S2): the meet's code, and the address a box opens with it."""
         response.headers["Cache-Control"] = "no-store"
-        code = running.store.join_code(dispatching(session, authorization))
+        run_id = dispatching(session, authorization)
+        code = running.store.join_code(run_id)
+        if dispatching(session, authorization) != run_id:
+            raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
+        response.headers["X-TrainMeet-Run"] = hashlib.sha256(run_id.encode()).hexdigest()
         url = f"{_origin(request)}/box#kod={code}"
         return drift.Joining(code=code, url=url).model_dump(mode="json")
 
@@ -629,11 +633,18 @@ def router(
     def connect_qr(
         request: Request, session: SessionCookie = None, authorization: Authorization = None
     ) -> Response:
-        code = running.store.join_code(dispatching(session, authorization))
+        run_id = dispatching(session, authorization)
+        # Old clients used only a timestamp. New clients pin the QR to /connect's run.
+        expected = request.query_params.get("run")
+        if expected is not None and expected != hashlib.sha256(run_id.encode()).hexdigest():
+            raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
+        code = running.store.join_code(run_id)
         picture = io.BytesIO()
         segno.make(f"{_origin(request)}/box#kod={code}", error="m").save(
             picture, kind="svg", scale=6, border=2, dark="#0e1114", light="#ffffff"
         )
+        if dispatching(session, authorization) != run_id:
+            raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
         return Response(
             picture.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"}
         )
