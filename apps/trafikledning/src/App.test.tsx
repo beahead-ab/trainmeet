@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Automation, Client, HubInfo, Now, Version } from "./api";
+import provbanan from "../../../contracts/examples/provbanan.meet.json";
+import type { Package, Automation, Client, HubInfo, Now, Version } from "./api";
 import { isOwn, pageOf } from "./App";
 import { meetChoices } from "@trainmeet/hubben";
 import { heaps, Klockan, LINKED, Molnet, Natet, newSeed, SettingsPage, TellurianDispatch, Uppdatering } from "./Installningar";
@@ -23,6 +24,19 @@ const now = {
 const go = () => undefined;
 
 describe("Nu, Klienter and Logg (S6)", () => {
+  it("draws the shared line only for the current authorized package (SKARM-21)", () => {
+    const pkg = provbanan as unknown as Package;
+    const show = (admin: boolean, meet: string) => renderToStaticMarkup(
+      <NuPage admin={admin} now={{ ...now, meet_id: meet }} pkg={pkg} clients={[]} choices={meetChoices([])} asked={null} automation={null} />
+    );
+    const html = show(true, "provbanan");
+    expect(html).toContain("Banan just nu");
+    expect(html).toContain('class="banoversikt"');
+    expect(html).toContain("Norrby");
+    expect(show(false, "provbanan")).not.toContain("Banan just nu");
+    expect(show(true, "annan")).not.toContain("Banan just nu");
+  });
+
   it("shows everyone Nu, and the administrator the clock's buttons", () => {
     const looking = renderToStaticMarkup(<NuPage admin={false} now={now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
     expect(looking).toContain("Trafikdag måndag · dag 1 · klockan står still");

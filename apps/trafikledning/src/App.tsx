@@ -93,13 +93,23 @@ export function App() {
 
   // The package Drift goes by, for Ny driftändring and Logg's words: read again when a change
   // is made or let go (TRAFIK-02).
-  const [pkg, setPkg] = useState<Package | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; pkg: Package } | null>(null);
   const changeCount = now?.changes?.length ?? 0;
   const changeState = (now?.changes ?? []).map((change) => change.status).join();
+  // Never draw the previous line while the new version is still in flight (SKARM-21).
+  const packageKey = admin && now && (page === "nu" || page === "logg")
+    ? JSON.stringify([now.meet_id, now.version, changeCount, changeState])
+    : null;
+  const pkg = loaded && loaded.key === packageKey ? loaded.pkg : null;
   useEffect(() => {
-    if (!admin || (page !== "nu" && page !== "logg") || !running) return setPkg(null);
-    void api.package().then(setPkg, () => setPkg(null));
-  }, [admin, page, running, changeCount, changeState]);
+    if (!packageKey) return setLoaded(null);
+    let active = true;
+    void api.package().then(
+      (value) => { if (active) setLoaded({ key: packageKey, pkg: value }); },
+      () => { if (active) setLoaded(null); },
+    );
+    return () => { active = false; };
+  }, [packageKey]);
 
   // Egen AI (H58) under Den här hubben: read under the gear, by the administrator only.
   const [ai, setAi] = useState<AiService | null | undefined>(undefined);
