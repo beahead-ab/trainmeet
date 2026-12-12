@@ -23282,7 +23282,7 @@ export interface components {
         "trainmeet.sync-1.cloud-link": {
             /**
              * Address
-             * @description Molnhubbens adress, till exempel https://test.hub.trainmeet.app.
+             * @description Molnhubbens adress, till exempel https://hub.trainmeet.se.
              */
             address: string;
             /** Meet */

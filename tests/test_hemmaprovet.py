@@ -40,6 +40,7 @@ def test_only_a_hub_on_the_meets_network_or_this_computer() -> None:
     ):
         assert on_the_meets_network(near), near
     for far in (
+        "https://hub.trainmeet.se",
         "https://test.hub.trainmeet.app",
         "https://hub.trainmeet.app",
         "https://trainmeet.app",

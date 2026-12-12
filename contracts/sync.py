@@ -94,9 +94,7 @@ class Follower(Contract):
 class CloudLink(Contract):
     """Molnet, som Pi:n ser det: en träff Pi:n följer. Nyckeln visas aldrig."""
 
-    address: Text = Field(
-        description="Molnhubbens adress, till exempel https://test.hub.trainmeet.app."
-    )
+    address: Text = Field(description="Molnhubbens adress, till exempel https://hub.trainmeet.se.")
     meet: Id
     meet_name: Text
     cloud_name: Text

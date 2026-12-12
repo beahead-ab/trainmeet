@@ -431,7 +431,7 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
     expect(linked).toContain("Koppla bort");
     expect(linked).toContain('id="cloud-connect" type="button" disabled=""');
     // Logga in och välj träff (F16) first, the code as the reserve.
-    expect(linked).toContain('id="cloud-login" class="tm-knapp primar" href="/api/hub/cloud/login?address=https%3A%2F%2Ftest.hub.trainmeet.app">Logga in och välj träff</a>');
+    expect(linked).toContain('id="cloud-login" class="tm-knapp primar" href="/api/hub/cloud/login?address=https%3A%2F%2Fhub.trainmeet.se">Logga in och välj träff</a>');
     expect(linked.indexOf("cloud-login")).toBeLessThan(linked.indexOf("cloud-code"));
     expect(renderToStaticMarkup(<Molnet admin initial={[]} initialSaid={LINKED.kopplad} />)).toContain("Pi:n är kopplad och följer träffen.");
     expect(renderToStaticMarkup(<Molnet admin initial={[]} initialSaid={LINKED["ingen-traff"]} />)).toContain("Ingen träff valdes i molnet.");
