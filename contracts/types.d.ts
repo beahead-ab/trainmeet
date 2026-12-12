@@ -12211,6 +12211,12 @@ export interface components {
              * @default null
              */
             weekday: components["schemas"]["trainmeet.drift-1.now.Weekday"] | null;
+            /**
+             * Session
+             * @description FastClocks passnummer. Det visas, men byter aldrig trafikdag.
+             * @default null
+             */
+            session: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -16540,6 +16546,12 @@ export interface components {
              * @default null
              */
             weekday: components["schemas"]["trainmeet.screen-1.picture.Weekday"] | null;
+            /**
+             * Session
+             * @description FastClocks passnummer. Det visas, men byter aldrig trafikdag.
+             * @default null
+             */
+            session: number | null;
         } & {
             [key: string]: unknown;
         };

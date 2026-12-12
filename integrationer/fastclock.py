@@ -65,6 +65,7 @@ class Sample:
     minute_precision: bool
     explicit_zero_seconds: bool
     weekday: str
+    session: int | None
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,7 @@ class Status:
     completed: bool
     stopped_reason: str | None
     weekday: str
+    session: int | None
     precision: Literal["minute", "second"]
 
     @property
@@ -232,6 +234,8 @@ def parse(data: object) -> Sample:
     elif not running and not completed:
         reason = provider_text(data.get("stoppingReason"))
     weekday = data.get("weekday")
+    day = WEEKDAYS.get(weekday.strip().casefold(), "") if isinstance(weekday, str) else ""
+    session = data.get("session")
     return Sample(
         seconds=parts[0] * 3600 + parts[1] * 60 + (parts[2] if len(parts) > 2 else 0),
         speed=float(speed),
@@ -241,7 +245,8 @@ def parse(data: object) -> Sample:
         completed=completed,
         minute_precision=len(parts) == 2,
         explicit_zero_seconds=len(parts) == 3 and parts[2] == 0,
-        weekday=WEEKDAYS.get(weekday.strip().casefold(), "") if isinstance(weekday, str) else "",
+        weekday=day,
+        session=session if not day and type(session) is int and session > 0 else None,
     )
 
 
@@ -336,7 +341,15 @@ class ExternalClock:
 
     def _accept(self, sample: Sample) -> None:
         now = self.now()
+        # A new pass or a gap breaks interpolation, even at the same displayed minute.
         previous = self.sample
+        if (
+            self.error
+            or self._stale(now)
+            or (previous and previous.weekday != sample.weekday)
+            or (previous and previous.session != sample.session)
+        ):
+            previous = None
         same_pace = (
             previous is not None
             and sample.running
@@ -376,7 +389,6 @@ class ExternalClock:
                 message=sample.message,
                 completed=sample.completed,
                 stopped_reason=sample.stopped_reason,
-                weekday=sample.weekday,
             )
         else:
             if (
@@ -428,12 +440,15 @@ class ExternalClock:
         finally:
             self.io_lock.release()
 
+    def _stale(self, now: float) -> bool:
+        return now - self.last_seen > max(6, self.settings.poll_interval * 3)
+
     def status(self) -> Status | None:
         with self.lock:
             if self.settings.source != "fastclock":
                 return None
             sample = self.sample
-            stale = self.now() - self.last_seen > max(6, self.settings.poll_interval * 3)
+            stale = self._stale(self.now())
             available = sample is not None and not self.error and not stale
             seconds: float | None = None
             if sample is not None:
@@ -455,7 +470,8 @@ class ExternalClock:
                     if available
                     else self.error or WAITING
                 ),
-                weekday=sample.weekday if sample is not None else "",
+                weekday=sample.weekday if available and sample is not None else "",
+                session=sample.session if available and sample is not None else None,
                 precision="minute" if sample is not None and sample.minute_precision else "second",
             )
 
