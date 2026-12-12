@@ -212,6 +212,21 @@ jobs:
           path: ${{ runner.temp }}/paminnelser
           if-no-files-found: ignore
 
+      - name: Förare vid träffbyte och samtidig tilldelning
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_BILDER: ${{ runner.temp }}/forare
+        run: node apps/trafikledning/e2e/forare.mjs
+
+      - name: Bilder av Förare
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: forare
+          path: ${{ runner.temp }}/forare
+          if-no-files-found: ignore
+
       - name: Två hubbar ur bilden, Pi:n följer molnet (Synk, ärende 73)
         run: |
           # Molnet och en Pi på ett eget nät: Pi:n ringer ut till http://moln:8080, som på testmiljöns

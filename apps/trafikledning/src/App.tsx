@@ -282,7 +282,7 @@ export function App() {
   return (
     <>
       <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} />
-      <main id="innehall" className={MAIN[page] ?? "drift"}>
+      <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
         {(page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in)) && (
           <DeltagarePage
