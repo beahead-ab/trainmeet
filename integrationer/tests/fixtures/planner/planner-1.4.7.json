@@ -1,0 +1,2177 @@
+{
+  "$id": "1",
+  "Id": 1,
+  "Name": "Provbanan",
+  "TimetableId": 0,
+  "Timetable": {
+    "$id": "2",
+    "LayoutId": 0,
+    "Layout": {
+      "$id": "3",
+      "Id": 1,
+      "Name": "Provbanan",
+      "Settings": {
+        "$id": "4",
+        "Identity": {
+          "$id": "5",
+          "Theme": 1,
+          "ScaleId": 3,
+          "DefaultCountryId": 1
+        },
+        "General": {
+          "$id": "6",
+          "UseDays": true,
+          "StartDay": 1,
+          "MaxSessions": 2,
+          "ValidFrom": "2027-03-12",
+          "ValidTo": "2027-03-14",
+          "StartTime": "06:00:00",
+          "EndTime": "20:00:00",
+          "RunsOverMidnight": true,
+          "FirstSessionStartTime": "05:00:00",
+          "BreakTime": null,
+          "AllowPlanTimeExtend": false,
+          "ExpectedLocoDrivers": 0,
+          "UsePassengerTickets": false,
+          "TrainsPerTicket": 4,
+          "UseObjectLanguageInReports": false,
+          "ReportFontFamily": ""
+        },
+        "GraphicTimetable": {
+          "$id": "7",
+          "Orientation": 0,
+          "ShowArrivalMinutes": false,
+          "ShowDepartureMinutes": true,
+          "MinuteSpacing": 2,
+          "KilometerSpacing": 3,
+          "StationSpacing": 100,
+          "TrackSpacing": 8,
+          "ShowTrainCategory": false,
+          "ShowCompany": false,
+          "HideSessionsOrDays": false,
+          "TrainLabelFontSize": 8,
+          "PrintHourSpacingMm": 18,
+          "PrintKilometerSpacingMm": 1,
+          "PrintStationSpacingMm": 20,
+          "PrintTrackSpacingMm": 2,
+          "PrintMonochrome": false
+        },
+        "TimeAndSpeed": {
+          "$id": "8",
+          "FastClockSpeed": 4,
+          "Slow": {
+            "$id": "9",
+            "ScaleSpeedKmh": 60,
+            "RealSpeedMetersPerSecond": 0.15
+          },
+          "Normal": {
+            "$id": "10",
+            "ScaleSpeedKmh": 100,
+            "RealSpeedMetersPerSecond": 0.25
+          },
+          "High": {
+            "$id": "11",
+            "ScaleSpeedKmh": 200,
+            "RealSpeedMetersPerSecond": 0.35
+          },
+          "StationTimings": {
+            "$id": "12",
+            "MinimumStopMinutes": 3,
+            "LocoRunaroundRealMinutes": 5,
+            "TrainClearanceRealMinutes": 1
+          },
+          "DistanceFactor": 1
+        },
+        "Validation": {
+          "$id": "13",
+          "ValidateStationCalls": true,
+          "ValidateStationTracks": true,
+          "ValidateStretches": true,
+          "TreatDoubleTrackAsTwoSingleTracks": false,
+          "ValidateTrainSpeed": true,
+          "ValidateRouteContinuity": true,
+          "ValidateTrainNumbers": true,
+          "ValidatePassengerExchange": true,
+          "ValidateStopPatterns": true,
+          "ValidateScheduledTracks": true,
+          "ValidateRequiredStopTimes": true,
+          "ValidateSchedules": true,
+          "ValidateLocomotiveCoverage": true,
+          "ValidateDriverDuties": true,
+          "MinTrainSpeedMetersPerClockMinute": 0.3,
+          "MaxTrainSpeedMetersPerClockMinute": 10,
+          "MinMinutesBetweenTrackUsage": 0,
+          "ExtendTrackOccupancyByVehicleStay": false
+        },
+        "Integration": {
+          "$id": "14",
+          "ModuleRegistryApiUrl": "https://moduleregistry.azurewebsites.net",
+          "ModuleRegistryApiKey": null
+        }
+      },
+      "Countries": {
+        "$id": "15",
+        "$values": [
+          1
+        ]
+      },
+      "Companies": {
+        "$id": "16",
+        "$values": [
+          {
+            "$id": "17",
+            "Id": 1,
+            "Name": "Nordbanans Trafik",
+            "Signature": "NTA",
+            "CountryId": 1,
+            "Logo": null,
+            "LayoutId": 0,
+            "Layout": null
+          },
+          {
+            "$id": "18",
+            "Id": 2,
+            "Name": "Godsbolaget",
+            "Signature": "GB",
+            "CountryId": 1,
+            "Logo": null,
+            "LayoutId": 0,
+            "Layout": null
+          }
+        ]
+      },
+      "Regions": {
+        "$id": "19",
+        "$values": []
+      },
+      "OperationLocations": {
+        "$id": "20",
+        "$values": [
+          {
+            "$id": "21",
+            "$type": "Station",
+            "IsShadow": true,
+            "IsManned": true,
+            "StaffPosts": {
+              "$id": "22",
+              "$values": []
+            },
+            "ShiftCount": 1,
+            "HasTurntable": false,
+            "StartLabels": 0,
+            "SplitDispatchByDirection": false,
+            "IsPassengerInterchange": false,
+            "HasPassengerExchange": true,
+            "HasCargoExchange": true,
+            "LayoutId": 0,
+            "Layout": null,
+            "Id": 1,
+            "Name": "Skuggan",
+            "Signature": "Skg",
+            "CountryId": 1,
+            "Owner": null,
+            "PhoneNumber": null,
+            "Instructions": "",
+            "IsSignal": false,
+            "HideMeets": false,
+            "HidePassings": false,
+            "IsChangingTrainDirectionPossible": false,
+            "CargoServedFrom": null,
+            "ControlledBy": null,
+            "LockKey": null,
+            "Tracks": {
+              "$id": "23",
+              "$values": [
+                {
+                  "$id": "24",
+                  "Id": 1,
+                  "Number": "11",
+                  "DisplayOrder": 1,
+                  "IsScheduled": true,
+                  "IsMain": true,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "25",
+                  "Id": 2,
+                  "Number": "12",
+                  "DisplayOrder": 2,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "26",
+                  "Id": 3,
+                  "Number": "13",
+                  "DisplayOrder": 3,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                }
+              ]
+            },
+            "Timings": {
+              "$id": "27",
+              "MinimumStopMinutes": null,
+              "LocoRunaroundRealMinutes": null,
+              "TrainClearanceRealMinutes": null
+            }
+          },
+          {
+            "$id": "28",
+            "$type": "Station",
+            "IsShadow": false,
+            "IsManned": true,
+            "StaffPosts": {
+              "$id": "29",
+              "$values": []
+            },
+            "ShiftCount": 1,
+            "HasTurntable": false,
+            "StartLabels": 0,
+            "SplitDispatchByDirection": false,
+            "IsPassengerInterchange": false,
+            "HasPassengerExchange": true,
+            "HasCargoExchange": true,
+            "LayoutId": 0,
+            "Layout": null,
+            "Id": 2,
+            "Name": "Norrby",
+            "Signature": "Nby",
+            "CountryId": 1,
+            "Owner": "Prov\u00E4gare Norrby",
+            "PhoneNumber": 201,
+            "Instructions": "[se]\nRing t\u00E5gklareraren f\u00F6re avg\u00E5ng.\n[da]\nRing f\u00F8r afgang.",
+            "IsSignal": false,
+            "HideMeets": false,
+            "HidePassings": false,
+            "IsChangingTrainDirectionPossible": false,
+            "CargoServedFrom": null,
+            "ControlledBy": null,
+            "LockKey": null,
+            "Tracks": {
+              "$id": "30",
+              "$values": [
+                {
+                  "$id": "31",
+                  "Id": 4,
+                  "Number": "1",
+                  "DisplayOrder": 1,
+                  "IsScheduled": true,
+                  "IsMain": true,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "32",
+                  "Id": 5,
+                  "Number": "2",
+                  "DisplayOrder": 2,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "33",
+                  "Id": 6,
+                  "Number": "3",
+                  "DisplayOrder": 3,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "34",
+                  "Id": 7,
+                  "Number": "4",
+                  "DisplayOrder": 4,
+                  "IsScheduled": false,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                }
+              ]
+            },
+            "Timings": {
+              "$id": "35",
+              "MinimumStopMinutes": null,
+              "LocoRunaroundRealMinutes": null,
+              "TrainClearanceRealMinutes": null
+            }
+          },
+          {
+            "$id": "36",
+            "$type": "Station",
+            "IsShadow": false,
+            "IsManned": false,
+            "StaffPosts": {
+              "$id": "37",
+              "$values": []
+            },
+            "ShiftCount": 1,
+            "HasTurntable": false,
+            "StartLabels": 0,
+            "SplitDispatchByDirection": false,
+            "IsPassengerInterchange": false,
+            "HasPassengerExchange": true,
+            "HasCargoExchange": true,
+            "LayoutId": 0,
+            "Layout": null,
+            "Id": 3,
+            "Name": "Mellan\u00E5",
+            "Signature": "Ml\u00E5",
+            "CountryId": 1,
+            "Owner": null,
+            "PhoneNumber": null,
+            "Instructions": "",
+            "IsSignal": false,
+            "HideMeets": false,
+            "HidePassings": false,
+            "IsChangingTrainDirectionPossible": false,
+            "CargoServedFrom": null,
+            "ControlledBy": {
+              "$ref": "28"
+            },
+            "LockKey": null,
+            "Tracks": {
+              "$id": "38",
+              "$values": [
+                {
+                  "$id": "39",
+                  "Id": 8,
+                  "Number": "1",
+                  "DisplayOrder": 1,
+                  "IsScheduled": true,
+                  "IsMain": true,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "40",
+                  "Id": 9,
+                  "Number": "2",
+                  "DisplayOrder": 2,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                }
+              ]
+            },
+            "Timings": {
+              "$id": "41",
+              "MinimumStopMinutes": null,
+              "LocoRunaroundRealMinutes": null,
+              "TrainClearanceRealMinutes": null
+            }
+          },
+          {
+            "$id": "42",
+            "$type": "Other",
+            "IsChangingTrainDirectionPossible": false,
+            "HasCargoExchange": false,
+            "HidePassings": false,
+            "LayoutId": 0,
+            "Layout": null,
+            "Id": 4,
+            "Name": "Ekhult",
+            "Signature": "Ekh",
+            "CountryId": 1,
+            "Owner": null,
+            "PhoneNumber": null,
+            "Instructions": "",
+            "IsSignal": false,
+            "HideMeets": false,
+            "HasPassengerExchange": true,
+            "CargoServedFrom": null,
+            "ControlledBy": null,
+            "LockKey": null,
+            "Tracks": {
+              "$id": "43",
+              "$values": [
+                {
+                  "$id": "44",
+                  "Id": 10,
+                  "Number": "1",
+                  "DisplayOrder": 1,
+                  "IsScheduled": true,
+                  "IsMain": true,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                }
+              ]
+            },
+            "Timings": {
+              "$id": "45",
+              "MinimumStopMinutes": null,
+              "LocoRunaroundRealMinutes": null,
+              "TrainClearanceRealMinutes": null
+            }
+          },
+          {
+            "$id": "46",
+            "$type": "Station",
+            "IsShadow": false,
+            "IsManned": true,
+            "StaffPosts": {
+              "$id": "47",
+              "$values": []
+            },
+            "ShiftCount": 1,
+            "HasTurntable": false,
+            "StartLabels": 0,
+            "SplitDispatchByDirection": false,
+            "IsPassengerInterchange": false,
+            "HasPassengerExchange": true,
+            "HasCargoExchange": true,
+            "LayoutId": 0,
+            "Layout": null,
+            "Id": 5,
+            "Name": "S\u00F6rvik",
+            "Signature": "Svk",
+            "CountryId": 1,
+            "Owner": null,
+            "PhoneNumber": 202,
+            "Instructions": "",
+            "IsSignal": false,
+            "HideMeets": false,
+            "HidePassings": false,
+            "IsChangingTrainDirectionPossible": false,
+            "CargoServedFrom": null,
+            "ControlledBy": null,
+            "LockKey": null,
+            "Tracks": {
+              "$id": "48",
+              "$values": [
+                {
+                  "$id": "49",
+                  "Id": 11,
+                  "Number": "1",
+                  "DisplayOrder": 1,
+                  "IsScheduled": true,
+                  "IsMain": true,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "50",
+                  "Id": 12,
+                  "Number": "2",
+                  "DisplayOrder": 2,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "51",
+                  "Id": 13,
+                  "Number": "3",
+                  "DisplayOrder": 3,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 1,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                }
+              ]
+            },
+            "Timings": {
+              "$id": "52",
+              "MinimumStopMinutes": null,
+              "LocoRunaroundRealMinutes": null,
+              "TrainClearanceRealMinutes": null
+            }
+          },
+          {
+            "$id": "53",
+            "$type": "IndustrialArea",
+            "IsChangingTrainDirectionPossible": false,
+            "HasPassengerExchange": false,
+            "HasCargoExchange": true,
+            "LayoutId": 0,
+            "Layout": null,
+            "Id": 6,
+            "Name": "Fabriken",
+            "Signature": "Fab",
+            "CountryId": 1,
+            "Owner": null,
+            "PhoneNumber": null,
+            "Instructions": "",
+            "IsSignal": false,
+            "HideMeets": false,
+            "HidePassings": false,
+            "CargoServedFrom": {
+              "$ref": "46"
+            },
+            "ControlledBy": null,
+            "LockKey": null,
+            "Tracks": {
+              "$id": "54",
+              "$values": [
+                {
+                  "$id": "55",
+                  "Id": 14,
+                  "Number": "A",
+                  "DisplayOrder": 1,
+                  "IsScheduled": true,
+                  "IsMain": true,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 0,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                },
+                {
+                  "$id": "56",
+                  "Id": 15,
+                  "Number": "B",
+                  "DisplayOrder": 2,
+                  "IsScheduled": true,
+                  "IsMain": false,
+                  "Length": 0,
+                  "IsStub": false,
+                  "PlatformLength": 0,
+                  "IsLockable": false,
+                  "Usage": "",
+                  "PreviousLocationId": null,
+                  "NextLocationId": null,
+                  "AppliesInBothDirections": false,
+                  "StationId": 0,
+                  "Station": null
+                }
+              ]
+            },
+            "Timings": {
+              "$id": "57",
+              "MinimumStopMinutes": null,
+              "LocoRunaroundRealMinutes": null,
+              "TrainClearanceRealMinutes": null
+            }
+          }
+        ]
+      },
+      "TrackStretches": {
+        "$id": "58",
+        "$values": [
+          {
+            "$id": "59",
+            "Id": 1,
+            "StartId": 1,
+            "Start": {
+              "$ref": "21"
+            },
+            "EndId": 2,
+            "End": {
+              "$ref": "28"
+            },
+            "Distance": 4,
+            "TracksCount": 2,
+            "Speed": 80,
+            "Time": 0,
+            "IsElectrified": true,
+            "LayoutId": 0,
+            "Layout": null
+          },
+          {
+            "$id": "60",
+            "Id": 2,
+            "StartId": 2,
+            "Start": {
+              "$ref": "28"
+            },
+            "EndId": 3,
+            "End": {
+              "$ref": "36"
+            },
+            "Distance": 6.5,
+            "TracksCount": 1,
+            "Speed": 80,
+            "Time": 0,
+            "IsElectrified": true,
+            "LayoutId": 0,
+            "Layout": null
+          },
+          {
+            "$id": "61",
+            "Id": 3,
+            "StartId": 3,
+            "Start": {
+              "$ref": "36"
+            },
+            "EndId": 4,
+            "End": {
+              "$ref": "42"
+            },
+            "Distance": 3,
+            "TracksCount": 1,
+            "Speed": 80,
+            "Time": 0,
+            "IsElectrified": true,
+            "LayoutId": 0,
+            "Layout": null
+          },
+          {
+            "$id": "62",
+            "Id": 4,
+            "StartId": 4,
+            "Start": {
+              "$ref": "42"
+            },
+            "EndId": 5,
+            "End": {
+              "$ref": "46"
+            },
+            "Distance": 3.5,
+            "TracksCount": 1,
+            "Speed": 80,
+            "Time": 0,
+            "IsElectrified": true,
+            "LayoutId": 0,
+            "Layout": null
+          },
+          {
+            "$id": "63",
+            "Id": 5,
+            "StartId": 5,
+            "Start": {
+              "$ref": "46"
+            },
+            "EndId": 6,
+            "End": {
+              "$ref": "53"
+            },
+            "Distance": 0.8,
+            "TracksCount": 1,
+            "Speed": 80,
+            "Time": 0,
+            "IsElectrified": true,
+            "LayoutId": 0,
+            "Layout": null
+          }
+        ]
+      },
+      "TimetableStretches": {
+        "$id": "64",
+        "$values": [
+          {
+            "$id": "65",
+            "Id": 1,
+            "Number": "1",
+            "Description": "Nordbanan",
+            "Color": "#1f6fb2",
+            "Stretches": {
+              "$id": "66",
+              "$values": [
+                {
+                  "$ref": "59"
+                },
+                {
+                  "$ref": "60"
+                },
+                {
+                  "$ref": "61"
+                },
+                {
+                  "$ref": "62"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "DispatchStretches": {
+        "$id": "67",
+        "$values": [
+          {
+            "$id": "68",
+            "Id": 1,
+            "From": {
+              "$ref": "21"
+            },
+            "To": {
+              "$ref": "28"
+            },
+            "Stretches": {
+              "$id": "69",
+              "$values": [
+                {
+                  "$ref": "59"
+                }
+              ]
+            }
+          },
+          {
+            "$id": "70",
+            "Id": 2,
+            "From": {
+              "$ref": "28"
+            },
+            "To": {
+              "$ref": "36"
+            },
+            "Stretches": {
+              "$id": "71",
+              "$values": [
+                {
+                  "$ref": "60"
+                }
+              ]
+            }
+          },
+          {
+            "$id": "72",
+            "Id": 3,
+            "From": {
+              "$ref": "36"
+            },
+            "To": {
+              "$ref": "46"
+            },
+            "Stretches": {
+              "$id": "73",
+              "$values": [
+                {
+                  "$ref": "61"
+                },
+                {
+                  "$ref": "62"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "TopologyPositions": {
+        "$id": "74",
+        "$values": [
+          {
+            "$id": "75",
+            "LocationId": 2,
+            "X": 100,
+            "Y": 40
+          },
+          {
+            "$id": "76",
+            "LocationId": 5,
+            "X": 300,
+            "Y": 40
+          }
+        ]
+      }
+    },
+    "Id": 1,
+    "Name": "Provbanan",
+    "TrainCategories": {
+      "$id": "77",
+      "$values": [
+        {
+          "$id": "78",
+          "Id": 1,
+          "Prefix": "Rt",
+          "Suffix": "",
+          "Content": 1,
+          "IsShunting": false,
+          "Name": "Regionalt\u00E5g",
+          "Color": "#1f6fb2",
+          "DefaultSpeed": 100,
+          "StartNumber": 1,
+          "DefaultPreparationMinutes": 10,
+          "DefaultFinishingMinutes": 10,
+          "ExcludeFromAutomaticScheduling": false,
+          "StartLabels": 0,
+          "CompanyId": 1
+        },
+        {
+          "$id": "79",
+          "Id": 2,
+          "Prefix": "Gt",
+          "Suffix": "",
+          "Content": 2,
+          "IsShunting": false,
+          "Name": "Godst\u00E5g",
+          "Color": "#8a5a00",
+          "DefaultSpeed": 100,
+          "StartNumber": 1,
+          "DefaultPreparationMinutes": 10,
+          "DefaultFinishingMinutes": 10,
+          "ExcludeFromAutomaticScheduling": false,
+          "StartLabels": 0,
+          "CompanyId": 2
+        },
+        {
+          "$id": "80",
+          "Id": 3,
+          "Prefix": "Vxl",
+          "Suffix": "",
+          "Content": 2,
+          "IsShunting": true,
+          "Name": "V\u00E4xling",
+          "Color": "#000000",
+          "DefaultSpeed": 100,
+          "StartNumber": 1,
+          "DefaultPreparationMinutes": 10,
+          "DefaultFinishingMinutes": 10,
+          "ExcludeFromAutomaticScheduling": false,
+          "StartLabels": 0,
+          "CompanyId": 2
+        }
+      ]
+    },
+    "Trains": {
+      "$id": "81",
+      "$values": [
+        {
+          "$id": "82",
+          "Id": 1,
+          "Number": 101,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 1,
+          "CategoryId": 1,
+          "MaxSpeed": null,
+          "Sessions": 16383,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "83",
+            "$values": [
+              {
+                "$id": "84",
+                "Id": 1,
+                "TrackId": 1,
+                "Track": {
+                  "$ref": "24"
+                },
+                "TrainId": 1,
+                "Train": {
+                  "$ref": "82"
+                },
+                "Sequence": 1,
+                "Arrival": "05:05:00",
+                "Departure": "05:10:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "85",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "86",
+                "Id": 2,
+                "TrackId": 4,
+                "Track": {
+                  "$ref": "31"
+                },
+                "TrainId": 1,
+                "Train": {
+                  "$ref": "82"
+                },
+                "Sequence": 2,
+                "Arrival": "05:18:00",
+                "Departure": "05:20:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "87",
+                  "$values": [
+                    {
+                      "$id": "88",
+                      "$type": "TextCallNote",
+                      "Texts": {
+                        "$id": "89",
+                        "$values": [
+                          {
+                            "$id": "90",
+                            "Text": "M\u00F6te med 102 i Norrby.",
+                            "LanguageCode": "sv"
+                          }
+                        ]
+                      },
+                      "Id": 1,
+                      "DisplayOrder": 1000,
+                      "IsDriverNote": true,
+                      "IsStationNote": true,
+                      "IsShuntingNote": false,
+                      "IsForArrival": false,
+                      "IsForDeparture": false,
+                      "StationCallId": 2,
+                      "StationCall": null
+                    }
+                  ]
+                }
+              },
+              {
+                "$id": "91",
+                "Id": 3,
+                "TrackId": 8,
+                "Track": {
+                  "$ref": "39"
+                },
+                "TrainId": 1,
+                "Train": {
+                  "$ref": "82"
+                },
+                "Sequence": 3,
+                "Arrival": "05:28:00",
+                "Departure": "05:28:00",
+                "IsArrival": false,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "92",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "93",
+                "Id": 4,
+                "TrackId": 10,
+                "Track": {
+                  "$ref": "44"
+                },
+                "TrainId": 1,
+                "Train": {
+                  "$ref": "82"
+                },
+                "Sequence": 4,
+                "Arrival": "05:33:00",
+                "Departure": "05:34:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "94",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "95",
+                "Id": 5,
+                "TrackId": 11,
+                "Track": {
+                  "$ref": "49"
+                },
+                "TrainId": 1,
+                "Train": {
+                  "$ref": "82"
+                },
+                "Sequence": 5,
+                "Arrival": "05:40:00",
+                "Departure": "05:45:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "96",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "97",
+            "$values": []
+          }
+        },
+        {
+          "$id": "98",
+          "Id": 2,
+          "Number": 102,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 1,
+          "CategoryId": 1,
+          "MaxSpeed": null,
+          "Sessions": 3999,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "99",
+            "$values": [
+              {
+                "$id": "100",
+                "Id": 6,
+                "TrackId": 12,
+                "Track": {
+                  "$ref": "50"
+                },
+                "TrainId": 2,
+                "Train": {
+                  "$ref": "98"
+                },
+                "Sequence": 1,
+                "Arrival": "05:50:00",
+                "Departure": "05:55:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "101",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "102",
+                "Id": 7,
+                "TrackId": 10,
+                "Track": {
+                  "$ref": "44"
+                },
+                "TrainId": 2,
+                "Train": {
+                  "$ref": "98"
+                },
+                "Sequence": 2,
+                "Arrival": "06:01:00",
+                "Departure": "06:02:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "103",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "104",
+                "Id": 8,
+                "TrackId": 9,
+                "Track": {
+                  "$ref": "40"
+                },
+                "TrainId": 2,
+                "Train": {
+                  "$ref": "98"
+                },
+                "Sequence": 3,
+                "Arrival": "06:08:00",
+                "Departure": "06:10:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "105",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "106",
+                "Id": 9,
+                "TrackId": 5,
+                "Track": {
+                  "$ref": "32"
+                },
+                "TrainId": 2,
+                "Train": {
+                  "$ref": "98"
+                },
+                "Sequence": 4,
+                "Arrival": "06:18:00",
+                "Departure": "06:20:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "107",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "108",
+                "Id": 10,
+                "TrackId": 2,
+                "Track": {
+                  "$ref": "25"
+                },
+                "TrainId": 2,
+                "Train": {
+                  "$ref": "98"
+                },
+                "Sequence": 5,
+                "Arrival": "06:28:00",
+                "Departure": "06:30:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "109",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "110",
+            "$values": []
+          }
+        },
+        {
+          "$id": "111",
+          "Id": 3,
+          "Number": 301,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 1,
+          "CategoryId": 1,
+          "MaxSpeed": null,
+          "Sessions": 12384,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "112",
+            "$values": [
+              {
+                "$id": "113",
+                "Id": 11,
+                "TrackId": 4,
+                "Track": {
+                  "$ref": "31"
+                },
+                "TrainId": 3,
+                "Train": {
+                  "$ref": "111"
+                },
+                "Sequence": 1,
+                "Arrival": "10:00:00",
+                "Departure": "10:05:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "114",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "115",
+                "Id": 12,
+                "TrackId": 8,
+                "Track": {
+                  "$ref": "39"
+                },
+                "TrainId": 3,
+                "Train": {
+                  "$ref": "111"
+                },
+                "Sequence": 2,
+                "Arrival": "10:13:00",
+                "Departure": "10:15:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "116",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "117",
+                "Id": 13,
+                "TrackId": 11,
+                "Track": {
+                  "$ref": "49"
+                },
+                "TrainId": 3,
+                "Train": {
+                  "$ref": "111"
+                },
+                "Sequence": 3,
+                "Arrival": "10:27:00",
+                "Departure": "10:30:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "118",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "119",
+            "$values": []
+          }
+        },
+        {
+          "$id": "120",
+          "Id": 4,
+          "Number": 301,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 2,
+          "CategoryId": 2,
+          "MaxSpeed": null,
+          "Sessions": 16383,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "121",
+            "$values": [
+              {
+                "$id": "122",
+                "Id": 14,
+                "TrackId": 13,
+                "Track": {
+                  "$ref": "51"
+                },
+                "TrainId": 4,
+                "Train": {
+                  "$ref": "120"
+                },
+                "Sequence": 1,
+                "Arrival": "11:00:00",
+                "Departure": "11:10:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "123",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "124",
+                "Id": 15,
+                "TrackId": 9,
+                "Track": {
+                  "$ref": "40"
+                },
+                "TrainId": 4,
+                "Train": {
+                  "$ref": "120"
+                },
+                "Sequence": 2,
+                "Arrival": "11:25:00",
+                "Departure": "11:27:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "125",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "126",
+                "Id": 16,
+                "TrackId": 6,
+                "Track": {
+                  "$ref": "33"
+                },
+                "TrainId": 4,
+                "Train": {
+                  "$ref": "120"
+                },
+                "Sequence": 3,
+                "Arrival": "11:40:00",
+                "Departure": "11:45:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "127",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "128",
+            "$values": []
+          }
+        },
+        {
+          "$id": "129",
+          "Id": 5,
+          "Number": 201,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 2,
+          "CategoryId": 2,
+          "MaxSpeed": null,
+          "Sessions": 2709,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "130",
+            "$values": [
+              {
+                "$id": "131",
+                "Id": 17,
+                "TrackId": 6,
+                "Track": {
+                  "$ref": "33"
+                },
+                "TrainId": 5,
+                "Train": {
+                  "$ref": "129"
+                },
+                "Sequence": 1,
+                "Arrival": "23:30:00",
+                "Departure": "23:40:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "132",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "133",
+                "Id": 18,
+                "TrackId": 9,
+                "Track": {
+                  "$ref": "40"
+                },
+                "TrainId": 5,
+                "Train": {
+                  "$ref": "129"
+                },
+                "Sequence": 2,
+                "Arrival": "23:55:00",
+                "Departure": "1.00:02:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "134",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "135",
+                "Id": 19,
+                "TrackId": 10,
+                "Track": {
+                  "$ref": "44"
+                },
+                "TrainId": 5,
+                "Train": {
+                  "$ref": "129"
+                },
+                "Sequence": 3,
+                "Arrival": "1.00:08:00",
+                "Departure": "1.00:08:00",
+                "IsArrival": false,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "136",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "137",
+                "Id": 20,
+                "TrackId": 13,
+                "Track": {
+                  "$ref": "51"
+                },
+                "TrainId": 5,
+                "Train": {
+                  "$ref": "129"
+                },
+                "Sequence": 4,
+                "Arrival": "1.00:20:00",
+                "Departure": "1.00:30:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "138",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "139",
+            "$values": []
+          }
+        },
+        {
+          "$id": "140",
+          "Id": 6,
+          "Number": 202,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 2,
+          "CategoryId": 2,
+          "MaxSpeed": null,
+          "Sessions": 2709,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "141",
+            "$values": [
+              {
+                "$id": "142",
+                "Id": 21,
+                "TrackId": 13,
+                "Track": {
+                  "$ref": "51"
+                },
+                "TrainId": 6,
+                "Train": {
+                  "$ref": "140"
+                },
+                "Sequence": 1,
+                "Arrival": "00:50:00",
+                "Departure": "01:00:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "143",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "144",
+                "Id": 22,
+                "TrackId": 8,
+                "Track": {
+                  "$ref": "39"
+                },
+                "TrainId": 6,
+                "Train": {
+                  "$ref": "140"
+                },
+                "Sequence": 2,
+                "Arrival": "01:15:00",
+                "Departure": "01:18:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "145",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "146",
+                "Id": 23,
+                "TrackId": 6,
+                "Track": {
+                  "$ref": "33"
+                },
+                "TrainId": 6,
+                "Train": {
+                  "$ref": "140"
+                },
+                "Sequence": 3,
+                "Arrival": "01:35:00",
+                "Departure": "01:40:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "147",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "148",
+            "$values": []
+          }
+        },
+        {
+          "$id": "149",
+          "Id": 7,
+          "Number": 901,
+          "ExternalId": "",
+          "Remark": null,
+          "Length": {
+            "Axles": null,
+            "Wagons": null,
+            "Meters": null
+          },
+          "CompanyId": 2,
+          "CategoryId": 3,
+          "MaxSpeed": null,
+          "Sessions": 3999,
+          "TimetableId": 0,
+          "Timetable": null,
+          "ShowContinuesAs": false,
+          "IsReversible": false,
+          "Calls": {
+            "$id": "150",
+            "$values": [
+              {
+                "$id": "151",
+                "Id": 24,
+                "TrackId": 13,
+                "Track": {
+                  "$ref": "51"
+                },
+                "TrainId": 7,
+                "Train": {
+                  "$ref": "149"
+                },
+                "Sequence": 1,
+                "Arrival": "07:00:00",
+                "Departure": "07:05:00",
+                "IsArrival": false,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "152",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "153",
+                "Id": 25,
+                "TrackId": 14,
+                "Track": {
+                  "$ref": "55"
+                },
+                "TrainId": 7,
+                "Train": {
+                  "$ref": "149"
+                },
+                "Sequence": 2,
+                "Arrival": "07:15:00",
+                "Departure": "07:40:00",
+                "IsArrival": true,
+                "IsDeparture": true,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "154",
+                  "$values": []
+                }
+              },
+              {
+                "$id": "155",
+                "Id": 26,
+                "TrackId": 13,
+                "Track": {
+                  "$ref": "51"
+                },
+                "TrainId": 7,
+                "Train": {
+                  "$ref": "149"
+                },
+                "Sequence": 3,
+                "Arrival": "07:50:00",
+                "Departure": "07:55:00",
+                "IsArrival": true,
+                "IsDeparture": false,
+                "TurnLoco": false,
+                "Runaround": 0,
+                "PushWagons": false,
+                "Notes": {
+                  "$id": "156",
+                  "$values": []
+                }
+              }
+            ]
+          },
+          "CargoFlows": {
+            "$id": "157",
+            "$values": []
+          }
+        }
+      ]
+    },
+    "Sessions": {
+      "$id": "158",
+      "$values": []
+    },
+    "CargoFlowOptions": {
+      "$id": "159",
+      "$values": []
+    }
+  },
+  "GeneralInstructions": "[se]\nK\u00F6r f\u00F6rsiktigt i Ekhult.\n[/se]",
+  "Program": "Fredag 18:00: banan \u00F6ppnar.",
+  "ScheduledObjects": {
+    "$id": "160",
+    "$values": [
+      {
+        "$id": "161",
+        "Id": 1,
+        "Number": 1,
+        "ExternalId": null,
+        "NumberOfUnits": 1,
+        "Length": 0,
+        "Remark": "L\u00E5nas av Provperson Tv\u00E5",
+        "WagonSetKind": 0,
+        "PrintWagonsetCard": false,
+        "ObjectType": 2,
+        "TractionType": 4,
+        "IsReversibleTrain": false,
+        "StationedAtId": null,
+        "Class": "X11",
+        "IsDoubleDirected": false,
+        "CompanyId": 1,
+        "PlanId": 0,
+        "Plan": null,
+        "ScheduleAssignments": {
+          "$id": "162",
+          "$values": [
+            {
+              "$id": "163",
+              "Id": 1,
+              "Number": 0,
+              "Sessions": 16383,
+              "Role": 0,
+              "ScheduledObjectId": 1,
+              "ScheduledObject": null,
+              "ScheduleId": 1,
+              "Schedule": {
+                "$id": "164",
+                "Id": 1,
+                "Number": 1,
+                "PlanId": 0,
+                "Plan": null,
+                "Parts": {
+                  "$id": "165",
+                  "$values": [
+                    {
+                      "$id": "166",
+                      "ScheduleId": 1,
+                      "Schedule": {
+                        "$ref": "164"
+                      },
+                      "TractionOptions": null,
+                      "WagonSetOptions": null,
+                      "CargoOnlyOptions": null,
+                      "FromTrack": null,
+                      "ToTrack": null,
+                      "Id": 0,
+                      "ExternalKey": null,
+                      "FromId": 1,
+                      "From": {
+                        "$ref": "84"
+                      },
+                      "ToId": 5,
+                      "To": {
+                        "$ref": "95"
+                      }
+                    },
+                    {
+                      "$id": "167",
+                      "ScheduleId": 1,
+                      "Schedule": {
+                        "$ref": "164"
+                      },
+                      "TractionOptions": null,
+                      "WagonSetOptions": null,
+                      "CargoOnlyOptions": null,
+                      "FromTrack": null,
+                      "ToTrack": null,
+                      "Id": 0,
+                      "ExternalKey": null,
+                      "FromId": 6,
+                      "From": {
+                        "$ref": "100"
+                      },
+                      "ToId": 10,
+                      "To": {
+                        "$ref": "108"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Units": {
+          "$id": "168",
+          "$values": []
+        }
+      },
+      {
+        "$id": "169",
+        "Id": 2,
+        "Number": 2,
+        "ExternalId": null,
+        "NumberOfUnits": 1,
+        "Length": 0,
+        "Remark": null,
+        "WagonSetKind": 0,
+        "PrintWagonsetCard": false,
+        "ObjectType": 1,
+        "TractionType": 3,
+        "IsReversibleTrain": false,
+        "StationedAtId": null,
+        "Class": "T44",
+        "IsDoubleDirected": false,
+        "CompanyId": 2,
+        "PlanId": 0,
+        "Plan": null,
+        "ScheduleAssignments": {
+          "$id": "170",
+          "$values": [
+            {
+              "$id": "171",
+              "Id": 2,
+              "Number": 0,
+              "Sessions": 16383,
+              "Role": 0,
+              "ScheduledObjectId": 2,
+              "ScheduledObject": null,
+              "ScheduleId": 2,
+              "Schedule": {
+                "$id": "172",
+                "Id": 2,
+                "Number": 2,
+                "PlanId": 0,
+                "Plan": null,
+                "Parts": {
+                  "$id": "173",
+                  "$values": [
+                    {
+                      "$id": "174",
+                      "ScheduleId": 2,
+                      "Schedule": {
+                        "$ref": "172"
+                      },
+                      "TractionOptions": null,
+                      "WagonSetOptions": null,
+                      "CargoOnlyOptions": null,
+                      "FromTrack": null,
+                      "ToTrack": null,
+                      "Id": 0,
+                      "ExternalKey": null,
+                      "FromId": 14,
+                      "From": {
+                        "$ref": "122"
+                      },
+                      "ToId": 16,
+                      "To": {
+                        "$ref": "126"
+                      }
+                    },
+                    {
+                      "$id": "175",
+                      "ScheduleId": 2,
+                      "Schedule": {
+                        "$ref": "172"
+                      },
+                      "TractionOptions": null,
+                      "WagonSetOptions": null,
+                      "CargoOnlyOptions": null,
+                      "FromTrack": null,
+                      "ToTrack": null,
+                      "Id": 0,
+                      "ExternalKey": null,
+                      "FromId": 17,
+                      "From": {
+                        "$ref": "131"
+                      },
+                      "ToId": 20,
+                      "To": {
+                        "$ref": "137"
+                      }
+                    },
+                    {
+                      "$id": "176",
+                      "ScheduleId": 2,
+                      "Schedule": {
+                        "$ref": "172"
+                      },
+                      "TractionOptions": null,
+                      "WagonSetOptions": null,
+                      "CargoOnlyOptions": null,
+                      "FromTrack": null,
+                      "ToTrack": null,
+                      "Id": 0,
+                      "ExternalKey": null,
+                      "FromId": 21,
+                      "From": {
+                        "$ref": "142"
+                      },
+                      "ToId": 23,
+                      "To": {
+                        "$ref": "146"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Units": {
+          "$id": "177",
+          "$values": []
+        }
+      }
+    ]
+  },
+  "Schedules": {
+    "$id": "178",
+    "$values": [
+      {
+        "$ref": "164"
+      },
+      {
+        "$ref": "172"
+      }
+    ]
+  },
+  "DriverDuties": {
+    "$id": "179",
+    "$values": [
+      {
+        "$id": "180",
+        "Id": 1,
+        "Identity": "1",
+        "Sessions": 16383,
+        "Difficulty": 1,
+        "IsExcludedFromRenumbering": false,
+        "StaffCount": 1,
+        "Parts": {
+          "$id": "181",
+          "$values": [
+            {
+              "$ref": "166"
+            },
+            {
+              "$ref": "167"
+            }
+          ]
+        },
+        "Notes": {
+          "$id": "182",
+          "$values": []
+        },
+        "OverriddenStartTime": null,
+        "OverriddenEndTime": null,
+        "CompanyId": null,
+        "PlanId": 0,
+        "Plan": null
+      },
+      {
+        "$id": "183",
+        "Id": 2,
+        "Identity": "2",
+        "Sessions": 2709,
+        "Difficulty": 3,
+        "IsExcludedFromRenumbering": false,
+        "StaffCount": 1,
+        "Parts": {
+          "$id": "184",
+          "$values": [
+            {
+              "$ref": "175"
+            },
+            {
+              "$ref": "176"
+            }
+          ]
+        },
+        "Notes": {
+          "$id": "185",
+          "$values": []
+        },
+        "OverriddenStartTime": null,
+        "OverriddenEndTime": null,
+        "CompanyId": null,
+        "PlanId": 0,
+        "Plan": null
+      },
+      {
+        "$id": "186",
+        "Id": 3,
+        "Identity": "3",
+        "Sessions": 12384,
+        "Difficulty": 2,
+        "IsExcludedFromRenumbering": false,
+        "StaffCount": 1,
+        "Parts": {
+          "$id": "187",
+          "$values": [
+            {
+              "$id": "188",
+              "ScheduleId": null,
+              "Schedule": null,
+              "TractionOptions": null,
+              "WagonSetOptions": null,
+              "CargoOnlyOptions": null,
+              "FromTrack": null,
+              "ToTrack": null,
+              "Id": 0,
+              "ExternalKey": null,
+              "FromId": 11,
+              "From": {
+                "$ref": "113"
+              },
+              "ToId": 13,
+              "To": {
+                "$ref": "117"
+              }
+            }
+          ]
+        },
+        "Notes": {
+          "$id": "189",
+          "$values": []
+        },
+        "OverriddenStartTime": null,
+        "OverriddenEndTime": null,
+        "CompanyId": null,
+        "PlanId": 0,
+        "Plan": null
+      }
+    ]
+  },
+  "Participants": {
+    "$id": "190",
+    "$values": [
+      {
+        "$id": "191",
+        "Id": 1,
+        "Name": "Provperson Ett"
+      },
+      {
+        "$id": "192",
+        "Id": 2,
+        "Name": "Provperson Tv\u00E5"
+      }
+    ]
+  },
+  "VehicleContributions": {
+    "$id": "193",
+    "$values": [
+      {
+        "$id": "194",
+        "ScheduledObjectId": 1,
+        "Note": "Provperson Tv\u00E5 har med sig motorvagnen.",
+        "Contributors": {
+          "$id": "195",
+          "$values": [
+            {
+              "$id": "196",
+              "ParticipantId": 2,
+              "DccAddress": 1101,
+              "VehicleNumber": null,
+              "Note": "Egen X11"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "OtherVehicles": {
+    "$id": "197",
+    "$values": []
+  }
+}

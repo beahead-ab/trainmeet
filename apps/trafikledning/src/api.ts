@@ -78,13 +78,13 @@ export const api = {
   automation: () => call<Automation>(`${DRIFT}/automation`),
   setAutomation: (settings: AutomationSettings) => call<Automation>(`${DRIFT}/automation`, settings),
   changePlace: (change: ChangePlace) => call<Automation>(`${DRIFT}/automation/place`, change),
-  log: (place: string | null, train: string | null) => {
+  log: (place: string | null, train: string | null, headers?: (value: Headers) => void) => {
     const query = new URLSearchParams();
     if (place) query.set("place", place);
     if (train) query.set("train", train);
-    return call<DriftEvent[]>(`${DRIFT}/log?${query}`);
+    return call<DriftEvent[]>(`${DRIFT}/log?${query}`, undefined, {}, headers);
   },
-  refusals: () => call<Refusal[]>(`${DRIFT}/refusals`),
+  refusals: (headers?: (value: Headers) => void) => call<Refusal[]>(`${DRIFT}/refusals`, undefined, {}, headers),
   // Förare (TRAFIK-33, LOK-30): the drivers, hand out and take back, and the game's settings.
   drivers: () => call<DriverOverview>(`${DRIFT}/drivers/overview`),
   handOut: (driver: string, service: ServiceRef) => call<DriverOverview>(`${DRIFT}/drivers/hand-out`, { driver, service }),

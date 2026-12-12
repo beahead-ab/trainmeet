@@ -1,0 +1,120 @@
+// Drive the real Förare component against delayed, synthetic answers.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [1920, 390]) {
+    const page = await browser.newPage({ hasTouch: width === 390, viewport: { width, height: width === 390 ? 844 : 1245 } });
+    await page.route("**/api/drift/1/drivers/connect.svg", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/forare.html");
+    const pending = () => page.waitForFunction(() => window.pendingReads() === 1);
+    const sara = page.locator("#forarna li").filter({ hasText: "Sara" });
+    await pending();
+    await page.evaluate(() => window.answer("Sara"));
+    await sara.waitFor();
+    await page.locator("#forare img").waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "forare-" + width + ".png"), fullPage: true });
+    const pick = sara.locator("select");
+    assert.equal(await pick.inputValue(), "duty:24");
+    await pending();
+    await page.evaluate(() => window.answer("Sara", true));
+    await sara.locator("button:disabled").waitFor();
+    assert.equal(await pick.inputValue(), "");
+    await pick.selectOption("duty:33");
+    assert.ok(await sara.locator("button").isEnabled());
+    await pending();
+    await page.evaluate(() => window.meet("B"));
+    await page.waitForFunction(() => window.pendingReads() === 2);
+    assert.equal(await page.locator("#forare").count(), 0);
+    await page.evaluate(() => window.answer("Tidigare"));
+    await page.evaluate(() => window.answer("Nuvarande"));
+    await page.getByText("Nuvarande", { exact: true }).waitFor();
+    await pending();
+    await page.locator("input[name=reality]").click();
+    await page.locator("#forare").waitFor({ state: "detached" });
+    await page.evaluate(() => window.answer("Gammalt svar"));
+    await pending();
+    assert.equal(await page.locator("#forare").count(), 0);
+    await page.evaluate(() => window.meet("B", false));
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+    await page.evaluate(() => window.meet("B", true));
+    await page.waitForFunction(() => window.pendingReads() === 2);
+    await page.evaluate(() => { window.answer("Tidigare"); window.answer("Lokledare", false, true); });
+    await page.getByText("Lokledare", { exact: true }).first().waitFor();
+    assert.ok(await page.locator("input[name=reality]").isDisabled());
+    assert.equal(await page.locator("#slapp-in-lokledare").count(), 0);
+    // Only mock codes. Screenshots use six bullet characters, never a code.
+    await page.clock.setFixedTime(new Date("2026-01-01T10:00:00Z"));
+    for (const role of ["dispatcher", "sv", "en"]) {
+      const open = async (id) => {
+        if (role === "dispatcher") await page.evaluate((id) => window.dispatcher(id), id);
+        else {
+          await page.evaluate(([id, language]) => window.meet(id, true, language), [id, role]);
+          await page.waitForFunction(() => window.pendingReads() > 0);
+          await page.evaluate(() => { while (window.pendingReads()) window.answer("Prov"); });
+        }
+      };
+      const section = page.locator(role === "dispatcher" ? "#slapp-in" : "#slapp-in-lokledare");
+      const button = section.locator("button[type=submit]");
+      const code = section.locator(".koden");
+      const complete = (seconds) => page.evaluate((s) => window.complete(s), seconds);
+      await open(role);
+      await button.waitFor();
+      await section.locator("input").fill("Sara Holm");
+      await section.locator("input").press("Enter");
+      await section.locator("form").evaluate((form) => form.requestSubmit());
+      assert.equal(await page.evaluate(() => window.issued()), 1);
+      assert.ok(await button.isDisabled());
+      await page.evaluate(() => { window.notice = ""; });
+      await complete(null);
+      await page.waitForFunction(() => !!window.notice);
+      assert.ok(!((await page.evaluate(() => window.notice)).includes("Private detail")));
+      if (width === 390) await button.tap();
+      else await button.click();
+      await complete(-1);
+      await section.locator("button[type=submit]:enabled").waitFor();
+      assert.equal(await code.count(), 0);
+      await button.click();
+      await complete(840);
+      await code.waitFor();
+      assert.equal(await section.locator("bdi").innerText(), "Sara Holm");
+      if (role === "dispatcher" && process.env.PROV_BILDER) {
+        await page.screenshot({ path: join(process.env.PROV_BILDER, "slapp-in-" + width + ".png"), fullPage: true });
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await section.getByText(role === "en" ? "Done" : "Klar", { exact: true }).click();
+      assert.equal(await section.locator("input").inputValue(), "");
+      await section.locator("input").fill("L".repeat(40));
+      await button.click();
+      await complete(900);
+      await code.waitFor();
+      assert.equal(await section.locator("bdi").innerText(), "L".repeat(40));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      const start = await page.evaluate(() => Date.now());
+      await page.clock.setFixedTime(new Date(start + 899000));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      assert.ok(await code.isVisible());
+      await page.clock.setFixedTime(new Date(start + 900000));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await button.waitFor();
+      assert.equal(await code.count(), 0);
+      await button.click();
+      await open(role + "-next");
+      await section.locator("button[type=submit]:enabled").waitFor();
+      await complete(900);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert.equal(await code.count(), 0);
+    }
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}

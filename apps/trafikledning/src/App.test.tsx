@@ -129,15 +129,18 @@ describe("Nu, Klienter and Logg (S6)", () => {
   it("lists what happened and what the clients were told no to", () => {
     const events = [{ seq: 3, model_time: "06:02", kind: "clearance.requested", place: "nby", train: null, actor: { kind: "dispatcher", id: null }, data: {} }] as never;
     const html = renderToStaticMarkup(<LoggPage admin now={now} clients={[]} navigate={go} rows={{ kind: "events", events }} />);
-    expect(html).toContain("<td>06:02</td><td>Klarering begärd</td>");
-    expect(html).toContain("<td>Norrby</td><td>Trafikledningen</td>");
+    for (const value of ["06:02", "Norrby", "Klarering begärd", "Trafikledningen"]) expect(html).toContain("<td>" + value + "</td>");
+    expect(html).toContain('aria-label="Sök i loggen"');
+    expect(html).toContain('data-kind="clearance.requested">Klarering</span>');
+    expect(html).toContain('<th scope="col">Verklig</th>');
+    expect(html).not.toContain(">Ångra</button>");
     const refusals = [{ wall_time: "x", model_time: "06:03", client_id: "box-1", place: "nby", what: "knapp #", reason: null, message: "Läget ändrades." }] as never;
     const told = renderToStaticMarkup(<LoggPage admin now={now} clients={[]} navigate={go} rows={{ kind: "refusals", refusals }} />);
     expect(told).toContain("knapp #: Läget ändrades.");
     expect(renderToStaticMarkup(<LoggPage admin now={now} clients={[]} navigate={go} rows={{ kind: "events", events: [] }} />)).toContain("Inget har hänt här än.");
-    // The export (TRAFIK-20): what is shown, as CSV or JSON.
-    expect(html).toContain('id="export-csv" type="button">Exportera CSV</button>');
-    expect(html).toContain('id="export-json" type="button">Exportera JSON</button>');
+    // The export needs a verified live run. Examples alone cannot be exported (#355).
+    expect(html).toContain('id="export-csv" type="button" disabled="">Exportera CSV</button>');
+    expect(html).toContain('id="export-json" type="button" disabled="">Exportera JSON</button>');
   });
 });
 

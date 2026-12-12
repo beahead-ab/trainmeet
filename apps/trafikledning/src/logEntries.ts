@@ -1,0 +1,129 @@
+import { api, Problem, type Client, type DriftEvent, type Now, type Package, type Refusal } from "./api";
+import { actorName, csv, describe, eventRows, placeName, refusalRows, shown, trainNumber } from "./drift";
+
+export const groups = {
+  all: "Allt",
+  clearance: "Klarering och påminnelser",
+  train: "Avgång, ankomst, undanställt",
+  change: "Driftändringar",
+  clock: "Klockan",
+  client: "Klienter och bemanning",
+  version: "Version och ledare",
+  refused: "Avvisat",
+};
+export type Group = keyof typeof groups;
+export type Journal = { run?: string; events: DriftEvent[]; refusals: Refusal[] };
+export type LogEntry = {
+  group: Exclude<Group, "all">;
+  label: string;
+  detail: string;
+  place: string;
+  train: string;
+  who: string;
+  wall: string;
+} & ({ event: DriftEvent; refusal?: never } | { refusal: Refusal; event?: never });
+
+/** Keep Drift's place filter: a leg can touch the selected station at either end.
+ * A refusal has no train id, so never attribute a refusal to a specific train. */
+export async function readLog(place: string | null, train: string | null): Promise<Journal> {
+  const markers: (string | null)[] = [];
+  const identify = (headers: Headers) => { markers.push(headers.get("X-TrainMeet-Run")); };
+  const [events, refusals] = await Promise.all([api.log(place, train, identify), train ? [] : api.refusals(identify)]);
+  const run = markers[0];
+  if (!run || (!train && run !== markers[1])) throw new Problem("Körningen har bytts eller kan inte verifieras. Läs om loggen.", 409);
+  return { run, events: events.filter(shown), refusals: refusals.filter((r) => !place || r.place === place) };
+}
+
+function groupOf(kind: string): LogEntry["group"] {
+  if (/^(clearance|line|section|signal|route)\./.test(kind)) return "clearance";
+  if (kind === "train.crew_ready") return "client";
+  if (kind.startsWith("train.") || kind === "driver.arrived") return "train";
+  if (kind.startsWith("change.")) return "change";
+  if (/^(clock|day)\./.test(kind)) return "clock";
+  if (/^(meet|version|leader|transition)\./.test(kind)) return "version";
+  return "client";
+}
+
+const labels: Record<string, string> = {
+  "clearance.reminded": "Påminnelse", "train.departed": "Avgång", "train.arrived": "Ankomst",
+  "train.set_aside": "Undanställt", "train.track_changed": "Spårbyte", "driver.arrived": "Framme",
+  "clock.jump": "Tidshopp", "clock.jump_undone": "Ångrat", "day.changed": "Ny dag",
+  "leader.taken": "Ledare",
+};
+const groupLabels = {
+  clearance: "Klarering", train: "Tåg", change: "Driftändring", clock: "Klocka",
+  client: "Klienter", version: "Version", refused: "Avvisat",
+};
+const wallClock = new Intl.DateTimeFormat("sv-SE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function wallTime(value: string) {
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? wallClock.format(at) : "–";
+}
+
+/** Both streams come newest first. Merge by real time while preserving Drift's sequence
+ * even if the game clock jumps backwards or the hub's wall clock is adjusted. */
+export function entries({ events, refusals }: Journal, now: Now | null, clients: Client[], pkg: Package | null): LogEntry[] {
+  const rows: LogEntry[] = [];
+  let i = 0;
+  function refusedBefore(time: number) {
+    while (i < refusals.length) {
+      const refusal = refusals[i]!;
+      if (Date.parse(refusal.wall_time) <= time) break;
+      rows.push({
+        refusal, group: "refused", label: "Avvisat", wall: wallTime(refusal.wall_time),
+        detail: refusal.what + ": " + refusal.message, place: refusal.place ? placeName(now, refusal.place) : "",
+        train: "", who: refusal.client_id,
+      });
+      i++;
+    }
+  }
+  for (const event of events) {
+    refusedBefore(Date.parse(event.wall_time));
+    const group = groupOf(event.kind);
+    rows.push({
+      event, group, label: labels[event.kind] ?? groupLabels[group], wall: wallTime(event.wall_time),
+      detail: describe(event, pkg, clients), place: event.place ? placeName(now, event.place) : "",
+      train: trainNumber(now, event.train) || event.train || "", who: actorName(event.actor, clients),
+    });
+  }
+  refusedBefore(-Infinity);
+  return rows;
+}
+
+export function selectEntries(rows: LogEntry[], search: string, group: Group) {
+  const words = search.toLocaleLowerCase("sv").trim().split(/\s+/).filter(Boolean);
+  const counts: Record<Group, number> = { all: 0, clearance: 0, train: 0, change: 0, clock: 0, client: 0, version: 0, refused: 0 };
+  const selected = rows.filter((row) => {
+    if (words.length) {
+      const text = [row.train, row.place, row.label, row.detail, row.who, row.wall, (row.event ?? row.refusal).model_time, row.refusal?.reason]
+        .join(" ").toLocaleLowerCase("sv");
+      if (!words.every((word) => text.includes(word))) return false;
+    }
+    counts.all++;
+    counts[row.group]++;
+    return group === "all" || group === row.group;
+  });
+  return { counts, selected };
+}
+
+export function canUndo(now: Now | null, event: DriftEvent | undefined) {
+  return !!(now && !now.leader && !now.external_clock && !now.locked && event && now.meet_id === event.meet_id &&
+    (event.kind === "clock.jump" || event.kind === "day.changed") && now.jump?.seq === event.seq);
+}
+
+/** Keep the original file formats for events alone or refusals alone. A combined CSV
+ * has a separate column for refusals so an unsuccessful command cannot look like traffic. */
+export function exportText(rows: LogEntry[], format: "csv" | "json", now: Now | null, clients: Client[], pkg: Package | null) {
+  const oldest = [...rows].reverse();
+  if (format === "json") return JSON.stringify(oldest.map((r) => r.event ?? r.refusal), null, 2);
+  if (rows.every((r) => r.event)) return csv(eventRows(rows.map((r) => r.event!), now, clients, pkg));
+  if (rows.every((r) => r.refusal)) return csv(refusalRows(rows.map((r) => r.refusal!), now));
+  return csv([
+    ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag", "Avvisat", "Skäl"],
+    ...oldest.map((r) => {
+      const raw = r.event ?? r.refusal;
+      return [String(r.event?.seq ?? ""), String(r.event?.game_day ?? ""), raw.model_time, r.event ? r.detail : "",
+        r.train, r.place, r.who, raw.wall_time, r.refusal?.what ?? "", r.refusal?.message ?? ""];
+    }),
+  ]);
+}

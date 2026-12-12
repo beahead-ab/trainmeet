@@ -851,7 +851,8 @@ class DriverSettings(Contract):
     )
     arrival: bool = Field(
         default=False,
-        description="Framme räknas som ankomst, bara på obemannade driftplatser (LOK-39).",
+        description="Framme kan räknas vid obemannade driftplatser och på fjärrstyrda spår "
+        "utan detektering (LOK-39, FR52).",
     )
 
 
