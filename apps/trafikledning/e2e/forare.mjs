@@ -89,7 +89,17 @@ try {
         await page.screenshot({ path: join(process.env.PROV_BILDER, "slapp-in-" + width + ".png"), fullPage: true });
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      await section.getByText(role === "en" ? "Done" : "Klar", { exact: true }).click();
+      const done = section.getByRole("button", { name: role === "en" ? "Done" : "Klar", exact: true });
+      if (role === "dispatcher") {
+        assert.equal(await section.locator("button.primar").count(), 1);
+        assert.ok(await done.evaluate((button) => button.classList.contains("primar")));
+        await done.focus();
+        await page.keyboard.press("Enter");
+        await button.waitFor();
+        assert.equal(await page.evaluate(() => window.issued()), 0);
+      } else {
+        await done.click();
+      }
       assert.equal(await section.locator("input").inputValue(), "");
       await section.locator("input").fill("L".repeat(40));
       await button.click();
