@@ -49,7 +49,7 @@ export async function stationPdf(rows: LogEntry[], place: string, name: string, 
       return charset.has(code) ? ch : "[U+" + code.toString(16).toUpperCase() + "]";
     }).join("");
   }
-  doc.setTitle("TrainMeet · " + meet + " · " + name);
+  doc.setTitle("TrainMeet · " + name + " · " + meet);
   const [width, height] = PageSizes.A4;
   const ink = rgb(0.08, 0.13, 0.19);
   const muted = rgb(0.26, 0.32, 0.39);

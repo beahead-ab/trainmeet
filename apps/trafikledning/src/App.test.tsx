@@ -138,9 +138,9 @@ describe("Nu, Klienter and Logg (S6)", () => {
     const told = renderToStaticMarkup(<LoggPage admin now={now} clients={[]} navigate={go} rows={{ kind: "refusals", refusals }} />);
     expect(told).toContain("knapp #: Läget ändrades.");
     expect(renderToStaticMarkup(<LoggPage admin now={now} clients={[]} navigate={go} rows={{ kind: "events", events: [] }} />)).toContain("Inget har hänt här än.");
-    // The export (TRAFIK-20): what is shown, as CSV or JSON.
-    expect(html).toContain('id="export-csv" type="button">Exportera CSV</button>');
-    expect(html).toContain('id="export-json" type="button">Exportera JSON</button>');
+    // The export needs a verified live run. Examples alone cannot be exported (#355).
+    expect(html).toContain('id="export-csv" type="button" disabled="">Exportera CSV</button>');
+    expect(html).toContain('id="export-json" type="button" disabled="">Exportera JSON</button>');
   });
 });
 
