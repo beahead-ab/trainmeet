@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { planning, type Draft, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 
@@ -21,6 +21,8 @@ export const LEVELS: [string, Record<Language, string>][] = [
 export const TEXT = {
   sv: {
     title: "Förarna",
+    unavailable: "Det går inte att bekräfta vem som betalar just nu.",
+    retry: "Försök igen",
     under: "köruppdragen per nivå och de allmänna instruktionerna",
     empty: "Lägg till underlag i Data först.",
     duties: "Köruppdragen per nivå",
@@ -60,6 +62,8 @@ export const TEXT = {
   },
   en: {
     title: "Drivers",
+    unavailable: "The payer could not be confirmed.",
+    retry: "Try again",
     under: "the duties by level and the general instructions",
     empty: "Add a source in Data first.",
     duties: "The duties by level",
@@ -123,6 +127,7 @@ export function byLevel(pkg: Package): [string, Duty[]][] {
 }
 
 export type ForarnaProps = {
+  onPending?: (pending: boolean) => void;
   admin: boolean;
   meet: string;
   draft: Draft | null;
@@ -134,47 +139,97 @@ export type ForarnaProps = {
   paperReading?: PaperReadingSettings | null;
 };
 
-export function ForarnaPage({ admin, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
-  const text: Text = TEXT[language];
-  const [reading, setReading] = useState<PaperReadingSettings | null>(paperReading);
+/** A payer response belongs to a single meet and permission state. */
+function PayerChoice({ meet, admin, onFail, onTell, paperReading, text }: Pick<ForarnaProps, "meet" | "admin" | "onFail" | "onTell" | "paperReading"> & { text: Text }) {
+  const [reading, setReading] = useState<PaperReadingSettings | null>(paperReading ?? null);
+  const [attempt, retry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const active = useRef(true);
   useEffect(() => {
-    if (paperReading) return;
-    let current = true;
-    planning.paperReading(meet).then(
-      (found) => current && setReading(found),
-      () => current && setReading(null),
-    );
-    return () => {
-      current = false;
-    };
-  }, [meet, paperReading]);
+    active.current = true;
+    if (!paperReading) {
+      void planning.paperReading(meet).then(
+        found => { if (active.current) setReading(found); },
+        () => { if (active.current) setFailed(true); },
+      );
+    }
+    return () => { active.current = false; };
+  }, [meet, paperReading, attempt]);
   const choose = async (payer: PaperReadingPayer) => {
+    if (!admin || !reading?.may_change || choosing || failed) return;
+    setChoosing(true);
     try {
-      setReading(await planning.choosePaperReading(meet, payer));
-      onTell(text.paperSaved(payer === "meet"), true);
+      const updated = await planning.choosePaperReading(meet, payer);
+      if (!active.current) return;
+      setReading(updated);
+      onTell(text.paperSaved(updated.payer === "meet"), true);
     } catch (error) {
+      if (!active.current) return;
+      setFailed(true);
       onFail(error);
+    } finally {
+      if (active.current) setChoosing(false);
     }
   };
+  if (failed) return (
+    <section className="kort" id="forarna-papper">
+      <h2>{text.paper}</h2>
+      <p role="status">{text.unavailable}</p>
+      <button type="button" onClick={() => { setFailed(false); setReading(null); retry(n => n + 1); }}>{text.retry}</button>
+    </section>
+  );
+  if (!reading) return null;
+  return <PaperReading reading={{ ...reading, may_change: admin && reading.may_change }} busy={choosing} text={text} onChoose={(payer) => void choose(payer)} />;
+}
+
+export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
+  const text: Text = TEXT[language];
   const pkg = draft?.package ?? null;
   const [lang, setLang] = useState<Language>("sv");
   const kept = pkg?.about?.[lang]?.instructions ?? "";
-  const [written, setWritten] = useState(kept);
-  useEffect(() => setWritten(kept), [kept]);
+  const [edits, setEdits] = useState<Partial<Record<Language, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const written = edits[lang] ?? kept;
+  const dirty = Object.keys(edits).length > 0;
+  useLayoutEffect(() => {
+    onPending?.(dirty);
+    return () => onPending?.(false);
+  }, [dirty, onPending]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const edit = (value: string) => {
+    const next = { ...edits, [lang]: value };
+    if (value === kept && !saving) delete next[lang];
+    setEdits(next);
+  };
   const pdf = (pkg?.attachments ?? []).find((attachment) => attachment.kind === "instructions") ?? null;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!draft) return;
+    if (!admin || !draft || saving || written === kept) return;
+    setSaving(true);
     try {
       onDraft(await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "text", language: lang, text: written.trim() || null, pdf: null }] }));
+      setEdits(current => {
+        if (current[lang] !== written) return current;
+        const remaining = { ...current };
+        delete remaining[lang];
+        return remaining;
+      });
       onTell(text.saved, true);
     } catch (error) {
       onFail(error);
+    } finally {
+      setSaving(false);
     }
   };
   const upload = async (file: File | undefined) => {
-    if (!file) return;
+    if (!admin || !file || saving) return;
     try {
       onDraft(await planning.instructionsPdf(meet, file));
       onTell(text.pdfSaved, true);
@@ -183,7 +238,7 @@ export function ForarnaPage({ admin, meet, draft, language = "sv", onDraft, onTe
     }
   };
   const remove = async () => {
-    if (!draft) return;
+    if (!admin || !draft || saving) return;
     try {
       onDraft(await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "pdf", language: "sv", text: null, pdf: null }] }));
       onTell(text.pdfRemoved, true);
@@ -229,7 +284,7 @@ export function ForarnaPage({ admin, meet, draft, language = "sv", onDraft, onTe
               ))
             )}
           </section>
-          {reading && <PaperReading reading={reading} text={text} onChoose={(payer) => void choose(payer)} />}
+          <PayerChoice key={JSON.stringify([meet, admin])} admin={admin} meet={meet} text={text} paperReading={paperReading} onTell={onTell} onFail={onFail} />
           <section id="forarna-instruktioner" className="kort" aria-labelledby="instruktioner-rubrik">
             <h2 id="instruktioner-rubrik">{text.instructions}</h2>
             <p className="liten">{admin ? text.instructionsNote : text.readOnly}</p>
@@ -246,10 +301,10 @@ export function ForarnaPage({ admin, meet, draft, language = "sv", onDraft, onTe
               </label>
               <label className="block">
                 {text.text}
-                <textarea id="instruktioner-text" rows={10} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => setWritten(event.target.value)} />
+                <textarea id="instruktioner-text" rows={10} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
               </label>
               {admin && (
-                <button type="submit" className="tm-knapp primar" disabled={written === kept}>
+                <button type="submit" className="tm-knapp primar" disabled={saving || written === kept}>
                   {text.save}
                 </button>
               )}
@@ -269,10 +324,10 @@ export function ForarnaPage({ admin, meet, draft, language = "sv", onDraft, onTe
               <div className="rad">
                 <label className="tm-knapp">
                   {pdf ? text.replace : text.upload}
-                  <input type="file" accept="application/pdf,.pdf" className="osynlig" onChange={(event) => void upload(event.target.files?.[0])} />
+                  <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => void upload(event.target.files?.[0])} />
                 </label>
                 {pdf && (
-                  <button type="button" className="fara" onClick={() => void remove()}>
+                  <button type="button" className="fara" disabled={saving} onClick={() => void remove()}>
                     {text.remove}
                   </button>
                 )}
@@ -287,10 +342,10 @@ export function ForarnaPage({ admin, meet, draft, language = "sv", onDraft, onTe
 
 /** Vem står för AI-läsningen (LOK-33, PLAN-40): the meet's tokens or the driver's own, the
  * driver's by default. The hub's own AI reads without tokens whichever is chosen (TOKEN-13). */
-export function PaperReading({ reading, text, onChoose }: { reading: PaperReadingSettings; text: Text; onChoose: (payer: PaperReadingPayer) => void }) {
+export function PaperReading({ reading, text, onChoose, busy = false }: { busy?: boolean; reading: PaperReadingSettings; text: Text; onChoose: (payer: PaperReadingPayer) => void }) {
   const option = (payer: PaperReadingPayer, label: string, note: string) => (
     <label className="val">
-      <input type="radio" name="vem-betalar" value={payer} checked={reading.payer === payer} disabled={!reading.may_change} onChange={() => onChoose(payer)} />{" "}
+      <input type="radio" name="vem-betalar" value={payer} checked={reading.payer === payer} disabled={busy || !reading.may_change} onChange={() => onChoose(payer)} />{" "}
       <span>
         <b>{label}</b> <span className="liten">{note}</span>
       </span>

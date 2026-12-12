@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, type Changes, type Draft, type Finding, type Version } from "./api";
 import {
@@ -716,6 +716,7 @@ function makeBlocks(context: Context): AnyBlock[] {
 }
 
 export type DataProps = {
+  onPending?: (pending: boolean) => void;
   admin: boolean;
   meet: string;
   draft: Draft | null;
@@ -730,7 +731,7 @@ export type DataProps = {
   onFail?: (error: unknown) => void;
 };
 
-export function DataPage({ admin, meet, draft, findings, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
+export function DataPage({ admin, onPending, meet, draft, findings, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -739,6 +740,13 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // A change of home must not silently unmount an unsaved grid.
+  const dirty = pending.length > 0;
+  useLayoutEffect(() => {
+    onPending?.(dirty);
+    return () => onPending?.(false);
+  }, [dirty, onPending]);
 
   // Unsaved changes are not lost by mistake: the browser asks before leaving.
   useEffect(() => {
