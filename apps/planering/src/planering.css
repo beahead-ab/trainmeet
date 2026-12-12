@@ -433,6 +433,11 @@ input.cell { width: 8em; }
 .plats:focus { outline: none; }
 .plats:focus-visible .ruta, .plats:focus-visible .ring { stroke: var(--tm-blue); }
 .bana-yta .vald { border-left: 0; padding: 0 22px 20px; }
+.bana-yta .vald dd { min-width: 0; overflow-wrap: anywhere; }
+.bana-yta .vald select.cell { max-width: 100%; }
+@media (max-width: 480px) {
+  .bana-yta .vald dl .par { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 .bana-yta .vald > .liten { padding-top: 18px; }
 
 /* Graf: the train graph, the places fixed on the left and the day scrolling sideways. */
