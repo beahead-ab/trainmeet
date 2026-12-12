@@ -45,7 +45,7 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: "place" | "station" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null };
+export type Edit = { kind: "place" | "station" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
 
 type AnyChange = Changes["changes"][number];
 type Days = Extract<AnyChange, { days: unknown }>["days"];
@@ -94,7 +94,7 @@ const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "" }
 export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, original: string | null): string | null {
   for (let i = pending.length - 1; i >= 0; i--) {
     const change = pending[i];
-    if (change && change.kind === kind && change.id === id) return change.after;
+    if (change && !change.missing && change.kind === kind && change.id === id) return change.after;
   }
   return original;
 }
@@ -124,6 +124,26 @@ export function changesOf(pending: Edit[]): AnyChange[] {
     }
   });
 }
+
+// PLAN-38: once a target has disappeared, never bind the edit to a reused ID.
+// Mark the redo stack too, so undo/redo cannot revive a stale target.
+function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
+  const pkg = draft.package;
+  const places = new Set(pkg?.places.map((p) => p.id));
+  const sections = new Set(pkg?.sections?.map((s) => s.id));
+  const trains = new Set(pkg?.trains?.map((t) => t.id));
+  const calls = new Set(pkg?.trains?.flatMap((t) => t.calls.map((c) => c.id)));
+  const targets = {
+    place: places, station: places, tracks: sections, section: sections,
+    arrival: calls, departure: calls, track: calls, number: trains, note: trains, days: trains,
+  };
+  return (edits) => edits.map((edit) => targets[edit.kind].has(edit.id) ? edit : { ...edit, missing: true });
+}
+
+const editLabels: Record<Edit["kind"], string> = {
+  place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
+  arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
+};
 
 type Context = {
   draft: Draft;
@@ -179,6 +199,7 @@ function makeBlocks(context: Context): AnyBlock[] {
     if (!admin || selectedRef !== `place:${place.id}`) return shown ?? "–";
     return (
       <input
+        key={shown ?? ""}
         className="cell"
         defaultValue={shown ?? ""}
         inputMode="tel"
@@ -683,7 +704,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<{ block: string; ref: string; row: unknown } | null>(null);
+  const [selection, setSelected] = useState<{ block: string; ref: string } | null>(null);
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
@@ -728,12 +749,28 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
   };
   const drawerNode = admin && drawer ? <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail} /> : null;
 
+  const missing = pending.filter((change) => change.missing);
+  const missingNotice = admin && missing.length > 0 && (
+    <section className="att-kolla" role="alert" id="missing-edits">
+      <b>En eller flera rader har tagits bort i en annan version.</b>
+      <p>Kontrollera ändringarna nedan. Ta bort dem eller använd Ångra innan du sparar. Övriga ändringar finns kvar.</p>
+      <ul>
+        {missing.map((edit, index) => (
+          <li key={index}>{editLabels[edit.kind]} · {edit.id} · {edit.before ?? "–"} → {edit.after ?? "–"}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setPending((list) => list.filter((edit) => !edit.missing))}>
+        Ta bort ändringarna för borttagna rader
+      </button>
+    </section>
+  );
   const pkg = draft.package;
   if (!pkg) {
     return (
       <>
         {heading}
         <section className="kort data-kort" id="empty" aria-labelledby="empty-rubrik">
+          {missingNotice}
           <h2 id="empty-rubrik">Inget underlag än</h2>
           <p className="liten">Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.</p>
           {admin && (
@@ -749,7 +786,11 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
     );
   }
 
-  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selected?.ref ?? null, edit });
+  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selection?.ref ?? null, edit });
+  // A save or refresh replaces the draft. Resolve the selection against the new rows.
+  const selectedBlock = blocks.find((item) => item.key === selection?.block);
+  const selectedRow = selectedBlock?.rows.find((row) => selectedBlock.ref(row) === selection?.ref);
+  const selected = selection && selectedRow !== undefined ? { ...selection, row: selectedRow } : null;
   const search = filters.search.trim().toLowerCase();
   const matches = (shown: AnyBlock, row: unknown) => {
     const ref = shown.ref(row);
@@ -779,18 +820,24 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
     });
 
   const save = async () => {
+    if (missing.length || saving) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
       onDraft?.(next);
       onTell?.(pending.length === 1 ? "Ändringen är sparad." : `${number(pending.length)} ändringar är sparade.`, true);
-      setPending([]);
+      // Undo and redo are paused, but new edits can be appended during the request.
+      setPending((current) => current.slice(pending.length));
       setUndone([]);
     } catch (error) {
       // PLAN-38: someone else saved in between. The new draft is shown, the changes stay on top.
       if (error instanceof Problem && error.status === 412) {
         try {
-          onDraft?.(await planning.draft(meet));
+          const fresh = await planning.draft(meet);
+          const mark = markMissing(fresh);
+          setPending(mark);
+          setUndone(mark);
+          onDraft?.(fresh);
         } catch {
           // The message below says what happened; the draft is read again on the next visit.
         }
@@ -891,7 +938,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                 className="ikon"
                 title="Ångra"
                 aria-label="Ångra"
-                disabled={!pending.length}
+                disabled={!pending.length || saving}
                 onClick={() => {
                   const last = pending.at(-1);
                   if (!last) return;
@@ -907,7 +954,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                 className="ikon"
                 title="Gör om"
                 aria-label="Gör om"
-                disabled={!undone.length}
+                disabled={!undone.length || saving}
                 onClick={() => {
                   const last = undone.at(-1);
                   if (!last) return;
@@ -917,12 +964,13 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
               >
                 ↷
               </button>
-              <button id="save" type="button" className="primar" disabled={!pending.length || saving} onClick={() => void save()}>
+              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length} onClick={() => void save()}>
                 Spara
               </button>
             </>
           )}
         </div>
+        {missingNotice}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">
             {tables.map(({ item, rows, limit }) => (
@@ -951,7 +999,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                           const marked = findingsFor(ref).length > 0;
                           const sureness = facts.certainty(ref);
                           return (
-                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.ref === ref ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref, row })}>
+                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.ref === ref ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref })}>
                               {item.columns.map((column, index) => (
                                 <td key={index} className={column.cls}>
                                   {column.cell ? column.cell(row) : column.text(row)}
@@ -985,7 +1033,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
           {selected && (
             <Detail
               admin={admin}
-              block={blocks.find((item) => item.key === selected.block)}
+              block={selectedBlock}
               selected={selected}
               facts={facts}
               draft={draft}
