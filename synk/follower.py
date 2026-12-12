@@ -323,7 +323,12 @@ class Follower:
         hello = self.hello()
         mine = self.homes.home(reach.meet, hello.hub_id, hello.hub_name)
         told = listed.home
-        if told is not None and told.generation > mine.generation:
+        if told is not None and (
+            told.generation > mine.generation
+            or (told.generation == mine.generation and told.hub_id != mine.hub_id)
+        ):
+            # The cloud is authoritative. The equal-generation case should be impossible after
+            # an atomic take, but an upgraded Pi may already carry the old split ownership.
             self.homes.move(reach.meet, told.hub_id, told.hub_name, told.generation)
             return told.hub_id == hello.hub_id
         return mine.here and mine.generation > 0
