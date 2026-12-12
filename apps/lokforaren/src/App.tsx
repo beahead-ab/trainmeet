@@ -4,7 +4,7 @@ import { clockText } from "./clock";
 import { ForareTab } from "./Forare";
 import { Instruktioner, JagTab } from "./Jag";
 import { IngenTraff, Kom } from "./Kom";
-import { KorplanTab, Sheets } from "./Korplan";
+import { KorplanTab, Sheets } from "./Korplan.tsx";
 import { PapperSida } from "./Papper";
 import { BASE, Lok, routeOf, type LokState, type Route } from "./store";
 import { TagTab, TjanstKort } from "./Tag";

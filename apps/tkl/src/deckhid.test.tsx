@@ -9,7 +9,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DeckFace, DeckModelId, DeckOpen, Decks, DeckView } from "./api";
-import { HidRow, modelName } from "./Deck";
+import { HidRow, modelName } from "./Deck.tsx";
 import { Bridge, bridges, connect, gridOf, MODELS, NOT_HERE, notConnected, pluggedIn, release, serialOf, watch, type BridgeApi, type HidDeck, type Pixels } from "./deckhid";
 
 type Control = Record<string, unknown> & { type: string; index: number };
