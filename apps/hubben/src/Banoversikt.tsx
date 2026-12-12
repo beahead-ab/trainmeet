@@ -1,6 +1,6 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
-import { bestBands, BOX_W, drawing, HEAD_H, KIND_TEXT, minutesOf, ROW_H, sectionLabel, sectionNote, trafficOf, between, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { bestBands, BOX_W, drawing, HEAD_H, KIND_TEXT, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections between them with a field per part,
@@ -75,12 +75,11 @@ const STATE_ORDER: OnSection["state"][] = ["occupied", "cleared", "requested"];
 const SECTION_CLASS: Record<OnSection["state"], string> = { occupied: "belagd", cleared: "klar", requested: "begard" };
 const TRACK_CLASS: Record<OnTrack["state"], string> = { here: "inne", requested: "begard", cleared: "klar", coming: "kommer", ends: "slutar" };
 
-export type BanoversiktProps = { pkg: Package; now: Now; traffic?: Traffic; label?: string; /** The room's width over its height. */ aspect?: number };
+export type BanoversiktProps = { pkg: Package; now: Now; traffic?: Traffic; label?: string; sectionPrefix?: string; /** The room's width over its height. */ aspect?: number };
 
-export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "Banöversikt", aspect = 3 }: BanoversiktProps) {
+export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "Banöversikt", sectionPrefix, aspect = 3 }: BanoversiktProps) {
   const drawn = drawing(pkg, bestBands(pkg, aspect, 2 * MARGIN + CALLOUT));
   const places = new Map(pkg.places.map((place) => [place.id, place]));
-  const clock = minutesOf(now.clock.time) ?? 0;
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const width = drawn.width + 2 * MARGIN;
   const height = drawn.height + 2 * MARGIN + CALLOUT;
@@ -108,9 +107,11 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
         const [mx, my] = along(points, 0.5);
         const requested = on.find((entry) => entry.state === "requested");
         const asked = requested?.leg.clearance_id ? clearances.get(requested.leg.clearance_id) : undefined;
-        const waited = asked ? between(minutesOf(asked.requested_at) ?? clock, clock) : null;
+        const waited = reminderMinutes(asked?.reminders);
+        const destination = requested ? name(requested.to) : "";
+        const message = requested ? `${requested.number} begärt mot ${destination}${waited ? ` · ≥${waited} min` : ""}` : "";
         return (
-          <g key={section.id} className={`strecka ${state ? SECTION_CLASS[state] : ""}`}>
+          <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className={`strecka ${state ? SECTION_CLASS[state] : ""}`}>
             <polyline points={path} className={`spar ${section.tracks === "double" ? "dubbel" : "enkel"}`} />
             {section.tracks === "double" && <polyline points={path} className="spar mellan" />}
             {upright(points, 0.5) ? (
@@ -171,8 +172,8 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
             {requested && (
               <g className="pratbubbla">
                 <rect x={mx - 110} y={my - FIELD_H - 64} width={220} height={30} rx={6} />
-                <text x={mx} y={my - FIELD_H - 44} textAnchor="middle">
-                  {`${requested.number} begärt mot ${name(requested.to)}${waited !== null && waited >= 0 ? ` · ${waited} min` : ""}`}
+                <text x={mx} y={my - FIELD_H - 44} textAnchor="middle" textLength={message.length > 27 ? 208 : undefined} lengthAdjust="spacingAndGlyphs">
+                  {message}
                 </text>
               </g>
             )}

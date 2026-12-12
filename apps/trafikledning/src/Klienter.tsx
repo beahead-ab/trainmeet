@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { hub, type Client, type LetIn, type Now, type OneTimeCode } from "./api";
-import { CLIENT_GROUPS, LANGUAGES, SIDES, VIEWS, clientDetails, waits, wantedRows, type ClientGroup } from "./drift";
+import { hub, type Automation, type Client, type LetIn, type Now, type OneTimeCode } from "./api";
+import { CLIENT_GROUPS, LANGUAGES, SIDES, VIEWS, clientDetails, modeText, waits, wantedRows, type ClientGroup } from "./drift";
 import { Chip, Chips, LoginFirst, Select } from "./ui";
 
 // Klienter (S3, TRAFIK-04): boxes, TKL and screens, with the new ones under Väntar. Godkänn a
@@ -54,6 +54,7 @@ export type KlienterProps = {
   now: Now | null;
   clients: Client[];
   group?: ClientGroup;
+  automation?: Automation | null;
   navigate: (href: string) => void;
   onChange?: (change: ClientAction) => void;
   /** What the hub said no to, said on the page. */
@@ -62,7 +63,7 @@ export type KlienterProps = {
   letIn?: LetIn[];
 };
 
-export function KlienterPage({ admin, now, clients, group: initial = "all", navigate, onChange, onMessage, letIn }: KlienterProps) {
+export function KlienterPage({ admin, now, clients, automation, group: initial = "all", navigate, onChange, onMessage, letIn }: KlienterProps) {
   const [group, setGroup] = useState<ClientGroup>(initial);
   if (!admin) {
     return (
@@ -71,29 +72,67 @@ export function KlienterPage({ admin, now, clients, group: initial = "all", navi
       </>
     );
   }
+  // A filter never hides a request. Rows stay mounted while the list refreshes.
+  const waiting = clients.filter(waits);
+  const other = clients.filter((client) => !waits(client));
   const test = CLIENT_GROUPS.find(([key]) => key === group)?.[2] ?? (() => true);
-  const shown = clients.filter(test);
+  const shown = other.filter(test);
+  const row = (client: Client) => <ClientRow key={client.client_id} client={client} now={now} onChange={onChange} />;
   return (
     <>
       <div className="sidrubrik">
         <h1>Klienter</h1>
-        <p className="liten">Boxar, TKL och skärmar. Nya hamnar överst under Väntar. Anslut finns i sidhuvudet.</p>
+        <span className="liten">Allt som är anslutet till träffen</span>
       </div>
-      <Chips label="Visa">
-        {CLIENT_GROUPS.map(([key, label, test]) => (
-          <Chip key={key} label={label} pressed={group === key} onClick={() => setGroup(key)} count={clients.filter(test).length} />
-        ))}
-      </Chips>
-      <ul id="clients" className="lista">
-        {shown.length ? (
-          // A row keeps what was chosen in it while the list is read again: keyed by the client.
-          shown.map((client) => <ClientRow key={client.client_id} client={client} now={now} onChange={onChange} />)
-        ) : (
-          <li className="tom">Inga klienter här. Anslut finns i sidhuvudet.</li>
-        )}
-      </ul>
+      {waiting.length > 0 && (
+        <section className="klientko" aria-labelledby="queue-title">
+          <div className="ko-rubrik">
+            <h2 id="queue-title" aria-live="polite">Väntar <span>{waiting.length}</span></h2>
+            <span className="liten">Godkänn ställverk, tilldela boxar och välj vy för skärmar.</span>
+          </div>
+          <ul id="waiting-clients" className="lista">{waiting.map(row)}</ul>
+        </section>
+      )}
+      <div className="klientgrid">
+        <section className="klientlista" aria-label="Övriga klienter">
+          <Chips label="Visa">
+            {CLIENT_GROUPS.map(([key, label, matches]) => (
+              <Chip key={key} label={label} pressed={group === key} onClick={() => setGroup(key)} count={other.filter(matches).length} />
+            ))}
+          </Chips>
+          <ul id="clients" className="lista">
+            {shown.length ? shown.map(row) : (
+              <li className="tom">{group === "all" ? "Inga övriga klienter. Anslut finns i sidhuvudet." : "Inga klienter i den här gruppen."}</li>
+            )}
+          </ul>
+        </section>
+        {now && <Places now={now} clients={clients} automation={automation} />}
+      </div>
       {now && <SlappIn initial={letIn} onMessage={onMessage} />}
     </>
+  );
+}
+
+/** Only Drift knows who actually operates a place. A granted key alone is not contact. */
+function Places({ now, clients, automation }: { now: Now; clients: Client[]; automation?: Automation | null }) {
+  const name = (id: string) => clients.find((client) => client.client_id === id)?.name ?? "Okänd klient";
+  return (
+    <aside className="klientplatser" aria-labelledby="client-places-title">
+      <h2 id="client-places-title">Driftplatser <span className="liten">{now.places.length} i planen</span></h2>
+      <ul>
+        {now.places.map(({ place, name: title }) => {
+          const status = automation?.places?.find((item) => item.place === place);
+          const present = (status?.present ?? []).filter((id) => id !== status?.controller && id !== status?.operator);
+          return (
+            <li key={place} className={status?.mode}>
+              <b>{title}</b>
+              <span className="liten">{status ? modeText(status, name) : "Status saknas"}</span>
+              {present.length > 0 && <span className="liten">{present.map(name).join(", ")}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 }
 
