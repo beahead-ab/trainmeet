@@ -187,7 +187,9 @@ class Room:
         if found is None:
             return None
         how, seen = found
-        if how != DeckConnection.USB and time.monotonic() - seen > SEEN:
+        # A deck TKL owns, over USB or through a Network Dock, stays for as long as it is
+        # plugged in (SD50, SD57). A deck in a browser is gone when it stops asking.
+        if not tkl_owns(how) and time.monotonic() - seen > SEEN:
             return None
         return how
 
@@ -223,6 +225,12 @@ class Room:
 
 
 # --- TKL's runtime data (SD49) ------------------------------------------------------------------
+
+
+def tkl_owns(how: DeckConnection | None) -> bool:
+    """A local TKL owns this deck, over USB or through a Network Dock (SD50, SD57): the browser
+    letting go does not drop it, and it is not opened a second time."""
+    return how in (DeckConnection.USB, DeckConnection.NETWORK_DOCK)
 
 
 def _key(route: TklDeckRoute) -> str:

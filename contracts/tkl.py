@@ -2694,10 +2694,12 @@ class TklDeckTouch(Contract):
 
 
 class DeckConnection(StrEnum):
-    """How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser
-    drives it with WebHID; or it is the deck on the screen (SD59)."""
+    """How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network
+    Dock; in the cloud the browser drives it with WebHID; or it is the deck on the screen
+    (SD59)."""
 
     USB = "usb"
+    NETWORK_DOCK = "network-dock"
     WEBHID = "webhid"
     SCREEN = "skarm"
 
@@ -2733,7 +2735,8 @@ class TklDeckStatus(Contract):
     grid: TklDeckGrid
     workplace: Name = "1"
     connection: DeckConnection | None = Field(
-        default=None, description="Ansluten nu: över USB, med WebHID eller på skärmen."
+        default=None,
+        description="Ansluten nu: över USB, genom Network Dock, med WebHID eller på skärmen.",
     )
     tried: bool = Field(default=False, description="Modellen är provad med ett riktigt deck.")
     settings: TklDeckSettings | None = Field(
@@ -2763,6 +2766,14 @@ class TklDecks(Contract):
     usb: bool = Field(description="TKL sköter deck över USB på den här datorn.")
     usb_problem: Text | None = Field(
         default=None, description="Varför TKL inte når USB just nu, till exempel utan libhidapi."
+    )
+    network: bool = Field(
+        description="TKL hittar deck genom Network Dock på nätverket (SD57). "
+        "TKL i molnet gör det inte."
+    )
+    network_problem: Text | None = Field(
+        default=None,
+        description="Varför TKL inte hittar Network Dock just nu, till exempel utan mDNS.",
     )
     decks: list[TklDeckStatus] = Field(default_factory=list)
     roles: list[TklDeckRole] = Field(

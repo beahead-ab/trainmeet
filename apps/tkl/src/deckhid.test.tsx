@@ -126,7 +126,7 @@ class FakeApi implements BridgeApi {
   owned: string[] = [];
   faces: DeckFace[] = Array.from({ length: 36 }, (_, i) => face(`K${i}`));
   down = false;
-  decks = async (): Promise<Decks> => ({ usb: true, usb_problem: null, decks: this.owned.map((serial) => ({ serial, model: "xl", name: "XL", grid: GRID, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false })) });
+  decks = async (): Promise<Decks> => ({ usb: true, usb_problem: null, network: false, network_problem: null, decks: this.owned.map((serial) => ({ serial, model: "xl", name: "XL", grid: GRID, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false })) });
   open = async (serial: string, open: DeckOpen) => {
     this.opened.push([serial, open]);
     return viewOf(serial, open.model ?? null, this.faces);
@@ -357,13 +357,15 @@ describe("Stream Deck with WebHID (#86 del b, SD50)", () => {
   });
 
   it("shows Anslut Stream Deck where the browser has WebHID, and a short line elsewhere", () => {
-    const decks: Decks = { usb: true, usb_problem: null, decks: [{ serial: "XL1", model: "xl", name: "XL", grid: GRID, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false }] };
+    const decks: Decks = { usb: true, usb_problem: null, network: true, network_problem: null, decks: [{ serial: "XL1", model: "xl", name: "XL", grid: GRID, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false }] };
     const without = renderToStaticMarkup(<HidRow hid={false} decks={null} connected={[]} said={[]} />);
     expect(without).toContain(NOT_HERE);
     expect(without).not.toContain("Anslut Stream Deck");
     const withHid = renderToStaticMarkup(<HidRow hid decks={decks} connected={[{ serial: "SD1", name: "Stream Deck +", contact: false }]} said={["Stream Deck + är inkopplat med WebHID."]} />);
     expect(withHid).toContain("Anslut Stream Deck");
     expect(withHid).toContain("XL: Decket sköts av TKL över USB.");
+    const viaDock = { ...decks, decks: [{ ...decks.decks![0]!, connection: "network-dock" as const }] } as Decks;
+    expect(renderToStaticMarkup(<HidRow hid={false} decks={viaDock} connected={[]} said={[]} />)).toContain("XL: Decket sköts av TKL genom Network Dock.");
     expect(withHid).toContain("Stream Deck + med WebHID: Ingen kontakt");
     expect(withHid).toContain("Koppla från");
     expect(modelName({ name: "Mini", tried: false })).toBe("Mini · Inte provad");

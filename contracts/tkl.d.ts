@@ -16773,11 +16773,12 @@ export interface components {
         };
         /**
          * DeckConnection
-         * @description How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser
-         *     drives it with WebHID; or it is the deck on the screen (SD59).
+         * @description How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network
+         *     Dock; in the cloud the browser drives it with WebHID; or it is the deck on the screen
+         *     (SD59).
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-open.DeckConnection": "usb" | "webhid" | "skarm";
+        "trainmeet.tkl-1.deck-open.DeckConnection": "usb" | "network-dock" | "webhid" | "skarm";
         /**
          * DeckModelId
          * @description Elgato's models (SD52). Module 6, 15 and 32 and the older editions of the 15 get the
@@ -17384,6 +17385,17 @@ export interface components {
              * @default null
              */
             usb_problem: string | null;
+            /**
+             * Network
+             * @description TKL hittar deck genom Network Dock på nätverket (SD57). TKL i molnet gör det inte.
+             */
+            network: boolean;
+            /**
+             * Network Problem
+             * @description Varför TKL inte hittar Network Dock just nu, till exempel utan mDNS.
+             * @default null
+             */
+            network_problem: string | null;
             /** Decks */
             decks?: components["schemas"]["trainmeet.tkl-1.decks.TklDeckStatus"][];
             /**
@@ -17396,11 +17408,12 @@ export interface components {
         };
         /**
          * DeckConnection
-         * @description How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser
-         *     drives it with WebHID; or it is the deck on the screen (SD59).
+         * @description How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network
+         *     Dock; in the cloud the browser drives it with WebHID; or it is the deck on the screen
+         *     (SD59).
          * @enum {string}
          */
-        "trainmeet.tkl-1.decks.DeckConnection": "usb" | "webhid" | "skarm";
+        "trainmeet.tkl-1.decks.DeckConnection": "usb" | "network-dock" | "webhid" | "skarm";
         /**
          * DeckHold
          * @description How long a hold is, per deck (SD29): Kort, Normal (0.6 s) or Lång.
@@ -17599,7 +17612,7 @@ export interface components {
              */
             workplace: string;
             /**
-             * @description Ansluten nu: över USB, med WebHID eller på skärmen.
+             * @description Ansluten nu: över USB, genom Network Dock, med WebHID eller på skärmen.
              * @default null
              */
             connection: components["schemas"]["trainmeet.tkl-1.decks.DeckConnection"] | null;
@@ -20298,7 +20311,7 @@ export interface components {
              */
             workplace: string;
             /**
-             * @description Ansluten nu: över USB, med WebHID eller på skärmen.
+             * @description Ansluten nu: över USB, genom Network Dock, med WebHID eller på skärmen.
              * @default null
              */
             connection: components["schemas"]["trainmeet.tkl-1.deck-status.DeckConnection"] | null;
@@ -20324,11 +20337,12 @@ export interface components {
         };
         /**
          * DeckConnection
-         * @description How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser
-         *     drives it with WebHID; or it is the deck on the screen (SD59).
+         * @description How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network
+         *     Dock; in the cloud the browser drives it with WebHID; or it is the deck on the screen
+         *     (SD59).
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-status.DeckConnection": "usb" | "webhid" | "skarm";
+        "trainmeet.tkl-1.deck-status.DeckConnection": "usb" | "network-dock" | "webhid" | "skarm";
         /**
          * DeckHold
          * @description How long a hold is, per deck (SD29): Kort, Normal (0.6 s) or Lång.

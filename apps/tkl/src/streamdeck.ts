@@ -311,7 +311,12 @@ export function pedalKey(value: string): DeckKey | null {
   return null;
 }
 
-export const CONNECTION: Record<string, string> = { usb: "Inkopplat över USB", webhid: "Inkopplat med WebHID", skarm: "Visas i ställverket" };
+export const CONNECTION: Record<string, string> = {
+  usb: "Inkopplat över USB",
+  "network-dock": "Inkopplat genom Network Dock",
+  webhid: "Inkopplat med WebHID",
+  skarm: "Visas i ställverket",
+};
 
 /** A deck's connection in words, and whether it is there now. */
 export function connectionText(deck: Pick<DeckStatus, "connection">): { on: boolean; text: string } {
