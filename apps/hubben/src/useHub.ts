@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hub, Problem, type Client, type HubInfo, type Joining, type MeetSummary, type Now, type Version, type Weekday } from "./api";
 import type { HeaderProps, Menu } from "./Sidhuvud";
 import { askedChoice, meetChoices, waitingCount, type MeetChoice } from "./traff";
@@ -138,14 +138,30 @@ export function useHub(): Hub {
     [fail],
   );
 
+  // A connection code belongs only to the current panel and meet. Invalidate
+  // pending reads before paint, including changes observed by polling.
+  const connection = useRef(0);
+  const scope = JSON.stringify([now?.meet_id, now?.version, admin, owner, info?.logged_in, info?.person, info?.meet_role]);
+  useLayoutEffect(() => {
+    connection.current++;
+    setJoining(null);
+    setMenu((current) => current === "anslut" ? null : current);
+    return () => { connection.current++; };
+  }, [scope]);
+
   const onMenu = async (next: Menu) => {
+    const ticket = ++connection.current;
+    setJoining(null);
     setMenu(next);
     if (next === "byt") void hub.meets().then(setMeets, () => undefined);
     if (next !== "anslut") return;
     try {
-      setJoining(await hub.connect());
+      const answer = await hub.connect();
+      if (ticket !== connection.current) return;
+      setJoining(answer);
       setJoinedAt(Date.now());
     } catch (error) {
+      if (ticket !== connection.current) return;
       setMenu(null);
       fail(error);
     }
@@ -153,6 +169,7 @@ export function useHub(): Hub {
 
   const onStart = async (choice: MeetChoice, day: Weekday) => {
     if (await act(() => hub.start({ meet: choice.meet, version: choice.version, traffic_day: day, game_day: 1 }))) {
+      connection.current++;
       setMenu(null);
       setJoining(null);
       await readNow();
@@ -161,6 +178,9 @@ export function useHub(): Hub {
   };
 
   const logOut = async () => {
+    connection.current++;
+    setMenu(null);
+    setJoining(null);
     let away: string | null | undefined = null;
     await act(async () => {
       away = (await hub.logOut()).logout_url;
@@ -212,6 +232,8 @@ export function useHub(): Hub {
       joining,
       joinedAt,
       navigate: (href: string) => {
+        connection.current++;
+        setJoining(null);
         setMenu(null);
         navigate(href);
       },
