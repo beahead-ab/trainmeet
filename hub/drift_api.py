@@ -336,6 +336,9 @@ def router(
             state = running.store.force_switch(run_id)
         except failures as error:
             _error(error)
+        # Commit the cancellation first, then report that forcing it was refused.
+        if state.withdrawn_switch is not None:
+            _error(Refused(Reason.UNKNOWN_VERSION))
         return _latest(state.history, drift.EventKind.VERSION_SWITCHED).model_dump(mode="json")
 
     @routes.post("/switch/call-off")

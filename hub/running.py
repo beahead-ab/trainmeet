@@ -252,8 +252,8 @@ class Running:
 
     def _versions(self, meet: str) -> Callable[[int], MeetPackage]:
         """The meet's versions for a switch in the running meet (DRIFT-29). A version is frozen,
-        so each is read once; one withdrawn, not there or for a newer hub is no version to
-        switch to."""
+        so each is read once. Withdrawal is checked separately at a live switch
+        to keep historical replay possible."""
         cache: dict[int, MeetPackage] = {}
 
         def read(number: int) -> MeetPackage:
@@ -284,6 +284,7 @@ class Running:
                 path,
                 package,
                 packages=None if meet == PROVBANAN else self._versions(meet),
+                switch_target=lambda number: self.versions.switch_target(meet, number),
                 lifetime=LIFETIME,
                 max_runs=MAX_RUNS,
                 max_actions=MAX_ACTIONS,
