@@ -131,6 +131,28 @@ describe("Graf (S6)", () => {
     ]);
   });
 
+  it("places B at the first shared minute on the actual day, regardless of visit id order", () => {
+    const mark = (days: string[], arrival: string, departure: string, offset = 0, stops = true, reverse = false) => {
+      const plan = {
+        ...pkg,
+        trains: [
+          { id: "116", days, calls: [{ id: "x", place: "b", arrival, departure, day_offset: offset, stops }] },
+          { id: "900", days: ["mon"], calls: [{ id: "y", place: "b", arrival: "00:03", departure: "00:06" }] },
+        ],
+      } as unknown as Package;
+      const refs = reverse ? ["b", "y", "x"] : ["b", "x", "y"];
+      return marksOf(plan, [{ code: "track_conflict", message: "B", severity: "conflict", refs }])[0];
+    };
+    const overlap = { place: "b", minute: 3, days: ["mon"] };
+    expect(mark(["mon", "tue"], "00:01", "00:05")).toMatchObject(overlap);
+    expect(mark(["mon", "tue"], "00:01", "00:05", 0, true, true)).toMatchObject(overlap);
+    expect(mark(["sun"], "23:58", "00:04")).toMatchObject(overlap);
+    expect(mark(["sun"], "00:01", "00:05", 1)).toMatchObject(overlap);
+    expect(mark(["mon"], "00:03", "00:03", 0, false)).toMatchObject(overlap);
+    expect(mark(["mon"], "00:03", "00:03")).toMatchObject({ days: [], minute: null });
+    expect(mark(["mon"], "00:01", "00:03")).toMatchObject({ days: [], minute: null });
+  });
+
   it("numbers the check's findings, on the line or not", () => {
     const marks = marksOf(pkg, [
       { severity: "observation", message: "Spår utan klarering", code: "no_section", refs: ["b", "e"] },
