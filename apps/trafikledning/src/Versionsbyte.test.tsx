@@ -54,6 +54,19 @@ describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
     expect(text(event("transition.done", { kind: "version", unlocked: true }))).toBe("Drift upplåst");
   });
 
+  it("explains a withdrawn target before and after the waiting switch is called off (#472)", () => {
+    const waiting = { ...now, switch: { version: 2, waits_for: ["103"] } } as Now;
+    const list = versions.map((v) => ({ ...v, withdrawn: v.number === 2 ? "2026-11-16T10:00:00Z" : null }));
+    const html = renderToStaticMarkup(<Versionsbyte now={waiting} pkg={null} versions={list} preview={null} />);
+    expect(html).toContain("Version 2 är tillbakadragen");
+    expect(html).not.toContain("Tvinga igenom");
+    const after = renderToStaticMarkup(<Tillbakadragen now={{ ...now, withdrawn_switch: 2 }} />);
+    expect(after).toContain("Bytet till version 2 avbröts");
+    expect(after).toContain("Träffen fortsätter på version 1.");
+    expect(after).not.toContain("Version 1 är tillbakadragen");
+    expect(text({ kind: "version.called_off", data: { withdrawn_version: 2 } } as unknown as DriftEvent)).toContain("drog tillbaka");
+  });
+
   it("warns when the version that runs is withdrawn (H68)", () => {
     const html = renderToStaticMarkup(<Tillbakadragen now={{ ...now, withdrawn: true } as Now} />);
     expect(html).toContain("Version 1 är tillbakadragen");

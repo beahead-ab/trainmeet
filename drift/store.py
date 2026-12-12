@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import AbstractContextManager, ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -278,6 +278,7 @@ class PreviewStore:
         package_key: str | None = None,
         automation: bool = True,
         packages: Callable[[int], MeetPackage] | None = None,
+        switch_target: Callable[[int], AbstractContextManager[bool]] | None = None,
         copy: EventCopy | None = None,
         max_clients: int = MAX_CLIENTS,
         exit_memory: ExitMemory | None = None,
@@ -293,6 +294,7 @@ class PreviewStore:
         self.version = version
         # The meet's other versions, for a version switch in the run (DRIFT-29).
         self.packages = packages
+        self.switch_target = switch_target
         self.lifetime = lifetime
         self.max_runs = max_runs
         self.max_actions = max_actions
@@ -321,12 +323,14 @@ class PreviewStore:
         saved: list[tuple[str, list[events.DriftEvent]]] = []
         self._local.saved = saved
         try:
-            with closing(connect(self.path)) as db, db:
+            with ExitStack() as pending, closing(connect(self.path)) as db, db:
+                self._local.pending = pending
                 db.execute("PRAGMA foreign_keys=ON")
                 db.execute("BEGIN IMMEDIATE")
                 yield db
         finally:
             self._local.saved = None
+            self._local.pending = None
         if self.copy is not None:
             for run_id, written in saved:
                 self.copy.write(epoch_of(run_id), written)
@@ -359,6 +363,15 @@ class PreviewStore:
         if new_events and saved is not None:
             saved.append((run_id, list(new_events)))
 
+    def _can_switch(self, number: int) -> bool:
+        if self.switch_target is None:
+            return True
+        pending: ExitStack | None = getattr(self._local, "pending", None)
+        if pending is None:
+            with self.switch_target(number) as allowed:
+                return allowed
+        return pending.enter_context(self.switch_target(number))
+
     def _load(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Drift:
         row = db.execute(
             "SELECT boot FROM preview_run WHERE id=? AND expires>? AND package=?",
@@ -372,7 +385,14 @@ class PreviewStore:
                 "SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,)
             )
         ]
-        drift = Drift(self.package, history, now=now, version=self.version, packages=self.packages)
+        drift = Drift(
+            self.package,
+            history,
+            now=now,
+            version=self.version,
+            packages=self.packages,
+            can_switch=self._can_switch,
+        )
         if row[0] != self.boot and not _mirrored(db, run_id):
             size = len(history)
             drift.pause_after_restart(now)
