@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [1920, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: width <= 390 ? 844 : 1281 } });
+    page.setDefaultTimeout(4500);
+    page.on("pageerror", console.error);
+    const open = async (mode = "") => {
+      await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/bana.html?mode=" + mode);
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const path = page.locator("g.lank.double path.traff").first();
+      await path.evaluate(el => el.scrollIntoView({block:"center",inline:"center"}));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      const pos = await path.boundingBox();
+      await page.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
+      await page.locator("#choice h2").waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+    };
+    await open();
+    const shot = async label => {
+      if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,label+"-"+width+".png")});
+    };
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await shot("bana");
+    const exits = page.locator("#section-exits");
+    assert.match(await exits.innerText(), /Mellby · höger · mot Östby/);
+    assert.match(await exits.innerText(), /Östby · vänster · mot Mellby/);
+    const panel = await page.locator("#choice").boundingBox();
+    const select = await page.getByLabel("Klarering").boundingBox();
+    assert.ok(select.x + select.width <= panel.x + panel.width);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    if(width===390) {
+      await page.locator("#choice dl").evaluate(el=>el.scrollIntoView({block:"center"}));
+      await shot("bana-val");
+    }
+    await open("mixed");
+    assert.match(await page.locator("#unsure b").innerText(), /3 uppgifter/);
+    await page.locator("#unsure summary").click();
+    assert.equal(await page.locator("#unsure li").count(), 3);
+    await page.locator("#confirm-all").click();
+    assert.deepEqual(await page.evaluate(() => window.sent[0]), {
+      revision: 4, changes: [{confirm:"place:Eku"},{confirm:"section:D"},{confirm:"part:C.1"}],
+    });
+    await page.evaluate(() => window.reply(412));
+    await page.waitForFunction(() => window.refreshed);
+    assert.match(await page.locator("#unsure b").innerText(), /3 uppgifter/);
+    assert.equal(await page.evaluate(() => window.sent.length), 1);
+    await open("part");
+    assert.match(await exits.innerText(), /Östby · vänster · utfart saknas/);
+    assert.match(await page.locator("#unsure b").innerText(), /1 uppgift är osäker/);
+    await page.locator("#confirm-choice").click();
+    assert.deepEqual(await page.evaluate(() => window.sent[0].changes), [{confirm:"part:C.1"}]);
+    await open("reader");
+    assert.equal(await page.locator("#unsure, #confirm-all, #confirm-choice").count(), 0);
+    assert.equal((await exits.innerText()).match(/utfart saknas/g)?.length, 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}
