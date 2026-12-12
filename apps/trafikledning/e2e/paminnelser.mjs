@@ -1,0 +1,41 @@
+// Run from the repository root with CHROME_PATH set to Chrome.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [1920, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 2711 } });
+    const writes = [];
+    page.on("request", (req) => { if (req.method() !== "GET") writes.push(req.method()); });
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/paminnelser.html");
+    const button = (train) => page.getByRole("button", { name: new RegExp("för tåg " + train + "$") });
+    await button(41).waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const box = await page.locator(".paminnelse").boundingBox();
+    console.log(width, box);
+    assert.ok(box.x >= 0 && box.x + box.width <= width);
+    if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "nu-" + width + ".png"), fullPage: true });
+    await page.evaluate(() => window.showRequests(2));
+    await button(42).click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-asn-mla");
+    await button(41).press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-nby-asn");
+    await page.evaluate(() => window.showRequests(1, false));
+    await button(42).waitFor({ state: "detached" });
+    await button(41).click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "nu-case-case-0");
+    await page.evaluate(() => window.showRequests(0));
+    await button(41).waitFor({ state: "detached" });
+    assert.deepEqual(writes, []);
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}
