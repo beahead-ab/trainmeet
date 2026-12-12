@@ -6,6 +6,9 @@ import base64
 import json
 import re
 import shutil
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -111,6 +114,55 @@ def test_the_server_files_agree_on_the_names() -> None:
     assert "{$HUB_DOMAIN}" in caddyfile
     assert "HUB_TAG=%s\\nHUB_DOMAIN=%s\\nPI_DOMAIN=%s" in up
     assert "127.0.0.1:8080:8080" in compose
+
+
+def test_only_the_original_hosted_name_changes_once(tmp_path: Path) -> None:
+    """Run the actual upgrade on a temporary hub, including a restart after an owner edit."""
+    folder = ROOT / "deploy" / "testmiljo"
+    up = (folder / "up.sh").read_text()
+    migration = up[up.index("if [ ! -f .hub-name-w25") :].split("\nfi", 1)[0] + "\nfi\n"
+    assert "docker compose exec -T hub python -" in migration
+    script = migration.replace("docker compose exec -T hub python -", '"$1" -').replace(
+        "file:/data/hubben.sqlite3", "file:hubben.sqlite3"
+    )
+
+    def run(domain: str) -> None:
+        subprocess.run(
+            ["sh", "-ec", script, "up", sys.executable],
+            env={"DOMAIN": domain},
+            cwd=tmp_path,
+            check=True,
+        )
+
+    with sqlite3.connect(tmp_path / "hubben.sqlite3") as db:
+        db.execute("CREATE TABLE hub (id INTEGER, name TEXT, pin_hash BLOB)")
+        db.execute("INSERT INTO hub VALUES (1, 'Testhubben', x'01')")
+        db.commit()
+        run("localhost")
+        assert db.execute("SELECT name FROM hub").fetchone() == ("Testhubben",)
+        run("test.hub.trainmeet.app")
+        assert db.execute("SELECT name, pin_hash FROM hub").fetchone() == ("Hubben", b"\x01")
+        db.execute("UPDATE hub SET name='Testhubben'")
+        db.commit()
+        run("hub.trainmeet.se")
+        assert db.execute("SELECT name FROM hub").fetchone() == ("Testhubben",)
+        (tmp_path / ".hub-name-w25").unlink()
+        db.execute("UPDATE hub SET name='Klubbens station'")
+        db.commit()
+        run("hub.trainmeet.se")
+        assert db.execute("SELECT name FROM hub").fetchone() == ("Klubbens station",)
+
+
+def test_old_hub_links_follow_the_switch_but_api_clients_still_reach_the_hub() -> None:
+    folder = ROOT / "deploy" / "testmiljo"
+    old = (folder / "tidigare-hubb.caddy").read_text()
+    assert "test.hub.trainmeet.app {" in old
+    assert "redir @page https://hub.trainmeet.se{uri} 302" in old
+    assert "not path /api/* /relay/*" in old and "reverse_proxy hub:8080" in old
+    assert "redir /api/hub/id/login https://hub.trainmeet.se{uri} 302" in old
+    workflow = (ROOT / ".github" / "workflows" / "tester.yml").read_text()
+    gate = workflow.split('if [ "$DOMAIN" = hub.trainmeet.se ]; then')[1].split("# Plats")[0]
+    assert gate.index("getent ahostsv4") < gate.index("exit 1") < gate.index("tidigare-hubb")
 
 
 def test_a_pretend_pi_follows_the_test_hub() -> None:
