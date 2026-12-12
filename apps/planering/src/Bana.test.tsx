@@ -92,7 +92,7 @@ describe("Bana (S6, H47)", () => {
     expect(looking).toContain('class="lank utan"');
     expect(looking).toContain(">11</text>");
     expect(looking).toContain('aria-label="Alby"');
-    expect(looking).toContain("1 uppgift är osäkra.");
+    expect(looking).toContain("1 uppgift är osäker.");
     expect(looking).toContain("Välj en sträcka eller en driftplats på kartan.");
     const chosen = renderToStaticMarkup(<BanaPage admin meet="m" draft={draft} initialChoice={{ kind: "section", id: "s1" }} />);
     expect(chosen).toContain("11 · Alby – Cby");

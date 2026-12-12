@@ -237,6 +237,7 @@ jobs:
         run: |
           node apps/planering/e2e/data.mjs
           node apps/planering/e2e/import.mjs
+          node apps/planering/e2e/bana.mjs
 
       - name: Bilder av Data
         if: always()
