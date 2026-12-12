@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from threading import Event, Thread
+from threading import Barrier, Event, Thread
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.test_forarna import PDF
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, upload
+from planering.store import Planning
 from synk.follower import Call, Follower, check_address
 from synk.link import LinkError
 
@@ -442,6 +444,86 @@ def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Pa
     assert cloud.post(f"{API}/meets/{MEET}/versions").status_code == 201
     follow(pi)
     assert [v["number"] for v in pi.get(f"{API}/meets/{MEET}/versions").json()] == [1, 2, 3]
+
+
+def test_two_pis_cannot_take_the_same_home_generation(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SYNK-03 and SYNK-16: the owner and generation change in one transaction. Two Pis may
+    export the same draft concurrently, but only one different hub gets the home bundle."""
+    pis = [pi_for(cloud, tmp_path / name) for name in ("a", "b")]
+    for pi_client in pis:
+        assert link(pi_client, cloud).status_code == 200
+    keys = [follower(pi_client).links.reaches()[0].key for pi_client in pis]
+
+    original_export = Planning.export
+    exported = Barrier(2)
+
+    def export_together(self: Planning, meet: str) -> Any:
+        result = original_export(self, meet)
+        exported.wait(timeout=5)
+        return result
+
+    monkeypatch.setattr(Planning, "export", export_together)
+
+    def take(key: str) -> Any:
+        direct = TestClient(cloud.app)
+        return direct.post(
+            f"{SYNC}/meets/{MEET}/home/take",
+            headers={"Authorization": f"Bearer {key}", sync.HEADER: sync.PROTOCOL},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        answers = list(pool.map(take, keys))
+    monkeypatch.setattr(Planning, "export", original_export)
+
+    assert sorted(answer.status_code for answer in answers) == [200, 409]
+    winner = next(index for index, answer in enumerate(answers) if answer.status_code == 200)
+    loser = 1 - winner
+    assert sync.HomeBundle.model_validate(answers[winner].json()).generation == 1
+    assert "Träffens hem är" in answers[loser].json()["detail"]
+
+    at_cloud = sync.Home.model_validate(cloud.get(f"{SYNC}/meets/{MEET}/home").json())
+    assert (at_cloud.generation, at_cloud.hub_id) == (
+        1,
+        follower(pis[winner]).hello().hub_id,
+    )
+    again = take(keys[winner])
+    assert again.status_code == 200
+    assert sync.HomeBundle.model_validate(again.json()).generation == 1
+    assert take(keys[loser]).status_code == 409
+
+
+def test_equal_generation_with_another_owner_makes_the_pi_follow(
+    cloud: TestClient, tmp_path: Path
+) -> None:
+    """An upgraded Pi can already have the split ownership that the atomic move prevents. The
+    connected cloud is authoritative, also when the generation number is equal."""
+    pi_client = pi_for(cloud, tmp_path)
+    assert link(pi_client, cloud).status_code == 200
+    following = follower(pi_client)
+    [reach] = following.links.reaches()
+    me = following.hello()
+    assert following.homes is not None
+    following.homes.move(MEET, me.hub_id, me.hub_name, 1)
+    told = sync.Home(
+        meet=MEET,
+        hub_id="hub-annan",
+        hub_name="Den vinnande Pi:n",
+        here=False,
+        generation=1,
+    )
+    listed = sync.VersionList(
+        meet=MEET,
+        meet_name="Värnamo Moduldagar",
+        versions=[],
+        mark="lika-generation",
+        home=told,
+    )
+
+    assert following._home_here(reach, listed) is False
+    kept = following.homes.home(MEET, me.hub_id, me.hub_name)
+    assert (kept.here, kept.hub_id, kept.generation) == (False, told.hub_id, 1)
 
 
 def test_the_cloud_takes_the_home_back_from_a_silent_pi(cloud: TestClient, tmp_path: Path) -> None:
