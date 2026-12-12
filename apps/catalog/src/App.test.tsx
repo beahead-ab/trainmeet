@@ -92,7 +92,7 @@ describe("the app switcher", () => {
     const apps = switcherApps(t, "test.catalog.trainmeet.app");
     expect(apps.map((app) => app.product)).toEqual(["HUB", "TKL", "CAD", "CATALOG", "TMBOX", "LOKFÖRAREN", "ID"]);
     expect(apps.filter((app) => app.href).map((app) => app.href)).toEqual([
-      "https://test.hub.trainmeet.app",
+      "https://hub.trainmeet.se",
       "https://test.cad.trainmeet.app",
       "https://test.id.trainmeet.app",
     ]);

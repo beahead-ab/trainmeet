@@ -7,7 +7,7 @@ hundrade gången:
 - SSH-nycklarna (en för utläggningen och värdens egen nyckel) skapas här och sparas i
   Scaleways Secret Manager. De skrivs aldrig ut och ligger aldrig i repot.
 - En säkerhetsgrupp som bara släpper in SSH, HTTP och HTTPS.
-- En fast IPv4-adress, så att DNS-raden för test.hub.trainmeet.app står still.
+- En fast IPv4-adress, så att DNS-raden för hub.trainmeet.se står still.
 - En server (DEV1-S med Ubuntu 24.04) med Docker, som cloud-init sätter upp vid första start.
 - TrainMeet Catalogs två hemligheter i testmiljön (C35): lösenordet till databasen och
   nyckeln som säkerhetskopiorna krypteras med (CAT-39). De skapas här en gång, sparas i
