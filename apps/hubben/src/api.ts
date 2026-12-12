@@ -123,7 +123,14 @@ export const hub = {
     }
   },
   clients: () => call<Client[]>(`${DRIFT}/clients`),
-  connect: () => call<Joining>(`${DRIFT}/connect`),
+  connect: async () => {
+    let run = "";
+    const answer = await call<Joining>(`${DRIFT}/connect`, undefined, {}, (headers) => {
+      run = headers.get("X-TrainMeet-Run") ?? "";
+    });
+    if (!/^[a-f0-9]{64}$/.test(run)) throw new Problem("Hubben kunde inte bekräfta körningen. Öppna Anslut igen.", 409);
+    return { ...answer, run };
+  },
   meets: () => call<MeetSummary[]>("/api/planering/1/meets"),
   start: (choice: StartMeet) => call<DriftEvent>(`${DRIFT}/start`, choice),
   // Släpp in en person (H56, KONTO-19): six digits, once, for 15 minutes; never shown again.
@@ -140,4 +147,4 @@ export const idLoginAddress = (next: string, language = "sv") => `/api/hub/id/lo
 export const cloudLoginAddress = (address: string) => `/api/hub/cloud/login?${new URLSearchParams({ address })}`;
 
 /** The QR code for Anslut: the hub draws it, with the meet's code in the box's address. */
-export const connectPicture = (at: number) => `${DRIFT}/connect.svg?${at}`;
+export const connectPicture = (at: number, run: string) => `${DRIFT}/connect.svg?${at}&run=${encodeURIComponent(run)}`;
