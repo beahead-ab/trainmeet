@@ -27,7 +27,7 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
     if (!file) return;
     setPhotoProblem(null);
     try {
-      await lok.photo(await shrinkPhoto(file));
+      await lok.photo(shrinkPhoto(file));
     } catch {
       setPhotoProblem(text.photoBad);
     }

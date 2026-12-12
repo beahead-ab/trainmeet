@@ -135,6 +135,10 @@ export function onLineByPlan(moments: Moment[], now: number): boolean {
 export class ChangedMarks {
   private seen = new Map<string, number>();
 
+  clear(): void {
+    this.seen.clear();
+  }
+
   note(rows: KorplanRow[], now: number): void {
     for (const row of rows) {
       if (row.changed && !this.seen.has(row.call)) this.seen.set(row.call, now);

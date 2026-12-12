@@ -20,6 +20,7 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
   const [level, setLevel] = useState<Level>("easy");
   const [code, setCode] = useState(state.code ?? "");
   const text = TEXT[language];
+  const mode = lok.clock.mode();
   const loginWithId = state.hub?.id_login && !state.hub.person;
   const next = `/lokforaren/${state.code ? `#kod=${state.code}` : ""}`;
   return (
@@ -27,11 +28,11 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
       <section className="lok-traffkort" aria-label={text.clockLabel}>
         <div>
           <b>{state.meetName ?? text.noMeet}</b>
-          <span>{text.connected}</span>
+          {(mode === "running" || mode === "stopped") && <span className="lok-ansluten">{text.connected}</span>}
         </div>
         <div className="lok-traffklocka">
           <span className="tm-mono">{clockText(now, false)}</span>
-          <ClockPill mode={lok.clock.mode()} speed={lok.clock.speed()} text={text} />
+          <ClockPill mode={mode} speed={lok.clock.speed()} text={text} />
         </div>
       </section>
       {state.sessionLost && <p className="lok-upplysning">{text.sessionLost}</p>}
