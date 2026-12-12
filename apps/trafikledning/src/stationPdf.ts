@@ -85,7 +85,8 @@ export async function stationPdf(rows: LogEntry[], place: string, name: string, 
     for (let i = 0; i < count; i++) {
       if (y < 42) page = nextPage();
       lines.forEach((cell, j) => {
-        if (cell[i]) page.drawText(cell[i], { x: columns[j]!, y, font: regular, size: 9, color: ink });
+        const line = cell[i];
+        if (line) page.drawText(line, { x: columns[j]!, y, font: regular, size: 9, color: ink });
       });
       y -= 12;
     }
