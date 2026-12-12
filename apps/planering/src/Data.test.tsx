@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft, ImportPreview } from "./api";
-import { changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data";
+import { changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { Skriv, Underlag } from "./Underlag";
 

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ImageUnder, Interlocking, Panel } from "./api";
 import { applyMatrix, imagesOf, onPhoto, trackOnPhoto, type Pt } from "./foto";
-import { Foto } from "./Foto";
+import { Foto } from "./Foto.tsx";
 import { skinOf } from "./skal";
 import { drawing, filled } from "./stallverk";
 import { text, type Say } from "./texter";

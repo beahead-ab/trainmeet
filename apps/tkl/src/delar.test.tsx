@@ -6,7 +6,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Interlocking, type InterlockingAnswer, type Panel, type PartShown, type PartTrains } from "./api";
-import { DelKnappar, PartBoxView } from "./Delar";
+import { DelKnappar, PartBoxView } from "./Delar.tsx";
 import { areaOf, atEnd, attention, boxOf, givePress, outPress, rings, stepTo } from "./delar";
 import { Panelen } from "./Panelen";
 import { skinOf } from "./skal";
