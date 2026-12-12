@@ -98,6 +98,9 @@ export function Sidhuvud(props: HeaderProps) {
   const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
   const lockOutput = useOutputLock(props.leave ?? goTo);
+  // A delayed meet list must not revive an earlier restart confirmation when
+  // the running version disappears from the choices and then returns.
+  const currentAvailable = props.choices.some((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
   const tab = (href: string) => ({ "aria-current": href === current ? ("page" as const) : undefined, onClick: linkClick(navigate, href) });
   return (
     <>
@@ -116,7 +119,7 @@ export function Sidhuvud(props: HeaderProps) {
               <span className="osynlig">Byt träff: </span>
               {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
             </button>
-            {menu === "byt" && <BytTraff key={JSON.stringify([now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, owner, admin, person])} {...props} />}
+            {menu === "byt" && <BytTraff key={JSON.stringify([now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, currentAvailable, owner, admin, person])} {...props} />}
           </div>
         ) : (
           <span id="meet-name" className="traffval">

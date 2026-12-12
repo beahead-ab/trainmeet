@@ -367,6 +367,13 @@ button.traffval[aria-expanded="true"] {
 
 /* The name of the one logged in with TrainMeet ID, by Logga ut (S1). Hidden on narrow screens. */
 @media (max-width: 1080px) {
+  /* Keep the shared header's account controls inside a landscape phone, also
+     in apps that do not load Planering's additional header styles. */
+  .hubbhuvud .tm-hoger {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+  }
   .tm-person {
     display: none;
   }
