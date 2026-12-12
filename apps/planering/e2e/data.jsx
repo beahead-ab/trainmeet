@@ -51,7 +51,16 @@ hub.now = async () => ({
 planning.check = async () => ({findings:[{id:"f", severity:"conflict", refs:[], message:"Kontroll"}]});
 planning.versions = async () => [{number:4}];
 let current = draft;
-planning.draft = async () => current;
+let release;
+window.openMeet = (id) => {
+  history.pushState(null, "", "/planering/"+id+"/data");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
+planning.draft = async (id) => {
+  if (id === "slow") await new Promise((resolve) => { release = resolve; window.waiting = true; });
+  return id === "grimslov" ? current : {...draft, meet:{...draft.meet, id, name:"Plan "+id}};
+};
+window.release = () => release();
 window.sent = [];
 planning.change = (id, body) => new Promise((resolve, reject) => {
   window.sent.push(body);

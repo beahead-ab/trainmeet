@@ -53,6 +53,37 @@ try {
     await page.locator("#detail").waitFor({state:"detached"});
     assert.equal(await page.evaluate(() => window.sent.length), 3);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    // Same place IDs and revision, different meet. No inherited edit or late answer.
+    const visit = async (id) => {
+      await page.evaluate((name) => window.openMeet(name), id);
+      await page.getByText("Plan " + id, { exact: true }).waitFor();
+      await save.waitFor();
+    };
+    await visit("A");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("204");
+    await phone.press("Enter");
+    assert.ok(await save.isEnabled());
+    await visit("B");
+    assert.ok(await save.isDisabled());
+    assert.equal(await phone.count(), 0);
+    await page.evaluate(() => window.openMeet("slow"));
+    await page.waitForFunction(() => window.waiting);
+    await visit("A");
+    await page.evaluate(() => window.release());
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+    await settle();
+    assert.equal(await page.title(), "Plan A · Planering");
+    assert.equal(await page.locator(".sidrubrik .overrubrik").textContent(), "Plan A");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("205");
+    await phone.press("Enter");
+    await save.click();
+    await visit("B");
+    await page.evaluate(() => window.reply(200));
+    await settle();
+    assert.equal(await page.locator(".sidrubrik .overrubrik").textContent(), "Plan B");
+    assert.ok(await save.isDisabled());
     await page.close();
   }
 } finally {
