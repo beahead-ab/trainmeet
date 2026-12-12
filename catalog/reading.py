@@ -22,14 +22,10 @@ A reading, in order:
 3. Outside any transaction: 12 tokens a picture, or none with own AI, are reserved in ID from
    the owner's balance (CAT-19, CAT-20), and the meter reads with hold: it keeps the answer but
    draws nothing.
-4. Under the person's lock again: if the reading is no longer pending, or the vehicle changed
-   meanwhile, the answer is not used and the reservation goes back (CAT-145). Otherwise the
-   answer is checked, failing closed (understand()); then what it cost is drawn and the reading
-   is done.
-
-Whatever fails gives the reservation back and leaves the reading failed, with a Swedish message
-of Catalog's own: never the AI's or ID's words. The photos and the AI's answers are never
-written to the log.
+4. Validate the answer, then lock the fleet, the card or vehicle, and the reading. Accept the
+   answer only while its basis is current. Removal before acceptance costs nothing (CAT-145).
+5. Draw outside the transaction. Until ID confirms either outcome, keep the accepted answer
+   pending so a restart can settle the same reservation (CAT-151). Never log photos or answers.
 
 A batch's photos (catalog/batches.py, #52 del b) are read the same way, one reading per photo,
 through read_for_batch(): the same steps, with their own limit of 30 an hour (CAT-146), and the
@@ -672,10 +668,16 @@ class Readings:
 
     @staticmethod
     def discard(conn: Connection[DictRow], readings: list[UUID]) -> None:
-        """In the caller's transaction: the readings' answers are not used when they come, as
-        when a batch's card is removed while it is read. Their reservations go back then, and
-        nothing is drawn (CAT-145)."""
+        """Only for cards that were still being read. The caller has locked the cards.
+        Roll back the entire removal if any answer has already been accepted for payment."""
         if readings:
+            locked = conn.execute(
+                "SELECT status, accepted IS NOT NULL AS paying FROM reading "
+                "WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
+                (readings,),
+            ).fetchall()
+            if any(row["paying"] or row["status"] == ReadingStatus.DONE for row in locked):
+                raise _busy("Fotot är avläst. Vänta tills kostnaden är bekräftad och försök igen.")
             conn.execute(
                 "UPDATE reading SET status = 'discarded' WHERE id = ANY(%s) AND status = 'pending'",
                 (readings,),
@@ -685,21 +687,35 @@ class Readings:
         """Readings that never finished, as when the process stopped halfway: failed, and their
         reservations given back. ID gives them back by itself after half an hour too. The
         person's, under the person's lock, or everyone's."""
-        sql = (
-            "UPDATE reading SET status = 'failed' WHERE status = 'pending' AND expires_at < now() "
-        )
-        if person is None:
-            with self.db.transaction() as conn:
-                old = conn.execute(sql + "RETURNING reservation").fetchall()
-        else:
-            with self.db.owner_transaction(person) as conn:
-                old = conn.execute(
-                    sql + "AND person_id = %s RETURNING reservation", (person,)
-                ).fetchall()
+        scope = " AND person_id = %s" if person is not None else ""
+        params = (person,) if person is not None else ()
+        with self.db.transaction() if person is None else self.db.owner_transaction(person) as conn:
+            old = conn.execute(
+                "UPDATE reading SET status = 'failed' WHERE status = 'pending' "
+                "AND accepted IS NULL AND expires_at < now()" + scope + " RETURNING reservation",
+                params,
+            ).fetchall()
+            # Claim a short recovery window. Never hold a database lock across ID calls.
+            interrupted = conn.execute(
+                "UPDATE reading SET expires_at = now() + interval '1 minute' "
+                "WHERE status = 'pending' AND accepted IS NOT NULL AND expires_at < now()"
+                + scope
+                + " RETURNING id, reservation",
+                params,
+            ).fetchall()
         for row in old:
             if row["reservation"] is not None:
                 self._give_back(row["reservation"])
-        return len(old)
+        settled = 0
+        if self.meter is not None:
+            for row in interrupted:
+                try:
+                    returned = self.meter.give_back(row["reservation"])
+                except Refused:
+                    continue  # Still unknown. Never turn a possibly paid reading into a retry.
+                self._settle(row["id"], paid=not returned)
+                settled += 1
+        return len(old) + settled
 
     def _start(
         self,
@@ -851,12 +867,6 @@ class Readings:
     ) -> Reading:
         meter = self.meter
         assert meter is not None
-        if not self._still_current(person, reading):
-            self._give_back(reservation.id)
-            raise _changed(
-                "Underlaget ändrades medan avläsningen pågick, så svaret används inte. "
-                "Inget drogs. Försök igen."
-            )
         try:
             understood = understand(answer.text)
             _need(0 <= answer.cost <= reservation.amount)
@@ -878,22 +888,45 @@ class Readings:
             self._end(reading, ReadingStatus.FAILED)
             self._give_back(reservation.id)
             raise _failed("AI-svaret kunde inte läsas. Inget har ändrats.") from None
+        if not self._accept(person, reservation, result):
+            self._give_back(reservation.id)
+            raise _changed(
+                "Underlaget ändrades medan avläsningen pågick, så svaret används inte. "
+                "Inget drogs. Försök igen."
+            )
         try:
             meter.draw(reservation.id, answer.cost)
         except Refused:
-            if self._give_back(reservation.id):
-                self._end(reading, ReadingStatus.FAILED)
+            try:
+                returned = meter.give_back(reservation.id)
+            except Refused:
+                raise Refused(
+                    503,
+                    ProblemCode.UNAVAILABLE,
+                    "Kostnaden är ännu inte bekräftad. Vänta med en ny avläsning.",
+                ) from None
+            if returned:
+                self._settle(reading, paid=False)
                 raise
             # ID says it is drawn: the draw got through, only its answer was lost.
-        with self.db.transaction() as conn:
-            # A batch's card first, then the reading: the order a removal of the card locks them.
-            if done is not None:
-                done(conn, result)
-            conn.execute(
-                "UPDATE reading SET status = 'done', result = %s WHERE id = %s",
-                (result.model_dump_json(), reading),
-            )
+        self._settle(reading, paid=True, done=done)
         return result
+
+    def _settle(self, reading: UUID, *, paid: bool, done: Done | None = None) -> None:
+        """A single durable outcome. Batches.recover applies a paid answer after a crash."""
+        with self.db.transaction() as conn:
+            if done is not None:
+                conn.execute(
+                    "SELECT id FROM batch_card WHERE reading_id = %s FOR UPDATE", (reading,)
+                )
+            settled = conn.execute(
+                "UPDATE reading SET status = %s, result = CASE WHEN %s THEN accepted END, "
+                "accepted = NULL WHERE id = %s AND status = 'pending' AND accepted IS NOT NULL "
+                "RETURNING result",
+                ("done" if paid else "failed", paid, reading),
+            ).fetchone()
+            if settled is not None and done is not None:
+                done(conn, Reading.model_validate(settled["result"]))
 
     # --- For the web search, which is a reading record too (catalog/prototype_search.py) --------
 
@@ -910,23 +943,47 @@ class Readings:
     def give_back(self, reservation: UUID) -> bool:
         return self._give_back(reservation)
 
-    def _still_current(self, person: UUID, reading: UUID) -> bool:
-        """Under the person's lock: is the reading still pending, on the vehicle as it was? If
-        the vehicle changed, the answer is not used (CAT-145)."""
-        with self.db.owner_transaction(person) as conn:
+    def _accept(self, person: UUID, reservation: TokenReservation, result: Reading) -> bool:
+        """Commit the decision before contacting ID. Same lock order as removal, including
+        club fleets where the person and the owner differ. Never overwrite a discard."""
+        owner = reservation.owner.id
+        with self.db.owner_transaction(owner) as conn:
             found = conn.execute(
-                "SELECT r.status, r.vehicle_id, r.vehicle_version, v.version FROM reading r "
-                "LEFT JOIN vehicle v ON v.id = r.vehicle_id AND v.owner_id = r.owner_id "
-                "WHERE r.id = %s FOR UPDATE OF r",
-                (reading,),
+                "SELECT batch, vehicle_id, vehicle_version FROM reading "
+                "WHERE id = %s AND person_id = %s AND owner_id = %s AND reservation = %s "
+                "AND status = 'pending' AND accepted IS NULL",
+                (result.id, person, owner, reservation.id),
             ).fetchone()
-            assert found is not None
-            if found["status"] != ReadingStatus.PENDING:
+            if found is None:
                 return False
-            if found["vehicle_id"] is None or found["version"] == found["vehicle_version"]:
-                return True
-            conn.execute("UPDATE reading SET status = 'discarded' WHERE id = %s", (reading,))
-        return False
+            current = True
+            if found["batch"]:
+                current = (
+                    conn.execute(
+                        "SELECT id FROM batch_card WHERE reading_id = %s AND owner_id = %s "
+                        "AND status = 'reading' FOR UPDATE",
+                        (result.id, owner),
+                    ).fetchone()
+                    is not None
+                )
+            elif found["vehicle_id"] is not None:
+                current = (
+                    conn.execute(
+                        "SELECT id FROM vehicle WHERE id = %s AND owner_id = %s AND version = %s "
+                        "FOR UPDATE",
+                        (found["vehicle_id"], owner, found["vehicle_version"]),
+                    ).fetchone()
+                    is not None
+                )
+            if not current:
+                self.discard(conn, [result.id])
+                return False
+            accepted = conn.execute(
+                "UPDATE reading SET accepted = %s, expires_at = now() + %s "
+                "WHERE id = %s AND status = 'pending' AND accepted IS NULL",
+                (result.model_dump_json(), self.expires, result.id),
+            )
+            return accepted.rowcount == 1
 
     def _note(self, reading: UUID, reservation: UUID) -> None:
         with self.db.transaction() as conn:
