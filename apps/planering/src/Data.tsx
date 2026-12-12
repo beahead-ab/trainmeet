@@ -78,6 +78,8 @@ type Block<Row> = {
   text: string;
   rows: Row[];
   ref: (row: Row) => string;
+  /** Tracks share their place's facts and questions, but not its selection. */
+  subKey?: (row: Row) => string;
   places: (row: Row) => string[];
   columns: Column<Row>[];
   title: (row: Row) => string;
@@ -458,6 +460,7 @@ function makeBlocks(context: Context): AnyBlock[] {
       text: "driftplatsernas spår i tidtabellen",
       rows: places.flatMap((place) => (place.tracks ?? []).map((track) => ({ place, track }))),
       ref: (row) => `place:${row.place.id}`,
+      subKey: (row) => row.track.name,
       places: (row) => [row.place.id],
       columns: [
         { name: "Driftplats", text: (row) => row.place.name },
@@ -704,7 +707,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [selection, setSelected] = useState<{ block: string; ref: string } | null>(null);
+  const [selection, setSelected] = useState<{ block: string; ref: string; subKey: string | undefined } | null>(null);
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
@@ -786,10 +789,12 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
     );
   }
 
-  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selection?.ref ?? null, edit });
+  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selection?.subKey === undefined ? selection?.ref ?? null : null, edit });
   // A save or refresh replaces the draft. Resolve the selection against the new rows.
   const selectedBlock = blocks.find((item) => item.key === selection?.block);
-  const selectedRow = selectedBlock?.rows.find((row) => selectedBlock.ref(row) === selection?.ref);
+  const selectedRow = selectedBlock?.rows.find((row) =>
+    selectedBlock.ref(row) === selection?.ref && selectedBlock.subKey?.(row) === selection?.subKey
+  );
   const selected = selection && selectedRow !== undefined ? { ...selection, row: selectedRow } : null;
   const search = filters.search.trim().toLowerCase();
   const matches = (shown: AnyBlock, row: unknown) => {
@@ -999,7 +1004,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
                           const marked = findingsFor(ref).length > 0;
                           const sureness = facts.certainty(ref);
                           return (
-                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.ref === ref ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref })}>
+                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.block === item.key && selected.row === row ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref, subKey: item.subKey?.(row) })}>
                               {item.columns.map((column, index) => (
                                 <td key={index} className={column.cls}>
                                   {column.cell ? column.cell(row) : column.text(row)}

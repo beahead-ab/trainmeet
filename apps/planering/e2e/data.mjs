@@ -53,6 +53,23 @@ try {
     await other.fill("207");
     await other.press("Enter");
     await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    const tracks = page.locator("#blocks button").filter({hasText:"27 Spår"});
+    await tracks.click();
+    const pick = async (name, track) => {
+      const row = page.locator('[aria-labelledby="block-tracks"] tr').filter({hasText:name})
+        .filter({has:page.locator("td:nth-child(2)").getByText(track, {exact:true})});
+      await row.click();
+      assert.equal(await page.locator("#detail h2").innerText(), name + " · spår " + track);
+      assert.equal(await page.locator("tr.vald-rad").count(), 1);
+    };
+    await pick("Västby", "1");
+    await pick("Mellby", "1");
+    await pick("Mellby", "5b");
+    assert.ok((await page.locator("#detail").innerText()).includes("8572"));
+    if (process.env.PROV_BILDER) {
+      await page.locator("#detail h2").evaluate(el => el.scrollIntoView({block:"center"}));
+      await page.screenshot({path:join(process.env.PROV_BILDER,"spar-"+width+".png")});
+    }
     await save.click();
     await page.evaluate(() => window.reply(412));
     await page.locator("#detail").waitFor({state:"detached"});
@@ -74,12 +91,14 @@ try {
     await page.locator("tr").filter({hasText:"Mly"}).first().click();
     assert.equal(await phone.inputValue(), "201"); // reused ID, no implicit replay
     await conflict.getByRole("button").click();
+    await pick("Mellby", "5b");
     await save.click();
     assert.deepEqual(await page.evaluate(() => window.sent.at(-1)), {
       revision: 7, changes: [{ place: "Vby", phone: "207" }],
     });
     await page.evaluate(() => window.reply(200));
     await page.locator("#undo:disabled").waitFor();
+    assert.equal(await page.locator("#detail h2").innerText(), "Mellby · spår 5b");
     // Same place IDs and revision, different meet. No inherited edit or late answer.
     const visit = async (id) => {
       await page.evaluate((name) => window.openMeet(name), id);
