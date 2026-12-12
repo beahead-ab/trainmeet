@@ -376,14 +376,16 @@ class Follower:
         except Exception:
             LOGGER.exception("Versionen kunde inte skickas till molnet")
 
-    def send(self, meet: str, path: str, body: bytes) -> tuple[int, bytes]:
+    def send(
+        self, meet: str, path: str, body: bytes, *, timeout: float = 120.0
+    ) -> tuple[int, bytes]:
         """A call to the cloud about a meet the Pi follows, with its key. Raises LinkError."""
         reach = next((r for r in self.links.reaches() if r.meet == meet), None)
         if reach is None:
             raise LinkError("Pi:n följer inte den träffen.")
         try:
             return self.call(
-                "POST", f"{reach.address}{path}", self._headers(reach.key), body, 120.0
+                "POST", f"{reach.address}{path}", self._headers(reach.key), body, timeout
             )
         except Unreachable as error:
             raise LinkError("Molnhubben svarar inte.") from error
