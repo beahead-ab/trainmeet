@@ -45,7 +45,7 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: "place" | "station" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null };
+export type Edit = { kind: "place" | "station" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
 
 type AnyChange = Changes["changes"][number];
 type Days = Extract<AnyChange, { days: unknown }>["days"];
@@ -94,7 +94,7 @@ const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "" }
 export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, original: string | null): string | null {
   for (let i = pending.length - 1; i >= 0; i--) {
     const change = pending[i];
-    if (change && change.kind === kind && change.id === id) return change.after;
+    if (change && !change.missing && change.kind === kind && change.id === id) return change.after;
   }
   return original;
 }
@@ -124,6 +124,26 @@ export function changesOf(pending: Edit[]): AnyChange[] {
     }
   });
 }
+
+// PLAN-38: once a target has disappeared, never bind the edit to a reused ID.
+// Mark the redo stack too, so undo/redo cannot revive a stale target.
+function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
+  const pkg = draft.package;
+  const places = new Set(pkg?.places.map((p) => p.id));
+  const sections = new Set(pkg?.sections?.map((s) => s.id));
+  const trains = new Set(pkg?.trains?.map((t) => t.id));
+  const calls = new Set(pkg?.trains?.flatMap((t) => t.calls.map((c) => c.id)));
+  const targets = {
+    place: places, station: places, tracks: sections, section: sections,
+    arrival: calls, departure: calls, track: calls, number: trains, note: trains, days: trains,
+  };
+  return (edits) => edits.map((edit) => targets[edit.kind].has(edit.id) ? edit : { ...edit, missing: true });
+}
+
+const editLabels: Record<Edit["kind"], string> = {
+  place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
+  arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
+};
 
 type Context = {
   draft: Draft;
@@ -729,12 +749,28 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
   };
   const drawerNode = admin && drawer ? <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail} /> : null;
 
+  const missing = pending.filter((change) => change.missing);
+  const missingNotice = admin && missing.length > 0 && (
+    <section className="att-kolla" role="alert" id="missing-edits">
+      <b>En eller flera rader har tagits bort i en annan version.</b>
+      <p>Kontrollera ändringarna nedan. Ta bort dem eller använd Ångra innan du sparar. Övriga ändringar finns kvar.</p>
+      <ul>
+        {missing.map((edit, index) => (
+          <li key={index}>{editLabels[edit.kind]} · {edit.id} · {edit.before ?? "–"} → {edit.after ?? "–"}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setPending((list) => list.filter((edit) => !edit.missing))}>
+        Ta bort ändringarna för borttagna rader
+      </button>
+    </section>
+  );
   const pkg = draft.package;
   if (!pkg) {
     return (
       <>
         {heading}
         <section className="kort data-kort" id="empty" aria-labelledby="empty-rubrik">
+          {missingNotice}
           <h2 id="empty-rubrik">Inget underlag än</h2>
           <p className="liten">Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.</p>
           {admin && (
@@ -784,6 +820,7 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
     });
 
   const save = async () => {
+    if (missing.length || saving) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
@@ -796,7 +833,11 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
       // PLAN-38: someone else saved in between. The new draft is shown, the changes stay on top.
       if (error instanceof Problem && error.status === 412) {
         try {
-          onDraft?.(await planning.draft(meet));
+          const fresh = await planning.draft(meet);
+          const mark = markMissing(fresh);
+          setPending(mark);
+          setUndone(mark);
+          onDraft?.(fresh);
         } catch {
           // The message below says what happened; the draft is read again on the next visit.
         }
@@ -923,12 +964,13 @@ export function DataPage({ admin, meet, draft, findings, versions, initialBlocks
               >
                 ↷
               </button>
-              <button id="save" type="button" className="primar" disabled={!pending.length || saving} onClick={() => void save()}>
+              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length} onClick={() => void save()}>
                 Spara
               </button>
             </>
           )}
         </div>
+        {missingNotice}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">
             {tables.map(({ item, rows, limit }) => (

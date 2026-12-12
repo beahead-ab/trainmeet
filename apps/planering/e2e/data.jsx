@@ -56,6 +56,10 @@ window.openMeet = (id) => {
   history.pushState(null, "", "/planering/"+id+"/data");
   window.dispatchEvent(new PopStateEvent("popstate"));
 };
+planning.answer = async () => {
+  current = {...draft, revision: 7};
+  return current;
+};
 planning.draft = async (id) => {
   if (id === "slow") await new Promise((resolve) => { release = resolve; window.waiting = true; });
   return id === "grimslov" ? current : {...draft, meet:{...draft.meet, id, name:"Plan "+id}};
@@ -66,10 +70,13 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
   window.sent.push(body);
   window.reply = (status) => {
     if (status !== 200) {
-      if (status === 412) current = {...current, revision: 6, package: {...current.package, places: places.filter(p => p.id !== "Mly")}};
+      if (status === 412) current = {...current, revision: 6, questions: [{...draft.questions[0], refs:["place:Vby"]}], package: {...current.package, places: places.filter(p => p.id !== "Mly")}};
       return reject(new Problem("Kunde inte spara", status));
     }
-    const updated = places.map((p) => p.id === "Mly" ? {...p, phone: body.changes.at(-1).phone} : p);
+    const updated = current.package.places.map((p) => {
+      const edit = body.changes.findLast(change => change.place === p.id);
+      return edit ? {...p, phone: edit.phone} : p;
+    });
     current = {...draft, revision: current.revision + 1, package: {...draft.package, places: updated}};
     resolve(current);
   };

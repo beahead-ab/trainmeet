@@ -48,11 +48,38 @@ try {
     await page.evaluate(() => window.reply(500));
     await page.locator("#save:enabled").waitFor();
     assert.equal(await phone.inputValue(), "203");
+    await page.locator("tr").filter({hasText:"Vby"}).first().click();
+    const other = page.getByLabel("Telefon Västby");
+    await other.fill("207");
+    await other.press("Enter");
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
     await save.click();
     await page.evaluate(() => window.reply(412));
     await page.locator("#detail").waitFor({state:"detached"});
     assert.equal(await page.evaluate(() => window.sent.length), 3);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const conflict = page.locator("#missing-edits");
+    await conflict.waitFor();
+    assert.ok(await save.isDisabled());
+    await page.locator("#undo").click(); // Västby
+    await page.locator("#undo").click(); // Mellby
+    await conflict.waitFor({state:"detached"});
+    await page.locator("tr").filter({hasText:"Vby"}).first().click();
+    await page.locator("#detail").getByRole("button", {name:"5a", exact:true}).click();
+    await page.locator("tr").filter({hasText:"Mly"}).first().waitFor();
+    await page.locator("#redo").click();
+    await page.locator("#redo").click();
+    await conflict.waitFor();
+    assert.ok(await save.isDisabled());
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    assert.equal(await phone.inputValue(), "201"); // reused ID, no implicit replay
+    await conflict.getByRole("button").click();
+    await save.click();
+    assert.deepEqual(await page.evaluate(() => window.sent.at(-1)), {
+      revision: 7, changes: [{ place: "Vby", phone: "207" }],
+    });
+    await page.evaluate(() => window.reply(200));
+    await page.locator("#undo:disabled").waitFor();
     // Same place IDs and revision, different meet. No inherited edit or late answer.
     const visit = async (id) => {
       await page.evaluate((name) => window.openMeet(name), id);
