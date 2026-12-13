@@ -9686,6 +9686,11 @@ export interface components {
             /** Model Time */
             model_time: string;
             /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
+            /**
              * Wall Time
              * Format: date-time
              */
@@ -12839,6 +12844,11 @@ export interface components {
             wall_time: string;
             /** Model Time */
             model_time: string;
+            /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
             /** Client Id */
             client_id: string;
             /**
@@ -23837,6 +23847,11 @@ export interface components {
             /** Model Time */
             model_time: string;
             /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
+            /**
              * Wall Time
              * Format: date-time
              */
@@ -23953,6 +23968,11 @@ export interface components {
             game_day: number;
             /** Model Time */
             model_time: string;
+            /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
             /**
              * Wall Time
              * Format: date-time
@@ -30983,6 +31003,8 @@ export interface operations {
                 place?: string;
                 train?: string;
                 number?: string;
+                /** @description Senaste X-TrainMeet-Cursor för samma lista och urval. Utelämna för hela listan. */
+                cursor?: string;
             };
             header?: never;
             path?: never;
@@ -30993,6 +31015,12 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Körningsmarkör. Listor från olika körningar får inte blandas. */
+                    "X-TrainMeet-Run"?: string;
+                    /** @description Ny läsposition, även om filtret inte gav någon träff. */
+                    "X-TrainMeet-Cursor"?: string;
+                    /** @description Bara nya rader, nyast först, om värdet är skickad position. Saknas vid hel ersättningslista. */
+                    "X-TrainMeet-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -31003,7 +31031,10 @@ export interface operations {
     };
     driftRefusals: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Senaste X-TrainMeet-Cursor för samma lista och urval. Utelämna för hela listan. */
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -31013,6 +31044,12 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Körningsmarkör. Listor från olika körningar får inte blandas. */
+                    "X-TrainMeet-Run"?: string;
+                    /** @description Ny läsposition, även om filtret inte gav någon träff. */
+                    "X-TrainMeet-Cursor"?: string;
+                    /** @description Bara nya rader, nyast först, om värdet är skickad position. Saknas vid hel ersättningslista. */
+                    "X-TrainMeet-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
