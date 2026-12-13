@@ -167,6 +167,23 @@ try {
       const complete = (seconds) => page.evaluate((s) => window.complete(s), seconds);
       await open(role);
       await button.waitFor();
+      if (role === "dispatcher") {
+        await section.locator("summary").press("Enter");
+        assert.match(await section.innerText(), /högst sju dygn/);
+        assert.match(await section.innerText(), /enda driftplats/);
+        assert.match(await section.innerText(), /TrainMeet ID/);
+        const times = section.locator("#inslappta time");
+        assert.equal(await times.count(), 2);
+        assert.equal(await times.first().getAttribute("datetime"), "2026-01-08T04:58:00Z");
+        assert.doesNotMatch(await section.innerText(), /Invalid Date/);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        if (process.env.PROV_BILDER) {
+          await section.screenshot({path:join(process.env.PROV_BILDER, "hjalp-" + width + ".png")});
+        }
+        await section.locator("summary").press("Enter");
+      } else {
+        assert.match(await section.innerText(), role === "en" ? /seven days/ : /sju dygn/);
+      }
       await section.locator("input").fill("Sara Holm");
       await section.locator("input").press("Enter");
       await section.locator("form").evaluate((form) => form.requestSubmit());
@@ -184,6 +201,7 @@ try {
       await button.click();
       await complete(840);
       await code.waitFor();
+      if (role === "dispatcher") assert.ok(!(await section.locator("#inslappta").innerText()).includes(await code.innerText()));
       assert.equal(await section.locator("bdi").innerText(), "Sara Holm");
       if (role === "dispatcher" && process.env.PROV_BILDER) {
         await page.screenshot({ path: join(process.env.PROV_BILDER, "slapp-in-" + width + ".png"), fullPage: true });

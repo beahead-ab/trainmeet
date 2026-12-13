@@ -179,7 +179,7 @@ function HubCard({ info, message, navigate, onSetUp, onLogIn, onLogInWithCode, o
       ) : info.person ? (
         <p className="ingress">{`Du är inloggad med TrainMeet ID som ${info.person}. Dina roller på träffarna kommer från ID.`}</p>
       ) : (
-        <p className="ingress">Du är insläppt som trafikledare med en engångskod. Det gäller den här träffen, tills den slutar eller trafikledningen tar bort dig.</p>
+        <p className="ingress">Du är insläppt som trafikledare med en engångskod. Det gäller den här träffen i högst sju dygn. Inloggningen slutar tidigare om träffen tar slut eller trafikledningen tar bort dig. Be om en ny kod om träffen fortsätter.</p>
       )}
       <p className="lankar">
         {info.admin && <a href="/planering">Planera en träff →</a>}
