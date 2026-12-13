@@ -113,6 +113,9 @@ button.traffval[aria-expanded="true"] {
 .klocka.gar .lampa {
   background: #46d36b;
 }
+.klocka.avbrott .lampa {
+  background: #fbb13c;
+}
 .hknapp {
   font: inherit;
   font-size: 14px;

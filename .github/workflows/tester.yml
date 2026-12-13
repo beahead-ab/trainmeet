@@ -243,6 +243,7 @@ jobs:
         run: |
           node apps/trafikledning/e2e/anslut.mjs
           node apps/trafikledning/e2e/deltagare.mjs
+          node apps/trafikledning/e2e/kontakt.mjs
           node apps/trafikledning/e2e/forare.mjs
           node apps/trafikledning/e2e/installningar.mjs
           node apps/trafikledning/e2e/versionsbyte.mjs
