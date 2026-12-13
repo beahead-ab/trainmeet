@@ -25,6 +25,125 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  {
+    // Drop contact while a read or a file is already on its way.
+    const page = await browser.newPage({viewport:{width:390,height:844}});
+    page.setDefaultTimeout(5000);
+    await page.clock.install({ time: new Date("2026-12-12T16:43:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
+    let hold = false, denied = false, broken = false;
+    const pending = [], files = [];
+    let held;
+    page.on("download", file => files.push(file.suggestedFilename()));
+    await page.route("**/api/drift/1/**", async route => {
+      const refused = route.request().url().includes("/refusals");
+      if (broken && refused) return route.abort("connectionreset");
+      const response = { json: refused ? [refusal] : events, headers:{"X-TrainMeet-Run":"one"} };
+      if (denied && !refused) return route.fulfill({ status:403, json:{detail:"Åtkomst nekad."} });
+      if (hold && !refused) {
+        pending.push(() => route.fulfill(response));
+        held();
+      }
+      else await route.fulfill(response);
+    });
+    const live = page.getByText("Live", {exact:true});
+    const offline = page.getByText("Kontakt saknas", {exact:true});
+    const save = page.getByRole("button",{name:"Hela träffen som CSV"});
+    const start = () => new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error("Ingen väntande loggläsning")), 5000);
+      held = () => { clearTimeout(deadline); resolve(); };
+    });
+    const release = async () => {
+      const reply = page.waitForResponse(res => res.url().includes("/api/drift/1/log"));
+      await pending.shift()();
+      await (await reply).finished();
+      await page.clock.runFor(250);
+    };
+    const tick = () => page.clock.runFor(5010);
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html");
+    await live.waitFor();
+    await page.getByText("CSV och JSON för hela träffen",{exact:true}).click();
+    hold = true;
+    await Promise.all([start(),tick()]);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await offline.waitFor();
+    await release();
+    assert.equal(await live.count(),0,"Svar från före avbrottet återställde Live");
+    assert.equal(await page.locator("#log time").count(),13);
+    assert.ok(await save.isDisabled());
+    hold = false;
+    await tick();
+    await live.waitFor();
+    // Losing just the connection to the hub need not fire a browser offline event.
+    broken = true;
+    await save.click();
+    await page.locator(".log-panels [role=status]").waitFor({state:"detached"});
+    assert.equal(await live.count(),0,"Live står kvar vid förlorad kontakt under filhämtning");
+    await offline.waitFor();
+    if (process.env.PROV_BILDER) {
+      await page.evaluate(() => window.scrollTo(0,0));
+      await page.screenshot({path:join(process.env.PROV_BILDER,"logg-avbrott.png")});
+    }
+    broken = false;
+    await tick();
+    await live.waitFor();
+    hold = true;
+    await Promise.all([start(),save.click()]);
+    // Both periodic reads and file reads must time out, even with no offline event.
+    await page.clock.runFor(10050);
+    await offline.waitFor();
+    assert.ok(await save.isDisabled());
+    hold = false;
+    while (pending.length) await release();
+    assert.equal(await live.count(),0);
+    assert.deepEqual(files,[]);
+    await tick();
+    await live.waitFor();
+    await page.getByText("Exportera urvalet",{exact:true}).click();
+    for (const button of [save,page.locator("#export-json")]) {
+      hold = true;
+      await Promise.all([start(),button.click()]);
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await offline.waitFor();
+      await release();
+      assert.deepEqual(files,[],"Exporten måste avbrytas om kontakten bryts");
+      hold = false;
+      await tick();
+      await live.waitFor();
+    }
+    // A previous poll must not put protected rows back after export has lost access.
+    hold = true;
+    await Promise.all([start(),tick()]);
+    denied = true;
+    await save.click();
+    await page.getByText("Åtkomst nekad.",{exact:true}).waitFor();
+    await release();
+    assert.equal(await page.locator("#log time").count(),0,"Loggrader kvar efter nekad export");
+    assert.equal(await live.count(),0);
+    assert.deepEqual(files,[]);
+    hold = denied = false;
+    await tick();
+    await live.waitFor();
+    assert.equal(await page.locator("#log time").count(),13);
+    await page.getByRole("combobox",{name:"Driftplats"}).selectOption("mb");
+    await live.waitFor();
+    await page.getByText("PDF per driftplats",{exact:true}).click();
+    hold = true;
+    await Promise.all([start(),page.getByRole("button",{name:"Hämta PDF"}).click()]);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await offline.waitFor();
+    hold = false;
+    await release();
+    await tick();
+    await live.waitFor();
+    // Station export must remain usable after fresh contact.
+    const file = page.waitForEvent("download");
+    await page.getByRole("button",{name:"Hämta PDF"}).click();
+    assert.match((await file).suggestedFilename(),/-mb\.pdf$/);
+    assert.equal(files.length,1);
+    console.log("Logg efter avbrott, export, nekad åtkomst, fördröjt svar och ny kontakt OK");
+    await page.close();
+  }
   for (const width of [1920, 390]) {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1363 } });
     page.setDefaultTimeout(8000);
@@ -108,16 +227,34 @@ try {
     await button("Hämta PDF").click();
     await page.getByText("Åtkomst nekad.", { exact: true }).waitFor();
     assert.equal(files.length, 5);
+    await page.getByText("Kontakt saknas").waitFor();
+    assert.equal(await page.locator("#log time").count(),0);
+    assert.equal(await filter.inputValue(),"");
+    assert.equal(await stations.inputValue(),"");
+    assert.equal(await page.getByRole("searchbox").inputValue(),"");
+    assert.deepEqual(await filter.locator("option").allTextContents(), ["Alla","116"]);
     revokeAfterRead = deny = false;
+    await tick();
+    await live();
+    await summary("CSV och JSON för hela träffen");
     refusalRun = "b";
     await button("Hela träffen som CSV").click();
     await page.getByText(/Körningen har bytts eller kan inte verifieras/).waitFor();
     assert.equal(files.length, 5);
+    assert.equal(await page.locator("#log time").count(),0);
+    refusalRun = "a";
+    await tick();
+    await live();
+    await filter.selectOption("41");
+    await live();
+    await summary("Exportera urvalet");
     run = "b";
     await button("Exportera JSON").click();
     await page.getByText(/Träffen har bytts/).waitFor();
     assert.equal(files.length, 5);
-
+    refusalRun = run;
+    await tick();
+    await live();
     await page.getByRole("combobox", { name: "Tåg" }).selectOption("");
     await page.getByRole("searchbox").fill("");
     await page.getByRole("button", { name: /^Allt/ }).click();
@@ -131,7 +268,7 @@ try {
     await tick();
     await live();
     await page.getByText("Visar 1 av 1").waitFor();
-    await summary("Exportera urvalet");
+    if (!await button("Exportera JSON").isVisible()) await summary("Exportera urvalet");
     assert.deepEqual(JSON.parse(await download("Exportera JSON")), [refusal]);
     assert.deepEqual(errors, []);
     console.log("Logg", width, "filter, export, återkallelse, byte och återhämtning OK");
