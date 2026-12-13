@@ -98,6 +98,37 @@ def pending(
     return [m for v, m in sorted(known.items()) if v not in applied]
 
 
+def apply(conn: psycopg.Connection[tuple[object, ...]], migration: Migration) -> None:
+    """Run a migration and record it in the caller's transaction."""
+    conn.execute(migration.sql.encode("utf-8"))
+    conn.execute(
+        "INSERT INTO catalog_migration (version, name, checksum) VALUES (%s, %s, %s)",
+        (migration.version, migration.name, migration.checksum),
+    )
+
+
+def initialize(url: str, folder: Path = MIGRATIONS) -> list[Migration]:
+    """Centrera: an empty public schema can be initialized atomically, never upgraded."""
+    with psycopg.connect(url) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
+        conn.execute("SET LOCAL search_path TO public")
+        missing = pending(conn, folder)
+        if not missing:
+            return []
+        # A missing or empty migration table alone is not proof of a new database.
+        if conn.execute(
+            "SELECT 1 FROM pg_class WHERE relnamespace = 'public'::regnamespace LIMIT 1"
+        ).fetchone():
+            raise MigrationError(
+                "Catalog behöver en verifierad, krypterad kopia före uppgradering. "
+                "Kör python -m deploy.catalog_backup migrera från driftmiljön."
+            )
+        _ensure_table(conn)
+        for migration in missing:
+            apply(conn, migration)
+        return missing
+
+
 def migrate(url: str, folder: Path = MIGRATIONS) -> list[Migration]:
     """Apply what is missing, one transaction per migration. Returns what was applied."""
     applied: list[Migration] = []
@@ -107,12 +138,7 @@ def migrate(url: str, folder: Path = MIGRATIONS) -> list[Migration]:
             _ensure_table(conn)
             for migration in pending(conn, folder):
                 with conn.transaction():
-                    conn.execute(migration.sql.encode("utf-8"))
-                    conn.execute(
-                        "INSERT INTO catalog_migration (version, name, checksum) "
-                        "VALUES (%s, %s, %s)",
-                        (migration.version, migration.name, migration.checksum),
-                    )
+                    apply(conn, migration)
                 LOGGER.info("Migration %04d_%s är körd.", migration.version, migration.name)
                 applied.append(migration)
         finally:
@@ -147,7 +173,11 @@ def main(argv: list[str]) -> int:
             for migration in missing:
                 print(f"Saknas: {migration.version:04d}_{migration.name}")
             return 1 if missing else 0
-        done = migrate(url)
+        done = (
+            initialize(url)
+            if os.environ.get("CATALOG_MIGRATE", "").strip() == "init"
+            else migrate(url)
+        )
     except MigrationError as error:
         print(str(error), file=sys.stderr)
         return 1

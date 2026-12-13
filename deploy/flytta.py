@@ -47,7 +47,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Protocol
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote
 
 import httpx
 import psycopg
@@ -286,19 +286,21 @@ def place(env: Mapping[str, str], side: str, files: bool = True) -> Place:
 
 def _pg_env(url: str) -> dict[str, str]:
     """libpq's variables for the address, so that the password is never an argument."""
-    parts = urlsplit(url)
-    env = {
-        "PGHOST": parts.hostname or "",
-        "PGPORT": str(parts.port or 5432),
-        "PGUSER": unquote(parts.username or ""),
-        "PGPASSWORD": unquote(parts.password or ""),
-        "PGDATABASE": unquote(parts.path.lstrip("/")),
+    parts = psycopg.conninfo.conninfo_to_dict(url)
+    names = {
+        "host": "PGHOST",
+        "port": "PGPORT",
+        "user": "PGUSER",
+        "password": "PGPASSWORD",
+        "dbname": "PGDATABASE",
+        "sslmode": "PGSSLMODE",
+        "sslrootcert": "PGSSLROOTCERT",
+        "sslcert": "PGSSLCERT",
+        "sslkey": "PGSSLKEY",
+        "hostaddr": "PGHOSTADDR",
+        "channel_binding": "PGCHANNELBINDING",
     }
-    for item in parts.query.split("&"):
-        key, _, value = item.partition("=")
-        if key == "sslmode" and value:
-            env["PGSSLMODE"] = value
-    return env
+    return {name: str(parts[key]) for key, name in names.items() if key in parts}
 
 
 def _pg_command(
@@ -340,11 +342,13 @@ def _run(command: list[str], env: dict[str, str], stdout: Path | None = None) ->
     return written
 
 
-def dump(url: str, target: Path, env: Mapping[str, str]) -> None:
+def dump(url: str, target: Path, env: Mapping[str, str], *, snapshot: str = "") -> None:
     """The schema public, without owners and rights, in pg_dump's own format. Only public: a
     database at Centrera (Supabase) has the platform's own schemas beside it."""
     command, process_env = _pg_command("pg_dump", url, env, target.parent)
     command += ["--format=custom", "--no-owner", "--no-privileges", "--schema=public"]
+    if snapshot:
+        command += ["--snapshot", snapshot, "--lock-wait-timeout=30s"]
     _run(command, process_env, target)
 
 
