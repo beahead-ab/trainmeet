@@ -124,6 +124,26 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     expect(later).not.toContain("Trafikledningen har ändrat körplanen.");
   });
 
+  it.each(LANGUAGES)("shows the previous values only on the affected rows in %s", language => {
+    const text = TEXT[language];
+    const changed = row("t101-asn", "06:08", "06:12", { changed: true, track: "3", changes: [
+      { field: "track", seconds: at("06:02"), previous: "2" },
+      { field: "departure", seconds: at("06:06"), previous: "06:10" },
+    ] });
+    const state = { me: me(), korplan: korplan({ rows: [rows()[0]!, changed, ...rows().slice(2)] }), route: "korplan" as const, language };
+    const { html } = draw(state, "06:07");
+    const track = text.previousValue(text.track("3"), text.track("2"));
+    const time = text.previousValue("06:12", "06:10");
+    expect(html).toContain(text.changedAt("06:06"));
+    expect(html.split(track)).toHaveLength(2);
+    expect(html.split(time)).toHaveLength(2);
+    expect(html.indexOf(track)).toBeLessThan(html.indexOf(time));
+    const later = draw(state, "06:12").html;
+    expect(later).not.toContain(track);
+    expect(later).toContain(time);
+    expect(draw(state, "06:16").html).not.toContain(time);
+  });
+
   it("offers Framme only when the game has chosen it, and only where nobody works (LOK-39)", () => {
     const off = draw({ me: me(), korplan: korplan(), route: "korplan" }).html;
     expect(off).not.toContain("Framme i Åsen");

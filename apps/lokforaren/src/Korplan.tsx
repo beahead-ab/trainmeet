@@ -122,18 +122,34 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
   const touched = useRef(0);
   useEffect(() => {
     if (Date.now() - touched.current < 8000) return;
-    lineRef.current?.querySelector(".lok-nu")?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    const line = lineRef.current?.querySelector(".lok-nu");
+    if (!line) return;
+    const header = line.closest(".lok")?.querySelector(".tm-sidhuvud");
+    const panel = line.closest("main")?.querySelector(".lok-nasta");
+    const top = header?.getBoundingClientRect().bottom ?? 0;
+    const bottom = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? innerHeight);
+    if (bottom <= top) return;
+    // Keep the heading in view when the next pair of moments already fits.
+    const next = line.nextElementSibling;
+    const last = next?.nextElementSibling ?? next ?? line;
+    const y = line.getBoundingClientRect().top;
+    if (y >= top && last.getBoundingClientRect().bottom + 8 <= bottom) return;
+    const offset = y - top - (bottom - top) * 0.4;
+    if (offset > 0 || y < top) window.scrollBy({
+      top: offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
   }, [nu.index]);
   const items: ReactNode[] = [];
   const extra = (index: number) => {
     if (nu.index === index) items.push(<NuLine key={`nu-${index}`} now={now} fraction={nu.fraction} />);
     if (mark === index && position) items.push(<TrainLine key={`tag-${index}`} position={position} korplan={korplan} text={text} />);
   };
+  const severalTrains = moments.some(moment => moment.row.train !== moments[0]?.row.train);
   moments.forEach((moment, index) => {
     extra(index);
     const row = moment.row;
     const firstOfRow = index === 0 || moments[index - 1]!.row.call !== row.call;
-    if (row.first_of_train && firstOfRow) {
+    if (severalTrains && row.first_of_train && firstOfRow) {
       const ofTrain = rowsOf(korplan).filter((r) => r.train === row.train);
       items.push(
         <li key={`train-${row.call}`} className="lok-moment lok-tagbricka">
@@ -182,7 +198,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
             <b>{row.place_name}</b> · {text.passes}
             {row.place === UNKNOWN_PLACE && ` · ${text.notInMeet}`}
           </span>
-          {changed && <Changed text={text} />}
+          {changed && <Changed text={text} lok={lok} moment={moment} first={firstOfRow} now={now} />}
         </span>
       </li>
     );
@@ -211,7 +227,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
           {row.track ? ` · ${text.track(row.track)}` : ""}
           {moment.unknown ? ` · ${text.unreadableTime}` : ""}
         </span>
-        {changed && <Changed text={text} />}
+        {changed && <Changed text={text} lok={lok} moment={moment} first={firstOfRow} now={now} />}
         {firstOfRow && row.note && <span className="lok-anmarkning">{row.note}</span>}
         {moment.kind === "departure" &&
           (row.real?.late_oncoming ?? []).map((late) => (
@@ -226,8 +242,25 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
   );
 }
 
-function Changed({ text }: { text: Text }) {
-  return <span className="lok-andrat">{text.changed}</span>;
+function Changed({ text, lok, moment, first, now }: { text: Text; lok: Lok; moment: Moment; first: boolean; now: number }) {
+  const { row, kind } = moment;
+  const badge = <span className="lok-andrat">{text.changed}</span>;
+  if (!row.changes?.length) return badge;
+  const changes = lok.marks.details(row, now).filter(({ field }) => {
+    if (field === "arrival" || field === "departure") {
+      return kind === "pass" || field === kind || (!row[field] && first);
+    }
+    return first;
+  });
+  if (!changes.length) return null;
+  const labels = changes.flatMap(({ field, previous }) => {
+    if (field === "other") return [];
+    const current = row[field];
+    if (!current) return [];
+    const label = (value: string) => field === "track" ? text.track(value) : value;
+    return previous ? [text.previousValue(label(current), label(previous))] : [label(current)];
+  });
+  return <span className="lok-andrade-varden">{badge}{labels.join(" · ")}</span>;
 }
 
 /** Tågklareringens besked for the next stop (LOK-21): for a departure its own, for an arrival
@@ -248,6 +281,7 @@ export function clearanceFor(moments: Moment[], next: NextStop): { said: NonNull
 export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number }) {
   const text = TEXT[state.language];
   const next = nextStop(moments, now);
+  const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
   const position = korplan.settings.reality ? korplan.position : null;
   const delay = next && position?.train === next.moment.row.train ? (position.delay ?? 0) : 0;
   const framme = frammeRow(moments, now, position);
@@ -276,7 +310,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
             <b className="tm-mono">{unknown ? "–" : hhmm(next.moment.t + delay * 60)}</b>
           </div>
           <div className="lok-chips">
-            {next.moment.row.track && <span className={`lok-chip-liten${lok.marks.shows(next.moment.row, now) ? " andrat" : ""}`}>{text.track(next.moment.row.track)}</span>}
+            {next.moment.row.track && <span className={`lok-chip-liten${trackChanged ? " andrat" : ""}`}>{text.track(next.moment.row.track)}</span>}
             {towards && <span className="lok-chip-liten">{text.towards(towards)}</span>}
             {next.passes.map((pass) => (
               <span key={pass.row.call} className="lok-chip-liten gra">
@@ -443,16 +477,17 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
   const afterPaper = Boolean(me.service.paper || korplan?.paper);
   const before = me.start && now !== null ? countdown(me.start, now, lok.clock.speed(), true).game : 0;
   const foreStart = before > OPENS_BEFORE && !state.showKorplan;
-  const anyChanged = korplan && at !== null && rowsOf(korplan).some((row) => lok.marks.shows(row, at));
+  const changedRows = at === null ? [] : rowsOf(korplan).filter(row => lok.marks.shows(row, at));
+  const stamps = at === null ? [] : changedRows.flatMap(row => lok.marks.details(row, at).map(c => c.seconds));
   return (
     <main className="lok-sida lok-korplan" id="innehall">
       <PageHead title={trains ? text.trainNumber(me.service.number) : text.serviceNumber(me.service.number)} chip={afterPaper ? text.afterPaper : paper && paper !== me.service.number ? text.paperChip(paper) : null} sub={headLine(korplan, text)} />
       <PaperBanner state={state} />
       <GivenCard lok={lok} state={state} now={now} />
-      {anyChanged && (
+      {changedRows.length > 0 && (
         <p className="lok-andrat-banner" role="status">
           {Icon.bell}
-          <span>{text.changedBanner}</span>
+          <span>{stamps.length ? text.changedAt(hhmm(Math.max(...stamps))) : text.changedBanner}</span>
         </p>
       )}
       {korplan && at !== null && foreStart && <ForeStart lok={lok} state={state} now={at} moments={moments} />}

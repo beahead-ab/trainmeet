@@ -148,6 +148,8 @@ export const nb: Text = {
   clearTrack: (place: string, train: string, track: string) => `Togekspeditøren i ${place} tar inn ${train} på spor ${track}.`,
   departureNote: "Bare togekspeditøren eller signalet kan gi avgang. Appen viser bare informasjon.",
   changed: "Endret",
+  changedAt: (time: string) => `Kjøreplanen ble endret kl. ${time}. Endringene er markert.`,
+  previousValue: (current: string, previous: string) => `${current} (tidligere ${previous})`,
   changedBanner: "Trafikkledelsen har endret kjøreplanen. Endringene er markert.",
   unmanned: "Ubetjent",
   checkIn: (place: string) => `Sjekk inn · ${place}`,

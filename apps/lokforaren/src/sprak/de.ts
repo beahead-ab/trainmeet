@@ -148,6 +148,8 @@ export const de: Text = {
   clearTrack: (place: string, train: string, track: string) => `Der Fahrdienstleiter in ${place} lässt ${train} auf Gleis ${track} einfahren.`,
   departureNote: "Nur der Fahrdienstleiter oder das Signal gibt die Abfahrt frei. Die App dient zur Information.",
   changed: "Geändert",
+  changedAt: (time: string) => `Fahrplan geändert um ${time}. Änderungen sind markiert.`,
+  previousValue: (current: string, previous: string) => `${current} (zuvor ${previous})`,
   changedBanner: "Die Betriebsleitung hat den Fahrplan geändert. Änderungen sind markiert.",
   unmanned: "Unbesetzt",
   checkIn: (place: string) => `Einchecken · ${place}`,

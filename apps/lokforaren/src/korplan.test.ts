@@ -132,6 +132,29 @@ describe("Ändrat stays for ten game minutes (LOK-41)", () => {
     marks.note([changed], at("06:20"));
     expect(marks.shows(changed, at("06:25"))).toBe(true);
   });
+
+  it("restarts the ten minutes when a second change is made to the same visit", () => {
+    const marks = new ChangedMarks();
+    const first = row("t101-asn", "06:20", "06:24", { changed: true, track: "2" });
+    const second = { ...first, track: "3" };
+    marks.note([first], at("06:00"));
+    marks.note([second], at("06:09"));
+    expect(marks.shows(second, at("06:11"))).toBe(true);
+    expect(marks.shows(second, at("06:19"))).toBe(false);
+  });
+
+  it("uses the hub's time on reload, across midnight, and when the clock jumps back", () => {
+    const marks = new ChangedMarks();
+    const edited = row("t101-asn", "00:20", "00:24", { changed: true, track: "3", changes: [
+      { field: "track", seconds: at("23:58"), previous: "2" },
+      { field: "departure", seconds: at("24:03"), previous: "00:22" },
+    ] });
+    marks.note([edited], at("24:07"));
+    expect(marks.details(edited, at("00:07"))).toHaveLength(2);
+    expect(marks.details(edited, at("00:08")).map(c => c.field)).toEqual(["departure"]);
+    expect(marks.shows(edited, at("00:13"))).toBe(false);
+    expect(marks.shows(edited, at("23:57"))).toBe(false);
+  });
 });
 
 describe("the reminders 20 and 10 minutes before the start (LOK-41)", () => {
