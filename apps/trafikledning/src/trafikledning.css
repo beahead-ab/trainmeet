@@ -622,6 +622,13 @@ main.deltagare {
 .deltagarsida .kort {
   margin: 0;
 }
+.deltagarsida .stor-klocka, .deltagarsida .handelser { font-variant-numeric: tabular-nums; }
+.deltagarsida [data-running] { display: block; font-weight: 650; }
+.deltagarsida [data-running="true"] { color: var(--gron); }
+.deltagarsida #deltagare-tal { margin: 10px 0 0; }
+#deltagare-tal .tal-kort { display: none; }
+#deltagare-tal li:first-child[data-active="true"] { color: var(--tm-blue-text); background: var(--tm-blue-soft); }
+#deltagare-tal li:last-child[data-active="true"], .deltagarsida [data-waiting="true"] { color: var(--gul-text); }
 @media (min-width: 1100px) {
   .deltagarsida {
     grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
@@ -777,10 +784,16 @@ main.deltagare {
   .deltagarsida { gap: 10px; }
   .deltagarsida .kort { padding: 12px; }
   .deltagarsida .deltagare-live { float: right; margin: 4px 0 0 8px; }
-  .deltagarsida .stor-klocka { clear: both; float: left; margin: 0 12px 0 0; font-size: clamp(2.4rem, 11vw, 3.5rem); }
+  .deltagarsida .stor-klocka { clear: both; float: left; margin: 0 14px 0 0; font-size: clamp(2.4rem, 13vw, 3.5rem); font-weight: 750; letter-spacing: -0.02em; }
   .deltagarsida .stor-klocka + p { min-height: 2.8em; padding-top: 3px; text-wrap: balance; }
   .deltagarsida .deltagare-val { clear: both; gap: 6px; margin-top: 10px; }
   .deltagare-val .tm-knapp { flex: 1 1 auto; font-size: 0.875rem; padding: 7px; min-height: 44px; overflow-wrap: anywhere; }
+  #deltagare-tal .tal-kort { display: inline; }
+  #deltagare-tal .tal-hela { display: none; }
+  #deltagare-tal li { min-height: 0; padding: 3px 6px; border: 0; background: var(--tm-bg); overflow-wrap: anywhere; }
+  .deltagarsida .handelser li { grid-template-columns: auto auto minmax(0, 1fr); gap: 2px 8px; }
+  .deltagarsida .handelser li b { max-width: 5em; }
+  .deltagarsida .handelser li .liten { margin: 0; }
   .deltagarsida .handelser[data-all="false"] li:nth-child(n+3) { display: none; }
   #fler-handelser { width: 100%; color: var(--tm-blue-text); }
 }
@@ -793,12 +806,19 @@ dialog.blad {
   padding: 20px;
   background: var(--tm-panel);
   color: var(--tm-text);
+  overflow-wrap: anywhere;
 }
 dialog.blad::backdrop {
   background: rgb(0 0 0 / 45%);
 }
-dialog.blad header h2 {
-  margin: 0;
+dialog.blad header { display: flex; justify-content: space-between; gap: 8px; align-items: start; margin-bottom: 12px; }
+dialog.blad header h2 { margin: 0; font-size: 1.25rem; }
+dialog.blad header button { min-height: 44px; flex-shrink: 0; }
+dialog.blad .anslut-steg { padding: 0; background: none; border: 0; }
+dialog.blad .steg li::marker { color: var(--tm-blue-text); font-weight: 700; }
+dialog.blad .anslut-steg a { width: 100%; justify-content: center; }
+@media (max-width: 540px) {
+  dialog.blad { padding: 16px; }
 }
 .qr-par {
   display: flex;

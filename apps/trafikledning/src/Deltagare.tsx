@@ -1,6 +1,5 @@
-import { clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BanaSvep } from "./BanaSvep";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 
@@ -243,11 +242,12 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
         <h1 id="deltagare-traff">{now?.name ?? t.title}</h1>
         {now ? (
           <>
-            <p className="stor-klocka tm-mono" aria-live="off">
+            <p className="stor-klocka" aria-live="off">
               {clockText(now, elapsedMs)}
             </p>
             <p className="liten">
-              {nowStatus === "stale" ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped} · {t.day(DAYS[language][now.traffic_day], now.game_day)}
+              <span data-running={nowStatus === "ready" && now.clock.running}>{nowStatus === "stale" ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped}</span>{" "}
+              {t.day(DAYS[language][now.traffic_day], now.game_day)}
             </p>
           </>
         ) : nowStatus === "ready" && (
@@ -318,21 +318,24 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
 
 function Line({ now, pkg, t, language }: { now: Now; pkg: Package; t: Text; language: Language }) {
   const traffic = trafficOf(pkg, now);
+  const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
       <h2 id="deltagare-bana">
         {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
       </h2>
+      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
           .slice(0, 3)
-          .map(([count, label]) => (
-            <li key={label} className="chip">
-              <b>{count}</b> {label}
+          .map(([count, label], index) => (
+            <li key={label} className="chip" data-active={count > 0}>
+              <b>{count}</b> {shortLabels[index] ? (
+                <><span className="tal-hela">{label}</span><span className="tal-kort" title={label}>{shortLabels[index]}</span></>
+              ) : label}
             </li>
           ))}
       </ul>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} />
     </section>
   );
 }
@@ -351,10 +354,10 @@ function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text })
         <ol id="nasta-handelser" className="handelser" data-all={expanded}>
           {found.map((item) => (
             <li key={`${item.leg.leg}:${item.text}`}>
-              <span className="tm-mono">{time(item.minute)}</span>
+              <span>{time(item.minute)}</span>
               <b>{item.number}</b>
               <span>{item.text}</span>
-              {item.note && <span className="liten">{item.note}</span>}
+              {item.note && <span className="liten" data-waiting={item.leg.state === "requested"}>{item.note}</span>}
             </li>
           ))}
         </ol>
@@ -429,15 +432,15 @@ function Sheet({ title, subtitle, close, onClose, children }: { title: string; s
       dismiss();
     }}>
       <header>
-        <h2 id="blad-rubrik">{title}</h2>
-        <p className="liten">{subtitle}</p>
-      </header>
-      {children}
-      <p className="knapprad">
+        <div>
+          <h2 id="blad-rubrik">{title}</h2>
+          <p className="liten">{subtitle}</p>
+        </div>
         <button type="button" className="tm-knapp" onClick={dismiss}>
           {close}
         </button>
-      </p>
+      </header>
+      {children}
     </dialog>
   );
 }

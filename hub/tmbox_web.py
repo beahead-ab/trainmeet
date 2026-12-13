@@ -44,7 +44,7 @@ def _box_error(error: UnknownBox | MissingRun | RunLimit) -> NoReturn:
 
 
 def _changed(old: dict[str, Any], new: dict[str, Any]) -> bool:
-    fields = ("lines", "view_token", "attention", "keys", "status")
+    fields = ("lines", "view_token", "attention", "keys", "status", "requests", "web", "web_time")
     return any(old.get(name) != new.get(name) for name in fields)
 
 
