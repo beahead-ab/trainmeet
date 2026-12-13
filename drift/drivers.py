@@ -489,6 +489,8 @@ def _reality(drift: Drift, call: Call, at: float, ahead: bool) -> contract.RowRe
 def _framme_at(drift: Drift, call: Call) -> bool:
     """Match arrive_by_driver without assigning a default track to the timetable (DRIFT-42).
     On remote stations the actual choice of track decides whether the train can be seen."""
+    if call.id not in drift.calls:
+        return False  # A timetable halt inside the section has no station in Drift.
     track = drift.assigned.get(call.id, call.track)
     if track is None and call.place in drift.remote:
         leg = drift.by_arrival.get(call.id)
