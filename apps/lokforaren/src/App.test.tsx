@@ -269,6 +269,7 @@ describe("a timetable-only meet after the train has been taken (LOK-17, LOK-31)"
   const state = {
     me: me({ service: held }), korplan: korplan({ service, number: "101" }),
     services: { ...services([held]), kind: "train" as const },
+    presenceServices: { ...services([held]), kind: "train" as const },
     presence: [presence("Anna", { service_number: "101", train_number: "101" })],
   };
   it.each(LANGUAGES)("uses train wording in the plan, handover, profile and driver list in %s", language => {
@@ -445,7 +446,7 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
       presence(null, { service_number: "2", train_number: "102" }),
       presence(null, { driver: { ...presence(null).driver, id: "forare-c", state: "pause" } }),
     ];
-    const { html } = draw({ me: me(), korplan: korplan(), presence: list, services: services(), route: "forare" });
+    const { html } = draw({ me: me(), korplan: korplan(), presence: list, presenceServices: services(), route: "forare" });
     expect(html).toContain("3 förare på Provbanan");
     expect(html).toContain("På banan nu · längs din tjänst");
     expect(html).toContain("<b>Förare</b>");

@@ -51,7 +51,8 @@ function DriverRow({ presence, text, paper }: { presence: Presence; text: Text; 
 }
 
 export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = driverText(state);
+  const list = state.presenceServices;
+  const text = driverText(state, list?.kind);
   const presence = state.presence ?? [];
   const korplan = state.korplan;
   const route = korplan ? [...new Map(rowsOf(korplan).filter((row) => row.stops && row.place !== UNKNOWN_PLACE).map((row) => [row.place, row.place_name])).entries()] : [];
@@ -69,13 +70,16 @@ export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
     else if (p.service_number) driving.push(p);
     else resting.push(p);
   }
-  const free = (state.services?.services ?? []).filter((offer) => !offer.taken && !offer.done);
+  const free = (list?.services ?? []).filter((offer) => !offer.taken && !offer.done);
   const nextFree = free.map((offer) => offer.start.time).filter((time): time is string => Boolean(time)).sort((a, b) => (timeSeconds(a) ?? 0) - (timeSeconds(b) ?? 0))[0];
   const hidden = presence.some((p) => !p.me && p.driver.name === null);
   return (
     <main className="lok-sida" id="innehall">
-      <PageHead title={text.driversTitle} sub={text.driversOn(presence.length, state.meetName ?? "")} />
-      <Problem text={state.problem} />
+      <PageHead title={text.driversTitle} sub={state.presence ? text.driversOn(presence.length, state.meetName ?? "") : state.meetName} />
+      <Problem text={state.presenceProblem ?? state.problem} />
+      {state.presenceProblem && (
+        <button type="button" className="lok-knapp" onClick={() => void lok.loadPresence()}>{text.tryAgain}</button>
+      )}
       {route.length > 0 && (
         <section className="lok-kort lok-langs">
           <h2 className="lok-avsnitt">{text.alongService}</h2>
@@ -114,16 +118,16 @@ export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
           </ul>
         </section>
       )}
-      {presence.length <= 1 && <p className="lok-not">{text.noDrivers}</p>}
+      {state.presence && !presence.some(p => !p.me) && <p className="lok-not">{text.noDrivers}</p>}
       {hidden && <p className="lok-not">{text.namesHidden}</p>}
-      <ul className="lok-lankar">
+      {list && <ul className="lok-lankar">
         <li>
-          <button type="button" onClick={() => lok.navigate("tag")}>
+          <button type="button" onClick={() => lok.showAvailable()}>
             <span>{free.length ? text.freeServices(nextFree ?? null) : text.noFree}</span>
             {Icon.chevron}
           </button>
         </li>
-      </ul>
+      </ul>}
       <button type="button" className="lok-knapp incheckning stor" onClick={() => lok.open("checkin")}>
         <TrainMark /> {text.checkInOrPause}
       </button>

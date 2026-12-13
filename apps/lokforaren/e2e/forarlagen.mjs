@@ -43,7 +43,7 @@ try {
       document.documentElement.dataset.tema = "morkt";
       lok.clock.accept(clock);
       lok.clock.seconds = () => clock.seconds;
-      lok.state = { ...lok.state, phase:"app", meetName:"Höstträffen", me, services, presence,
+      lok.state = { ...lok.state, phase:"app", meetName:"Höstträffen", me, services, presence, presenceServices:services,
         korplan: { service: me.service.service, number:"20", clock, settings:{}, rows } };
       lok.navigate("forare", true);
     });
