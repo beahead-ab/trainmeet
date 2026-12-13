@@ -82,6 +82,7 @@ export const da: Text = {
   partOfStation: (name: string) => `Del af ${name}`,
   joinedTo: "Forbundet med",
   yardTracks: (names: string) => `Spor ${names}`,
+  trackDestinations: (track: string, names: string) => `Spor ${track} til ${names}`,
   toKorplan: "Til køreplanen",
   inMinutes: (minutes: number) => (minutes <= 0 ? "nu" : `om ${minutes} min`),
   beginsIn: (minutes: number) => (minutes <= 0 ? "er startet" : `starter om ${minutes} min`),

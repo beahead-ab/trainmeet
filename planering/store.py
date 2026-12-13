@@ -74,6 +74,7 @@ from contracts.planning import (
     TakenChange,
     TrainChange,
     TrainDaysChange,
+    YardChange,
 )
 from contracts.reasons import TEXT_SV
 from contracts.station_outside import StationOutside
@@ -627,6 +628,8 @@ class Planning:
                     _check_clock(change)
                 elif isinstance(change, RemoteAreaChange):
                     _check_area(draft.package, change)
+                elif isinstance(change, YardChange):
+                    _check_destinations(draft.package, change)
                 elif target not in known[kind]:
                     raise PlanningError("Det finns inte i utkastet.")
                 _check_value(draft.package, change)
@@ -954,6 +957,8 @@ def _target(change: Change) -> tuple[str, Id]:
         return "clock", change.face or ""
     if isinstance(change, PlaceChange):
         return "place", change.place
+    if isinstance(change, YardChange):
+        return "destinations", json.dumps([change.place, change.track])
     if isinstance(change, SectionTracksChange):
         return "tracks", change.section
     if isinstance(change, CallChange):
@@ -1042,6 +1047,17 @@ def _apply_clock(
         styles.append("digital")
     clock = package.clock.model_copy(update={"styles": styles, "faces": list(faces)})
     return others + list(faces.values()), clock
+
+
+def _check_destinations(package: MeetPackage, change: YardChange) -> None:
+    places = {p.id: p for p in package.places}
+    place = places.get(change.place)
+    if not place or not any(track.name == change.track for track in place.tracks):
+        raise PlanningError("Spåret finns inte längre på driftplatsen.")
+    if any(goal not in places or goal == change.place for goal in change.destinations):
+        raise PlanningError("Välj andra driftplatser i träffen som mål för spåret.")
+    if len(set(change.destinations)) != len(change.destinations):
+        raise PlanningError("Välj varje mål en gång per spår.")
 
 
 def _check_value(package: MeetPackage, change: Change) -> None:
@@ -1281,6 +1297,20 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         elif isinstance(change, PlaceChange) and change.place in places:
             places[change.place] = places[change.place].model_copy(update={"phone": change.phone})
             ref = f"place:{change.place}.phone"
+        elif isinstance(change, YardChange) and change.place in places:
+            place = places[change.place]
+            if not any(track.name == change.track for track in place.tracks):
+                continue
+            # A replacement source can have fewer places. Never publish dangling links.
+            goals = [goal for goal in change.destinations if goal in places and goal != place.id]
+            tracks = [
+                track.model_copy(update={"destinations": goals})
+                if track.name == change.track
+                else track
+                for track in place.tracks
+            ]
+            places[place.id] = place.model_copy(update={"tracks": tracks})
+            ref = f"place:{place.id}.destinations"
         elif isinstance(change, SectionTracksChange) and change.section in sections:
             sections[change.section] = sections[change.section].model_copy(
                 update={"tracks": change.tracks}

@@ -404,6 +404,42 @@ def test_a_parking_track_from_planner_keeps_its_trains_in_drift(tmp_path: Path) 
         assert "park" not in words and "uppställ" not in words
 
 
+def test_yard_destinations_reach_the_running_version_without_tkl(hub: TestClient) -> None:
+    """PLAN-41, LOK-28. Two versions of the same imported fictional plan."""
+    created = hub.post(
+        API + "/meets",
+        json={"name": "Planners provbana", "first_date": "2027-03-12", "last_date": "2027-03-14"},
+    )
+    assert created.status_code == 201
+    data = (FIXTURE / "planner" / "planner-1.10.0.json").read_bytes()
+    preview = upload(hub, data, "Provbanan.json", meet=PROVBANA).json()
+    meet = f"{API}/meets/{PROVBANA}"
+    draft = hub.post(f"{meet}/sources/{preview['source']['id']}/apply").json()
+    track = {"place": "p1", "track": "11"}
+    anonymous = TestClient(hub.app)
+    for version, goals in enumerate([["p2", "p5"], ["p5"]], 1):
+        body = {"revision": draft["revision"], "changes": [{**track, "destinations": goals}]}
+        assert anonymous.post(f"{meet}/changes", json=body).status_code == 401
+        saved = hub.post(f"{meet}/changes", json=body)
+        assert saved.status_code == 200
+        draft = saved.json()
+        assert hub.post(f"{meet}/changes", json=body).status_code == 412
+        published = hub.post(f"{meet}/versions")
+        assert published.status_code == 201, published.text
+        stored = anonymous.get(f"{meet}/versions/{version}").json()
+        assert checksum(stored) == published.json()["checksum"]
+        place = next(p for p in stored["places"] if p["id"] == "p1")
+        assert place["station"] is None
+        assert place["tracks"][0]["destinations"] == goals
+        assert "destinations" not in place["tracks"][1]
+    started = hub.post(DRIFT + "/start", json={"meet": PROVBANA, "version": 2})
+    assert started.status_code == 201
+    running = MeetPackage.model_validate(anonymous.get(DRIFT + "/package").json())
+    earlier = MeetPackage.model_validate(anonymous.get(f"{meet}/versions/1").json())
+    assert next(p for p in running.places if p.id == "p1").tracks[0].destinations == ["p5"]
+    assert next(p for p in earlier.places if p.id == "p1").tracks[0].destinations == ["p2", "p5"]
+
+
 def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:
     saved = save(
         planned,
