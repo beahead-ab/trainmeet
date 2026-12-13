@@ -272,6 +272,13 @@
           "title": "Changed",
           "type": "boolean"
         },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/RowChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
         "unreadable": {
           "default": false,
           "description": "Efter pappret: tiden stod på pappret men gick inte att läsa (LOK-29). Den visas som okänd, aldrig gissad.",
@@ -351,6 +358,49 @@
       ],
       "title": "PaperStatus",
       "type": "string"
+    },
+    "RowChange": {
+      "additionalProperties": true,
+      "description": "Senaste ändringen av en uppgift vid just det här tågbesöket (LF11).",
+      "properties": {
+        "field": {
+          "enum": [
+            "arrival",
+            "departure",
+            "track",
+            "other"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "seconds": {
+          "description": "Spelsekund då den nya uppgiften började gälla.",
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "integer"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Föregående tid eller spår, om känt.",
+          "title": "Previous"
+        }
+      },
+      "required": [
+        "field",
+        "seconds"
+      ],
+      "title": "RowChange",
+      "type": "object"
     },
     "RowClearance": {
       "additionalProperties": true,
