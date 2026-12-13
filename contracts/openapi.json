@@ -1268,6 +1268,61 @@
         }
       }
     },
+    "/api/drift/1/drivers/id-profile": {
+      "get": {
+        "operationId": "myDriverCard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.driver-1.id-profile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "keepDriverCard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.driver-1.id-profile"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.driver-1.keep-profile"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "driverKey": []
+          },
+          {
+            "driverCookie": []
+          }
+        ]
+      }
+    },
     "/api/drift/1/drivers/me": {
       "get": {
         "operationId": "driverMe",
@@ -27771,6 +27826,20 @@
           "level": {
             "$ref": "#/components/schemas/trainmeet.driver-1.join.DriverLevel",
             "default": "easy"
+          },
+          "profile_key": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den personliga profil som visades.",
+            "title": "Profile Key"
           }
         },
         "required": [
@@ -27787,6 +27856,133 @@
           "experienced"
         ],
         "title": "DriverLevel",
+        "type": "string"
+      },
+      "trainmeet.driver-1.id-profile": {
+        "additionalProperties": true,
+        "description": "Only for this phone, with its own ID session. No account id in the browser.",
+        "properties": {
+          "profile_key": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Profile Key",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.id-profile.DriverCard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "profile_key"
+        ],
+        "title": "MyDriverCard",
+        "type": "object"
+      },
+      "trainmeet.driver-1.id-profile.DriverCard": {
+        "additionalProperties": true,
+        "description": "No meet, train, position, state, login data or service belongs in this card.",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.id-profile.DriverLevel"
+          },
+          "language": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.id-profile.Language"
+          },
+          "photo_base64": {
+            "anyOf": [
+              {
+                "maxLength": 131072,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo Base64"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "language"
+        ],
+        "title": "DriverCard",
+        "type": "object"
+      },
+      "trainmeet.driver-1.id-profile.DriverLevel": {
+        "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+        "enum": [
+          "easy",
+          "medium",
+          "experienced"
+        ],
+        "title": "DriverLevel",
+        "type": "string"
+      },
+      "trainmeet.driver-1.id-profile.Language": {
+        "enum": [
+          "sv",
+          "en",
+          "da",
+          "nb",
+          "de"
+        ],
+        "title": "Language",
+        "type": "string"
+      },
+      "trainmeet.driver-1.keep-profile": {
+        "additionalProperties": true,
+        "properties": {
+          "driver": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Driver",
+            "type": "string"
+          },
+          "profile_key": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Profile Key",
+            "type": "string"
+          },
+          "language": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.keep-profile.Language"
+          },
+          "photo_changed": {
+            "default": false,
+            "title": "Photo Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "driver",
+          "profile_key",
+          "language"
+        ],
+        "title": "KeepDriverCard",
+        "type": "object"
+      },
+      "trainmeet.driver-1.keep-profile.Language": {
+        "enum": [
+          "sv",
+          "en",
+          "da",
+          "nb",
+          "de"
+        ],
+        "title": "Language",
         "type": "string"
       },
       "trainmeet.driver-1.session": {

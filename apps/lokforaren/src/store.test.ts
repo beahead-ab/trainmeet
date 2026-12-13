@@ -44,6 +44,74 @@ describe("language on the phone (ST10)", () => {
 });
 
 describe("coming in (LOK-01, LOK-16, LOK-32)", () => {
+  it("reads a personal card before Kom in and serialises changes against its revision", async () => {
+    const lok = lokWith({ phase: "loading" });
+    const profile = { name: "Kim Ek", level: "medium", language: "de", photo_base64: null };
+    const driver = { ...me().driver, linked: true };
+    let revision = 1;
+    const { calls } = hub({
+      "GET /api/hub": { body: { person: "Kim" } },
+      "GET /api/drift/1/now": { body: NOW },
+      "GET /api/drift/1/drivers/me": { status: 401 },
+      "GET /api/drift/1/drivers/id-profile": { body: { profile_key: "v1", profile } },
+    });
+    await lok.start();
+    expect(lok.state.phase).toBe("join");
+    expect(lok.state.language).toBe("de");
+    expect(lok.state.card?.profile).toEqual(profile);
+    expect(calls.filter(c => c.path.endsWith("id-profile"))).toHaveLength(1);
+    const loggedIn = { body: me({ driver, service: null }) };
+    const joined = hub({
+      "POST /api/drift/1/drivers/join": { status: 201, body: { driver, key: "secret" } },
+      "GET /api/drift/1/drivers/me": loggedIn,
+      "POST /api/drift/1/drivers/id-profile": () => ({ body: { profile_key: "v" + ++revision, profile } }),
+      "POST /api/drift/1/drivers/me": loggedIn,
+      "POST /api/drift/1/drivers/me/photo/remove": loggedIn,
+      "POST /api/drift/1/drivers/leave": { status: 204 },
+    });
+    expect(await lok.join("Kim Ek", "medium", "de", null)).toBe(true);
+    expect(joined.calls[0]?.body).toMatchObject({ name: "Kim Ek", profile_key: "v1" });
+    await lok.profile({ state: "pause" });
+    await Promise.all([lok.changeLanguage("da"), lok.changeLanguage("nb")]);
+    await lok.removePhoto();
+    const writes = joined.calls.filter(c => c.path.endsWith("id-profile")).map(c => c.body);
+    expect(writes).toEqual(["v1", "v2", "v3", "v4"].map((key, index) => ({
+      profile_key: key, driver: driver.id, language: index === 0 ? "de" : "nb", photo_changed: index === 3,
+    })));
+    await lok.leave();
+    await lok.again();
+    expect(lok.state.phase).toBe("left");
+    expect(lok.state.hub).toBeNull();
+    expect(lok.state.card).toBeNull();
+  });
+
+  it("keeps local edits when a newer card exists, without replaying them on another account", async () => {
+    const driver = { ...me().driver, linked: true };
+    const lok = lokWith({ me: me({ driver }), card: { profile_key: "old", profile: null } });
+    const { calls } = hub({
+      "POST /api/drift/1/drivers/me": { body: me({ driver: { ...driver, name: "Lokal" } }) },
+      "POST /api/drift/1/drivers/id-profile": { status: 409 },
+    });
+    expect(await lok.profile({ name: "Lokal" })).toBe(true);
+    expect(lok.state.me?.driver.name).toBe("Lokal");
+    expect(lok.state.cardError).toBe(true);
+    await lok.changeLanguage("en");
+    expect(calls.filter(c => c.path.endsWith("id-profile"))).toHaveLength(1);
+  });
+
+  it("never looks for an ID profile for a guest", async () => {
+    const lok = lokWith({ phase: "loading" });
+    const { calls } = hub({
+      "GET /api/hub": { body: { person: null, id_login: true } },
+      "GET /api/drift/1/now": { body: NOW },
+      "GET /api/drift/1/drivers/me": { status: 401 },
+    });
+    await lok.start();
+    expect(lok.state.phase).toBe("join");
+    expect(lok.state.cardError).toBe(false);
+    expect(calls.some(c => c.path.endsWith("id-profile"))).toBe(false);
+  });
+
   it("joins with the QR code's code, the name and the level, and the cookie does the rest", async () => {
     const lok = lokWith({ phase: "join" });
     lok.readCode("#kod=482915");

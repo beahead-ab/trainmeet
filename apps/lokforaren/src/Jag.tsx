@@ -59,6 +59,14 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
           </button>
         )}
         <p className="lok-not">{text.photoNote}</p>
+        {driver.linked && (state.cardError || !state.card
+          ? <p className="lok-upplysning" role="status">{text.localOnly}</p>
+          : <p className="lok-not">{text.cardNote}</p>)}
+        {driver.linked && state.card && !state.card.profile && (
+          <button type="button" className="lok-knapp mjuk" disabled={state.busy} onClick={() => void lok.keepCard(true)}>
+            {text.saveCard}
+          </button>
+        )}
         {!driver.linked && state.hub?.id_login && (
           <a className="lok-knapp mjuk" href={idLoginAddress("/lokforaren/jag", state.language)}>
             {text.linkId}
@@ -147,7 +155,7 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
         </label>
         <label className="lok-installning">
           <span>{text.language}</span>
-          <select value={state.language} onChange={(event) => lok.setLanguage(event.target.value as Language)}>
+          <select value={state.language} onChange={(event) => void lok.changeLanguage(event.target.value as Language)}>
             {LANGUAGES.map((language) => (
               <option key={language} value={language} lang={language}>
                 {LANGUAGE_NAMES[language]}
@@ -179,7 +187,7 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
       <section className="lok-kort lok-lamna">
         {leaving ? (
           <>
-            <p>{text.leaveNote}</p>
+            <p>{state.hub?.person ? text.leaveIdNote : text.leaveNote}</p>
             <div className="lok-knappar">
               <button type="button" className="lok-knapp fara" disabled={state.busy} onClick={() => void lok.leave()}>
                 {text.leaveConfirm}

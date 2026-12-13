@@ -170,6 +170,54 @@
       "title": "DccFunction",
       "type": "object"
     },
+    "DriverCard": {
+      "additionalProperties": true,
+      "description": "No meet, train, position, state, login data or service belongs in this card.",
+      "properties": {
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/DriverLevel"
+        },
+        "language": {
+          "$ref": "#/$defs/Language"
+        },
+        "photo_base64": {
+          "anyOf": [
+            {
+              "maxLength": 131072,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Base64"
+        }
+      },
+      "required": [
+        "name",
+        "level",
+        "language"
+      ],
+      "title": "DriverCard",
+      "type": "object"
+    },
+    "DriverLevel": {
+      "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+      "enum": [
+        "easy",
+        "medium",
+        "experienced"
+      ],
+      "title": "DriverLevel",
+      "type": "string"
+    },
     "EvnParts": {
       "additionalProperties": true,
       "description": "The EVN read from the number (CAT-57). Derived every time, never stored.",
@@ -435,6 +483,17 @@
         "declined"
       ],
       "title": "InvitationState",
+      "type": "string"
+    },
+    "Language": {
+      "enum": [
+        "sv",
+        "en",
+        "da",
+        "nb",
+        "de"
+      ],
+      "title": "Language",
       "type": "string"
     },
     "Lending": {
@@ -1783,6 +1842,17 @@
       },
       "title": "Hubs",
       "type": "array"
+    },
+    "driver_profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriverCard"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "catalog": {
       "anyOf": [
