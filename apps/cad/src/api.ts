@@ -117,6 +117,19 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   return (await response.json()) as T;
 }
 
+const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, "0")).join("");
+const digest = async (data: ArrayBuffer) => hex(await crypto.subtle.digest("SHA-256", data));
+const quote = (...parts: string[]) => digest(new TextEncoder().encode(parts.join("|")).buffer);
+type Selection = Pick<PhotoRead, "ai" | "consent" | "kant1" | "gable_a" | "frame" | "corners">;
+
+/** cad/photo_terms.py uses the same eight big-endian doubles for the corners. */
+export async function readQuote(terms: string, job: string, ask: Selection) {
+  const values = ask.corners.flat();
+  const data = new DataView(new ArrayBuffer(values.length * 8));
+  values.forEach((v, index) => data.setFloat64(index * 8, v || 0));
+  return quote(terms, "read", job, String(ask.kant1), String(ask.gable_a ?? -1), String(ask.frame ?? -1), hex(data.buffer));
+}
+
 export const api = {
   version: () => call<CadVersion>("GET", "/api/version"),
   session: () => call<Session>("GET", `${API}/session`),
@@ -143,12 +156,17 @@ export const api = {
   photoConsent: (module?: string) => call<PhotoConsent>("GET", `${API}/photos/consent${module ? `?module=${encodeURIComponent(module)}` : ""}`),
   uploadPhotos: (start: PhotoStart, files: File[]) => call<PhotoJob>("POST", `${API}/photos`, photoForm(start, files)),
   photoJob: (job: string) => call<PhotoJob>("GET", `${API}/photos/${job}`),
-  readPhoto: (job: string, body: PhotoRead) => call<PhotoJob>("POST", `${API}/photos/${job}/read`, body),
+  readPhoto: async (job: string, body: Selection, offer: PhotoConsent | null) => {
+    const proof = body.ai && offer?.available ? await readQuote(offer.version, job, body) : null;
+    return call<PhotoJob>("POST", `${API}/photos/${job}/read`, { ...body, quote: proof } satisfies PhotoRead);
+  },
   orientPhoto: (job: string, body: PhotoOrientation) => call<PhotoJob>("POST", `${API}/photos/${job}/orientation`, body),
   answerPhoto: (job: string, key: string, answer: string) =>
     call<PhotoJob>("POST", `${API}/photos/${job}/answers`, { answers: [{ key, answer }] }),
-  closeup: (job: string, key: string, file: File, consent: boolean) =>
-    call<PhotoJob>("POST", `${API}/photos/${job}/questions/${encodeURIComponent(key)}/closeup`, photoForm({ consent }, [file])),
+  closeup: async (job: string, key: string, file: File, offer: PhotoConsent) => {
+    const proof = await quote(offer.version, "closeup", job, key, await digest(await file.arrayBuffer()));
+    return call<PhotoJob>("POST", `${API}/photos/${job}/questions/${encodeURIComponent(key)}/closeup`, photoForm({ consent: true, quote: proof }, [file]));
+  },
   recompute: (job: string) => call<PhotoJob>("POST", `${API}/photos/${job}/recompute`),
   photoSettings: (id: string, body: PhotoSettings) => call<Module>("PUT", `${API}/modules/${id}/photo`, body),
   storage: () => call<StorageUse>("GET", `${API}/storage`),

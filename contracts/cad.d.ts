@@ -8635,6 +8635,12 @@ export interface components {
              */
             ai: boolean;
             /**
+             * Quote
+             * @description Displayed terms and user selection (TOKEN-31).
+             * @default null
+             */
+            quote: string | null;
+            /**
              * Consent
              * @default false
              */
@@ -8673,6 +8679,12 @@ export interface components {
         };
         /** PhotoCloseup */
         "trainmeet.cad-1.photo-closeup": {
+            /**
+             * Quote
+             * @description Displayed terms and user selection (TOKEN-31).
+             * @default null
+             */
+            quote: string | null;
             /**
              * Consent
              * @default false
