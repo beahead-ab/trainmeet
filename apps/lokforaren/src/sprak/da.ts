@@ -293,6 +293,7 @@ export const da: Text = {
   failed: "Det virkede ikke. Prøv igen.",
   offline: "Forbindelsen til hubben blev afbrudt. Prøver igen …",
   reasons: {
+    stale_revision: "Din tildeling er ændret. Tjek din aktuelle tjeneste.",
     unknown_service: "Tjenesten er ikke med i dagens træf.",
     service_taken: "Tjenesten er taget. En anden kom først.",
     one_service: "Du har allerede en tjeneste. Frigiv den først.",

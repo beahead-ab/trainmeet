@@ -203,9 +203,17 @@ def router(
             joined=record.joined,
         )
 
-    def act(found: PreviewStore, run_id: str, action: Callable[[Drift, datetime], T]) -> Drift:
+    def act(
+        found: PreviewStore,
+        run_id: str,
+        action: Callable[[Drift, datetime], T],
+        *,
+        driver_id: str | None = None,
+    ) -> Drift:
         try:
-            drift, _ = found.drive(run_id, action)
+            drift, _ = found.drive(run_id, action, driver_id=driver_id)
+        except UnknownDriver as error:
+            raise HTTPException(404, "Föraren finns inte i träffen.") from error
         except Refused as error:
             _refused(error)
         except RunLimit as error:
@@ -229,19 +237,39 @@ def router(
         ]
         return papers.view(drift, kept, names=names, photos=photos)
 
-    def arrival_context(drift: Drift, record: DriverRecord) -> str:
+    def assignment(drift: Drift, record: DriverRecord) -> str:
         held = drift.drivers.service_of(record.id)
         return checksum(
             {
                 "revision": switch_revision(record.run_id, drift),
+                "driver": record.id,
                 "placement": drift.placement_seq,
                 "assignment": held.seq if held is not None else None,
             }
         )
 
+    def check_assignment(request: Request, record: DriverRecord, drift: Drift) -> None:
+        # Older phones have no marker. Check inside the same transaction as the write.
+        expected = request.headers.get("X-TrainMeet-Assignment")
+        if expected is not None and expected != assignment(drift, record):
+            _refused(Refused(Reason.STALE_REVISION))
+
+    def driver_action(
+        request: Request,
+        found: PreviewStore,
+        record: DriverRecord,
+        action: Callable[[Drift, datetime], T],
+    ) -> Drift:
+        def guarded(drift: Drift, now: datetime) -> T:
+            check_assignment(request, record, drift)
+            return action(drift, now)
+
+        return act(found, record.run_id, guarded, driver_id=record.id)
+
     def me_view(drift: Drift, record: DriverRecord, response: Response) -> dict[str, Any]:
         # Bind the service to the same snapshot as its line, turns and yards (LOK-28).
         response.headers["X-TrainMeet-Revision"] = switch_revision(record.run_id, drift)
+        response.headers["X-TrainMeet-Assignment"] = assignment(drift, record)
         now = now_utc()
         held = drift.drivers.service_of(record.id)
         service = drivers.find(drift, held.service) if held is not None else None
@@ -393,15 +421,21 @@ def router(
             person = person_of(session, authorization)
             if person and record.person and record.person != person:
                 raise changed()
-            record = found.change_driver(
-                record.run_id,
-                record.id,
-                name=given.name,
-                level=given.level,
-                state=given.state.value if given.state else None,
-                clear_state=given.clear_state,
-                person=person,
-            )
+            try:
+                record = found.change_driver(
+                    record.run_id,
+                    record.id,
+                    name=given.name,
+                    level=given.level,
+                    state=given.state.value if given.state else None,
+                    clear_state=given.clear_state,
+                    person=person,
+                    check=(lambda d: check_assignment(request, record, d))
+                    if "X-TrainMeet-Assignment" in request.headers
+                    else None,
+                )
+            except MissingRun as error:
+                raise HTTPException(404, NO_MEET) from error
         return me_view(state(found, record.run_id), record, response)
 
     @routes.post("/me/photo")
@@ -448,11 +482,16 @@ def router(
         away."""
         same_site(request)
         found, record = me(cookie, header)
-        drift = state(found, record.run_id)
-        if drift.drivers.service_of(record.id) is not None:
-            act(found, record.run_id, lambda d, now: drivers.release(d, record.id, now))
         try:
-            found.remove_driver(record.run_id, record.id)
+            found.remove_driver(
+                record.run_id, record.id, lambda d: check_assignment(request, record, d)
+            )
+        except MissingRun as error:
+            raise HTTPException(404, NO_MEET) from error
+        except RunLimit as error:
+            raise HTTPException(429, "Träffen har nått sin gräns.") from error
+        except Refused as error:
+            _refused(error)
         except UnknownDriver as error:
             raise HTTPException(401, NOT_IN) from error
         left = Response(status_code=204, headers={"Cache-Control": "no-store"})
@@ -532,7 +571,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = me(cookie, header)
-        drift = act(found, record.run_id, lambda d, now: drivers.claim(d, given, record.id, now))
+        drift = driver_action(
+            request, found, record, lambda d, now: drivers.claim(d, given, record.id, now)
+        )
         return me_view(drift, record, response)
 
     @routes.post("/release")
@@ -543,7 +584,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = me(cookie, header)
-        drift = act(found, record.run_id, lambda d, now: drivers.release(d, record.id, now))
+        drift = driver_action(
+            request, found, record, lambda d, now: drivers.release(d, record.id, now)
+        )
         return me_view(drift, record, response)
 
     @routes.get("/korplan")
@@ -563,7 +606,7 @@ def router(
         checkin = drivers.checked_in(drift, drift.drivers.checkins.get(record.id), now)
         mine = drift.drivers.framme.get((record.id, key_of(service.ref)), set())
         arrivals = contract.ArrivalReports(
-            context=arrival_context(drift, record),
+            context=assignment(drift, record),
             counted=[row.call for row in made.rows if row.call in mine],
         )
         return made.model_copy(update={"checkin": checkin, "arrivals": arrivals}).model_dump(
@@ -581,9 +624,10 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = me(cookie, header)
-        drift = act(
+        drift = driver_action(
+            request,
             found,
-            record.run_id,
+            record,
             lambda d, now: drivers.check_in(d, record.id, given.place, given.track, now),
         )
         return me_view(drift, record, response)
@@ -603,11 +647,11 @@ def router(
         found, record = me(cookie, header)
 
         def report(current: Drift, now: datetime) -> bool:
-            if given.context is not None and given.context != arrival_context(current, record):
+            if given.context is not None and given.context != assignment(current, record):
                 raise Refused(Reason.STALE_MEET_CONTEXT)
             return drivers.framme(current, record.id, given.call, now)
 
-        drift = act(found, record.run_id, report)
+        drift = driver_action(request, found, record, report)
         return me_view(drift, record, response)
 
     @routes.post("/messages", status_code=201)
@@ -622,8 +666,8 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = me(cookie, header)
-        drift = act(
-            found, record.run_id, lambda d, now: drivers.message(d, record.id, given.kind, now)
+        drift = driver_action(
+            request, found, record, lambda d, now: drivers.message(d, record.id, given.kind, now)
         )
         sent = drift.drivers.messages[-1]
         return drivers.message_of(drift, sent, {record.id: record.name}).model_dump(mode="json")
@@ -1041,7 +1085,7 @@ def router(
             unchanged(d, given)
             drivers.claim(d, given.service, given.driver, now, by=who)
 
-        act(found, run_id, assign)
+        act(found, run_id, assign, driver_id=given.driver)
         return overview(found, run_id, runs)
 
     @routes.post("/take-back")
