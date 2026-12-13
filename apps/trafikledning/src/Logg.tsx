@@ -55,13 +55,42 @@ async function earlier(history: History, place: string | null, number: string | 
 
 type Snapshot = { data: Journal | null; status: "loading" | "live" | "offline" | "sample" };
 
+function inaccessible(error: unknown): error is Problem {
+  return error instanceof Problem && [401, 403, 409].includes(error.status);
+}
+
 /** Read the two streams together. Only the latest successful read is live. A stalled request
  * times out, and a late response from an old filter can never replace the new result. */
-function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], given?: LogRows, history?: History) {
-  const [snapshot, setSnapshot] = useState<Snapshot>({ data: null, status: "loading" });
+function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], blocked: boolean, given?: LogRows, history?: History) {
+  const [snapshot, setSnapshot] = useState<Snapshot>({ data: null, status: blocked ? "offline" : "loading" });
+  // Resetting the filters after a denial remounts this result. Don't immediately
+  // replace the error with a request for the entire (unfiltered) log.
+  const retry = useRef(blocked);
+  const previous = useRef<Journal | undefined>(undefined);
+  const generation = useRef(0);
+  const [busy, setBusy] = useState(false);
+  // Reads and downloads share the same lifetime. A reply started before the
+  // network changed cannot confirm contact or authorize saving a file.
+  const interrupt = useCallback((denied?: Problem) => {
+    generation.current++;
+    setBusy(false);
+    if (history) return history.lost();
+    if (denied) {
+      previous.current = undefined;
+      observe(null, false, denied.message);
+    }
+    setSnapshot(prev => ({data: denied ? null : prev.data, status:"offline"}));
+  }, [history, observe]);
   useEffect(() => {
     if (given) return;
     let active = true;
+    function offline() { interrupt(); }
+    window.addEventListener("offline", offline);
+    function stop() {
+      active = false;
+      generation.current++;
+      window.removeEventListener("offline", offline);
+    }
     if (history) {
       const read = place || train ? earlier(history, place, train) : Promise.resolve(savedRows(history.saved));
       void read.then(data => {
@@ -69,48 +98,46 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
         observe(data, !!(place || train));
         setSnapshot({data, status:"live"});
       }, () => { if (active) history.lost(); });
-      return () => { active = false; };
+      return stop;
     }
     let timer: number;
     let deadline: number;
-    let previous: Journal | undefined;
     async function read() {
+      const start = generation.current;
       const timeout = new Promise<never>((_, reject) => {
         deadline = window.setTimeout(() => reject(new Error("timeout")), 10000);
       });
       try {
-        const data = await Promise.race([readLog(place, train, previous), timeout]);
-        if (active) {
-          if (data !== previous) observe(data, !!(place || train));
-          previous = data;
+        const data = await Promise.race([readLog(place, train, previous.current), timeout]);
+        if (active && start === generation.current) {
+          if (previous.current && previous.current.run !== data.run) {
+            generation.current++;
+            setBusy(false);
+          }
+          if (data !== previous.current) observe(data, !!(place || train));
+          previous.current = data;
           setSnapshot(prev => prev.status === "live" && data === prev.data ? prev : { data, status: "live" });
         }
       } catch (error) {
-        const denied = error instanceof Problem && (error.status === 401 || error.status === 403 || error.status === 409);
-        if (active && denied) {
-          previous = undefined;
-          observe(null, false);
-        }
-        if (active) setSnapshot((prev) => ({ data: denied ? null : prev.data, status: "offline" }));
+        if (active && inaccessible(error)) interrupt(error);
+        else if (active && start === generation.current) interrupt();
       } finally {
         window.clearTimeout(deadline);
         if (active) timer = window.setTimeout(read, 5000);
       }
     }
-    function offline() {
-      setSnapshot((prev) => ({ ...prev, status: "offline" }));
-    }
-    window.addEventListener("offline", offline);
-    void read();
+    // A Pi can still be reachable over the local network without internet.
+    // Only a new pair of successful reads restores Live.
+    if (retry.current) timer = window.setTimeout(read, 5000);
+    else void read();
     return () => {
-      active = false;
-      window.removeEventListener("offline", offline);
+      stop();
       window.clearTimeout(timer);
       window.clearTimeout(deadline);
     };
-  }, [place, train, given, observe, history]);
-  if (!given) return snapshot;
-  return { status: "sample", data: { events: given.kind === "events" ? given.events : [], refusals: given.kind === "refusals" ? given.refusals : [] } } satisfies Snapshot;
+  }, [place, train, given, observe, history, interrupt]);
+  const state: Snapshot = given ? { status: "sample", data: { events: given.kind === "events" ? given.events : [], refusals: given.kind === "refusals" ? given.refusals : [] } } : snapshot;
+  return { ...state, generation, interrupt, busy, setBusy };
 }
 
 export function LoggPage(props: LoggProps) {
@@ -205,7 +232,9 @@ function Logg(props: LoggProps & {archive?: History}) {
   const [group, setGroup] = useState<Group>("all");
   const [limit, setLimit] = useState(pageSize);
   const run = useRef<string | undefined>(undefined);
-  const observe = useCallback((data: Journal | null, filtered: boolean) => {
+  const [accessError, setAccessError] = useState("");
+  const observe = useCallback((data: Journal | null, filtered: boolean, problem = "") => {
+    setAccessError(problem);
     if (run.current && run.current !== data?.run) {
       setPlace("");
       setNumber("");
@@ -219,24 +248,33 @@ function Logg(props: LoggProps & {archive?: History}) {
   return (
     <>
       <h1 className="log-title">Logg</h1>
+      {accessError && <p role="alert">{accessError}</p>}
       <div className="log-filters">
-        <input type="search" aria-label="Sök i loggen" placeholder="Tågnummer, driftplats eller text" value={search}
-          onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }} />
+        <div className="log-search">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5" />
+            <path d="M12 12 18 18" />
+          </svg>
+          <input type="search" aria-label="Sök i loggen" placeholder="Tågnummer, driftplats eller text" value={search}
+            onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }} />
+        </div>
         <label>Driftplats
-          <select value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
+          <span aria-hidden="true" className="log-value">{places.get(place) ?? (place || "Alla")}</span>
+          <select aria-label="Driftplats" value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
             <option value="">Alla</option>
             {[...places].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
         <label>Tåg
-          <select id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
+          <span aria-hidden="true" className="log-value">{number || "Alla"}</span>
+          <select aria-label="Tåg" id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
             <option value="">Alla</option>
             {numbers.map((n) => <option key={n}>{n}</option>)}
           </select>
         </label>
       </div>
       <LogResults key={JSON.stringify([place, number])} {...props} place={place || null} train={number || null}
-        observe={observe} station={places.get(place) ?? place}
+        observe={observe} blocked={!!accessError} station={places.get(place) ?? place}
         search={search} group={group} choose={(next) => { setGroup(next); setLimit(pageSize); }}
         limit={limit} more={() => setLimit(limit + pageSize)} />
       {now?.tellurian && <TellurianLog entries={tellurian} />}
@@ -246,25 +284,20 @@ function Logg(props: LoggProps & {archive?: History}) {
 
 type ResultsProps = LoggProps & {
   archive?: History;
-  observe: (data: Journal | null, filtered: boolean) => void;
+  blocked: boolean;
+  observe: (data: Journal | null, filtered: boolean, problem?: string) => void;
   station: string;
   place: string | null; train: string | null; search: string; group: Group;
   choose: (group: Group) => void; limit: number; more: () => void;
 };
 
-function LogResults({ now, pkg = null, clients, place, train, observe, station, search, group, choose, limit, more, onClock, rows, archive }: ResultsProps) {
-  const { data, status } = useLog(place, train, observe, rows, archive);
+function LogResults({ now, pkg = null, clients, place, train, observe, blocked, station, search, group, choose, limit, more, onClock, rows, archive }: ResultsProps) {
+  const { data, status, generation, interrupt, busy, setBusy } = useLog(place, train, observe, blocked, rows, archive);
   const { selected, counts } = selectEntries(data ? numbered(entries(data, now, clients, pkg), train) : [], search, group);
   const visible = selected.slice(0, limit);
   const filtered = !!(search.trim() || place || train || group !== "all");
   const live = status === "live";
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const active = useRef(false);
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; };
-  }, []);
   function download(format: "csv" | "json", list = selected, whole = false) {
     const kind = list.every((r) => r.refusal) ? "nekade" : "logg";
     const file = (whole ? "hela-" : "") + logFile(now, kind, format);
@@ -272,31 +305,52 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
   }
   async function complete(format: "csv" | "json" | "pdf", selection = false) {
     if (busy || !live || !data?.run || (format === "pdf" && !place)) return;
+    const start = generation.current;
+    const current = () => generation.current === start;
     setBusy(true);
     setProblem("");
     try {
-      const read = (p: string | null, n: string | null) => archive ? earlier(archive, p, n) : readLog(p, n);
+      async function read(p: string | null, n: string | null) {
+        let deadline: number | undefined;
+        try {
+          const timeout = new Promise<never>((_, reject) => {
+            deadline = window.setTimeout(() => reject(new Error("timeout")), 10000);
+          });
+          return await Promise.race([archive ? earlier(archive, p, n) : readLog(p, n), timeout]);
+        } catch (error) {
+          if (current() && !inaccessible(error)) {
+            interrupt();
+            setProblem("Exporten avbröts. Försök igen när Hubben svarar.");
+          }
+          throw error;
+        } finally {
+          window.clearTimeout(deadline);
+        }
+      }
       const journal = await read(selection || format === "pdf" ? place : null, selection ? train : null);
-      if (!active.current) return;
-      if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Error("Träffen har bytts. Läs om loggen.");
+      if (!current()) return;
+      if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Problem("Träffen har bytts. Läs om loggen.", 409);
       const all = entries(journal, now, clients, pkg);
       const list = selection ? selectEntries(numbered(all, train), search, group).selected : all;
       if (!list.length) throw new Error("Det finns inga rader att exportera.");
       if (format === "pdf" && place) {
         const { stationPdf } = await import("./stationPdf");
         const pdf = await stationPdf(list, place, station, now?.name ?? "Träffen");
-        if (!active.current) return;
+        if (!current()) return;
         const check = await read(place, null);
-        if (check.run !== data.run) throw new Error("Körningen har bytts. Läs om loggen.");
-        if (active.current) save(logFile(now, "logg", "csv").replace(/\.csv$/, "-" + place + ".pdf"), "application/pdf", new Uint8Array(pdf));
+        if (!current()) return;
+        if (check.run !== data.run) throw new Problem("Körningen har bytts. Läs om loggen.", 409);
+        save(logFile(now, "logg", "csv").replace(/\.csv$/, "-" + place + ".pdf"), "application/pdf", new Uint8Array(pdf));
       } else if (format !== "pdf") {
         download(format, list, !selection);
       }
     } catch (error) {
-      if (active.current && archive && error instanceof Problem) return archive.lost();
-      if (active.current) setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
+      if (!current()) return;
+      if (inaccessible(error)) return interrupt(error);
+      if (archive && error instanceof Problem) return archive.lost();
+      setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
     } finally {
-      if (active.current) setBusy(false);
+      if (current()) setBusy(false);
     }
   }
   return (
@@ -337,8 +391,10 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
           <ul>
             <li>Speltiden följer träffens klocka. Verklig tid visas i din tidszon.</li>
             <li>{archive ? "Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte." : "Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen."}</li>
-            <li>En obesvarad klarering får en påminnelse efter tre minuter i verklig tid.</li>
+            <li>När klockan går påminner Drift om en obesvarad begäran var tredje minut i verklig tid.</li>
+            <li>På en automatisk slutstation kan automatiken ställa undan tåget. Då frigörs spåret.</li>
             <li>Avvisade kommandon visas med skälet. De ändrar inget i trafiken.</li>
+            {!archive && <li>Efter träffen kan arrangören öppna och exportera den avslutade körningen.</li>}
           </ul>
           <h2 id="log-export" tabIndex={-1}>Export</h2>
           <details>
