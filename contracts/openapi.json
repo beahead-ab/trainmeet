@@ -680,6 +680,14 @@
                   "$ref": "#/components/schemas/trainmeet.meet-1"
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Revision": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Banans revision. Jämför med switch_revision i Nu innan banan och tågen visas tillsammans."
+              }
             }
           }
         }

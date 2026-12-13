@@ -34,6 +34,26 @@ def decision(hub: TestClient) -> dict[str, Any]:
     return {key: preview[key] for key in ("revision", "version", "waits_for")}
 
 
+def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> None:
+    visitor = TestClient(hub.app, client=("192.0.2.1", 1024))
+
+    def read() -> str:
+        current = visitor.get(DRIFT + "/now").json()
+        package = visitor.get(DRIFT + "/package")
+        assert package.headers["cache-control"] == "no-store"
+        assert package.json()["meet"]["id"] == current["meet_id"] == MEET
+        assert package.headers.get("X-TrainMeet-Revision") == current["switch_revision"]
+        return str(current["switch_revision"])
+
+    first = read()
+    assert read() == first
+    assert hub.post(DRIFT + "/switch", json=decision(hub)).status_code == 200
+    second = read()
+    assert first != second
+    assert hub.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert read() not in {first, second}
+
+
 @pytest.mark.parametrize("partial", [False, True])
 def test_log_archived_immediately_after_version_change(hub: TestClient, partial: bool) -> None:
     switch = hub.post(DRIFT + "/switch", json=decision(hub)).json()
