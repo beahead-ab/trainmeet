@@ -57,7 +57,7 @@ from contracts.tkl import (
 FONTS: Final = Path(__file__).resolve().parent / "fonts"
 MONO: Final = FONTS / "trainmeet-mono.ttf"
 SANS: Final = FONTS / "inter.ttf"
-VERSION: Final = "1"
+VERSION: Final = "2"
 """The renderer's version, in every ETag: a new look gives new pictures everywhere."""
 SIZES: Final = (72, 80, 96, 112, 120)
 """The keys' sizes on Elgato's decks, in pixels (docs/tkl-streamdeck-modeller.md)."""
@@ -462,7 +462,14 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
             f, shown = fitted(face.under, False, 600, round(h * 0.13), w * 0.92, 7)
             text_at(draw, shown, f, w / 2, h * 0.83, blend(fg, bg, 0.85))
         return image
-    if text:
+    # Platser (bild 09): keep the name in place when a train appears. Signal
+    # numbers and the marks on hindered keys have their own row above it.
+    place = face.type == "place" and not face.top
+    marked = face.small or face.dot or face.star
+    if text and place:
+        f, shown = fitted(text, True, 700, round(min(w, h) * 0.24), w * 0.82, 8)
+        text_at(draw, shown, f, w * 0.09, h * (0.32 if marked else 0.21), fg, "l")
+    elif text:
         n = len(text)
         ratio = 0.2 if n > 6 else 0.25 if n > 4 else 0.3 if n > 2 else 0.38
         f, shown = fitted(text, True, 700, round(h * ratio), w * 0.9, 8)
@@ -479,7 +486,10 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
         _ready_mark(draw, w, h)
     if face.under:
         f, shown = fitted(face.under, False, 600, round(h * 0.15), w * 0.92, 7)
-        text_at(draw, shown, f, w / 2, h * (0.8 if face.top else 0.76), blend(fg, bg, 0.85))
+        y = 0.8 if face.top else 0.76
+        if place and not face.chip:
+            y = 0.58 if marked else 0.51
+        text_at(draw, shown, f, w / 2, h * y, blend(fg, bg, 0.85))
     star_r = 12 * unit * 0.45
     if face.small:
         # Beside the star when there is one, so that neither hides the other.
@@ -489,7 +499,10 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
     if face.star:
         draw.polygon(star(w * 0.94 - star_r, h * 0.03 + star_r, star_r), fill="#facc15")
     if face.chip:
-        _chip(draw, face.chip, face.chip_colour, w / 2, h * (0.5 if face.tile else 0.6), unit)
+        y = 0.5 if face.tile else 0.6
+        if place:
+            y = 0.55 if marked else 0.51
+        _chip(draw, face.chip, face.chip_colour, w / 2, h * y, unit)
     if face.bar:
         _bar(draw, w, h, face.bar, face.bar_dashed, unit)
     return image
