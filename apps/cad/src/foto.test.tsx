@@ -51,6 +51,38 @@ describe("Ny modul ur ett foto", () => {
 });
 
 describe("Foto och kontroll", () => {
+  it("keeps the original above a clean plan with the two gable positions on the same axis", () => {
+    const html = photo();
+    expect(html).toContain('aria-label="Fotot med AI:ns spår"');
+    expect(html).toContain("Dina mått");
+    expect(html).toContain(">Fotot under<");
+    expect(html).not.toContain('class="cad-fotolager"');
+    expect(html).toContain('data-matt="gavel.b.3"');
+    expect(html).toContain('data-egen="345"');
+    expect(html).toContain('data-foto="380.2"');
+    expect(html).toContain(">du 345<");
+    expect(html).toContain(">foto 380,2<");
+    expect(html).toContain(">Mät om</button>");
+  });
+
+  it("compares the saved value with the original photo after applying a measurement", () => {
+    const gables = PHOTOGRAPHED.gables.map(g => g.end === "B" ? { ...g, tracks: [245, 295, 380] } : g);
+    const html = photo({ module: { ...PHOTOGRAPHED, version: 3, latest: 3, gables } });
+    expect(html).toContain("380 · ≈ 380,2");
+    expect(html).toContain("5 av 5 mått stämmer");
+    expect(html).not.toContain("Behåll 345");
+    expect(DONE.measures?.at(-1)?.owner).toBe(345);
+  });
+
+  it("never overlays an unrelated or replaced photo on the current drawing", () => {
+    for (const job of [{ ...DONE, module: "elsewhere" }, { ...DONE, id: "another-photo" }]) {
+      const html = photo({ job });
+      expect(html).not.toContain("Godkänn spårplanen");
+      expect(html).not.toContain("Använd 380");
+      expect(html).not.toContain("forhand.jpg");
+    }
+  });
+
   it("shows the photo with the corners, Kant 1 and the gables, and the price and what is sent before it is read", () => {
     const html = photo({ job: CORNERS });
     expect(html).toContain("Foto och kontroll");
@@ -97,7 +129,7 @@ describe("Foto och kontroll", () => {
     expect(html).toContain(">Använd 380,2</button>");
     expect(html).toContain(">Behåll 345</button>");
     expect(html).toContain("Uträtad ritning");
-    expect(html).toContain("1494 × 700 mm enligt fotot · du angav 1500 × 700");
+    expect(html).toContain("1494 × 705 mm enligt fotot · du angav 1500 × 700");
     expect(html).toContain('<span class="cad-tagg forslag">AI-förslag</span>');
     expect(html).toContain("2 vid A · 3 vid B");
     expect(html).toContain("1 med stoppbock");
