@@ -329,6 +329,10 @@ main.planering button.ikon { min-width: 36px; padding: 6px 10px; font-size: 16px
 .svar button[aria-pressed="true"] { border-color: var(--tm-blue); color: var(--tm-blue); }
 
 /* Data (S5): every block as a chip, filters, the tables and the chosen row beside. */
+main.planering:has(.data-kort) { max-width: 1920px; }
+@media (min-width: 1600px) {
+  main.planering:has(.data-kort) { padding-inline: 32px; }
+}
 .data-kort { padding: 0; overflow: hidden; }
 #empty { padding: 22px 24px; }
 .chiprad { display: flex; gap: 12px; align-items: center; padding: 16px 20px;
@@ -337,9 +341,13 @@ main.planering button.ikon { min-width: 36px; padding: 6px 10px; font-size: 16px
 .chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .filterrad { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 20px;
   border-bottom: 1px solid var(--tm-line); }
-.filterrad input[type="search"] { width: 260px; }
+.filterrad input[type="search"] { width: clamp(200px, 18vw, 350px); }
+.filterrad select { max-width: min(18em, 100%); }
 .data-yta { display: grid; grid-template-columns: minmax(0, 1fr); }
-.data-yta.med-vald { grid-template-columns: minmax(0, 1fr) 360px; }
+.data-yta.med-vald { grid-template-columns: minmax(0, 1fr) max(340px, 27.4%); }
+.data-yta .vald { min-width: 0; overflow-wrap: anywhere; }
+.data-yta .vald select { max-width: 100%; }
+.data-yta td:has(> .kalla) { white-space: nowrap; }
 .tabeller { min-width: 0; }
 .block { border-bottom: 1px solid var(--tm-line); }
 .block:last-child { border-bottom: 0; }
@@ -383,6 +391,18 @@ input.cell { width: 8em; }
 .varifran ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .varifran li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start;
   padding: 7px 0; border-bottom: 1px solid var(--tm-panel-2); font-size: 13.5px; }
+@media (max-width: 700px) {
+  .chiprad { flex-direction: column; align-items: stretch; padding: 12px; }
+  .chiprad .chips { gap: 6px; }
+  main.planering .chiprad .chip { padding-inline: 9px; }
+  .filterrad { padding: 12px; gap: 8px; }
+  .filterrad input[type="search"], .filterrad #row-count { width: 100%; }
+  .filterrad select { flex: 1 1 45%; min-width: min(150px, 100%); max-width: 100%; }
+  .filterrad .fyll { display: none; }
+  .filterrad #save { margin-left: auto; }
+  .data-yta .vald { padding-inline: 12px; }
+  .data-yta .vald dl .par { grid-template-columns: 35% minmax(0, 1fr); }
+}
 
 /* Lägg till underlag: a panel from the right, over Data. */
 .lada { position: fixed; inset: 0; z-index: 40; }
