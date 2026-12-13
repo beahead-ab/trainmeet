@@ -1206,6 +1206,34 @@ def openapi() -> str:
     )
     # Förarna (PLAN-40): the general instructions as PDF, kept beside the package.
     route("post", m + "/{meet}/instructions.pdf", "instructionsPdf", p + "draft", bearer=True)
+    original = m + "/{meet}/duties/{duty}/original.pdf"
+    mine = dr + "/original.pdf"
+    route("post", original, "setDutyOriginal", p + "draft", bearer=True)
+    route("get", original, "draftDutyOriginal", None, bearer=True)
+    route("get", mine, "driverOriginal", None, driver_key=True)
+    pdf_content = {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+    for path in (original, mine):
+        paths[path]["get"]["responses"] = {
+            "200": {"description": "Köruppdragets original", "content": pdf_content}
+        }
+    paths[mine]["get"]["parameters"] = [
+        {"name": "assignment", "in": "query", "required": True, "schema": {"type": "string"}}
+    ]
+    paths[original]["post"]["parameters"].extend(
+        [
+            {
+                "name": "revision",
+                "in": "query",
+                "required": True,
+                "schema": {"type": "integer", "minimum": 0},
+            },
+            {"name": "remove", "in": "query", "schema": {"type": "boolean", "default": False}},
+        ]
+    )
+    paths[original]["post"]["requestBody"] = {
+        "description": "Tjänstens egna sidor som PDF. Utelämna filen vid borttagning.",
+        "content": pdf_content,
+    }
     # Egna urtavlor (F13, ärende 64): check saves nothing; the upload keeps the approved packs.
     route(
         "post",
