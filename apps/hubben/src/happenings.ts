@@ -13,7 +13,7 @@ export type Words = {
   cleared: string;
   now: string;
   inMinutes: (minutes: number) => string;
-  numbers: [string, string, string, string];
+  numbers: [(count: number) => string, (count: number) => string, string, string];
 };
 
 export const SWEDISH: Words = {
@@ -23,7 +23,7 @@ export const SWEDISH: Words = {
   cleared: "klart",
   now: "nu",
   inMinutes: (minutes) => `om ${minutes} min`,
-  numbers: ["tåg på linjen", "tåg inne på driftplatserna", "väntar på svar", "klart, inte avgått"],
+  numbers: [() => "tåg på linjen", () => "tåg inne på driftplatserna", "väntar på svar", "klart, inte avgått"],
 };
 
 export const ENGLISH: Words = {
@@ -33,7 +33,7 @@ export const ENGLISH: Words = {
   cleared: "cleared",
   now: "now",
   inMinutes: (minutes) => `in ${minutes} min`,
-  numbers: ["trains on the line", "trains at the places", "waiting for an answer", "cleared, not yet left"],
+  numbers: [(n) => n === 1 ? "train on the line" : "trains on the line", (n) => n === 1 ? "train at a station" : "trains at stations", "waiting for an answer", "cleared, not yet left"],
 };
 
 /** The next things that happen, from now on: departures, the trains that wait for an answer,
@@ -61,8 +61,8 @@ export function nextHappenings(seen: Now, names: Map<string, string>, count = 4,
 export function numbers(traffic: Traffic, words: Words = SWEDISH): [number, string][] {
   const inside = [...traffic.tracks.values()].flatMap((tracks) => [...tracks.values()].flat()).filter((entry) => entry.state !== "coming").length + [...traffic.yards.values()].reduce((sum, count) => sum + count, 0);
   return [
-    [traffic.online.length, words.numbers[0]],
-    [inside, words.numbers[1]],
+    [traffic.online.length, words.numbers[0](traffic.online.length)],
+    [inside, words.numbers[1](inside)],
     [traffic.requested.length, words.numbers[2]],
     [traffic.cleared.length, words.numbers[3]],
   ];
