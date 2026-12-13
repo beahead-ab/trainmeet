@@ -1,5 +1,5 @@
 export { AccountMenu } from "./AccountMenu";
-export { AppSwitcher, type App } from "./AppSwitcher";
+export { AppList, AppSwitcher, type App } from "./AppSwitcher";
 export { BottomNav, Header, linkClick, type Navigate, type NavItem } from "./Header";
 export { dotsFor } from "./glyphs";
 export { ProductName } from "./ProductName";

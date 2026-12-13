@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -19,16 +20,24 @@ try {
   const B = "22222222-2222-4222-8222-222222222222";
   const kim = { id: "33333333-3333-4333-8333-333333333333", name: "Kim Ek", email: "kim@example.org", initials: "KE" };
   const club = id => ({ id, name: id === A ? "Klubb A" : "Klubb B", role: "admin" });
+  const autumn = { id: B, club: A, club_name: "Västby MJK", name: "Höstträffen", starts_on: "2026-11-13", ends_on: "2026-11-15", roles: ["organizer", "dispatcher"], club_admin: false };
+  const shared = { month: "2026-11", reserved: 0, own_ai: null, ai_revision: "test" };
+  const balances = [
+    { ...shared, owner: { kind: "person", id: kim.id }, title: kim.name, available: 1240, free_left: 64, free_monthly: 100, bought: 1176 },
+    { ...shared, owner: { kind: "club", id: A }, title: autumn.club_name, available: 310, free_left: 300, free_monthly: 300, bought: 10 },
+  ];
   const reply = (path, method) => {
     const [resource, id] = path.split("/");
     const letter = id === A ? "A" : "B";
     switch (resource) {
-      case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false };
+      case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false, apps: method === "GET" ? ["hub", "catalog", "id"] : [] };
+      case "invitations": return [];
+      case "tokens": return id === "shop" ? { mode: "off", packages: [] } : balances;
       case "clubs":
         if (method === "POST") return club(A);
-        return id ? { club: club(id), invitations: [], members: [], meets: [] } : [];
+        return id ? { club: club(id), invitations: [], members: [], meets: [] } : [{ id: A, name: autumn.club_name, role: "member" }];
       case "fleets": return { title: "Ägare " + letter, owner: { kind: "fleet", id }, invitations: [], grants: [] };
-      case "meets": return {
+      case "meets": return !id ? [autumn, { ...autumn, id: A, name: "Utan roll", roles: [] }] : {
         meet: { id, name: "Träff " + letter, club: A, club_name: "MJK", starts_on: "2026-11-13", ends_on: "2026-11-15", roles: [] },
         grants: [], members: [], may_give: [], may_change: false, may_remove: false,
       };
@@ -126,8 +135,40 @@ try {
   await expired.arrived;
   await expired.release(401);
   await page.locator(".id-inloggning").waitFor();
+  await page.goto(origin.href);
+  const main = page.locator("main");
+  await main.getByText("Trafikledare", { exact: true }).waitFor();
+  await main.getByText("Arrangör", { exact: true }).waitFor();
+  assert.equal(await main.getByText("Utan roll").count(), 0);
+  assert.deepEqual(await main.locator(".id-saldo b").allTextContents(), ["1\u00a0240", "310"]);
+  const apps = main.locator(".id-appar a");
+  assert.deepEqual(await apps.locator("svg").evaluateAll(icons => icons.map(icon => icon.getAttribute("aria-label"))), ["TrainMeet Hub", "TrainMeet Catalog"]);
+  const destinations = links => links.evaluateAll(items => items.map(link => link.href));
+  assert.deepEqual(await destinations(apps), await destinations(page.locator(".tm-vaxlare a")));
+  for (const width of [1440, 900, 800, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 934 : 844 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const columns = await main.locator(".id-kolumn").evaluateAll(cols => cols.map(col => col.offsetLeft));
+    assert.equal(columns[0] !== columns[1], width > 860);
+    if (process.env.PROV_BILDER) {
+      mkdirSync(process.env.PROV_BILDER, { recursive: true });
+      await page.screenshot({ path: process.env.PROV_BILDER + "/konto-" + width + ".png", fullPage: true });
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Konto för brett vid " + width);
+  }
+  await main.getByRole("link", { name: "Visa tokens" }).press("Enter");
+  await main.getByText("310 tokens", { exact: true }).waitFor();
+  await page.goBack();
+  await main.getByText("Trafikledare").waitFor();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator(".id-fot button").press("Enter");
+  await main.getByText("This browser").waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await main.getByRole("button", { name: "Log out" }).press("Enter");
+  await page.locator(".id-inloggning").waitFor();
+  assert.equal(await main.locator(".id-konto").count(), 0);
   assert.deepEqual(errors, []);
-  console.log("Skapa klubb, sidbyte, utloggning och aktuell 401");
+  console.log("Skapa klubb, sidbyte, utloggning och aktuell 401. Konto, roller, saldon och appväxlare vid 320–1 440 pixlar.");
 } finally {
   await browser.close();
   await server?.close();
