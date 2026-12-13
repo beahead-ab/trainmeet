@@ -1,7 +1,8 @@
 """Träffens skärmar in the browser: a TV joins with the meet's code, waits under Väntar, and
 shows the view the dispatcher gives it in Klienter, drawn for 1920 × 1080. The clock needs only
 the time; the views that draw the line get the meet as it runs with the picture, and the
-package once from /api/screen/package (SKARM-09).
+package once from /api/screen/package (SKARM-09). The initial HTTP picture advertises
+the optional stream of the same screen's pictures. Each frame rechecks the key.
 
 The page is the app apps/skarmar, served at /skarm by hub/web.py (SKARM-14). It keeps its key in
 sessionStorage and sends it as Authorization: Bearer; it is never in an address or a log.
@@ -14,10 +15,13 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable
+from asyncio import sleep
+from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 
 from contracts import screen, station
 from contracts.meet import AttachmentKind
@@ -129,11 +133,7 @@ def router(
         except UnknownClient as error:
             raise HTTPException(401, "Skärmen finns inte längre. Anslut igen.") from error
 
-    @routes.get("/api/screen/picture")
-    def picture(
-        request: Request, response: Response, authorization: Authorization = None
-    ) -> dict[str, Any]:
-        response.headers["Cache-Control"] = "no-store"
+    def snapshot(request: Request, authorization: str | None) -> screen.ScreenPicture:
         name, view, drift, run_id = shown(authorization)
         at = now_utc()
         drawn = view is not None and view not in CLOCKS
@@ -158,7 +158,42 @@ def router(
             ),
             package=package_key(drift) if drawn else None,
             share=share(request) if share is not None and view in CLOCKS else None,
-        ).model_dump(mode="json")
+        )
+
+    @routes.get("/api/screen/picture")
+    def picture(
+        request: Request, response: Response, authorization: Authorization = None
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-TrainMeet-Events"] = "1"
+        return snapshot(request, authorization).model_dump(mode="json")
+
+    @routes.get("/api/screen/events")
+    async def events(request: Request, authorization: Authorization = None) -> StreamingResponse:
+        """Only this screen's picture (SKARM-09). Never the dispatcher's event log."""
+        first = await run_in_threadpool(snapshot, request, authorization)
+
+        async def pictures() -> AsyncIterator[str]:
+            yield f"event: picture\ndata: {first.model_dump_json()}\n\n"
+            # Same cadence as ordinary reads. Reconnect after five minutes, as in Drift.
+            for _ in range(149):
+                await sleep(2)
+                if await request.is_disconnected():
+                    return
+                try:
+                    item = await run_in_threadpool(snapshot, request, authorization)
+                except HTTPException as error:
+                    if error.status_code != 401:
+                        raise
+                    yield "event: gone\ndata: {}\n\n"
+                    return
+                yield f"event: picture\ndata: {item.model_dump_json()}\n\n"
+
+        return StreamingResponse(
+            pictures(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     @routes.get("/api/screen/package")
     def package(response: Response, authorization: Authorization = None) -> dict[str, Any]:
