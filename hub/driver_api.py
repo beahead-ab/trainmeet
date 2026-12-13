@@ -37,7 +37,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from contracts import drift as events
 from contracts import driver as contract
-from contracts.common import Id
+from contracts.common import Id, checksum
 from contracts.driver_card import DriverCard, icon_type
 from contracts.meet import AttachmentKind
 from contracts.reasons import TEXT_SV, Reason
@@ -228,6 +228,16 @@ def router(
             f"/api/drift/1/drivers/paper/{kept.id}/pages/{n}?v=2" for n in range(1, pages + 1)
         ]
         return papers.view(drift, kept, names=names, photos=photos)
+
+    def arrival_context(drift: Drift, record: DriverRecord) -> str:
+        held = drift.drivers.service_of(record.id)
+        return checksum(
+            {
+                "revision": switch_revision(record.run_id, drift),
+                "placement": drift.placement_seq,
+                "assignment": held.seq if held is not None else None,
+            }
+        )
 
     def me_view(drift: Drift, record: DriverRecord, response: Response) -> dict[str, Any]:
         # Bind the service to the same snapshot as its line, turns and yards (LOK-28).
@@ -551,7 +561,14 @@ def router(
         now = now_utc()
         made = drivers.korplan(drift, service, now, len(drift.history))
         checkin = drivers.checked_in(drift, drift.drivers.checkins.get(record.id), now)
-        return made.model_copy(update={"checkin": checkin}).model_dump(mode="json")
+        mine = drift.drivers.framme.get((record.id, key_of(service.ref)), set())
+        arrivals = contract.ArrivalReports(
+            context=arrival_context(drift, record),
+            counted=[row.call for row in made.rows if row.call in mine],
+        )
+        return made.model_copy(update={"checkin": checkin, "arrivals": arrivals}).model_dump(
+            mode="json"
+        )
 
     @routes.post("/checkin")
     def check_in(
@@ -584,9 +601,13 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = me(cookie, header)
-        drift = act(
-            found, record.run_id, lambda d, now: drivers.framme(d, record.id, given.call, now)
-        )
+
+        def report(current: Drift, now: datetime) -> bool:
+            if given.context is not None and given.context != arrival_context(current, record):
+                raise Refused(Reason.STALE_MEET_CONTEXT)
+            return drivers.framme(current, record.id, given.call, now)
+
+        drift = act(found, record.run_id, report)
         return me_view(drift, record, response)
 
     @routes.post("/messages", status_code=201)

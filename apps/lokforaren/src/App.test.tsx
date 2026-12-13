@@ -199,8 +199,14 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     const on = korplan({ settings: { reality: false, clearances: false, arrival: true } });
     const allowed = draw({ me: me(), korplan: on, route: "korplan" }).html;
     expect(allowed).toContain("Framme i Åsen");
-    expect(allowed).toContain("Åsen är obemannad.");
-    expect(allowed).toContain('class="lok-bricka">Obemannad<');
+    expect(allowed).not.toContain("obemannad");
+    expect(allowed).toContain("hela tåget");
+    expect(allowed).toContain('class="lok-bricka">Anmäl själv<');
+    for (const language of ["sv", "en", "da", "nb", "de"] as const) {
+      const {html} = draw({ me: me(), korplan: on, route: "korplan", language });
+      expect(html).not.toMatch(/obemannad|unmanned|ubemandet|ubetjent|unbesetzt/i);
+      expect(html).toContain(TEXT[language].framme("Åsen"));
+    }
     const manned = korplan({ ...on, rows: [rows()[0]!, row("t101-asn", "06:08", "06:10", { unmanned: false }), ...rows().slice(2)] });
     const there = draw({ me: me(), korplan: manned, route: "korplan" }).html;
     expect(there).not.toContain("Framme i Åsen");

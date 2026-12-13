@@ -2,11 +2,21 @@
 // service in order, the NU-line between them on Drift's clock (LOK-12), the next stop, and the
 // marks that last a while on the meet clock (LOK-24, LOK-41). Ported from the old Lokföraren's
 // korplan.js: drawing only, no decisions about the traffic (LOK-11).
-import type { KorplanRow, Start, TrainPosition } from "./api";
-import { CHANGED_MINUTES, REMINDERS } from "./api";
+import type { Korplan, KorplanRow, Start, TrainPosition } from "./api";
+import { CHANGED_MINUTES, refKey, REMINDERS } from "./api";
 import { DAY, timeSeconds } from "./clock";
 
 export type MomentKind = "arrival" | "departure" | "pass";
+
+/** Older hubs report no counted arrivals. Never apply a bare visit id from an older app. */
+export function legacyArrivalKey(plan: Korplan, call: string): string {
+  return JSON.stringify([plan.clock.game_day, refKey(plan.service), call]);
+}
+
+export function reported(plan: Korplan, legacy: string[], call: string): boolean {
+  return plan.arrivals?.counted.includes(call) ?? legacy.includes(legacyArrivalKey(plan, call));
+}
+
 /** unknown: a time that stood on the paper but could not be read (LOK-29). It is shown as
  * unknown, never guessed; on the axis it stands just before the next time that was read, so it
  * counts as passed only once that one has. */
