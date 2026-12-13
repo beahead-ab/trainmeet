@@ -441,7 +441,15 @@ main .slag button[aria-pressed="true"] {
 
 @media (max-width: 760px) {
   body.kontrollrummet main {
-    padding-bottom: 96px;
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  body.kontrollrummet .tm-bottenmeny {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  body.kontrollrummet .tm-bottenmeny a {
+    align-content: center;
+    min-height: 56px;
+    overflow-wrap: anywhere;
   }
   .tabell th:nth-child(6),
   .tabell td:nth-child(6) {
@@ -1210,8 +1218,91 @@ main.klientsida {
 .klientplatser li.automatic::before { background: var(--tm-blue); }
 .klientplatser li.no_contact::before { background: var(--rod); }
 .klientplatser li.offered::before { background: var(--gul); }
+.klientplatser li.no_contact .liten { color: var(--gul-text); }
+.klientsida [inert] { opacity: .7; }
+#clients {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+#clients th, #clients td {
+  border-top: 1px solid var(--tm-line);
+  text-align: left;
+  padding: 14px 12px;
+  vertical-align: middle;
+}
+#clients thead th {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
+  background: var(--tm-panel-2);
+  color: var(--tm-mute);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding-block: 10px;
+}
+#clients th:first-child { padding-left: 18px; width: 24%; }
+#clients th:nth-child(2) { width: 13%; }
+#clients th:nth-child(3) { width: 22%; }
+#clients th:nth-child(4) { width: 17%; }
+#clients th:nth-child(6) { width: 155px; }
+#clients .klientrad span.liten { display: block; font-weight: 400; }
+#clients .klientrad :is(td, th) { min-width: 0; }
+#clients .klientrad th b { font-size: 16px; font-weight: 600; }
+#clients .smal { display: none; }
+#clients .klientval td { background: var(--tm-panel-2); }
+#clients .klientval .kontroller { justify-content: flex-start; }
+.klientstatus {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.35;
+  padding: 5px 10px;
+  border-radius: 16px;
+  color: var(--tm-mute);
+  font-size: 14px;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.klientstatus::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+.klientstatus.ansluten { color: var(--gron); }
+.klientstatus.tappad { color: var(--rod); }
+.klientlista .chips { flex-wrap: wrap; }
+.klientgenvagar { display: none; }
+.klientlista .chip:last-child:not([aria-pressed=true]) { color: var(--rod); }
+@media (max-width: 1320px) {
+  #clients, #clients tbody, #clients tr, #clients .klientval td { display: block; }
+  #clients thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #clients .klientrad {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 15px 18px;
+    border-top: 1px solid var(--tm-line);
+  }
+  #clients .klientrad :is(td, th) { display: block; border: 0; padding: 0; width: auto; }
+  #clients .klientrad td:nth-child(2) { color: var(--tm-mute); }
+  #clients .klientrad td:nth-child(3) { grid-column: 1 / -1; }
+  #clients .klientrad td:nth-child(5) { grid-column: 1; }
+  #clients .klientrad td:nth-child(6) { grid-row: 3 / span 2; grid-column: 2; }
+  #clients .smal { display: inline; }
+}
 @media (max-width: 880px) {
   .klientgrid { grid-template-columns: minmax(0, 1fr); }
+  .klientgenvagar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .klientgenvagar button { flex: 1 1 auto; min-height: 44px; }
   .klientsida .kontroller { width: 100%; }
   .klientsida .kontroller > * { flex: 1 1 auto; min-height: 42px; }
+  #clients .klientrad { grid-template-columns: 1fr; }
+  #clients .klientrad td:nth-child(6) { grid-row: auto; grid-column: 1; }
+  #clients .klientrad button { min-height: 44px; }
 }

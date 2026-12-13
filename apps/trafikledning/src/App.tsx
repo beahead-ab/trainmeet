@@ -253,7 +253,7 @@ export function App() {
             onPlace={(change) => void onPlace(change)}
           />
         )}
-        {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={(change) => void onClient(change)} onMessage={say} />}
+        {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say} />}
         {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
           allowArchive={owner || !!info?.person} onArchive={setArchived} now={now} pkg={pkg} clients={clients}
           navigate={navigate} onClock={(control) => void onClock(control)} />}

@@ -44,6 +44,8 @@ export function useHub(): Hub {
   const nowRead = useRef(0);
   const nowApplied = useRef(0);
   const [clients, setClients] = useState<Client[]>([]);
+  const clientsRead = useRef(0);
+  const clientsApplied = useRef(0);
   const [meets, setMeets] = useState<MeetSummary[]>([]);
   const [menu, setMenu] = useState<Menu>(null);
   const [joining, setJoining] = useState<(Joining & { run: string }) | null>(null);
@@ -92,13 +94,28 @@ export function useHub(): Hub {
     }
   }, []);
 
+  const clientScope = JSON.stringify([admin, owner, info?.person, info?.meet_role, now?.meet_id]);
+  const currentClients = useRef(clientScope);
+  useLayoutEffect(() => {
+    currentClients.current = clientScope;
+    setClients([]);
+    return () => { clientsApplied.current = ++clientsRead.current; };
+  }, [clientScope]);
+
   const readClients = useCallback(async () => {
+    if (!admin || currentClients.current !== clientScope) return;
+    const read = ++clientsRead.current;
+    let rows: Client[];
     try {
-      setClients(await hub.clients());
+      rows = await hub.clients();
     } catch {
-      setClients([]);
+      rows = [];
     }
-  }, []);
+    // A poll that started before Godkänn must not put that client back in Väntar.
+    if (read < clientsApplied.current) return;
+    clientsApplied.current = read;
+    setClients(rows);
+  }, [admin, clientScope]);
 
   useEffect(() => {
     void readInfo();
@@ -113,10 +130,7 @@ export function useHub(): Hub {
   }, [readInfo, readNow]);
 
   useEffect(() => {
-    if (!admin) {
-      setClients([]);
-      return;
-    }
+    if (!admin) return;
     void readClients();
     void hub.meets().then(setMeets, () => undefined);
     const timer = window.setInterval(() => void readClients(), 3000);
