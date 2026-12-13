@@ -9,7 +9,7 @@ import "../src/trafikledning.css";
 import { DeltagarePage } from "../src/Deltagare";
 
 const root = createRoot(document.getElementById("root"));
-window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1) => {
+window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute) => {
   const now = meet_id ? {
     meet_id, name: meet_id === "grimslov" ? "Grimslöv 2027" : "Vårträffen", version, switch_revision: "revision-" + version, traffic_day: "sat", game_day: 2,
     clock: { time: "14:32", seconds: 52320, running: true, speed: 4, game_day: 2 },
@@ -17,6 +17,12 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
       { leg: "l1", train: "t116", train_number: "116", from_place: "nby", to_place: "asn", section: "nby-asn", state: "planned", departure: "14:33", arrival: "14:40" }
     ], clearances: [], changes: [],
   } : null;
+  if (now && minute !== undefined) {
+    now.clock.time = "14:" + minute;
+    now.clock.seconds = 14 * 3600 + minute * 60;
+    now.legs = [{ leg: "l2", train: "t8042", train_number: "8042", section: "s-asn-mla",
+      from_place: "mla", to_place: "asn", state: "on_the_way", departure: "14:29", arrival: "14:40" }];
+  }
   root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
 };
 window.visa();

@@ -107,6 +107,21 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const asked = Object.fromEntries(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)) as { block?: string; sok?: string; koppla?: string };
   const meet = route.page === "traffar" ? null : route.meet;
   const hubState = useHub();
+  // The tabs and the account controls can each wrap. Allow focus and anchor
+  // navigation to use the space below the actual header, also after a meet change.
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>(".hubbhuvud");
+    if (!header) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--planering-header", `${header.offsetHeight + 6}px`);
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--planering-header");
+    };
+  }, []);
   // Planering: the PIN holder plans every meet (H18); someone logged in with TrainMeet ID the
   // meets where ID makes them Administratör or Arrangör (PLAN-19, #78). Someone let in with a
   // one-time code runs the traffic only (H56).

@@ -202,9 +202,12 @@ jobs:
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/skarmlas
         run: |
+          node apps/skarmar/e2e/pinprov.mjs
           SCRIPT=$(curl -fsS http://localhost:8080/skarm | grep -o '/skarm/assets/[^"]*\.js' | head -1)
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Skärmen är låst"
           node apps/skarmar/e2e/skarmlas.mjs
+          node apps/skarmar/e2e/paketbyte.mjs
+          node apps/skarmar/e2e/klockpaket.mjs
 
       - name: Skärmlåsets skärmbilder om något gick fel
         if: failure()

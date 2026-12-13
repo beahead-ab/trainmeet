@@ -33427,6 +33427,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Rita bara om nyckeln stämmer med package i skärmbilden. */
+                    "X-TrainMeet-Package"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -33470,6 +33472,8 @@ export interface operations {
             /** @description Ett lager i urtavlan, som bild */
             200: {
                 headers: {
+                    /** @description Klockpaketets sha256, samma för alla lager. */
+                    "X-TrainMeet-Clock"?: string;
                     [name: string]: unknown;
                 };
                 content: {

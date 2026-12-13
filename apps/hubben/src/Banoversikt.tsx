@@ -1,6 +1,6 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
-import { bestBands, BOX_W, drawing, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections between them with a field per part,
@@ -10,8 +10,6 @@ import { bestBands, BOX_W, drawing, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, rem
 type Point = [number, number];
 const MARGIN = 28;
 const CALLOUT = 46;
-const FIELD_W = 82;
-const FIELD_H = 22;
 const shorten = (name: string, limit: number) => name.length > limit ? name.slice(0, limit - 1).trimEnd() + "…" : name;
 
 /** The way a link is drawn: straight on a row, down in a column, an elbow between rows, or
@@ -72,6 +70,17 @@ export function upright(points: Point[], fraction: number): boolean {
   return Math.abs(y2 - y1) > Math.abs(x2 - x1);
 }
 
+// On a folded line the train can leave to the right, turn, then pass left between
+// the rows. Follow the track at the field, not the relative station positions.
+function directed(number: string, points: Point[], fraction: number, reverse = false) {
+  const [x1, y1] = along(points, Math.max(0, fraction - 0.001));
+  const [x2, y2] = along(points, Math.min(1, fraction + 0.001));
+  if (Math.abs(y2 - y1) > Math.abs(x2 - x1)) {
+    return number + ((y2 > y1) !== reverse ? " ▼" : " ▲");
+  }
+  return (x2 > x1) !== reverse ? number + " ▶" : "◀ " + number;
+}
+
 const STATE_ORDER: OnSection["state"][] = ["occupied", "cleared", "requested"];
 const SECTION_CLASS: Record<OnSection["state"], string> = { occupied: "belagd", cleared: "klar", requested: "begard" };
 const TRACK_CLASS: Record<OnTrack["state"], string> = { here: "inne", requested: "begard", cleared: "klar", coming: "kommer", ends: "slutar" };
@@ -107,10 +116,10 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
   const height = drawn.height + 2 * MARGIN + CALLOUT;
   const shift = (point: Point): Point => [point[0] + MARGIN, point[1] + MARGIN + CALLOUT];
   const name = (id: string) => places.get(id)?.name ?? id;
-  const arrow = (entry: OnTrack, box: Box) => {
+  const trackLabel = (entry: OnTrack, box: Box) => {
     const toward = entry.toward ? drawn.boxes.get(entry.toward) : undefined;
-    if (!toward || toward === box) return { before: "", after: "" };
-    return toward.x + toward.w / 2 >= box.x + box.w / 2 ? { before: "", after: " ▶" } : { before: "◀ ", after: "" };
+    if (!toward || toward === box) return entry.number;
+    return directed(entry.number, route(box, toward, drawn.gaps), 0);
   };
   return (
     <svg className="banoversikt" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
@@ -163,17 +172,12 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                 return entry.state === "occupied" && Math.min(count - 1, Math.floor(fraction * count)) === k;
               });
               const shown = here[0];
-              const fromBox = shown ? drawn.boxes.get(shown.from) : undefined;
-              const toBox = shown ? drawn.boxes.get(shown.to) : undefined;
-              const right = !fromBox || !toBox || toBox.x + toBox.w / 2 >= fromBox.x + fromBox.w / 2;
-              const down = !!fromBox && !!toBox && toBox.y > fromBox.y;
-              const standing = upright(points, (k + 0.5) / count);
               return (
                 <g key={k}>
                   <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3} className={`falt ${shown ? "belagt" : ""}`} />
                   {shown && (
                     <text x={x} y={y + 6} className="tagnummer" textAnchor="middle">
-                      {standing ? `${shown.number} ${down ? "▼" : "▲"}` : right ? `${shown.number} ▶` : `◀ ${shown.number}`}
+                      {directed(shown.number, points, (k + 0.5) / count, shown.from !== link.a)}
                     </text>
                   )}
                 </g>
@@ -243,7 +247,6 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
               const ty = y + HEAD_H + i * ROW_H;
               const list = tracks?.get(track) ?? [];
               const entry = list.find((item) => item.state !== "coming") ?? list[0];
-              const way = entry ? arrow(entry, box) : { before: "", after: "" };
               return (
                 <g key={track}>
                   <text x={x + 12} y={ty + 17} className="spar-namn">
@@ -252,7 +255,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                   <rect x={x + 40} y={ty + 2} width={box.w - 52} height={FIELD_H} rx={3} className={`falt ${entry ? TRACK_CLASS[entry.state] : ""}`} />
                   {entry && (
                     <text x={x + 40 + (box.w - 52) / 2} y={ty + 19} className="tagnummer" textAnchor="middle">
-                      {`${way.before}${entry.number}${way.after}${list.length > 1 ? ` +${list.length - 1}` : ""}`}
+                      {`${trackLabel(entry, box)}${list.length > 1 ? ` +${list.length - 1}` : ""}`}
                     </text>
                   )}
                 </g>

@@ -1,11 +1,12 @@
-import { lines, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
+import { DAY, WEEK, lines, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockSeconds } from "./Klocka";
 
 // Skärm · Tågdiagram (SKARM-18): three hours of the main line (the plan's graph line with the
 // most traffic), from half an hour before now.
 // What has run is blue, what is planned grey, and now a yellow line. The window follows the
-// clock. Without detection, "run" is the timetable up to now for the trains that have started.
+// clock. Without detection, blue follows the schedule up to now, but only on legs
+// that Drift says have actually departed.
 
 type Now = NonNullable<ScreenPicture["now"]>;
 export const WINDOW = 180;
@@ -18,7 +19,7 @@ const TOP = 50;
 const BOTTOM = 60;
 
 const hhmm = (minute: number) => {
-  const m = ((Math.round(minute) % 1440) + 1440) % 1440;
+  const m = ((Math.floor(minute) % DAY) + DAY) % DAY;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
@@ -46,6 +47,39 @@ export function mainLine(pkg: HubPackage): Line | undefined {
   return [...all].sort((a, b) => score(b) - score(a) || b.places.length - a.places.length)[0];
 }
 
+type XY = readonly [x: number, y: number];
+
+/** Place numbers alongside the visible part of their own path. Avoid other numbers
+ * and the yellow time line. A crowded graph must not change the train's times. */
+function labels(nowX: number) {
+  const placed: { x: number; y: number; width: number }[] = [];
+  return (points: XY[], number: string) => {
+    const width = Math.max(16, 11 * number.length + 4);
+    for (let i = 1; i < points.length; i++) {
+      const [x0, y0] = points[i - 1]!;
+      const [x1, y1] = points[i]!;
+      if (x1 < LEFT || x0 > W - RIGHT) continue;
+      const start = x0 < LEFT && x1 > x0 ? (LEFT - x0) / (x1 - x0) : 0;
+      const end = x1 > W - RIGHT && x1 > x0 ? (W - RIGHT - x0) / (x1 - x0) : 1;
+      for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+        const t = start + (end - start) * fraction;
+        const px = x0 + t * (x1 - x0), py = y0 + t * (y1 - y0);
+        for (const dx of [6, -width - 4]) {
+          for (const dy of (y1 >= y0) === (dx > 0) ? [-6, 20] : [20, -6]) {
+            const x = px + dx, y = py + dy;
+            if (x < LEFT || x + width > W - RIGHT || y < TOP + 10 || y > H - BOTTOM + 4) continue;
+            if (x <= nowX + 5 && x + width >= nowX - 5) continue;
+            if (placed.some((b) => Math.abs(b.y - y) < 23 && b.x < x + width && x < b.x + b.width)) continue;
+            placed.push({ x, y, width });
+            return { x, y };
+          }
+        }
+      }
+    }
+    return null;
+  };
+}
+
 export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenPicture; pkg: Package | null; fetchedAt: number; now: number }) {
   const seen = picture.now as Now | null | undefined;
   if (!seen || !pkg) return <p className="laddar">Hämtar tidtabellen …</p>;
@@ -58,18 +92,40 @@ export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenP
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const x = (minute: number) => LEFT + ((minute - start) / WINDOW) * (W - LEFT - RIGHT);
   const y = (row: number) => TOP + row * (H - TOP - BOTTOM);
-  const started = new Set(seen.legs.filter((leg) => leg.state !== "planned").map((leg) => leg.train));
+  const legs = new Map(seen.legs.map((leg) => [leg.leg, leg]));
+  const halts = new Set(pkg.places.filter((place) => place.kind === "halt").map((place) => place.id));
   const online = new Set(seen.legs.filter((leg) => leg.state === "on_the_way").map((leg) => leg.train));
-  let planned = 0;
+  const planned = new Set<string>();
+  const placeLabel = labels(x(clock));
+  const day = WEEK.indexOf(seen.traffic_day);
+  const offsets = [0];
+  if (start < 0) offsets.push(-1);
+  if (start + WINDOW >= DAY) offsets.push(1);
+  const linePath = (points: XY[]) => points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
   const drawn = (hub.trains ?? []).flatMap((train) =>
-    runs(train, rows, seen.traffic_day).flatMap((points, k) =>
-      [-1440, 0, 1440].flatMap((shift) => {
-        const moved = points.map(([minute, row]) => [minute + shift, row] as const);
-        if (!moved.some(([minute]) => minute >= start && minute <= start + WINDOW)) return [];
-        if (!started.has(train.id) && moved.some(([minute]) => minute > clock)) planned++;
-        const path = moved.map(([minute, row]) => `${x(minute).toFixed(1)},${y(row).toFixed(1)}`).join(" ");
-        const first = moved.find(([minute]) => minute >= start) ?? moved[0];
-        return [{ key: `${train.id}-${k}-${shift}`, number: train.number, path, run: started.has(train.id), first }];
+    offsets.flatMap((offset) =>
+      runs(train, rows, WEEK[(day + offset + 7) % 7]!).flatMap((points, k) => {
+        const first = points[0]![0] + offset * DAY;
+        const last = points[points.length - 1]![0] + offset * DAY;
+        // runs() already includes trains crossing midnight. Include them just once.
+        if ((offset < 0 && last >= 0) || (offset > 0 && first < DAY)) return [];
+        if (last < start || first > start + WINDOW) return [];
+        const positions = points.map(([minute, row]) => [x(minute + offset * DAY), y(row)] as const);
+        const driven: string[] = [];
+        let moving = false;
+        for (let i = 0; offset === 0 && first >= 0 && i < points.length - 1; i++) {
+          const [minute, , call] = points[i]!;
+          if (minute > clock) break;
+          if (call.id === points[i + 1]![2].id) continue; // a station stop
+          if (!halts.has(call.place)) {
+            const leg = legs.get(call.id);
+            moving = leg?.train === train.id && (leg.state === "on_the_way" || leg.state === "arrived");
+          }
+          if (moving) driven.push(linePath([positions[i]!, positions[i + 1]!]));
+        }
+        if (!driven.length && last > clock) planned.add(train.id);
+        return [{ key: `${train.id}-${k}-${offset}`, number: train.number, path: linePath(positions),
+          driven, label: placeLabel(positions, train.number) }];
       }),
     ),
   );
@@ -108,16 +164,14 @@ export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenP
           </g>
         ))}
         <g clipPath="url(#ruta)">
-          {drawn.map((run) => (
-            <g key={run.key}>
-              <polyline points={run.path} className="tag planerat" />
-              {run.run && <polyline points={run.path} className="tag kort" clipPath="url(#kort)" />}
-              {run.first && (
-                <text x={x(run.first[0]) + 6} y={y(run.first[1]) - 6} className={run.run ? "tagnr kort" : "tagnr"}>
-                  {run.number}
-                </text>
-              )}
-            </g>
+          {drawn.map((run) => <polyline key={run.key} points={run.path} className="tag planerat" />)}
+          <g clipPath="url(#kort)">
+            {drawn.flatMap((run) => run.driven.map((path, i) => <polyline key={`${run.key}-${i}`} points={path} className="tag kort" />))}
+          </g>
+          {drawn.map((run) => run.label && (
+            <text key={run.key} x={run.label.x} y={run.label.y} className={run.driven.length ? "tagnr kort" : "tagnr"}>
+              {run.number}
+            </text>
           ))}
         </g>
         <line x1={x(clock)} y1={TOP - 10} x2={x(clock)} y2={H - BOTTOM} className="nu" />
@@ -127,7 +181,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenP
         </text>
       </svg>
       <footer className="bana-fot">
-        <span id="graph-count">{`${online.size} tåg på linjen · ${planned} planerade inom tre timmar`}</span>
+        <span id="graph-count">{`${online.size} tåg på linjen · ${planned.size} planerade inom tre timmar`}</span>
         <span className="teckning kort-teckning">kört</span>
         <span className="teckning">planerat</span>
         <span className="teckning nu-teckning">nu</span>

@@ -64,6 +64,28 @@ try {
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
     const pan = page.locator(".bana-svep");
+    // Two fields separated by the halt. Neither may run under a station or the halt mark.
+    const divided = pan.locator(".strecka").filter({ has: page.locator(".hallplats") });
+    const clearance = await divided.evaluate(section => {
+      const line = section.querySelector("polyline").getBoundingClientRect();
+      const [a, b] = Array.from(section.querySelectorAll("rect.falt"), rect => rect.getBoundingClientRect());
+      const mark = section.querySelector(".hallplats line").getBoundingClientRect();
+      return Math.min(a.left - line.left, mark.left - a.right, b.left - mark.right, line.right - b.right);
+    });
+    assert.ok(clearance >= 4, `För lite plats vid hållplatsen, marginal ${clearance} px`);
+    for (const [minute, index] of [[32, 1], [37, 0]]) {
+      await page.evaluate(m => window.visa("grimslov", true, "sv", 1, m), minute);
+      const number = divided.locator("rect.falt").nth(index).locator("..").locator("text.tagnummer");
+      await number.waitFor();
+      assert.equal(await number.textContent(), "◀ 8042");
+      assert.ok(await number.evaluate(text => {
+        const field = text.parentElement.querySelector("rect").getBoundingClientRect();
+        const label = text.getBoundingClientRect();
+        return field.left <= label.left && label.right <= field.right;
+      }));
+    }
+    await page.evaluate(() => window.visa());
+    await divided.locator("text.tagnummer").waitFor({ state: "detached" });
     const left = page.locator(".bana-vanster button");
     const right = page.locator(".bana-hoger button");
     if (width <= 390) {
