@@ -142,6 +142,7 @@ export function Klocka({
   const digital = picture.view === "clock_digital";
   const own = !digital && face !== null;
   const { clock } = picture;
+  const reason = !clock.running && picture.stop_reason?.trim();
   return (
     <section id="clock-view" className={`klocka ${theme} ${clock.running ? "gar" : "star"} ${digital ? "digital" : own ? "egen" : "analog"}`}>
       <header className="klocka-rubrik">
@@ -157,8 +158,9 @@ export function Klocka({
       ) : (
         <Face seconds={seconds} />
       )}
-      <p id="state" className={clock.running ? "lage" : "lage stopp"}>
-        {clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}
+      <p id="state" role="status" className={clock.running ? "lage" : "lage stopp"}>
+        <span>{clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
+        {reason && <span className="stopporsak">{reason}</span>}
       </p>
       {picture.share && <QrCorner share={picture.share} />}
     </section>

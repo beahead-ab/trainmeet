@@ -196,6 +196,7 @@ button:disabled {
 .urtavla {
   height: 86vh;
   width: auto;
+  max-width: 100%;
 }
 /* A clock pack fills about 90 % of the short side, landscape or portrait (SKARM-16). */
 .urtavla-egen {
@@ -207,7 +208,7 @@ button:disabled {
   color: #16181c;
 }
 .klocka.ljust .klocka-rubrik p,
-.klocka.ljust .lage {
+.klocka.ljust .lage:not(.stopp) {
   color: #4a4f57;
 }
 .tavla {
@@ -281,9 +282,12 @@ button:disabled {
   bottom: 0;
   height: 50%;
   display: flex;
+  flex-direction: column;
+  gap: 1vh;
+  line-height: 1.15;
   align-items: center;
   justify-content: center;
-  background: rgba(176, 28, 28, 0.42);
+  background: rgba(135, 18, 18, 0.68);
   backdrop-filter: blur(6px);
   color: #fff;
   /* Standing, the words would be wider than the screen: no more than 8 % of the width. */
@@ -291,6 +295,24 @@ button:disabled {
   font-weight: 700;
   text-align: center;
   padding: 0 4vw;
+}
+.stopporsak {
+  /* Even a 160-character word must fit above the QR codes, including in portrait. */
+  font-size: min(3.6vh, 1.5vw + 1vh, 4vw);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.klocka:has(.qr-horn) .stopp {
+  padding-bottom: min(22vh, 36vw);
+}
+.klocka.star .qr-horn {
+  color: #fff;
+}
+@media (max-aspect-ratio: 6/5) {
+  .klocka:has(.qr-horn) .lage:not(.stopp) {
+    bottom: min(23vh, 38vw);
+  }
 }
 
 /* Skärm · Banöversikt (SKARM-21): the meet and the line's state top left, the clock top right,
@@ -664,19 +686,22 @@ button:disabled {
 /* QR-koderna i klockans hörn (SKARM-18). */
 .qr-horn {
   position: absolute;
-  right: 32px;
-  bottom: 32px;
+  right: min(32px, 3vw);
+  bottom: min(32px, 2.5vh);
   display: flex;
-  gap: 20px;
+  gap: min(20px, 3vw);
 }
 .qr-horn figure {
   margin: 0;
   text-align: center;
-  font-size: 18px;
+  font-size: min(18px, 2vh, 3.5vw);
 }
 .qr-horn img {
-  width: 150px;
-  height: 150px;
+  display: block;
+  margin: 0 auto 0.3vh;
+  width: min(150px, 15vh, 25vw);
+  height: auto;
+  aspect-ratio: 1;
   background: #fff;
   border-radius: 10px;
   padding: 6px;
