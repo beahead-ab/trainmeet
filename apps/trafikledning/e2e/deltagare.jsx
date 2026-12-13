@@ -26,3 +26,16 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
   root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
 };
 window.visa();
+
+window.events = (count, language) => {
+  const now = {
+    meet_id: "grimslov", name: "Grimslöv 2027", version: 1, traffic_day: "sat", game_day: 2,
+    clock: { time: "14:32", seconds: 52320, running: true, speed: 4, game_day: 2 },
+    places: [], changes: [], clearances: [],
+    legs: Array.from({ length: count }, (_, i) => ({
+      leg: "l" + i, train: "t" + i, train_number: String(116 + i), from_place: "nby", to_place: "asn",
+      section: "nby-asn", state: "planned", departure: "14:" + (33 + i), arrival: "14:" + (43 + i),
+    })),
+  };
+  root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={true} language={language} onLogIn={() => {}} />);
+};
