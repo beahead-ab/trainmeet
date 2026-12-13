@@ -323,7 +323,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
  * (LOK-28), the yards, the instructions, and Ta tjänsten. */
 export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; state: LokState; now: number | null; initialPackage?: Package | null }) {
   const text = TEXT[state.language];
-  const fetched = usePackage();
+  const fetched = usePackage(state.me?.driver.id, state.me?.planRevision);
   const pkg = initialPackage !== undefined ? initialPackage : fetched;
   const offer = state.selected ?? state.me?.service ?? null;
   if (!offer) {

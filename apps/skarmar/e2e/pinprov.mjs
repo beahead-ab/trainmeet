@@ -78,9 +78,11 @@ try {
       assert.equal(await page.locator("#unlock-pin").isEditable(), false);
     }
     const response = page.waitForResponse("**/api/hub/login");
+    const logout = state.fail ? null : page.waitForResponse("**/api/hub/logout");
     finish();
     await (await response).finished();
-    await page.waitForLoadState("networkidle");
+    if (logout) assert.equal((await logout).status(), 200);
+    if (reopen) await page.locator("#unlock-pin:not([readonly])").waitFor();
     assert.equal(await page.locator("#lock-open").count(), 0, cancel + " must keep the display locked");
     assert.equal(state.logouts, state.logins - Number(state.fail), "end the cancelled login's Hub session");
     if (reopen) {
@@ -98,9 +100,11 @@ try {
   state.fail = false;
   await submit();
   await page.locator("#lock-open").waitFor();
+  // networkidle can already be true before the relock timer sends the request.
+  const relock = page.waitForResponse("**/api/hub/logout");
   await page.clock.fastForward(121000);
   await page.locator("#lock-open").waitFor({ state: "detached" });
-  await page.waitForLoadState("networkidle");
+  assert.equal((await relock).status(), 200);
   assert.equal(state.logouts, 5);
   assert.deepEqual(errors, []);
   console.log("Two outputs, waiting, analog and digital, Escape, timeout, normal unlock and relock OK");

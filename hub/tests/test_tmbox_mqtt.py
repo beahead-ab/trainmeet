@@ -474,6 +474,51 @@ class FakeBox:
         self.client.loop_stop()
 
 
+def test_shared_box_switches_place_over_mqtt_and_refuses_a_late_key(
+    broker: int, hub: TestClient
+) -> None:
+    terminals = MeetBoxes(hub.app.state.running)  # type: ignore[attr-defined]
+    bridge = Bridge(terminals, "127.0.0.1", broker, client_id=f"trainmeet-hub-{uuid4().hex[:6]}")
+    bridge.start()
+    box = FakeBox(broker, "box-h44")
+    try:
+        until(lambda: bridge.client.is_connected(), timeout=10)
+        box.send("hello", device_code="H44", model="TMBox", boot="b1")
+        until(lambda: box.got["frame"], timeout=5)
+        [client] = hub.get("/api/drift/1/clients").json()
+        places = ["nby", "asn"]
+        response = hub.post(
+            "/api/drift/1/clients/assign",
+            json={"client_id": client["client_id"], "places": places},
+        )
+        assert response.status_code == 200
+        until(lambda: box.got["frame"][-1]["frame"]["station"] == "Norrby", timeout=5)
+        first = Frame.model_validate(box.got["frame"][-1]["frame"])
+        box.send("command", command_id="b1-1", view_token=first.view_token, key="D", boot="b1")
+        until(lambda: box.got["ack"], timeout=5)
+        reply = Ack.model_validate(box.got["ack"][0])
+        assert reply.status == "accepted" and reply.frame.station == "Åsen"
+        box.send(
+            "command",
+            command_id="b1-2",
+            view_token=first.view_token,
+            key="#",
+            boot="b1",
+            train_number="101",
+            entry_context=first.entry.context,
+        )
+        until(lambda: len(box.got["ack"]) == 2, timeout=5)
+        assert box.got["ack"][1]["status"] == "rejected"
+        box.send("hello", device_code="H44", model="TMBox", boot="b2")
+        until(lambda: box.got["frame"][-1]["boot"] == "b2", timeout=5)
+        assert box.got["frame"][-1]["frame"]["station"] == "Åsen"
+        [connected] = hub.get("/api/drift/1/clients").json()
+        assert connected["places"] == places and connected["client_id"] == client["client_id"]
+    finally:
+        box.close()
+        bridge.stop()
+
+
 def test_a_box_is_answered_over_a_real_broker(broker: int, terminals: FakeTerminals) -> None:
     bridge = Bridge(terminals, "127.0.0.1", broker, client_id=f"trainmeet-hub-{uuid4().hex[:6]}")
     bridge.start()

@@ -102,7 +102,7 @@ class Automatik:
         # Contact is counted from when the hub started: after a restart nobody has been
         # heard yet, and that is not minutes of silence.
         self.started = now()
-        self.seen: dict[str, tuple[str, float]] = {}
+        self.seen: dict[str, tuple[frozenset[str], float]] = {}
         # When each client was last heard, wherever: a controller reads and acts from afar.
         self.contact: dict[str, float] = {}
         # When the automation may answer each waiting request (clearance id -> now()).
@@ -114,9 +114,19 @@ class Automatik:
 
     def observe(self, client: str, place: str) -> None:
         """A box or TKL at work at the place: heard now."""
+        self.observe_places(client, [place])
+
+    def observe_places(self, client: str, places: list[str]) -> None:
+        """One heartbeat covers the places served together by a single box (H44)."""
         heard = self.now()
-        self.seen[client] = (place, heard)
+        self.seen[client] = (frozenset(places), heard)
         self.contact[client] = heard
+
+    def restrict(self, client: str, places: list[str]) -> None:
+        """Changing assignments is not a heartbeat. Drop removed places immediately."""
+        if client in self.seen:
+            previous, heard = self.seen[client]
+            self.seen[client] = (previous.intersection(places), heard)
 
     def touch(self, client: str) -> None:
         """A client heard from afar: a controller, or one that only watches (#36). It works no
@@ -143,7 +153,7 @@ class Automatik:
         return self.now() - self.last_heard(place) <= events.PRESENCE_SECONDS
 
     def last_heard(self, place: str) -> float:
-        return max((at for here, at in self.seen.values() if here == place), default=-math.inf)
+        return max((at for here, at in self.seen.values() if place in here), default=-math.inf)
 
     def present(self, place: str) -> list[str]:
         """The clients in contact at the place, the one heard last first."""
@@ -151,7 +161,7 @@ class Automatik:
         here = [
             (at, client)
             for client, (where, at) in self.seen.items()
-            if where == place and now - at <= events.PRESENCE_SECONDS
+            if place in where and now - at <= events.PRESENCE_SECONDS
         ]
         return [client for _, client in sorted(here, reverse=True)]
 

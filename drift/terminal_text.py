@@ -78,6 +78,8 @@ Tillbaka|Back|Tilbage|Tilbake|Zurück
 Visa väntande förfrågningar|Show pending requests|Vis forespørgsler|Vis forespørsler|Anfragen anzeigen
 Visa kommande tåg|Show upcoming trains|Vis kommende tog|Vis kommende tog|Kommende Züge
 Föregående tåg|Previous train|Forrige tog|Forrige tog|Vorheriger Zug
+Föregående driftplats|Previous station|Forrige station|Forrige stasjon|Vorherige Betriebsstelle
+Nästa driftplats|Next station|Næste station|Neste stasjon|Nächste Betriebsstelle
 Nästa tåg|Next train|Næste tog|Neste tog|Nächster Zug
 B:Akt{count}|B:Act{count}|B:Akt{count}|B:Akt{count}|B:Akt{count}
 A{count} B:Akt|A{count} B:Act|A{count} B:Akt|A{count} B:Akt|A{count} B:Akt
@@ -110,6 +112,7 @@ Avbryt inmatning|Cancel input|Annuller indtastning|Avbryt inntasting|Eingabe abb
 Sudda siffra|Erase digit|Slet ciffer|Slett siffer|Ziffer löschen
 Förfrågningskö (avbryt inmatning)|Requests (cancel input)|Forespørgsler (annuller input)|Forespørsler (avbryt input)|Anfragen (Eingabe abbrechen)
 Skriv tågnummer direkt, eller bläddra med C/D|Type a train number, or browse with C/D|Skriv tognummer, eller blad med C/D|Skriv tognummer, eller bla med C/D|Zugnummer eingeben oder mit C/D blättern
+C/D byter driftplats. A visar alla förfrågningar.|C/D switches stations. A shows all requests.|C/D skifter station. A viser alle forespørgsler.|C/D bytter stasjon. A viser alle forespørsler.|C/D wechselt die Betriebsstelle. A zeigt alle Anfragen.
 Tåg {number} · {direction} {station} · planerat {time}|Train {number} · {direction} {station} · scheduled {time}|Tog {number} · {direction} {station} · planlagt {time}|Tog {number} · {direction} {station} · planlagt {time}|Zug {number} · {direction} {station} · geplant {time}
 Avgång till|Departure to|Afgang til|Avgang til|Abfahrt nach
 Ankomst från|Arrival from|Ankomst fra|Ankomst fra|Ankunft von
