@@ -116,32 +116,52 @@ export type Point = [minute: number, row: number, call: Call];
  * before that runs on past midnight comes in at the left edge. */
 export function runs(train: Train, rows: Map<string, number>, day: string): Point[][] {
   const index = WEEK.indexOf(day as (typeof WEEK)[number]);
-  const before = WEEK[(index + 6) % 7] as string;
   const days = train.days as string[];
+  // Match Planering's timeline, also for older calls whose times roll back without
+  // an explicit day_offset. A run can continue for more than one day.
+  let last = 0;
+  const calls = train.calls.map((call) => {
+    let { arrival, departure } = times(call);
+    const first = arrival ?? departure;
+    if (first !== null) {
+      const shift = Math.max(0, Math.ceil((last - first) / DAY)) * DAY;
+      if (arrival !== null) arrival += shift;
+      if (departure !== null) departure += shift;
+      last = departure ?? arrival ?? last;
+    }
+    return { call, arrival, departure };
+  });
   const shifts: number[] = [];
-  if (days.includes(day)) shifts.push(0);
-  if (days.includes(before) && train.calls.some((call) => (call.day_offset ?? 0) > 0)) shifts.push(-DAY);
+  for (let d = 0; d <= Math.floor(last / DAY); d++) {
+    const weekday = WEEK[(index + 7 - (d % 7)) % 7];
+    if (weekday && days.includes(weekday)) shifts.push(-d * DAY);
+  }
   const result: Point[][] = [];
   for (const shift of shifts) {
     let current: Point[] = [];
-    for (const call of train.calls) {
+    for (const { call, arrival, departure } of calls) {
       const row = rows.get(call.place);
       if (row === undefined) {
         if (current.length > 1) result.push(current);
         current = [];
         continue;
       }
-      const { arrival, departure } = times(call);
       if (arrival !== null) current.push([arrival + shift, row, call]);
       if (departure !== null && departure !== arrival) current.push([departure + shift, row, call]);
     }
     if (current.length > 1) result.push(current);
   }
-  return result.filter((points) => points.some(([minute]) => minute >= 0 && minute <= DAY));
+  return result.filter((points) => points[0]![0] < DAY && points[points.length - 1]![0] >= 0);
 }
 
 /** A finding as a mark in the graph: a ring at a moment, or a band between two places. */
-export type Mark = { number: number; severity: string; message: string; place?: string; minute?: number | null; days?: string[]; from?: string; to?: string };
+type Interval = { day: string; start: number; end: number };
+type Finding = { severity: string; message: string; code: string; refs?: string[]; line_intervals?: Interval[] };
+export type Mark = {
+  number: number; severity: string; message: string;
+  place?: string; minute?: number | null; days?: string[]; from?: string; to?: string;
+  section?: string[]; intervals?: Interval[];
+};
 
 type Visit = { train: Train; call: Call };
 
@@ -179,13 +199,25 @@ function trackOverlap(a: Visit, b: Visit) {
   return { minute, days: WEEK.filter((day) => days.has(day)) };
 }
 
-export function marksOf(pkg: Package, findings: { severity: string; message: string; code: string; refs?: string[] }[]): Mark[] {
+export function marksOf(pkg: Package, findings: Finding[]): Mark[] {
   const calls = new Map<string, Visit>();
+  const sections = new Map((pkg.sections ?? []).map((s) => [s.id, s]));
   for (const train of pkg.trains ?? []) for (const call of train.calls) calls.set(call.id, { train, call });
   return findings.map((finding, index) => {
     const refs = finding.refs ?? [];
     const mark: Mark = { number: index + 1, severity: finding.severity, message: finding.message };
-    if (finding.code === "no_section") {
+    if (finding.code === "single_track_conflict" || finding.code === "close_following") {
+      // PLAN-35 A and C come from the server. Older packages have no intervals.
+      // Don't guess from the train's first day or parse a translated description.
+      const section = sections.get(refs[4] ?? "");
+      if (!section || section.place_a !== refs[0] || section.place_b !== refs[1]) return mark;
+      mark.from = section.place_a;
+      mark.to = section.place_b;
+      mark.section = [mark.from, ...(section.parts ?? []).slice(1).map((part) => part.from_place), mark.to];
+      mark.intervals = (finding.line_intervals ?? []).filter(({ day, start, end }) =>
+        WEEK.some((d) => d === day) && start >= 0 && start < end && end <= DAY);
+      mark.days = [...new Set(mark.intervals.map((p) => p.day))];
+    } else if (finding.code === "no_section") {
       mark.from = refs[0];
       mark.to = refs[1];
     } else if (finding.code === "track_conflict") {
@@ -206,6 +238,21 @@ export function marksOf(pkg: Package, findings: { severity: string; message: str
 }
 
 export function onLine(mark: Mark, line: Line): boolean {
+  if (mark.section) {
+    const a = line.places.indexOf(mark.from ?? "");
+    const b = line.places.indexOf(mark.to ?? "");
+    if (a < 0 || b < 0 || a === b) return false;
+    // Both orientations, including sheets that omit intermediate halts. A branch
+    // between the same endpoints is a different section.
+    const span = line.places.slice(Math.min(a, b), Math.max(a, b) + 1);
+    if (a > b) span.reverse();
+    let at = -1;
+    for (const id of span) {
+      at = mark.section.indexOf(id, at + 1);
+      if (at === -1) return false;
+    }
+    return true;
+  }
   if (mark.from !== undefined) return line.places.includes(mark.from) && line.places.includes(mark.to ?? "");
   return mark.place !== undefined && line.places.includes(mark.place);
 }
