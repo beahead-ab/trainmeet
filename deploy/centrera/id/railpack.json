@@ -5,7 +5,13 @@
     "extension": {
       "inputs": [
         {
-          "image": "maven:3-eclipse-temurin-21"
+          "image": "eclipse-temurin:21-jdk-noble"
+        },
+        {
+          "image": "quay.io/keycloak/keycloak:26.8.2",
+          "include": [
+            "/opt/keycloak/lib/lib"
+          ]
         },
         {
           "local": true,
@@ -26,7 +32,7 @@
       ],
       "deployOutputs": [],
       "caches": [
-        "id-maven"
+        "id-junit"
       ]
     },
     "keycloak": {
@@ -157,8 +163,8 @@
     }
   },
   "caches": {
-    "id-maven": {
-      "directory": "/root/.m2/repository",
+    "id-junit": {
+      "directory": "/root/.cache/trainmeet-id",
       "type": "locked"
     }
   }
