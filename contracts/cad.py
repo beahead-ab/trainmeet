@@ -937,6 +937,8 @@ class DrawingSource(StrEnum):
     """Förslag from a hand-drawn sketch, ± 20 mm (part c2)."""
     ANYRAIL = "anyrail"
     """Ur AnyRail: read from an AnyRail file in the import (#91)."""
+    FILE = "file"
+    """Importerad ritning, från en TrainMeet-modul eller DXF (CAD-01)."""
 
 
 class DrawnLine(Contract):
@@ -2344,6 +2346,8 @@ class ExportKind(StrEnum):
     """DXF R12 in mm with real LINE and ARC (CAD-24)."""
     PRINT = "print"
     """Utskrift: the module with its landscape on a page, printed by the browser."""
+    MODULE = "module"
+    """A portable drawing. Import creates a new, private version 1 (CAD-01)."""
 
 
 EXPORT_FILES: Final = {
@@ -2353,10 +2357,20 @@ EXPORT_FILES: Final = {
     "moduldatabas.csv": (ExportKind.DATABASE, "text/csv; charset=utf-8"),
     "mmm.csv": (ExportKind.MMM, "text/csv; charset=utf-8"),
     "modul.dxf": (ExportKind.DXF, "application/dxf"),
+    "tm-modul.json": (ExportKind.MODULE, "application/vnd.trainmeet.module+json"),
 }
 """The files a module exports, by the name in the address."""
 
 RECORD_FORMAT: Final = "trainmeet.cad.moduldatabas/1"
+
+
+class PortableModule(_ModuleFields):
+    """A drawing for another library. Local graph ids only. No account, media or permissions."""
+
+    format: Literal["trainmeet.cad.modul/1"]
+    source_version: int = Field(ge=1)
+    draft: bool
+    graph: TrackGraph
 
 
 class ExportFile(Contract):

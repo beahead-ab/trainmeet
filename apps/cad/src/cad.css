@@ -544,6 +544,21 @@
 .cad-filrad {
   display: grid;
   gap: 12px;
+  overflow-wrap: anywhere;
+}
+.cad-filrad .cad-formular {
+  border-top: 1px solid var(--tm-line);
+  padding-top: 16px;
+  gap: 12px;
+}
+.cad-filrad :is(.cad-formular, .cad-falt, .cad-rad, input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 960px) {
+  .cad-filrad { grid-template-columns: 1fr auto; align-items: center; }
+  .cad-filrad > :is(p, .cad-formular) { grid-column: 1 / -1; }
+  .cad-filrad .cad-rad { max-width: 640px; }
 }
 
 /* Rak modul and Kurvmodul. */

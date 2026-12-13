@@ -388,7 +388,8 @@
         "drawn",
         "photo",
         "sketch",
-        "anyrail"
+        "anyrail",
+        "file"
       ],
       "title": "DrawingSource",
       "type": "string"
