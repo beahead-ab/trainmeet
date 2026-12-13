@@ -315,9 +315,15 @@ class CheckedIn(Contract):
 
 class Framme(Contract):
     """Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten
-    klar. Det räknas som ankomst bara när trafikspelet valt det och platsen är obemannad."""
+    klar. Beskedet kan räknas som ankomst enligt LOK-39 och FR52."""
 
     call: Id
+    context: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Från körplanens arrivals. Äldre telefoner skickar enbart tågbesöket.",
+    )
 
 
 class DriverMessageSend(Contract):
@@ -454,6 +460,13 @@ class KorplanRow(Contract):
     clearance: RowClearance | None = None
 
 
+class ArrivalReports(Contract):
+    """Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades."""
+
+    context: str
+    counted: list[Id]
+
+
 class Korplan(Contract):
     """Körplanen ur köruppdragets delar, eller ur tågets tidtabell. NU-linjen följer bara
     träffklockan (LOK-20); verkligheten och klareringens besked bara när trafikspelet valt det."""
@@ -461,6 +474,7 @@ class Korplan(Contract):
     service: ServiceRef
     number: Text
     rows: list[KorplanRow] = Field(default_factory=list)
+    arrivals: ArrivalReports | None = Field(default=None, exclude_if=lambda value: value is None)
     clock: Clock
     settings: DriverSettings
     position: TrainPosition | None = Field(

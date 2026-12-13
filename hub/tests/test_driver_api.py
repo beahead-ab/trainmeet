@@ -164,6 +164,45 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
     assert bo.post(API + "/claim", json=D1).status_code == 200
 
 
+def test_framme_belongs_to_the_current_run_and_assignment(made: Any, admin: TestClient) -> None:
+    anna = phone(made, admin, "Anna")
+    assert anna.post(API + "/claim", json=D1).is_success
+    assert admin.post(API + "/settings", json={"arrival": True}).is_success
+    clock = "/api/drift/1/clock"
+
+    def current() -> dict[str, Any]:
+        plan = anna.get(API + "/korplan")
+        assert plan.is_success
+        return dict(plan.json()["arrivals"])
+
+    visit = "t101-asn"
+    first = current()
+    assert first["counted"] == []
+    answer = {"call": visit, "context": first["context"]}
+    assert anna.post(API + "/framme", json=answer).is_success
+    assert current()["counted"] == [visit]
+    assert admin.post(clock, json={"action": "jump", "time": "06:02"}).is_success
+    jumped = current()
+    assert jumped["counted"] == [] and jumped["context"] != first["context"]
+    stale = anna.post(API + "/framme", json=answer)
+    assert stale.status_code == 409 and stale.headers["X-Reason"] == "stale_meet_context"
+    assert current()["counted"] == []
+    assert admin.post(clock, json={"action": "undo_jump"}).is_success
+    assert current()["counted"] == [visit]
+    # Provbanan runs on Mondays. The same calls come back seven game days later.
+    for _ in range(7):
+        assert admin.post("/api/drift/1/day", json={"time": "06:02"}).is_success
+    today = current()
+    assert today["counted"] == [] and today["context"] != first["context"]
+    assert anna.post(API + "/framme", json=answer).status_code == 409
+    assert anna.post(API + "/release", json={}).is_success
+    assert anna.post(API + "/claim", json=D1).is_success
+    late = {"call": visit, "context": today["context"]}
+    assert anna.post(API + "/framme", json=late).status_code == 409
+    assert anna.post(API + "/framme", json={"call": visit}).is_success
+    assert current()["counted"] == [visit]
+
+
 def test_concurrent_framme_only_counts_once(made: Any, admin: TestClient) -> None:
     """Two taps, one driver. Both messages reach Logg but the train moves only once."""
     anna = phone(made, admin, "Anna")
@@ -418,7 +457,9 @@ def test_the_phone_is_told_who_gave_the_service_and_where_nobody_works(
     taken = contract.DriverMe.model_validate(anna.get(API + "/me").json())
     assert (taken.service, taken.claimed_by) == (None, None)
     plan = contract.Korplan.model_validate(bo.get(API + "/korplan").json())
-    assert all(row.unmanned for row in plan.rows), "Provbanan: no box or TKL works a place yet"
+    # No box or TKL works a station yet. Lövhult is a halt, not an arrival in Drift.
+    assert all(row.unmanned == (row.place != "lvh") for row in plan.rows)
+    assert {row.place for row in plan.rows if row.unmanned} == {"nby", "asn", "mla", "sjv"}
 
 
 def test_a_driver_leaves_the_meet(made: Any, admin: TestClient) -> None:

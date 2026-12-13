@@ -768,5 +768,20 @@ def test_the_korplan_says_where_nobody_works(drift: Drift) -> None:
     service = drivers.find(drift, D1)
     assert service is not None
     rows = drivers.korplan(drift, service, at(3), len(drift.history)).rows
-    assert {row.place for row in rows if not row.unmanned} == {"mla"}
-    assert any(row.unmanned and row.place == "asn" for row in rows)
+    assert {row.place for row in rows if not row.unmanned} == {"mla", "lvh"}
+    assert {row.place for row in rows if row.unmanned} == {"nby", "asn", "sjv"}
+
+
+@pytest.mark.parametrize("reality", [False, True])
+def test_framme_is_not_offered_for_a_halt_inside_the_section(drift: Drift, reality: bool) -> None:
+    drivers.claim(drift, D1, "anna", at(1))
+    drivers.set_settings(drift, events.DriverSettings(arrival=True, reality=reality), at(2))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(3), len(drift.history))
+    halt = next(r for r in plan.rows if r.call == "t101-lvh")
+    assert (halt.arrival, halt.departure) == ("06:14", "06:15")
+    assert not halt.unmanned
+    assert not drivers.framme(drift, "anna", halt.call, at(4))
+    assert not drift.arrived
+    assert next(r for r in plan.rows if r.call == "t101-mla").unmanned
