@@ -16,9 +16,14 @@ const TONES: Record<string, number[]> = {
 /** On /provbanan/box the box joins a Provbanan run; on /box the hub's meet. */
 export const onProvbanan = (path: string) => path.startsWith("/provbanan");
 
-/** The firmware accepts a lower revision only when the entry context itself changed. */
+/** A new assignment changes the entry context, but the same box in the same run
+ * keeps its two counters. Older pictures without an identity still use the entry
+ * context, as in the firmware. */
 export function acceptsFrame(before: Frame | null, next: Frame): boolean {
-  if (!before || before.entry.context !== next.entry.context) return true;
+  if (!before) return true;
+  const sameBox = before.device_id && before.device_id === next.device_id
+    && before.attention?.epoch && before.attention.epoch === next.attention?.epoch;
+  if (before.entry.context !== next.entry.context && !sameBox) return true;
   return next.revision > before.revision || (next.revision === before.revision && next.view_revision >= before.view_revision);
 }
 
@@ -238,6 +243,10 @@ export function App() {
   const show = useCallback(
     (next: Frame) => {
       const before = frameRef.current;
+      if (before && next.entry.context !== before.entry.context) {
+        entryRef.current = null;
+        setEntry(null);
+      }
       if (next.view_token !== before?.view_token) shownAt.current = performance.now();
       const last = attention.current;
       const now = next.attention;
