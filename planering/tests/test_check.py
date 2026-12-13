@@ -12,7 +12,7 @@ import pytest
 
 from contracts import drift as changes
 from contracts.common import Weekday
-from contracts.meet import Meet, MeetPackage, TrackKind, Train
+from contracts.meet import Finding, Meet, MeetPackage, TrackKind, Train
 from contracts.planning import DoubleTrackAnswer, Draft, NewMeet
 from core.changes import apply
 from planering.check import check, review
@@ -79,6 +79,28 @@ def test_c_one_train_close_behind_another() -> None:
     assert "Norrby–Åsen: tåg 4501 följer tåg 101 med 3 min lucka, 06:03 (Mån)." in codes(
         plan, "close_following"
     )
+    line = next(
+        f for f in check(draft(plan)) if f.code == "close_following" and f.refs[-1] == "s-asn-mla"
+    )
+    assert line.refs[:2] == ["asn", "mla"]  # Lövhult is a halt inside the section.
+    assert [(p.day, p.start, p.end) for p in line.line_intervals] == [(Weekday.MON, 373, 379)]
+
+
+def test_graph_intervals_match_the_shared_days_and_keep_older_packages_intact() -> None:
+    plan = moved(package(), ("t101", 26))
+    a, b = plan.trains[:2]
+    trains = [
+        a.model_copy(update={"days": [Weekday.FRI, Weekday.SAT, Weekday.SUN]}),
+        b.model_copy(update={"days": [Weekday.FRI, Weekday.SAT]}),
+    ]
+    found = check(draft(plan.model_copy(update={"trains": trains})))
+    [line] = [f for f in found if f.code == "single_track_conflict"]
+    assert [(p.day, p.start, p.end) for p in line.line_intervals] == [
+        (Weekday.FRI, 386, 394),
+        (Weekday.SAT, 386, 394),
+    ]
+    old = line.model_dump(mode="json", exclude={"line_intervals"})
+    assert Finding.model_validate(old).model_dump(mode="json") == old
 
 
 def test_b_a_passage_holds_its_track_a_minute() -> None:
@@ -180,6 +202,14 @@ def test_the_check_follows_the_days_and_sunday_runs_into_monday() -> None:
     saturday = trains["t102"].model_copy(update={"days": [Weekday.SAT]})
     apart = plan.model_copy(update={"trains": [trains["t101"], saturday]})
     assert codes(apart, "single_track_conflict") == [], "Saturday never meets Sunday night"
+
+    before = run(trains["t102"], [Weekday.SUN], [(None, "23:59", 0), ("00:03", None, 1)])
+    crossing = plan.model_copy(update={"trains": [trains["t101"], before]})
+    [line] = [f for f in check(draft(crossing)) if f.code == "single_track_conflict"]
+    assert [(p.day, p.start, p.end) for p in line.line_intervals] == [
+        (Weekday.MON, 0, 3),
+        (Weekday.SUN, 1439, 1440),
+    ]
 
 
 def test_d_a_call_without_time() -> None:

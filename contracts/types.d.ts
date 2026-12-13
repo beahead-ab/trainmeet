@@ -2562,6 +2562,8 @@ export interface components {
             message: string;
             /** Refs */
             refs?: string[];
+            /** Line Intervals */
+            line_intervals?: components["schemas"]["trainmeet.meet-1.LineInterval"][];
         } & {
             [key: string]: unknown;
         };
@@ -2601,6 +2603,19 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.meet-1.Language": "sv" | "en" | "da" | "nb" | "de";
+        /**
+         * LineInterval
+         * @description Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.
+         */
+        "trainmeet.meet-1.LineInterval": {
+            day: components["schemas"]["trainmeet.meet-1.Weekday"];
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * LinePlace
          * @description A junction or a halt near the station, published as its own driftplats (TKL78).
@@ -18472,6 +18487,8 @@ export interface components {
             message: string;
             /** Refs */
             refs?: string[];
+            /** Line Intervals */
+            line_intervals?: components["schemas"]["trainmeet.planning-1.import.LineInterval"][];
         } & {
             [key: string]: unknown;
         };
@@ -18582,6 +18599,19 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.import.Language": "sv" | "en" | "da" | "nb" | "de";
+        /**
+         * LineInterval
+         * @description Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.
+         */
+        "trainmeet.planning-1.import.LineInterval": {
+            day: components["schemas"]["trainmeet.planning-1.import.Weekday"];
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * LinePlace
          * @description A junction or a halt near the station, published as its own driftplats (TKL78).
@@ -20315,6 +20345,8 @@ export interface components {
             message: string;
             /** Refs */
             refs?: string[];
+            /** Line Intervals */
+            line_intervals?: components["schemas"]["trainmeet.planning-1.draft.LineInterval"][];
         } & {
             [key: string]: unknown;
         };
@@ -20455,6 +20487,19 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.draft.Language": "sv" | "en" | "da" | "nb" | "de";
+        /**
+         * LineInterval
+         * @description Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.
+         */
+        "trainmeet.planning-1.draft.LineInterval": {
+            day: components["schemas"]["trainmeet.planning-1.draft.Weekday"];
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * LinePlace
          * @description A junction or a halt near the station, published as its own driftplats (TKL78).
@@ -22491,6 +22536,21 @@ export interface components {
             message: string;
             /** Refs */
             refs?: string[];
+            /** Line Intervals */
+            line_intervals?: components["schemas"]["trainmeet.planning-1.check.LineInterval"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LineInterval
+         * @description Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.
+         */
+        "trainmeet.planning-1.check.LineInterval": {
+            day: components["schemas"]["trainmeet.planning-1.check.Weekday"];
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         } & {
             [key: string]: unknown;
         };
@@ -24718,6 +24778,8 @@ export interface components {
             message: string;
             /** Refs */
             refs?: string[];
+            /** Line Intervals */
+            line_intervals?: components["schemas"]["trainmeet.sync-1.home-bundle.LineInterval"][];
         } & {
             [key: string]: unknown;
         };
@@ -24858,6 +24920,19 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.sync-1.home-bundle.Language": "sv" | "en" | "da" | "nb" | "de";
+        /**
+         * LineInterval
+         * @description Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.
+         */
+        "trainmeet.sync-1.home-bundle.LineInterval": {
+            day: components["schemas"]["trainmeet.sync-1.home-bundle.Weekday"];
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * LinePlace
          * @description A junction or a halt near the station, published as its own driftplats (TKL78).

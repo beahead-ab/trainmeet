@@ -5418,6 +5418,13 @@
             },
             "title": "Refs",
             "type": "array"
+          },
+          "line_intervals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.meet-1.LineInterval"
+            },
+            "title": "Line Intervals",
+            "type": "array"
           }
         },
         "required": [
@@ -5516,6 +5523,34 @@
         ],
         "title": "Language",
         "type": "string"
+      },
+      "trainmeet.meet-1.LineInterval": {
+        "additionalProperties": true,
+        "description": "Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/trainmeet.meet-1.Weekday"
+          },
+          "start": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Start",
+            "type": "number"
+          },
+          "end": {
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "title": "End",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "title": "LineInterval",
+        "type": "object"
       },
       "trainmeet.meet-1.LinePlace": {
         "additionalProperties": true,
@@ -37139,6 +37174,13 @@
             },
             "title": "Refs",
             "type": "array"
+          },
+          "line_intervals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.import.LineInterval"
+            },
+            "title": "Line Intervals",
+            "type": "array"
           }
         },
         "required": [
@@ -37338,6 +37380,34 @@
         ],
         "title": "Language",
         "type": "string"
+      },
+      "trainmeet.planning-1.import.LineInterval": {
+        "additionalProperties": true,
+        "description": "Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.import.Weekday"
+          },
+          "start": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Start",
+            "type": "number"
+          },
+          "end": {
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "title": "End",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "title": "LineInterval",
+        "type": "object"
       },
       "trainmeet.planning-1.import.LinePlace": {
         "additionalProperties": true,
@@ -40655,6 +40725,13 @@
             },
             "title": "Refs",
             "type": "array"
+          },
+          "line_intervals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.draft.LineInterval"
+            },
+            "title": "Line Intervals",
+            "type": "array"
           }
         },
         "required": [
@@ -40903,6 +40980,34 @@
         ],
         "title": "Language",
         "type": "string"
+      },
+      "trainmeet.planning-1.draft.LineInterval": {
+        "additionalProperties": true,
+        "description": "Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.draft.Weekday"
+          },
+          "start": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Start",
+            "type": "number"
+          },
+          "end": {
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "title": "End",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "title": "LineInterval",
+        "type": "object"
       },
       "trainmeet.planning-1.draft.LinePlace": {
         "additionalProperties": true,
@@ -44689,6 +44794,13 @@
             },
             "title": "Refs",
             "type": "array"
+          },
+          "line_intervals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.check.LineInterval"
+            },
+            "title": "Line Intervals",
+            "type": "array"
           }
         },
         "required": [
@@ -44698,6 +44810,34 @@
           "message"
         ],
         "title": "Finding",
+        "type": "object"
+      },
+      "trainmeet.planning-1.check.LineInterval": {
+        "additionalProperties": true,
+        "description": "Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.check.Weekday"
+          },
+          "start": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Start",
+            "type": "number"
+          },
+          "end": {
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "title": "End",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "title": "LineInterval",
         "type": "object"
       },
       "trainmeet.planning-1.check.Severity": {
@@ -49094,6 +49234,13 @@
             },
             "title": "Refs",
             "type": "array"
+          },
+          "line_intervals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.LineInterval"
+            },
+            "title": "Line Intervals",
+            "type": "array"
           }
         },
         "required": [
@@ -49342,6 +49489,34 @@
         ],
         "title": "Language",
         "type": "string"
+      },
+      "trainmeet.sync-1.home-bundle.LineInterval": {
+        "additionalProperties": true,
+        "description": "Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.Weekday"
+          },
+          "start": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Start",
+            "type": "number"
+          },
+          "end": {
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "title": "End",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "title": "LineInterval",
+        "type": "object"
       },
       "trainmeet.sync-1.home-bundle.LinePlace": {
         "additionalProperties": true,
