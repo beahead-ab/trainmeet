@@ -100,13 +100,17 @@ def test_banoversikten_gets_the_meet_as_it_runs_and_the_package(hub: TestClient)
     assert {leg.train_number for leg in seen.now.legs} >= {"101", "102"}
     drawn = TestClient(hub.app).get("/api/screen/package", headers=headers)
     assert drawn.status_code == 200 and drawn.json()["meet"]["name"] == "Provbanan"
+    assert drawn.headers["X-TrainMeet-Package"] == seen.package
     assert TestClient(hub.app).get("/api/screen/package").status_code == 401
     for view in ("graph", "overview"):
         hub.post(API + "/clients/view", json={"client_id": client_id, "view": view})
         assert picture(hub, headers).now is not None, f"{view} draws on the meet as it runs"
     cancel = {"change": {"kind": "cancel", "train": "t108"}}
     assert hub.post(API + "/changes", json=cancel).status_code == 200
-    assert picture(hub, headers).package != seen.package, "fetched again after a driftändring"
+    updated = picture(hub, headers).package
+    assert updated != seen.package, "fetched again after a driftändring"
+    again = TestClient(hub.app).get("/api/screen/package", headers=headers)
+    assert again.headers["X-TrainMeet-Package"] == updated
 
 
 def test_only_the_administrator_gives_a_view(hub: TestClient) -> None:
