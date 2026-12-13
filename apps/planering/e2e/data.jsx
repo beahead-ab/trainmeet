@@ -102,6 +102,12 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
   };
 });
 const list = location.search.includes("list");
+if (window.graphTrial) {
+  const { draft, check } = window.graphTrial;
+  draft.rulebook.train_types = [{code:"P",content:"passengers"}, {code:"G",content:"goods"}];
+  planning.draft = async () => draft;
+  planning.check = async () => check;
+}
 if (list) {
   const summaries = [
     ["grimslov", "Grimslöv 2027", "2027-03-27", "2027-03-29", 4, 64, 4, null],
@@ -121,5 +127,5 @@ if (list) {
   const initial = hub.now;
   hub.now = async () => window.other ? { ...await initial(), meet_id: "varnamo", name: "Värnamo 2026", version: 6 } : initial();
 }
-history.replaceState(null, "", list ? "/planering" : "/planering/grimslov/data");
+history.replaceState(null, "", list ? "/planering" : window.graphTrial ? "/planering/grimslov/graf" : "/planering/grimslov/data");
 createRoot(document.getElementById("root")).render(<App />);
