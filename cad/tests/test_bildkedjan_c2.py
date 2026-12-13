@@ -99,6 +99,21 @@ def curve_read() -> tuple[chain.Measured, chain.Assembled]:
     return measured, chain.assemble(measured, measured.code_pairs(), drawing)
 
 
+def test_concentric_gable_ignores_distortion_at_the_cut() -> None:
+    depth = np.arange(3.0, 151.0)
+    radial = np.full_like(depth, 140.0)
+    radial[:20] += 8.0
+    assert chain._at_gable(depth, radial, radial=True) == 140.0
+    assert chain._at_gable(depth[::-1], radial[::-1], radial=True) == 140.0
+
+
+def test_a_track_moving_across_the_curve_keeps_its_slope() -> None:
+    depth = np.arange(3.0, 151.0)
+    for slope in (0.08, -0.08):
+        assert chain._at_gable(depth, 140.0 + slope * depth, radial=True) == pytest.approx(140.0)
+    assert chain._at_gable(depth, 140.0 + 0.02 * depth, radial=False) == pytest.approx(140.0)
+
+
 def test_a_curve_module_is_read_from_its_chord_and_sagitta() -> None:
     scene = syntetisk.curve_module_scene()
     measured, assembled = curve_read()
