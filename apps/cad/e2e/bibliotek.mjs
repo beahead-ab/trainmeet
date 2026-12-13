@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { anlaggning } from "./anlaggning.mjs";
 import { anyrail } from "./anyrail.mjs";
 import { foto } from "./foto.mjs";
+import { fotomatt } from "./fotomatt.mjs";
 import { kurvaOchSkiss } from "./kurvaskiss.mjs";
 import { landskap } from "./landskap.mjs";
 import { mobil } from "./mobil.mjs";
@@ -149,7 +150,7 @@ try {
 
   const checkBrowser = (step) => check(problems.length === 0, `Fel i webbläsaren efter ${step}: ${problems.join(" | ")}`);
   checkBrowser("biblioteket");
-  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail]) {
+  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt]) {
     await step(page, { base: BASE, shot, check, chrome: CHROME });
     checkBrowser(step.name);
   }
