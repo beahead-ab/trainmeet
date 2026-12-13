@@ -29,6 +29,7 @@ from cad import curves, sketches
 from cad.bildkedjan import chain, intake, skiss, syntetisk
 from cad.editor import Drawing
 from cad.tests.conftest import API, A, World
+from cad.tests.test_photos import quote_for
 from contracts.cad import DrawingState, Gable, GableEnd, GraphSource, Scale, Straight, TrackGraph
 
 PHOTOS = f"{API}/photos"
@@ -187,6 +188,7 @@ def test_fran_skiss_reads_a_frame_with_ai_only_where_code_cannot_decide(world: W
         "ai": True,
         "consent": True,
     }
+    body["quote"] = quote_for(world, A.id, job, body)
     answer = world.as_(A.id).post(f"{PHOTOS}/{job['id']}/read", json=body)
     assert answer.status_code == 200, answer.text
     world.app.state.photos.work()
@@ -240,6 +242,7 @@ def _depot_job(world: World, answer: str) -> tuple[dict[str, Any], dict[str, Any
     frame = job["frames"][0]
     body = {"corners": frame["corners"], "kant1": frame["kant1"], "frame": 0, "ai": True}
     body["consent"] = True
+    body["quote"] = quote_for(world, A.id, job, body)
     answered = world.as_(A.id).post(f"{PHOTOS}/{job['id']}/read", json=body)
     assert answered.status_code == 200, answered.text
     world.app.state.photos.work()

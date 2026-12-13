@@ -21110,6 +21110,20 @@
             "title": "Ai",
             "type": "boolean"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Displayed terms and user selection (TOKEN-31).",
+            "title": "Quote"
+          },
           "consent": {
             "default": false,
             "title": "Consent",
@@ -21190,6 +21204,20 @@
       "trainmeet.cad-1.photo-closeup": {
         "additionalProperties": true,
         "properties": {
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Displayed terms and user selection (TOKEN-31).",
+            "title": "Quote"
+          },
           "consent": {
             "default": false,
             "title": "Consent",
