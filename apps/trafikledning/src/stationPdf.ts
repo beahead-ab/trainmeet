@@ -1,5 +1,6 @@
 import { PDFDocument, PageSizes, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { LogEntry } from "./logEntries";
+import { logTime } from "./drift";
 
 // Drift's place filter also returns events on the other end of the line. The printable
 // station record, unlike the interactive view, is restricted to that station itself.
@@ -77,7 +78,7 @@ export async function stationPdf(rows: LogEntry[], place: string, name: string, 
     const at = new Date(raw.wall_time);
     const date = Number.isFinite(at.getTime()) ? at.toLocaleDateString("sv-SE") : "–";
     const day = row.event ? "Dag " + row.event.game_day : "";
-    const fields = [raw.model_time + " " + day, date + " " + row.wall, row.train || "–", row.label + " · " + row.detail, row.who];
+    const fields = [logTime(raw) + " " + day, date + " " + row.wall, row.train || "–", row.label + " · " + row.detail, row.who];
     const lines = fields.map((field, i) => wrap(printable(field), columns[i + 1]! - columns[i]! - 10, regular, 9));
     const count = Math.max(...lines.map((cell) => cell.length));
     if (y - Math.min(count, 40) * 12 < 42) page = nextPage();

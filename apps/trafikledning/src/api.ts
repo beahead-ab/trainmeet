@@ -79,13 +79,15 @@ export const api = {
   automation: () => call<Automation>(`${DRIFT}/automation`),
   setAutomation: (settings: AutomationSettings) => call<Automation>(`${DRIFT}/automation`, settings),
   changePlace: (change: ChangePlace) => call<Automation>(`${DRIFT}/automation/place`, change),
-  log: (place: string | null, number: string | null, headers?: (value: Headers) => void) => {
+  log: (place: string | null, number: string | null, headers?: (value: Headers) => void, cursor?: string) => {
     const query = new URLSearchParams();
     if (place) query.set("place", place);
     if (number) query.set("number", number);
+    if (cursor) query.set("cursor", cursor);
     return call<DriftEvent[]>(`${DRIFT}/log?${query}`, undefined, {}, headers);
   },
-  refusals: (headers?: (value: Headers) => void) => call<Refusal[]>(`${DRIFT}/refusals`, undefined, {}, headers),
+  refusals: (headers?: (value: Headers) => void, cursor?: string) =>
+    call<Refusal[]>(`${DRIFT}/refusals` + (cursor ? "?" + new URLSearchParams({cursor}) : ""), undefined, {}, headers),
   // Förare (TRAFIK-33, LOK-30): the drivers, hand out and take back, and the game's settings.
   drivers: () => call<DriverOverview>(`${DRIFT}/drivers/overview`),
   handOut: (driver: string, service: ServiceRef, expected_service: ServiceRef | null, expected_paper_status?: PaperService["status"] | null) =>
