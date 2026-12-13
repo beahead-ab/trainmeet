@@ -75,5 +75,5 @@ class AnyRun:
         """The Pi's outputs join the hub's own meet, never a Provbanan run in a browser."""
         return self.stores[0]().screen_output(output)
 
-    def screen_picture(self, key: str) -> tuple[str, str | None, Drift]:
+    def screen_picture(self, key: str) -> tuple[str, str | None, Drift, str]:
         return self._first(UnknownClient, lambda store: store.screen_picture(key))

@@ -16,6 +16,7 @@ from contracts import drift, hub
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.test_drift_api import API, PIN, nu
+from hub.tests.test_screens import join
 from integrationer.fastclock import ExternalClock, FastClockError, Settings
 from integrationer.tests.test_fastclock import provider_status
 
@@ -79,6 +80,59 @@ def test_drift_follows_fastclock_and_nu_says_so(h: Hub) -> None:
     seen = h.round()
     assert (seen.clock.time, seen.clock.running) == ("09:20", False)
     assert seen.external_clock is not None and seen.external_clock.reason == "Lunch"
+
+
+def test_stopped_clock_screen_shows_why_only_while_paused(h: Hub) -> None:
+    client, headers = join(h.client)
+    screen = TestClient(h.client.app)
+
+    def show() -> dict[str, Any]:
+        answer = screen.get("/api/screen/picture", headers=headers)
+        assert answer.status_code == 200
+        picture = answer.json()
+        assert isinstance(picture, dict)
+        return picture
+
+    h.fc.reply = provider_status(time="09:20", speed=5, isPaused=True, pauseReason="Lunch")
+    assert h.save(**TEST).status_code == 200
+    h.round()
+    assert show().get("stop_reason") is None
+    clock = h.client.app.state.clock  # type: ignore[attr-defined]
+    assert clock.screen_stop("annan-korning") is None
+    assert clock.clock.status(scope="annan-traff") is None
+    for view in ("clock", "clock_digital"):
+        assert h.client.post(
+            API + "/clients/view", json={"client_id": client, "view": view}
+        ).is_success
+        picture = show()
+        assert not picture["clock"]["running"]
+        assert picture.get("stop_reason") == "Lunch"
+        assert picture["now"] is None
+        assert clock.leading()[0] not in str(picture)
+    assert h.client.post(
+        API + "/clients/view", json={"client_id": client, "view": "tracks"}
+    ).is_success
+    assert show().get("stop_reason") is None
+    assert h.client.post(
+        API + "/clients/view", json={"client_id": client, "view": "clock"}
+    ).is_success
+    h.fc.reply = provider_status(time="09:21", speed=5, isPaused=False, pauseReason="Lunch")
+    h.round()
+    assert show().get("stop_reason") is None
+    h.fc.reply = provider_status(time="09:22", isCompleted=True, message="Privat meddelande")
+    h.round()
+    assert show().get("stop_reason") == "Dagens spel är slut"
+    assert "Privat meddelande" not in str(show())
+    h.fc.reply = provider_status(time="09:23", speed=90)
+    h.round()
+    assert "högst 60" in show()["stop_reason"]
+    h.fc.reply = FastClockError("Privat feltext")
+    h.round()
+    unavailable = show()
+    assert unavailable.get("stop_reason") == "Väntar på FastClock"
+    assert "Privat feltext" not in str(unavailable)
+    assert h.save(source="drift").status_code == 200
+    assert show().get("stop_reason") is None
 
 
 def test_without_an_answer_the_last_time_stands_with_a_warning(h: Hub) -> None:

@@ -2742,8 +2742,8 @@ class PreviewStore:
                 raise UnknownClient()
         return self.clients(run_id)
 
-    def screen_picture(self, key: str) -> tuple[str, str | None, Drift]:
-        """The screen's name, its view and the run it shows."""
+    def screen_picture(self, key: str) -> tuple[str, str | None, Drift, str]:
+        """The screen's name, view, state and internal run id from the same read."""
         with self._transaction() as db:
             row = db.execute(
                 "SELECT s.name, s.view, s.run_id FROM screen s JOIN preview_run r ON r.id=s.run_id "
@@ -2752,7 +2752,8 @@ class PreviewStore:
             ).fetchone()
             if row is None:
                 raise UnknownClient()
-            return str(row[0]), row[1], self._load(db, str(row[2]), now_utc())
+            run_id = str(row[2])
+            return str(row[0]), row[1], self._load(db, run_id, now_utc()), run_id
 
 
 def _mirrored(db: sqlite3.Connection, run_id: str) -> bool:
