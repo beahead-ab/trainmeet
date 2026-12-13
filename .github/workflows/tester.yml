@@ -246,6 +246,7 @@ jobs:
           node apps/trafikledning/e2e/installningar.mjs
           node apps/trafikledning/e2e/versionsbyte.mjs
           node apps/trafikledning/e2e/logg.mjs
+          node apps/tmbox-webb/e2e/platsbyte.mjs
 
       - name: Bilder av Anslut, Förare och Inställningar
         if: always()
