@@ -28,6 +28,7 @@ import { FjarrbildView, KlaraAttSkicka, Lagda, Teckenforklaring, Vantar, type No
 import { FirstStart } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
 import { Pin } from "./Installningar";
+import { Uppdatering, useProgram } from "./Uppdatering";
 import { revisionOf } from "./niva0";
 import { screenNumber } from "./skal";
 import { Handelser, Klarering, Tag } from "./Stallverket";
@@ -234,6 +235,7 @@ const STATUS: Record<string, string> = { waiting: "Väntar", approved: "Godkänd
 
 export function FjarrInstallningar({ state, connection, onConnection }: { state: State; connection: Connection | null; onConnection: (c: Connection) => void }) {
   const cloud = state.mode === "cloud";
+  const program = useProgram(!cloud, !!connection?.connected, true);
   const [hubs, setHubs] = useState<FoundHub[] | null>(null);
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
@@ -362,6 +364,7 @@ export function FjarrInstallningar({ state, connection, onConnection }: { state:
           </p>
         ) : null}
         <Pin onPin={async (old, pin) => api.changePin(old, pin)} />
+        {!cloud ? <Uppdatering info={program} connected={!!connection?.connected} /> : null}
       </div>
     </div>
   );

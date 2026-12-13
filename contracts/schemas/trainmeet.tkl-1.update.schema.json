@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.tkl-1.update.schema.json",
+  "title": "trainmeet.tkl-1.update",
+  "additionalProperties": false,
+  "description": "Install exactly the change shown, from exactly the running build.",
+  "properties": {
+    "build": {
+      "pattern": "^[a-f0-9]{12}$",
+      "title": "Build",
+      "type": "string"
+    },
+    "latest": {
+      "pattern": "^[a-f0-9]{12}$",
+      "title": "Latest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "build",
+    "latest"
+  ],
+  "type": "object"
+}

@@ -247,6 +247,7 @@ def remote_env(
 def argv(inst: Instance | RemoteInstance, host: str = BIND) -> list[str]:
     return [
         sys.executable,
+        *(["-m", "tkl.launcher"] if os.environ.get("TKL_PROGRAM_UPDATE") == "1" else []),
         "-m",
         "uvicorn",
         "tkl.app:from_environment",

@@ -12,6 +12,8 @@ User=trainmeet
 Group=trainmeet
 Environment=PYTHONUNBUFFERED=1
 Environment=TKL_WEB_DIR=/opt/trainmeet/current/web/tkl
+EnvironmentFile=/opt/trainmeet/current/build.env
+Environment=TKL_PROGRAM_UPDATE=1
 EnvironmentFile=-/etc/trainmeet/stallverk.env
 ExecStart=/opt/trainmeet/current/venv/bin/python -m tkl.hemma
 Restart=on-failure
