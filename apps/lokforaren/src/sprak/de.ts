@@ -82,6 +82,7 @@ export const de: Text = {
   partOfStation: (name: string) => `Teil von ${name}`,
   joinedTo: "Verbunden mit",
   yardTracks: (names: string) => `Gleise ${names}`,
+  trackDestinations: (track: string, names: string) => `Gleis ${track} nach ${names}`,
   toKorplan: "Zum Fahrplan",
   inMinutes: (minutes: number) => (minutes <= 0 ? "jetzt" : `in ${minutes} Min.`),
   beginsIn: (minutes: number) => (minutes <= 0 ? "hat begonnen" : `beginnt in ${minutes} Min.`),
