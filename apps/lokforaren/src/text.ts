@@ -624,6 +624,7 @@ const en: Text = {
   offline: "The contact with the hub was lost. Trying again …",
   // contracts/reasons.py TEXT_EN: the reasons a driver can be told.
   reasons: {
+    stale_revision: "Your assignment changed. Check your current service.",
     unknown_service: "The service is not in today's meet.",
     service_taken: "The service is taken. Someone else was first.",
     one_service: "You already have a service. Release it first.",
@@ -652,7 +653,7 @@ const en: Text = {
   },
 };
 
-sv.reasons = { service_taken: sv.taken };
+sv.reasons = { service_taken: sv.taken, stale_revision: "Din tilldelning har ändrats. Kontrollera vilken tjänst du har." };
 
 export const TEXT: Record<Language, Text> = { sv, da, nb, en, de };
 
