@@ -239,11 +239,6 @@ button.traffval[aria-expanded="true"] {
   font-size: 13px;
   margin: 4px 0 0;
 }
-.anslut .liten {
-  color: var(--tm-mute);
-  font-size: 13px;
-  margin: 4px 0 0;
-}
 .panelfot {
   display: flex;
   justify-content: space-between;
@@ -270,13 +265,41 @@ button.traffval[aria-expanded="true"] {
 
 /* Anslut (S2): the code large, and the QR code that opens the box with it. */
 .anslut {
+  color: var(--tm-text);
+  padding: 14px max(16px, (100% - 1120px) / 2) 20px;
+  background: var(--tm-panel);
+  border-bottom: 1px solid var(--tm-line);
+  overflow-wrap: anywhere;
+}
+.anslut-rubrik {
   display: flex;
-  gap: 24px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 12px;
+}
+.anslut h2 { margin: 0; font-size: 20px; }
+.anslut h3 { margin: 0; font-size: 16px; }
+.anslut-rubrik button { flex-shrink: 0; }
+.anslut-val {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.anslut-steg {
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
   padding: 16px 20px;
   background: var(--tm-panel-2);
-  border-bottom: 1px solid var(--tm-line);
+}
+.anslut-steg p:not(.anslutkod) { font-size: 15px; line-height: 1.45; margin: 10px 0 0; }
+.anslut-steg a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.anslut-steg .tm-mono { display: block; font-size: 14px; user-select: all; }
+.anslut-bild:not([hidden]) {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin-top: 12px;
 }
 .etikett {
   margin: 0;
@@ -291,8 +314,26 @@ button.traffval[aria-expanded="true"] {
   font-weight: 700;
 }
 #connect-qr {
+  flex: none;
   background: #fff;
   border-radius: 8px;
+}
+@media (max-width: 930px) {
+  .anslut-val { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .anslut-steg { padding: 14px; }
+  .anslut-steg:last-child { grid-row: 1; }
+}
+@media (max-width: 480px) {
+  .anslut-bild:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+  .anslut-bild div { display: contents; }
+  .anslut-bild #connect-qr { width: clamp(110px, 35vw, 152px); height: auto; aspect-ratio: 1; }
+  .anslut-bild .anslutkod { font-size: clamp(21px, 7.5vw, 32px); text-align: center; }
+  .anslut-bild p:last-child { grid-column: 1 / -1; }
+  .anslut-steg p:not(.anslutkod) { font-size: 14px; line-height: 1.4; }
 }
 
 /* The gear (TRAFIK-30): always to the left of the account, also on the phone. */
@@ -359,12 +400,16 @@ button.traffval[aria-expanded="true"] {
     max-height: calc(100dvh - 68px);
     padding: 14px;
   }
-  .anslut {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 
+/* Give the tabs a row of their own before the controls crowd them out. */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .hubbhuvud { flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+  .hubbhuvud .tm-flikar { order: 1; flex-basis: 100%; margin-left: 0; min-height: 44px; }
+  .hubbhuvud .tm-hoger { gap: 6px; }
+  .hubbhuvud .traffval { max-width: 156px; }
+  .hubbhuvud .tm-namn { display: none; }
+}
 /* The name of the one logged in with TrainMeet ID, by Logga ut (S1). Hidden on narrow screens. */
 @media (max-width: 1080px) {
   /* Keep the shared header's account controls inside a landscape phone, also

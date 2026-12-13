@@ -1,5 +1,5 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
 import { clockNote, clockText, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
@@ -185,7 +185,7 @@ export function Sidhuvud(props: HeaderProps) {
           )}
         </div>
       </header>
-      {admin && !props.archive && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} joining={props.joining} at={props.joinedAt} />}
+      {admin && !props.archive && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} {...props} />}
       {bottom && <BottomNav items={bottom.items} label={bottom.label} navigate={navigate} />}
     </>
   );
@@ -262,38 +262,60 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
   );
 }
 
+/** Keep the entire code together when an address wraps on a phone. */
+function address(url: string) {
+  const fragment = url.indexOf("#");
+  return fragment < 0 ? url : <>{url.slice(0, fragment)}<wbr />{url.slice(fragment)}</>;
+}
+
 /** Anslut (S2): the meet's code, the address a box and a screen open, and the QR code. */
-function Anslut({ joining, at }: { joining: (Joining & { run: string }) | null; at: number }) {
+function Anslut({ joining, joinedAt, now, navigate, onMenu }: HeaderProps) {
   const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
-  if (image === "failed") {
-    return <section id="connect-panel" className="anslut" role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</section>;
-  }
+  const close = () => {
+    onMenu(null);
+    document.getElementById("connect")?.focus();
+  };
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) close();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [onMenu]);
+  const follow = (href: string) => linkClick((target) => {
+    onMenu(null);
+    navigate(target);
+  }, href);
   return (
     <section id="connect-panel" className="anslut" aria-label="Anslut">
-      <div>
-        <p className="etikett">På träffnätet</p>
-        <p className="liten">TKL hittar en annonserande hubb själv. Godkänn driftplatsen i Klienter.</p>
-        <p className="etikett">Kod för webbläsare, telefoner och TKL över internet</p>
-        {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
-        <div hidden={image !== "ready"}>
-          <p id="connect-code" className="anslutkod">
-            {joining?.code ?? "------"}
-          </p>
-          <p className="liten">
-            Eller skanna koden med telefonen. Boxen öppnas på{" "}
-            <span id="connect-url" className="tm-mono">
-              {joining?.url ?? ""}
-            </span>
-          </p>
-          <p className="liten">
-            En skärm öppnar{" "}
-            <span id="connect-screen" className="tm-mono">
-              {joining?.url.replace("/box#", "/skarm#") ?? ""}
-            </span>
-          </p>
+      <div className="anslut-rubrik">
+        <h2>Anslut till {now?.name || "träffen"}</h2>
+        <button type="button" className="tm-knapp" onClick={close}>Stäng</button>
+      </div>
+      <div className="anslut-val">
+        <div className="anslut-steg">
+          <h3>På träffnätet</h3>
+          <p><b>Fysisk TMBox</b> söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.</p>
+          <p><b>TKL och TMBox iPhone</b> kan hitta Hubben utan kod. Om den saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i <a href="/drift/klienter" onClick={follow("/drift/klienter")}>Klienter</a>.</p>
+          <p><b>Lokföraren</b> har en egen QR-kod under <a href="/drift/forare" onClick={follow("/drift/forare")}>Förare</a>.</p>
+        </div>
+        <div className="anslut-steg">
+          <h3>Kod och länkar</h3>
+          {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
+          {image === "failed" && <p role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</p>}
+          <div className="anslut-bild" hidden={image !== "ready"}>
+            {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt="QR-kod som öppnar webbläsarboxen" width={152} height={152} />}
+            {image === "ready" && joining && <div>
+              <p id="connect-code" className="anslutkod">{joining.code}</p>
+              <p>Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.</p>
+            </div>}
+          </div>
+          {image === "ready" && joining && <div>
+            <p><b>Webbläsarbox</b> <span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
+            <p><b>Skärm</b> <span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
+          </div>}
         </div>
       </div>
-      {joining && <img id="connect-qr" hidden={image !== "ready"} onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(at, joining.run)} alt="QR-kod som öppnar boxen med koden" width={180} height={180} />}
     </section>
   );
 }
