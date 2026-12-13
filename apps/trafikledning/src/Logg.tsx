@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { hub, Problem, type Client, type ClockControl, type DriftEvent, type Now, type Package, type Refusal, type TellurianLogEntry } from "./api";
-import { logFile, logTime } from "./drift";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, hub, Problem, type ArchivedLog, type ArchivedRun, type Client, type ClockControl, type DriftEvent, type Now, type Package, type Refusal, type TellurianLogEntry } from "./api";
+import { logFile, logTime, shown } from "./drift";
 import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 import { canUndo, entries, exportText, groups, readLog, selectEntries, type Group, type Journal, type LogEntry } from "./logEntries";
 import { Chip, Chips, LoginFirst } from "./ui";
@@ -22,6 +22,8 @@ export type LogRows = { kind: "events"; events: DriftEvent[] } | { kind: "refusa
 
 export type LoggProps = {
   admin: boolean;
+  allowArchive?: boolean;
+  onArchive?: (reading: boolean) => void;
   now: Now | null;
   /** The package Drift goes by, for the words of the driftändringar. */
   pkg?: Package | null;
@@ -38,15 +40,37 @@ export type LoggProps = {
 const pageSize = 13;
 const categories = Object.keys(groups) as Group[];
 
+type History = { saved: ArchivedLog; lost: () => void };
+function savedRows(log: ArchivedLog): Journal {
+  return { run: log.run.key, events: log.events.filter(shown), refusals: log.refusals };
+}
+async function earlier(history: History, place: string | null, number: string | null) {
+  const { run } = history.saved;
+  const result = await api.archive(run.key, place, number);
+  if (result.run.key !== run.key || result.context.meet_id !== run.meet_id || result.context.version !== run.version) {
+    throw new Problem("Körningen har ändrats.", 409);
+  }
+  return savedRows(result);
+}
+
 type Snapshot = { data: Journal | null; status: "loading" | "live" | "offline" | "sample" };
 
 /** Read the two streams together. Only the latest successful read is live. A stalled request
  * times out, and a late response from an old filter can never replace the new result. */
-function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], given?: LogRows) {
+function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], given?: LogRows, history?: History) {
   const [snapshot, setSnapshot] = useState<Snapshot>({ data: null, status: "loading" });
   useEffect(() => {
     if (given) return;
     let active = true;
+    if (history) {
+      const read = place || train ? earlier(history, place, train) : Promise.resolve(savedRows(history.saved));
+      void read.then(data => {
+        if (!active) return;
+        observe(data, !!(place || train));
+        setSnapshot({data, status:"live"});
+      }, () => { if (active) history.lost(); });
+      return () => { active = false; };
+    }
     let timer: number;
     let deadline: number;
     let previous: Journal | undefined;
@@ -84,17 +108,94 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
       window.clearTimeout(timer);
       window.clearTimeout(deadline);
     };
-  }, [place, train, given, observe]);
+  }, [place, train, given, observe, history]);
   if (!given) return snapshot;
   return { status: "sample", data: { events: given.kind === "events" ? given.events : [], refusals: given.kind === "refusals" ? given.refusals : [] } } satisfies Snapshot;
 }
 
 export function LoggPage(props: LoggProps) {
+  if (props.allowArchive) return <RunPicker {...props} />;
   if (!props.admin) return <LoginFirst navigate={props.navigate} />;
   return <Logg key={props.now?.meet_id ?? ""} {...props} />;
 }
 
-function Logg(props: LoggProps) {
+const runDate = new Intl.DateTimeFormat("sv-SE", {dateStyle:"short", timeStyle:"medium"});
+function RunPicker(props: LoggProps) {
+  const [choices, setChoices] = useState<ArchivedRun[] | null>(null);
+  const [key, setKey] = useState("");
+  const [history, setHistory] = useState<History | undefined>();
+  const [problem, setProblem] = useState("");
+  const onArchive = props.onArchive;
+  useLayoutEffect(() => {
+    onArchive?.(!!key || !!problem || !props.admin);
+    return () => onArchive?.(false);
+  }, [key, problem, props.admin, onArchive]);
+  const lost = useCallback(() => {
+    setHistory(undefined);
+    setKey("");
+    setChoices([]);
+    setProblem("Den sparade loggen är inte längre tillgänglig. Kontrollera anslutningen och din roll på träffen.");
+  }, []);
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    // Re-check the organizer's access without downloading an entire older run.
+    async function refresh() {
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error("timeout")), 10000);
+        });
+        const list = await Promise.race([api.archives(), timeout]);
+        if (!active) return;
+        if (key && !list.some(row => row.key === key)) return lost();
+        setChoices(list);
+      } catch {
+        if (active) lost();
+      } finally {
+        window.clearTimeout(timer);
+        if (active) timer = window.setTimeout(refresh, key ? 5000 : 30000);
+      }
+    }
+    void refresh();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [key, lost, props.now?.meet_id]);
+  useEffect(() => {
+    if (!key) return;
+    let active = true;
+    void api.archive(key).then(saved => {
+      if (!active) return;
+      if (saved.run.key !== key || saved.run.meet_id !== saved.context.meet_id ||
+          saved.run.version !== saved.context.version) return lost();
+      setHistory({saved, lost});
+    }, () => { if (active) lost(); });
+    return () => { active = false; };
+  }, [key, lost]);
+  return <>
+    {!!choices?.length && <div className="log-archive">
+      <label>Körning
+        <select value={key} onChange={(e) => {
+          setHistory(undefined); setProblem(""); setKey(e.target.value);
+        }}>
+          <option value="">{props.admin ? "Pågående träff" : "Välj en avslutad körning"}</option>
+          {choices.map(run => <option key={run.key} value={run.key}>
+            {run.name} · {runDate.format(new Date(run.started))} · v{run.version}
+          </option>)}
+        </select>
+      </label>
+      {history && <strong>{history.saved.run.name} · version {history.saved.run.version} · avslutad</strong>}
+    </div>}
+    {problem && <p role="alert">{problem} {props.admin &&
+      <button type="button" onClick={() => setProblem("")}>Visa pågående träff</button>}</p>}
+    {problem ? null : key ? history ? <Logg key={key} admin={false} now={history.saved.context} clients={[]}
+      navigate={props.navigate} archive={history} /> : <p role="status">Hämtar loggen …</p>
+      : props.admin ? <Logg key={props.now?.meet_id ?? ""} {...props} /> :
+        <p>{choices === null ? "Hämtar körningar …" : choices.length ?
+          "Välj en körning för att läsa loggen eller hämta en fil." :
+          "Du har inga avslutade körningar att visa. Loggen är tillgänglig för träffens arrangör och administratör."}</p>}
+  </>;
+}
+
+function Logg(props: LoggProps & {archive?: History}) {
   const { now, tellurian } = props;
   const [place, setPlace] = useState("");
   const [number, setNumber] = useState("");
@@ -144,14 +245,15 @@ function Logg(props: LoggProps) {
 }
 
 type ResultsProps = LoggProps & {
+  archive?: History;
   observe: (data: Journal | null, filtered: boolean) => void;
   station: string;
   place: string | null; train: string | null; search: string; group: Group;
   choose: (group: Group) => void; limit: number; more: () => void;
 };
 
-function LogResults({ now, pkg = null, clients, place, train, observe, station, search, group, choose, limit, more, onClock, rows }: ResultsProps) {
-  const { data, status } = useLog(place, train, observe, rows);
+function LogResults({ now, pkg = null, clients, place, train, observe, station, search, group, choose, limit, more, onClock, rows, archive }: ResultsProps) {
+  const { data, status } = useLog(place, train, observe, rows, archive);
   const { selected, counts } = selectEntries(data ? numbered(entries(data, now, clients, pkg), train) : [], search, group);
   const visible = selected.slice(0, limit);
   const filtered = !!(search.trim() || place || train || group !== "all");
@@ -173,7 +275,8 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
     setBusy(true);
     setProblem("");
     try {
-      const journal = await readLog(selection || format === "pdf" ? place : null, selection ? train : null);
+      const read = (p: string | null, n: string | null) => archive ? earlier(archive, p, n) : readLog(p, n);
+      const journal = await read(selection || format === "pdf" ? place : null, selection ? train : null);
       if (!active.current) return;
       if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Error("Träffen har bytts. Läs om loggen.");
       const all = entries(journal, now, clients, pkg);
@@ -183,13 +286,14 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
         const { stationPdf } = await import("./stationPdf");
         const pdf = await stationPdf(list, place, station, now?.name ?? "Träffen");
         if (!active.current) return;
-        const check = await readLog(place, null);
+        const check = await read(place, null);
         if (check.run !== data.run) throw new Error("Körningen har bytts. Läs om loggen.");
         if (active.current) save(logFile(now, "logg", "csv").replace(/\.csv$/, "-" + place + ".pdf"), "application/pdf", new Uint8Array(pdf));
       } else if (format !== "pdf") {
         download(format, list, !selection);
       }
     } catch (error) {
+      if (active.current && archive && error instanceof Problem) return archive.lost();
       if (active.current) setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
     } finally {
       if (active.current) setBusy(false);
@@ -198,7 +302,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
   return (
     <>
       <div className="log-status">
-        <span role="status" className={status}>{({ live: "Live", loading: "Hämtar …", offline: "Kontakt saknas", sample: "Exempel" })[status]}</span>
+        <span role="status" className={archive ? "archived" : status}>{({ live: archive ? "Arkiv" : "Live", loading: "Hämtar …", offline: "Kontakt saknas", sample: "Exempel" })[status]}</span>
         <a className="log-export" href="#log-export" onClick={(event) => { event.preventDefault(); document.getElementById("log-export")?.focus(); }}>Exportera</a>
       </div>
       {status === "offline" && <p role="alert">Loggen kunde inte uppdateras. {data && "Visar senast hämtade uppgifter. "}Försöker igen …</p>}
@@ -216,7 +320,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
               <thead><tr>{["Speltid", "Verklig", "Driftplats", "Tåg", "Slag", "Vad hände", "Vem"].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
               <tbody id="log">
                 {visible.map((row, i) => <EventRow key={row.event?.seq ?? "r-" + i} row={row}
-                  undo={live && canUndo(now, row.event) ? onClock : undefined} />)}
+                  undo={!archive && live && canUndo(now, row.event) ? onClock : undefined} />)}
                 {!visible.length && <tr><td className="tom" colSpan={7}>
                   {!data ? (status === "offline" ? "Loggen är inte tillgänglig." : "Hämtar loggen …") : filtered ? "Inga händelser matchar filtren." : "Inget har hänt här än."}
                 </td></tr>}
@@ -232,7 +336,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, station, 
           <p>Här ser du vad som hänt i träffen. Loggen läses in igen vid omstart.</p>
           <ul>
             <li>Speltiden följer träffens klocka. Verklig tid visas i din tidszon.</li>
-            <li>Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen.</li>
+            <li>{archive ? "Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte." : "Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen."}</li>
             <li>En obesvarad klarering får en påminnelse efter tre minuter i verklig tid.</li>
             <li>Avvisade kommandon visas med skälet. De ändrar inget i trafiken.</li>
           </ul>
