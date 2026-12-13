@@ -404,6 +404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/id/1/apps/driver-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDriverCard"];
+        put?: never;
+        post: operations["saveDriverCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/id/1/apps/tickets": {
         parameters: {
             query?: never;
@@ -1424,6 +1440,85 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * SavedDriver
+         * @description GET without a saved profile returns two nulls. A write compares the version.
+         */
+        "trainmeet.id-1.driver-profile": {
+            /**
+             * Version
+             * @default null
+             */
+            version: string | null;
+            /** @default null */
+            profile: components["schemas"]["trainmeet.id-1.driver-profile.DriverCard"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverCard
+         * @description No meet, train, position, state, login data or service belongs in this card.
+         */
+        "trainmeet.id-1.driver-profile.DriverCard": {
+            /** Name */
+            name: string;
+            level: components["schemas"]["trainmeet.id-1.driver-profile.DriverLevel"];
+            language: components["schemas"]["trainmeet.id-1.driver-profile.Language"];
+            /**
+             * Photo Base64
+             * @default null
+             */
+            photo_base64: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverLevel
+         * @description Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).
+         * @enum {string}
+         */
+        "trainmeet.id-1.driver-profile.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * Language
+         * @enum {string}
+         */
+        "trainmeet.id-1.driver-profile.Language": "sv" | "en" | "da" | "nb" | "de";
+        /** SaveDriver */
+        "trainmeet.id-1.save-driver": {
+            /** Version */
+            version: string | null;
+            profile: components["schemas"]["trainmeet.id-1.save-driver.DriverCard"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverCard
+         * @description No meet, train, position, state, login data or service belongs in this card.
+         */
+        "trainmeet.id-1.save-driver.DriverCard": {
+            /** Name */
+            name: string;
+            level: components["schemas"]["trainmeet.id-1.save-driver.DriverLevel"];
+            language: components["schemas"]["trainmeet.id-1.save-driver.Language"];
+            /**
+             * Photo Base64
+             * @default null
+             */
+            photo_base64: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverLevel
+         * @description Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).
+         * @enum {string}
+         */
+        "trainmeet.id-1.save-driver.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * Language
+         * @enum {string}
+         */
+        "trainmeet.id-1.save-driver.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
          * Ticket
          * @description Biljetten: signed by ID, checked by the Pi against ID's public keys, fetched before
@@ -2844,6 +2939,8 @@ export interface components {
             meets: components["schemas"]["trainmeet.id-1.account-export.Meet"][];
             /** Hubs */
             hubs?: components["schemas"]["trainmeet.id-1.account-export.HubExport"][];
+            /** @default null */
+            driver_profile: components["schemas"]["trainmeet.id-1.account-export.DriverCard"] | null;
             /**
              * @description Catalog's data, where Catalog runs beside ID.
              * @default null
@@ -2954,6 +3051,29 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * DriverCard
+         * @description No meet, train, position, state, login data or service belongs in this card.
+         */
+        "trainmeet.id-1.account-export.DriverCard": {
+            /** Name */
+            name: string;
+            level: components["schemas"]["trainmeet.id-1.account-export.DriverLevel"];
+            language: components["schemas"]["trainmeet.id-1.account-export.Language"];
+            /**
+             * Photo Base64
+             * @default null
+             */
+            photo_base64: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverLevel
+         * @description Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).
+         * @enum {string}
+         */
+        "trainmeet.id-1.account-export.DriverLevel": "easy" | "medium" | "experienced";
         /**
          * EvnParts
          * @description The EVN read from the number (CAT-57). Derived every time, never stored.
@@ -3114,6 +3234,11 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.id-1.account-export.InvitationState": "waiting" | "accepted" | "declined";
+        /**
+         * Language
+         * @enum {string}
+         */
+        "trainmeet.id-1.account-export.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
          * Lending
          * @description Who has the vehicle: the owner's own note (CAT-74, CAT-75).
@@ -5681,6 +5806,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.id-1.ticket-keys"];
+                };
+            };
+        };
+    };
+    readDriverCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.driver-profile"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    saveDriverCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.id-1.save-driver"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.driver-profile"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
                 };
             };
         };

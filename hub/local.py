@@ -865,8 +865,8 @@ class LocalLogin:
 
     def log_in_with_id(self, person: Person, id_token: str, access: IdAccess | None = None) -> str:
         """A session for someone ID vouched for. The hub keeps ID's token only to log out of ID
-        too, and the access token for the client hub only to ask TrainMeet CAD for the person
-        (CAD-11); both go with the session and are never shown."""
+        too, and the personal access token to ask CAD (CAD-11) or ID (LOK-16) on the
+        person's behalf. Both go with the session and are never shown."""
         with self._transaction() as db:
             token = self._new_session(db, PERSON, name=person.name)
             db.execute(

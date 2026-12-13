@@ -23,6 +23,7 @@ from contracts import (
     catalog,
     drift,
     driver,
+    driver_card,
     hub,
     meet,
     pi_remote,
@@ -207,6 +208,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.drift-1.driver-settings": drift.DriverSettings,
     "trainmeet.drift-1.service": drift.ServiceRef,
     "trainmeet.driver-1.join": driver.DriverJoin,
+    "trainmeet.driver-1.id-profile": driver.MyDriverCard,
+    "trainmeet.driver-1.keep-profile": driver.KeepDriverCard,
     "trainmeet.driver-1.session": driver.DriverSession,
     "trainmeet.driver-1.me": driver.DriverMe,
     "trainmeet.driver-1.profile": driver.DriverProfile,
@@ -406,6 +409,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.resource": id_api.Resource,
     "trainmeet.id-1.removed": id_api.Removed,
     "trainmeet.id-1.ticket-request": id_api.TicketRequest,
+    "trainmeet.id-1.driver-profile": driver_card.SavedDriver,
+    "trainmeet.id-1.save-driver": driver_card.SaveDriver,
     "trainmeet.id-1.ticket": id_api.Ticket,
     "trainmeet.id-1.ticket-keys": id_api.TicketKeys,
     "trainmeet.id-1.token-owner": tokens.TokenOwner,
@@ -850,6 +855,15 @@ def openapi() -> str:
     f = "trainmeet.driver-1."
     dr = "/api/drift/1/drivers"
     route("post", dr + "/join", "driverJoin", f + "session", f + "join")
+    route("get", dr + "/id-profile", "myDriverCard", f + "id-profile", bearer=True)
+    route(
+        "post",
+        dr + "/id-profile",
+        "keepDriverCard",
+        f + "id-profile",
+        f + "keep-profile",
+        driver_key=True,
+    )
     route("get", dr + "/me", "driverMe", f + "me", driver_key=True)
     route("post", dr + "/me", "driverProfile", f + "me", f + "profile", driver_key=True)
     route("post", dr + "/me/photo", "driverPhoto", f + "me", driver_key=True)
@@ -2032,6 +2046,23 @@ def id_openapi() -> str:
         app=True,
     )
     route("get", a + "/keys", "ticketKeys", "ticket-keys")
+    route(
+        "get",
+        a + "/apps/driver-profile",
+        "readDriverCard",
+        "driver-profile",
+        problems=(401, 403, 503),
+        app=True,
+    )
+    route(
+        "post",
+        a + "/apps/driver-profile",
+        "saveDriverCard",
+        "driver-profile",
+        "save-driver",
+        problems=(401, 403, 409, 422, 503),
+        app=True,
+    )
     route(
         "post",
         a + "/apps/tickets",

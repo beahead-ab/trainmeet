@@ -25,6 +25,7 @@ import jwt
 
 from contracts.catalog import CatalogExport
 from contracts.id import Account, AccountExport, HubExport, ProblemCode, RemovalPlan
+from id import driver_cards
 from id.roles import Asker, Refused, Roles
 from id.settings import Settings
 
@@ -167,6 +168,7 @@ class Accounts:
             meets=meets,
             catalog=catalog,
             hubs=hubs,
+            driver_profile=driver_cards.read(self.roles.db, asker.id).profile,
         )
 
     def remove(self, asker: Asker) -> bool:
