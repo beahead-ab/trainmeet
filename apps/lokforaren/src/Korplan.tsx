@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
 import { clockText, timeSeconds } from "./clock";
-import { axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, wholeMinutes, type Moment, type NextStop } from "./korplan";
+import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, wholeMinutes, type Moment, type NextStop } from "./korplan";
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
@@ -60,7 +60,7 @@ export function markIndex(moments: Moment[], position: TrainPosition | null | un
   if (!position) return null;
   const ofTrain = (moment: Moment) => moment.row.train === position.train;
   if (position.state === "on_the_way") {
-    const from = moments.findIndex((m) => ofTrain(m) && m.kind === "departure" && m.row.place === position.from_place);
+    const from = activeDeparture(moments, position);
     return from === -1 ? null : from + 1;
   }
   if (position.state === "done") {
@@ -71,8 +71,9 @@ export function markIndex(moments: Moment[], position: TrainPosition | null | un
   if (!here.length) return null;
   if (position.state === "planned") return here[0]! + 1;
   // Standing at a stop: between its arrival and departure, or after the place's one moment.
-  const last = here[here.length - 1]!;
-  return here.length > 1 && moments[last]!.kind === "departure" ? last : last + 1;
+  const departure = activeDeparture(moments, position);
+  if (departure < 0) return here[here.length - 1]! + 1;
+  return moments[departure - 1]?.row.call === moments[departure]!.row.call ? departure : departure + 1;
 }
 
 function TrainLine({ position, korplan, text }: { position: TrainPosition; korplan: Korplan; text: Text }) {
@@ -265,7 +266,12 @@ function Changed({ text, lok, moment, first, now }: { text: Text; lok: Lok; mome
 
 /** Tågklareringens besked for the next stop (LOK-21): for a departure its own, for an arrival
  * the one for the section into it; with the row it was asked from. */
-export function clearanceFor(moments: Moment[], next: NextStop): { said: NonNullable<KorplanRow["clearance"]>; from: KorplanRow } | null {
+export function clearanceFor(moments: Moment[], next: NextStop, position?: TrainPosition | null): { said: NonNullable<KorplanRow["clearance"]>; from: KorplanRow } | null {
+  // A halt inside the section has its own times but no clearance of its own.
+  if (position?.state === "on_the_way") {
+    const from = moments[activeDeparture(moments, position)]?.row;
+    return from?.clearance && from.clearance.to_place === position.to_place ? { said: from.clearance, from } : null;
+  }
   if (next.moment.kind === "departure") return next.moment.row.clearance ? { said: next.moment.row.clearance, from: next.moment.row } : null;
   const index = moments.indexOf(next.moment);
   for (let i = index - 1; i >= 0; i -= 1) {
@@ -280,16 +286,17 @@ export function clearanceFor(moments: Moment[], next: NextStop): { said: NonNull
  * the clearance's word, check-in, Framme where it may be said, and the four messages. */
 export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number }) {
   const text = TEXT[state.language];
-  const next = nextStop(moments, now);
-  const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
   const position = korplan.settings.reality ? korplan.position : null;
+  const next = nextStop(moments, now, position);
+  const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
   const delay = next && position?.train === next.moment.row.train ? (position.delay ?? 0) : 0;
   const framme = frammeRow(moments, now, position);
   const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !state.framme.includes(framme.call);
   const lastRow = rowsOf(korplan)[rowsOf(korplan).length - 1];
-  const finishing = !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
+  const inProgress = position?.state === "on_the_way" || position?.state === "at";
+  const finishing = !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
   const place = next?.moment.row ?? lastRow;
-  const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next) : null;
+  const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next, position) : null;
   const placeName = (id: string) => rowsOf(korplan).find((row) => row.place === id)?.place_name ?? id;
   const towards = next?.moment.kind === "departure" ? moments.slice(moments.indexOf(next.moment) + 1).find((m) => m.kind !== "pass")?.row.place_name : null;
   const minutes = next ? wholeMinutes(next.moment.t + delay * 60 - now) : 0;
@@ -303,11 +310,11 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
         <>
           <div className="lok-nasta-rad">
             <span className="lok-overrubrik">{next.moment.kind === "departure" ? text.departure : text.next}</span>
-            <span className={delay > 0 ? "lok-sen" : undefined}>{unknown ? text.unreadableTime : delay > 0 ? text.late(delay) : text.inMinutes(minutes)}</span>
+            <span className={delay > 0 ? "lok-sen" : undefined}>{unknown ? text.unreadableTime : delay > 0 && next.moment.kind === "departure" ? text.late(delay) : text.inMinutes(minutes)}</span>
           </div>
           <div className="lok-nasta-rad stor">
             <b>{next.moment.kind === "arrival" ? text.arrivalAt(next.moment.row.place_name) : next.moment.row.place_name}</b>
-            <b className="tm-mono">{unknown ? "–" : hhmm(next.moment.t + delay * 60)}</b>
+            <b className="tm-mono">{unknown ? "–" : hhmm(next.moment.t + (next.moment.kind === "arrival" ? delay * 60 : 0))}</b>
           </div>
           <div className="lok-chips">
             {next.moment.row.track && <span className={`lok-chip-liten${trackChanged ? " andrat" : ""}`}>{text.track(next.moment.row.track)}</span>}
@@ -317,7 +324,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
                 {text.passesWithout(pass.row.place_name)}
               </span>
             ))}
-            {delay > 0 && <span className="lok-chip-liten sen">{text.plusMinutes(delay)}</span>}
+            {delay > 0 && next.moment.kind === "arrival" && <span className="lok-chip-liten sen">{text.plusMinutes(delay)}</span>}
             {lok.marks.shows(next.moment.row, now) && <span className="lok-chip-liten andrat">{text.changed}</span>}
           </div>
           {clearance && (
