@@ -12,6 +12,7 @@ const MARGIN = 28;
 const CALLOUT = 46;
 const FIELD_W = 82;
 const FIELD_H = 22;
+const shorten = (name: string, limit: number) => name.length > limit ? name.slice(0, limit - 1).trimEnd() + "…" : name;
 
 /** The way a link is drawn: straight on a row, down in a column, an elbow between rows, or
  * back through the gap to the next band, like the end of a line of text. */
@@ -109,7 +110,8 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
         const asked = requested?.leg.clearance_id ? clearances.get(requested.leg.clearance_id) : undefined;
         const waited = reminderMinutes(asked?.reminders);
         const destination = requested ? name(requested.to) : "";
-        const message = requested ? `${requested.number} begärt mot ${destination}${waited ? ` · ≥${waited} min` : ""}` : "";
+        const message = requested ? `${requested.number} begärt mot ${destination}` : "";
+        const waitLabel = waited ? `≥${waited} min i verklig tid` : "";
         return (
           <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className={`strecka ${state ? SECTION_CLASS[state] : ""}`}>
             <polyline points={path} className={`spar ${section.tracks === "double" ? "dubbel" : "enkel"}`} />
@@ -170,11 +172,13 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
               );
             })}
             {requested && (
-              <g className="pratbubbla">
-                <rect x={mx - 110} y={my - FIELD_H - 64} width={220} height={30} rx={6} />
-                <text x={mx} y={my - FIELD_H - 44} textAnchor="middle" textLength={message.length > 27 ? 208 : undefined} lengthAdjust="spacingAndGlyphs">
-                  {message}
+              <g className="pratbubbla" transform={`translate(${mx},${my - FIELD_H - 36})`}>
+                <title>{waitLabel ? `${message} · ${waitLabel}` : message}</title>
+                <rect x={-110} y={waited ? -46 : -30} width={220} height={waited ? 46 : 30} rx={6} />
+                <text y={waited ? -27 : -10} textAnchor="middle" textLength={message.length > 24 ? 208 : undefined} lengthAdjust="spacingAndGlyphs">
+                  {shorten(message, 28)}
                 </text>
+                {waitLabel && <text y={-9} textAnchor="middle">{waitLabel}</text>}
               </g>
             )}
             <polyline points={path} className="spar-traff">
@@ -186,14 +190,18 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
       {[...drawn.boxes.values()].map((box) => {
         const [x, y] = shift([box.x, box.y]);
         const place = box.place;
+        const nameWidth = place.phone ? 94 : 152;
+        const shortName = shorten(place.name, place.phone ? 13 : 19);
         const yard = place.kind === "shadow_yard";
         const tracks = traffic.tracks.get(place.id);
         const sub = place.kind === "remote" && place.remote_from ? `styrs från ${name(place.remote_from)}` : (KIND_TEXT[place.kind] ?? "");
         return (
           <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`}>
             <rect x={x} y={y} width={box.w} height={box.h} rx={6} className="ruta" />
-            <text x={x + 12} y={y + 22} className="plats-namn">
-              {place.name}
+            {shortName !== place.name && <title>{place.name}</title>}
+            <text x={x + 12} y={y + 22} className="plats-namn" aria-label={place.name}
+              textLength={place.name.length > (place.phone ? 9 : 14) ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">
+              {shortName}
             </text>
             {place.phone && (
               <text x={x + box.w - 10} y={y + 22} className="plats-tel" textAnchor="end">

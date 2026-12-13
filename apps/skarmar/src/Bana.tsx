@@ -1,4 +1,4 @@
-import { Banoversikt, between, minutesOf, plural, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
+import { Banoversikt, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockText } from "./Klocka";
 
@@ -38,7 +38,6 @@ export function BanaView({ picture, pkg, fetchedAt, now }: { picture: ScreenPict
   const traffic: Traffic = trafficOf(hub, seen);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
-  const clock = minutesOf(seen.clock.time) ?? 0;
   const asked = new Map(seen.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const way = (leg: Leg) => `${name(leg.from_place)} → ${name(leg.to_place)}`;
   return (
@@ -66,8 +65,9 @@ export function BanaView({ picture, pkg, fetchedAt, now }: { picture: ScreenPict
           line={way}
           note={(leg) => {
             const clearance = leg.clearance_id ? asked.get(leg.clearance_id) : undefined;
-            const waited = clearance ? between(minutesOf(clearance.requested_at) ?? clock, clock) : null;
-            return clearance ? `begärt ${clearance.requested_at}${waited !== null && waited > 0 ? ` · väntat ${plural(waited, "min", "min")}` : ""}${clearance.reminders ? " · påmint" : ""}` : "begärt";
+            if (!clearance) return "begärt";
+            const waited = reminderMinutes(clearance.reminders);
+            return `begärt ${clearance.requested_at} (speltid)${waited ? ` · väntat minst ${waited} min i verklig tid` : ""}`;
           }}
         />
         <Group title="Slutar här" state="slutar" legs={traffic.ends} line={(leg) => `${name(leg.to_place)}${leg.track ? ` spår ${leg.track}` : ""}`} note={(leg) => `ankom ${leg.arrival ?? "–"}`} />
