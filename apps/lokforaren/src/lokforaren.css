@@ -699,6 +699,8 @@ section > .lok-lista {
 .lok-uppgifter li .lok-anmarkning {
   flex-basis: 100%;
 }
+.lok-uppgifter .lok-rangeringsmal { flex-basis: 100%; overflow-wrap: anywhere; }
+.lok-uppgifter .lok-anslutningar { flex-basis: 100%; color: var(--tm-mute); overflow-wrap: anywhere; }
 .lok-fordon h3,
 .lok-bangardar h3 {
   margin: 12px 0 0;
