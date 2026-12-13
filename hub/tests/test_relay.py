@@ -17,8 +17,10 @@ from fastapi.testclient import TestClient
 
 from contracts import station, sync
 from hub import station_api
+from hub.app import create_app
+from hub.build_info import BuildInfo
 from hub.tests.test_planering import DRIFT
-from hub.tests.test_synk import cloud, follower, pi_for, started  # noqa: F401
+from hub.tests.test_synk import cloud, follower, pi_for, started, wire  # noqa: F401
 from synk import relay as relay_module
 from synk.relay import NoAnswer, NotConnected, Relay
 
@@ -233,12 +235,18 @@ def leg_to(pi: TestClient) -> tuple[str, str, str, str]:
     raise AssertionError("no leg between two manned places")
 
 
-def test_the_phone_outside_the_meets_network_gives_klart_from_the_notice_through_the_relay(
+@pytest.mark.parametrize(
+    ("device", "yes", "restart"),
+    [("ios", True, False), ("watch", True, True), ("watch", False, False)],
+)
+def test_the_phone_or_watch_answers_the_notice_through_the_relay(
     cloud: TestClient,  # noqa: F811
     tmp_path: Path,
+    device: str,
+    yes: bool,
+    restart: bool,
 ) -> None:
-    """Hemmaprovet (#77, BOXIOS-18): the notice goes from the Pi through the cloud, and Ge klart
-    on it comes back to the Pi through the relay, with the notice's own context and revision."""
+    """Hemmaprovet (#77, #495, BOXIOS-18). The Pi alone decides, even on a change of route."""
     from hub.push import Pusher, Senders
 
     pi = started(pi_for(cloud, tmp_path), cloud)
@@ -294,23 +302,80 @@ def test_the_phone_outside_the_meets_network_gives_klart_from_the_notice_through
         )
         [shown] = cloud.get("/api/hub/push").json()["recent"]
         assert (shown["kind"], shown["device"]) == ("clearance.requested", "…" + "ef" * 3)
-        # Ge klart from the lock screen: the notice's context and revision, through the relay.
-        answer = {
-            "message_id": "ge-klart-hemma-1",
-            "client_id": far.client_id,
-            "place": phone_place,
-            "context": notice.context.model_dump(mode="json"),
-            "action": "clearance.response",
-            "payload": {"clearance_id": notice.clearance_id, "approved": True},
-        }
-        if notice.expected_revision is not None:
-            answer["expected_revision"] = notice.expected_revision.model_dump(mode="json")
+    assert notice.expected_revision == station.Revision(
+        scope=station.RevisionScope.CASE, key="c-hemma", value=1
+    )
+    answer: dict[str, Any] = {
+        "message_id": f"{device}-push-{notice.seq}-c-hemma",
+        "client_id": far.client_id,
+        "place": phone_place,
+        "context": notice.context.model_dump(mode="json"),
+        "action": "clearance.response",
+        "payload": {"clearance_id": notice.clearance_id, "approved": yes},
+        "expected_revision": notice.expected_revision.model_dump(mode="json"),
+    }
+    other = connect(pi, STATION, code, phone_place)
+    also_here = {"client_id": other.client_id, "places": [phone_place]}
+    assert pi.post(DRIFT + "/clients/approve", json=also_here).status_code == 200
+    other_key = pi.get(f"{STATION}/connect/{other.client_id}").json()["key"]
+    if restart:
+        # A fresh app, no new run, pairing or registration while the notice is open.
+        pi = TestClient(
+            create_app(
+                BuildInfo(version="0.1.0"),
+                preview_db=tmp_path / "pi" / "p.db",
+                sync_call=wire(cloud),
+            ),
+            cookies=pi.cookies,
+        )
+    with relaying(pi, cloud):
+        wrong = {**answer, "place": near_place, "message_id": "wrong-place"}
+        assert cloud.post(f"{base}/commands", json=wrong, headers=phone).status_code == 403
+        for field in ("version", "game_day", "epoch", "meet_id"):
+            context = dict(answer["context"])
+            context[field] = "annan" if field == "meet_id" else context[field] + 1
+            late = {**answer, "context": context, "message_id": f"old-notice-{field}"}
+            response = cloud.post(f"{base}/commands", json=late, headers=phone)
+            refused = station.Reply.model_validate(response.json())
+            assert refused.status == station.ReplyStatus.REJECTED
+            assert refused.reason == "stale_meet_context"
+            assert refused.snapshot.context == notice.context
+
         given = cloud.post(f"{base}/commands", json=answer, headers=phone)
         assert given.status_code == 200, given.text
         reply = station.Reply.model_validate(given.json())
         assert reply.status == station.ReplyStatus.ACCEPTED, reply.message
-    # On the Pi the request is answered: the TKL before sees klart.
-    [clearance] = [
+        # A lost response: the phone forwards the identical command over local Wi-Fi.
+        retry = pi.post(STATION + "/commands", json=answer, headers=phone)
+        again = station.Reply.model_validate(retry.json())
+        assert again.status == station.ReplyStatus.DUPLICATE and again.revision == reply.revision
+        # The paired device, then a different approved client at this place, answer the opposite.
+        for client_id, secret in [(far.client_id, key), (other.client_id, other_key)]:
+            opposite = {
+                **answer,
+                "message_id": "opposite-1",
+                "client_id": client_id,
+                "payload": {**answer["payload"], "approved": not yes},
+            }
+            second = pi.post(
+                STATION + "/commands", json=opposite, headers={"Authorization": f"Bearer {secret}"}
+            )
+            lost = station.Reply.model_validate(second.json())
+            assert lost.status == station.ReplyStatus.REJECTED
+            assert lost.snapshot.clearances == reply.snapshot.clearances
+        revoked = pi.post(DRIFT + "/clients/revoke", json={"client_id": far.client_id})
+        assert revoked.status_code == 200
+        for route, path in [(pi, STATION), (cloud, base)]:
+            assert route.post(path + "/commands", json=answer, headers=phone).status_code == 401
+            assert route.get(f"{path}/places/{phone_place}", headers=phone).status_code == 401
+    # A rejected request leaves Nu. The log still proves the single decision in both cases.
+    [decision] = [
+        e["data"]
+        for e in pi.get(DRIFT + "/log").json()
+        if e["kind"] == "clearance.answered" and e["data"]["clearance_id"] == "c-hemma"
+    ]
+    assert decision["approved"] is yes
+    active = [
         c for c in pi.get(DRIFT + "/now").json()["clearances"] if c["clearance_id"] == "c-hemma"
     ]
-    assert clearance["status"] == station.ClearanceStatus.APPROVED.value
+    assert [c["status"] for c in active] == (["approved"] if yes else [])
