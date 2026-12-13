@@ -77,6 +77,7 @@ class Reason(StrEnum):
     # Lokföraren (LOK-40, LOK-25): a service has one driver at a time
     UNKNOWN_SERVICE = "unknown_service"
     SERVICE_TAKEN = "service_taken"
+    SERVICE_DONE = "service_done"
     ONE_SERVICE = "one_service"
     NO_SERVICE = "no_service"
     UNKNOWN_DRIVER = "unknown_driver"
@@ -169,6 +170,7 @@ TEXT_SV: dict[Reason, str] = {
     Reason.ALREADY_LEADER: "Den här hubben leder redan träffen.",
     Reason.UNKNOWN_SERVICE: "Tjänsten finns inte i träffen i dag.",
     Reason.SERVICE_TAKEN: "Tjänsten är tagen.",
+    Reason.SERVICE_DONE: "Tjänsten är redan avslutad i dag.",
     Reason.ONE_SERVICE: "Du har redan en tjänst. Släpp den först.",
     Reason.NO_SERVICE: "Du har ingen tjänst.",
     Reason.UNKNOWN_DRIVER: "Föraren finns inte i träffen.",
@@ -225,6 +227,7 @@ TEXT_SV: dict[Reason, str] = {
 TEXT_EN: dict[Reason, str] = {
     Reason.UNKNOWN_SERVICE: "The service is not in today's meet.",
     Reason.SERVICE_TAKEN: "The service is taken.",
+    Reason.SERVICE_DONE: "The service has already ended for today.",
     Reason.ONE_SERVICE: "You already have a service. Release it first.",
     Reason.NO_SERVICE: "You have no service.",
     Reason.UNKNOWN_DRIVER: "The driver is not in the meet.",
