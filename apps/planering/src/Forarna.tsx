@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { planning, type Draft, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
+import { Originals } from "./Originals";
 
 // Förarna (PLAN-40, LOK-34, LF21): the duties per driver level, as the papers' fronts say it,
 // and the general instructions the duties refer to, as text or as a PDF. They are kept in the
@@ -269,7 +270,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
               <p className="tom">{text.none}</p>
             ) : (
               byLevel(pkg).map(([level, duties]) => (
-                <details key={level || "none"} className="niva" open={duties.length <= 12}>
+                <details key={level || "none"} className="forarniva" open={duties.length <= 12}>
                   <summary>
                     <b>{LEVELS.find(([key]) => key === level)?.[1][language] ?? level}</b> <span className="liten">{text.count(duties.length)}</span>
                   </summary>
@@ -284,6 +285,11 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
               ))
             )}
           </section>
+          {admin && draft && !!pkg.duties?.length && (
+            <Originals key={meet} meet={meet} revision={draft.revision ?? 0} language={language}
+              duties={pkg.duties.map(d => ({id:d.id, label:d.name + " · " + dutyFront(d, pkg), attached:!!d.original_sha256}))}
+              saving={saving} setSaving={setSaving} onDraft={onDraft} onFail={onFail} onTell={onTell} />
+          )}
           <PayerChoice key={JSON.stringify([meet, admin])} admin={admin} meet={meet} text={text} paperReading={paperReading} onTell={onTell} onFail={onFail} />
           <section id="forarna-instruktioner" className="kort" aria-labelledby="instruktioner-rubrik">
             <h2 id="instruktioner-rubrik">{text.instructions}</h2>

@@ -313,6 +313,12 @@ class Duty(Contract):
     id: Id
     name: Text
     legs: list[DutyLeg] = Field(default_factory=list)
+    original_sha256: str | None = Field(
+        default_factory=lambda: None,
+        exclude_if=lambda value: value is None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+    )
     level: DriverLevel | None = Field(
         default=None, description="Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32)."
     )

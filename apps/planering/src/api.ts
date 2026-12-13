@@ -44,7 +44,7 @@ export type ClockPackSeen = NonNullable<ClockCheck["packs"]>[number];
 export type ClockStamps = Schemas["trainmeet.planning-1.clock-stamps"];
 export type ClockStamp = NonNullable<ClockStamps["faces"]>[number];
 
-async function fileCall<T>(url: string, file: File, failed: string): Promise<T> {
+async function fileCall<T>(url: string, file: File | null, failed: string): Promise<T> {
   const response = await fetch(url, { method: "POST", body: file, credentials: "same-origin" }).catch(() => null);
   if (!response) throw new Problem("Kontakten med Hubben bröts. Försök igen.", 0);
   const answer: unknown = await response.json().catch(() => ({}));
@@ -57,8 +57,11 @@ async function fileCall<T>(url: string, file: File, failed: string): Promise<T> 
 
 const MEETS = "/api/planering/1/meets";
 const meet = (id: string) => `${MEETS}/${encodeURIComponent(id)}`;
+export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${encodeURIComponent(duty)}/original.pdf`;
 
 export const planning = {
+  original: (id: string, duty: string, revision: number, file: File | null) =>
+    fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas."),
   meets: () => call<MeetSummary[]>(MEETS),
   create: (fresh: NewMeet) => call<Draft>(MEETS, fresh),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
