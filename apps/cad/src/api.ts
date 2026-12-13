@@ -143,6 +143,12 @@ export const api = {
     call<Module>("GET", version ? `${API}/modules/${id}/versions/${version}` : `${API}/modules/${id}`),
   history: (id: string) => call<ModuleEvent[]>("GET", `${API}/modules/${id}/history`),
   create: (body: NewModule) => call<Module>("POST", `${API}/modules`, body),
+  importFile: (file: File, dxf?: { name: string; scale: Scale }) => {
+    const form = new FormData();
+    form.append("file", file);
+    const query = new URLSearchParams(dxf ? { kind: "dxf", ...dxf } : { kind: "trainmeet" });
+    return call<Module>("POST", `${API}/module-files?${query}`, form);
+  },
   save: (id: string, body: ModuleChange) => call<Module>("PUT", `${API}/modules/${id}`, body),
   approve: (id: string, version: number) => call<Module>("POST", `${API}/modules/${id}/approve`, { version }),
   visibility: (id: string, body: VisibilityChange) => call<Module>("PUT", `${API}/modules/${id}/visibility`, body),

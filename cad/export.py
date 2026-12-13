@@ -65,6 +65,7 @@ NAMES = {
     "moduldatabas.csv": "Moduldatabasen (CSV)",
     "mmm.csv": "MMM-måtten (CSV)",
     "modul.dxf": "DXF",
+    "tm-modul.json": "TrainMeet-modul",
 }
 
 
@@ -317,6 +318,14 @@ class File:
     attachment: bool
 
 
+def download_name(stem: str, name: str) -> str:
+    if name == "modul.dxf":
+        return f"{stem}.dxf"
+    if name == "tm-modul.json":
+        return f"{stem}.tm-modul.json"
+    return f"{stem}-{name}"
+
+
 class Exports:
     def __init__(self, modules: Modules, landscapes: Landscapes) -> None:
         self.modules = modules
@@ -365,7 +374,7 @@ class Exports:
             ExportFile(
                 kind=kind,
                 name=NAMES[name],
-                file=f"{stem}-{name}" if name != "modul.dxf" else f"{stem}.dxf",
+                file=download_name(stem, name),
                 url=f"{API}/modules/{chosen.id}/export/{chosen.version}/{name}",
                 media_type=media,
             )
@@ -403,6 +412,11 @@ class Exports:
         stem = file_stem(chosen)
         wanted = kind in (ExportKind.DXF, ExportKind.PRINT, ExportKind.DATABASE)
         shown = self.landscapes.shown(chosen) if wanted else None
+        if name == "tm-modul.json":
+            from cad.module_files import portable
+
+            data = portable(chosen).model_dump_json(indent=2).encode()
+            return File(data, media, download_name(stem, name), True)
         if name == "modul.dxf":
             data = module_dxf(chosen, shown if landscape else None, rails=rails)
             return File(data, media, f"{stem}.dxf", True)

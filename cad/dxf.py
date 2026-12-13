@@ -287,6 +287,8 @@ class Dxf:
         pair(1, "AC1009")
         pair(9, "$DWGCODEPAGE")
         pair(3, "ANSI_1252")
+        # R12 predates INSUNITS. A group 999 comment keeps the explicit unit on round trip.
+        pair(999, "TRAINMEET UNITS=MM")
         pair(9, "$INSBASE")
         for code in (10, 20, 30):
             pair(code, 0.0)
