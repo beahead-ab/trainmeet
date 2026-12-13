@@ -93,6 +93,10 @@ Ett ogiltigt fjärrområde skrivs inte. En fil som inte går att läsa startar i
 
 Kugghjulet → Uppdatering visar Ny version finns när det finns en nyare version i `pi-senaste`. Pi:n ser efter högst en gång i timmen, och bara när någon har Inställningar öppet. Tryck Uppdatera nu, eller Sök och installera. Det går inte medan en träff pågår. Pi:n hämtar den senaste versionen och startar om hubben. Svarar hubben inte inom en minut går Pi:n tillbaka till versionen före. De tre senaste versionerna sparas.
 
+### Bara ett ställverk
+
+Öppna **Inställningar → Uppdatering** i den lokala TKL du vill uppdatera. Stationen behöver vara frånkopplad även om träffklockan står stilla. Den egna programstarten kontrollerar utgåvan, startar om enbart denna TKL och kan gå tillbaka om den inte svarar. Övriga stationer och Hubben fortsätter som tidigare. Se [programuppdateringar i TKL](../../tkl/README.md#uppdatera-programmet-på-en-station) för installation och återgång.
+
 ## Glömd PIN-kod
 
 Det finns två sätt att sätta en ny PIN-kod:

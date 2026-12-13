@@ -21,6 +21,7 @@ try {
       "/api/tkl/1/state": { mode: "local", software: "TKL", set_up: true, unlocked: true, station: { name: station === "asen" ? "Åsen" : "Mellanå", station_id: station, level: 0 } },
       "/api/tkl/1/studio": { versions: [] },
       "/api/tkl/1/connection": { connected: false },
+      "/api/tkl/1/program": { installation: "manual", version: "0.1.0", build: null, latest: null, state: "idle", connected: false, message: null },
       "/api/tkl/1/hubs": [],
     };
     if (req.method() !== "GET" || !(path in values)) errors.push(req.method() + " " + path);

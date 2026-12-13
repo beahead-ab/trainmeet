@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/program": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tklProgram"];
+        put?: never;
+        post: operations["tklUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/setup": {
         parameters: {
             query?: never;
@@ -4596,6 +4612,44 @@ export interface components {
             tried: boolean;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * TklProgram
+         * @description TKL15. The local program, separate from a station's published outside.
+         */
+        "trainmeet.tkl-1.program": {
+            /**
+             * Installation
+             * @enum {string}
+             */
+            installation: "managed" | "manual" | "cloud";
+            /** Version */
+            version: string;
+            /** Build */
+            build: string | null;
+            /** Latest */
+            latest: string | null;
+            /** Connected */
+            connected: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "idle" | "requested" | "installing" | "testing" | "done" | "failed";
+            /** Message */
+            message: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklUpdate
+         * @description Install exactly the change shown, from exactly the running build.
+         */
+        "trainmeet.tkl-1.update": {
+            /** Build */
+            build: string;
+            /** Latest */
+            latest: string;
         };
         /**
          * TklSetUp
@@ -21721,6 +21775,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.state"];
+                };
+            };
+        };
+    };
+    tklProgram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.program"];
+                };
+            };
+        };
+    };
+    tklUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.update"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.program"];
                 };
             };
         };

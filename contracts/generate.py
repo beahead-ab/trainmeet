@@ -72,6 +72,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.station-1.track-display-change": station.TrackDisplayChange,
     "trainmeet.station-1.overview": station.Overview,
     "trainmeet.tkl-1.state": tkl.TklState,
+    "trainmeet.tkl-1.program": tkl.TklProgram,
+    "trainmeet.tkl-1.update": tkl.TklUpdate,
     "trainmeet.tkl-1.setup": tkl.TklSetUp,
     "trainmeet.tkl-1.unlock": tkl.TklUnlock,
     "trainmeet.tkl-1.pin-change": tkl.TklPinChange,
@@ -2347,6 +2349,8 @@ def tkl_openapi() -> str:
 
     a = "/api/tkl/1"
     route("get", a + "/state", "tklState", t + "state")
+    route("get", a + "/program", "tklProgram", t + "program")
+    route("post", a + "/program", "tklUpdate", t + "program", t + "update")
     route("post", a + "/setup", "tklSetUp", t + "state", t + "setup")
     route("post", a + "/unlock", "tklUnlock", t + "state", t + "unlock")
     route("post", a + "/lock", "tklLock", t + "state")
