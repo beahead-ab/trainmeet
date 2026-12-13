@@ -1,0 +1,135 @@
+"""An organizer of run A reads A while B runs. Same train and station ids on both."""
+
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi.testclient import TestClient
+
+from contracts import drift
+from drift.tests.test_reminders import request
+from hub.app import create_app
+from hub.build_info import BuildInfo
+from hub.running import Running
+from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
+from hub.tests.test_id_roles import AUTUMN, OTHER, SETTINGS, PretendIdApi
+
+BASE = "/api/drift/1"
+ARCHIVE = BASE + "/archives"
+
+
+def make_app(path: Path, identity: PretendIdApi) -> Any:
+    return create_app(
+        BuildInfo(version="0.1.0"),
+        preview_db=path / "hub.db",
+        id_settings=SETTINGS,
+        id_http=httpx.Client(transport=httpx.MockTransport(identity.handle)),
+    )
+
+
+def publish(running: Running, meet: str, station: str, number: str) -> None:
+    pkg = running.provbanan
+    identity = AUTUMN if meet == "a" else OTHER
+    copy = pkg.model_copy(
+        update={
+            "meet": pkg.meet.model_copy(
+                update={"id": meet, "id_meet": identity, "name": "Träff " + meet}
+            ),
+            "places": [
+                p.model_copy(update={"name": station}) if p.id == "nby" else p for p in pkg.places
+            ],
+            "trains": [
+                t.model_copy(update={"number": number}) if t.number == "101" else t
+                for t in pkg.trains
+            ],
+        }
+    )
+    running.versions.publish(meet, copy.model_dump_json().encode())
+
+
+def test_organizers_archive_survives_restart_without_mutating_the_clock(tmp_path: Path) -> None:
+    identity = PretendIdApi()
+    app = make_app(tmp_path, identity)
+    owner = TestClient(app, base_url=PUBLIC)
+    assert owner.post("/api/hub/setup", json={"name": "Test", "pin": PIN}).status_code == 201
+    running = app.state.running
+    publish(running, "a", "Äppelby", "41")
+    publish(running, "b", "Björkås", "116")
+    old, run = running.start("a", 1, None, 1)
+    old.clock(run, drift.ClockControl(action=drift.ClockAction.START))
+
+    old.drive(run, request)
+    assert owner.get(ARCHIVE).json() == []
+    event = old.log(run)[0]
+    state = old.state(run)
+    with old._transaction() as db:
+        old._refused(db, run, state, event.wall_time, "box", "nby", "a", None, "A nekad")
+    before = old.log(run)
+    running.start("b", 1, None, 1)
+    # The current file is B after restart. A is never opened for writing, even on first read.
+    restarted = make_app(tmp_path, identity)
+    client = TestClient(restarted, base_url=PUBLIC, follow_redirects=False)
+    assert client.get(ARCHIVE).status_code == 401
+    assert back(client, to_id(client, identity)).status_code == 303
+    identity.roles = {str(AUTUMN): ["organizer"]}
+    identity.asked.clear()
+    index = client.get(ARCHIVE)
+    assert identity.asked == ["/api/id/1/apps/meets"]
+    assert index.status_code == 200 and index.headers["cache-control"] == "no-store"
+    (summary,) = index.json()
+    assert summary["name"] == "Träff a" and summary["version"] == 1
+    key = summary["key"]
+    url = f"{ARCHIVE}/{key}"
+    result = client.get(url)
+    assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+    assert run not in result.text and "Björkås" not in result.text
+    data = drift.ArchivedLog.model_validate(result.json())
+    assert data.events == before
+    assert data.context.meet_id == "a" and data.context.version == 1
+    assert any(p.name == "Äppelby" for p in data.context.places)
+    assert any(leg.train_number == "41" for leg in data.context.legs)
+    assert [r.message for r in data.refusals] == ["A nekad"]
+    for end in ("nby", "asn"):
+        filtered = client.get(url, params={"place": end, "number": "41"}).json()
+        assert [e["kind"] for e in filtered["events"]] == ["clearance.requested"]
+        assert not filtered["refusals"]
+    assert client.get(url, params={"number": "116"}).json()["events"] == []
+    assert client.post(url, json={"action": "undo_jump"}).status_code == 405
+    assert client.get(BASE + "/log").status_code == 403
+    assert ("a", 1) not in restarted.state.running._stores
+    assert old.log(run) == before and restarted.state.running.meet == "b"
+
+    identity.roles = {str(OTHER): ["organizer"], str(AUTUMN): ["dispatcher"]}
+    assert client.get(ARCHIVE).json() == []
+    assert client.get(url).status_code == 404
+    identity.roles = {str(AUTUMN): ["organizer"]}
+    assert client.get(url).is_success
+    identity.roles = {}
+    assert client.get(url).status_code == 404
+    identity.club_admin = True
+    assert len(client.get(ARCHIVE).json()) == 1
+    assert client.get(url).is_success
+    with old._transaction() as db:
+        db.execute("DELETE FROM preview_run WHERE id=?", (run,))
+    assert client.get(url).status_code == 404
+    assert client.get(ARCHIVE).json() == []
+
+
+def test_new_run_of_same_plan_and_old_file_without_seconds(tmp_path: Path) -> None:
+    app = make_app(tmp_path, PretendIdApi())
+    owner = TestClient(app, base_url=PUBLIC)
+    assert owner.post("/api/hub/setup", json={"name": "Test", "pin": PIN}).is_success
+    running = app.state.running
+    store, run = running.start("provbanan", 1, None, 1)
+    saved = store.state(run)
+    with store._transaction() as db:
+        store._refused(db, run, saved, saved.history[-1].wall_time, "box", "nby", "x", None, "Nej")
+    running.start("provbanan", 1, None, 2)
+    with store._transaction() as db:
+        db.execute("ALTER TABLE drift_refusal DROP COLUMN model_second")
+    (choice,) = owner.get(ARCHIVE).json()
+    report = owner.get(ARCHIVE + "/" + choice["key"])
+    assert report.is_success and report.json()["context"]["game_day"] == 1
+    assert "model_second" not in report.json()["refusals"][0]
+    with store._reading() as db:
+        assert "model_second" not in {r[1] for r in db.execute("PRAGMA table_info(drift_refusal)")}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.drift-1.archived-run.schema.json",
+  "title": "trainmeet.drift-1.archived-run",
+  "additionalProperties": true,
+  "description": "A completed run on this hub (F27). Its key grants no access on its own.",
+  "properties": {
+    "key": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Key",
+      "type": "string"
+    },
+    "meet_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Meet Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "started": {
+      "format": "date-time",
+      "title": "Started",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "key",
+    "meet_id",
+    "name",
+    "started",
+    "version"
+  ],
+  "type": "object"
+}

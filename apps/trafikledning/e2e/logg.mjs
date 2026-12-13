@@ -219,6 +219,78 @@ try {
     console.log("Logg, två tomma svar på 2 byte, tappad kontakt, återanslutning, avvisat, filter, ny körning och indragen roll OK");
     await page.close();
   }
+  for (const width of [1440,390,320]) {
+    const page = await browser.newPage({viewport:{width,height:width===1440?1000:844}});
+    page.setDefaultTimeout(7500);
+    await page.clock.install({ time:new Date("2026-12-12T16:43:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
+    const old = {key:"a",meet_id:"old",name:"Höstträffen",version:3,started:"2026-12-11T12:15:00Z"};
+    const past = {run:old,context:{meet_id:"old",version:3,game_day:1,name:old.name,jump:{seq:29},
+      places:[{place:"mb",name:"Alvik"},{place:"vb",name:"Udden"}],
+      legs:[{train:"a",train_number:"73"}]},
+      events:events.slice(1).map((e,i)=>({...e,meet_id:"old",version:3,kind:i?"train.arrived":"clock.jump",
+        data:i?{leg_at_event:{...e.data.leg_at_event,train_number:"73",departure:"Udden",arrival:"Alvik"}}:{seconds:125}})),
+      refusals:[{...refusal,message:"Stopp i Alvik."}]};
+    let revoked=false, blocked=false;
+    const wrong=[],downloads=[];
+    page.on("download",f=>downloads.push(f.suggestedFilename()));
+    page.on("pageerror",e=>wrong.push(e.message));
+    await page.route("**/api/**",route=>{
+      const req=route.request(), url = new URL(req.url());
+      if(req.method()!=="GET" || !["/api/drift/1/archives","/api/drift/1/archives/a"].includes(url.pathname)){
+        wrong.push(req.method()+" "+url.pathname);
+        return route.abort();
+      }
+      if(url.pathname.endsWith("/archives")) return route.fulfill({json:revoked?[]:[old]});
+      if(blocked) return route.fulfill({status:404,json:{detail:"Behörighet saknas."}});
+      return route.fulfill({json:url.searchParams.has("number")?{...past,refusals:[]}:past});
+    });
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html?archive=1");
+    const choose = page.getByRole("combobox",{name:"Körning"});
+    await choose.selectOption("a");
+    await page.getByText("Visar 13 av 30").waitFor();
+    assert.equal(await page.getByRole("button",{name:"Ångra"}).count(),0);
+    assert.equal(await page.getByText("Live",{exact:true}).count(),0);
+    assert.doesNotMatch(await page.locator("body").innerText(),/Mellby|Östby|116|Grimslöv/);
+    assert.match(await page.locator("body").innerText(),/Höstträffen · version 3/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    if(process.env.PROV_BILDER)await page.screenshot({path:join(process.env.PROV_BILDER,"arkiv-"+width+".png")});
+    const download = async name=>{
+      const [d] = await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name,exact:true}).click()]);
+      return readFile(await d.path());
+    };
+    await page.getByText("CSV och JSON för hela träffen",{exact:true}).click();
+    assert.deepEqual(JSON.parse(await download("Hela träffen som JSON")), [past.refusals[0],...past.events.slice().reverse()]);
+    await page.getByRole("combobox",{name:"Driftplats"}).selectOption("mb");
+    await page.getByText("Visar 13 av 30").waitFor();
+    await page.getByRole("combobox",{name:"Tåg"}).selectOption("73");
+    await page.getByText("Visar 13 av 29").waitFor();
+    await page.getByRole("searchbox").fill("Udden");
+    await page.getByText("Visar 13 av 28").waitFor();
+    await page.getByText("Exportera urvalet",{exact:true}).click();
+    const csv=(await download("Exportera CSV")).toString();
+    assert.match(csv,/Alvik/);
+    assert.doesNotMatch(csv,/Grimslöv|Mellby|116|Stopp i Alvik/);
+    assert.equal(JSON.parse(await download("Exportera JSON")).length,28);
+    await page.getByText("PDF per driftplats",{exact:true}).click();
+    assert.match((await PDFDocument.load(await download("Hämta PDF"))).getTitle(),/Alvik/);
+    // Permission lost at download, before the next list refresh.
+    blocked=true;
+    await page.getByRole("button",{name:"Hämta PDF"}).click();
+    await page.getByRole("alert").waitFor();
+    assert.equal(downloads.length,4);
+    assert.equal(await page.locator("#log").count(),0);
+    blocked=false;
+    await choose.selectOption("a");
+    await page.getByText("Visar 13 av 30").waitFor();
+    revoked=true;
+    await page.clock.runFor(5010);
+    await page.getByRole("alert").waitFor();
+    assert.doesNotMatch(await page.locator("body").innerText(),/Alvik|Höstträffen|Udden/);
+    assert.deepEqual(wrong,[]);
+    await page.close();
+    console.log("Arkiv",width,"bara rätt körning, hela loggen, urval, PDF, återkallelse och borttagning OK");
+  }
   for (const width of [1920, 1366, 390]) {
     const page = await browser.newPage({ timezoneId:"Europe/Stockholm", viewport:{width, height:width === 1920 ? 1363 : 844} });
     page.setDefaultTimeout(6000);

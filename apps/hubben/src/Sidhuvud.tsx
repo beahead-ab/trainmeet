@@ -43,6 +43,8 @@ export type HeaderProps = {
   /** The tabs at the bottom on the phone, if the page has them. */
   bottom?: { label: string; items: NavItem[] };
   hubName: string;
+  /** While reading an earlier run the live clock and commands belong to a different meet. */
+  archive?: boolean;
   /** May run the traffic: Anslut, Väntar and Logga ut. */
   admin: boolean;
   /** The one with the hub's PIN (H18): Byt träff too. Someone let in with a one-time code runs
@@ -113,7 +115,7 @@ export function Sidhuvud(props: HeaderProps) {
           <ProductName name="HUB" label="TrainMeet Hub" />
         </a>
         <span className="tm-streck" aria-hidden="true" />
-        {owner ? (
+        {props.archive ? <span className="traffval">Loggarkiv</span> : owner ? (
           <div className="tm-meny-ankare">
             <button id="change-meet" type="button" className="traffval" aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
               <span className="osynlig">Byt träff: </span>
@@ -142,12 +144,12 @@ export function Sidhuvud(props: HeaderProps) {
         </nav>
         <span className="tm-fyll" />
         <div className="tm-hoger">
-          <span id="clock" className={"klocka" + (now?.clock.running ? " gar" : "")} title="Träffklockan">
+          {!props.archive && <span id="clock" className={"klocka" + (now?.clock.running ? " gar" : "")} title="Träffklockan">
             <span className="lampa" aria-hidden="true" />
             <b>{clockText(now, elapsedMs)}</b>
             {now && <span className="not">{clockNote(now)}</span>}
             <span className="osynlig">{now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad."}</span>
-          </span>
+          </span>}
           {lockOutput && (
             <button id="lock-output" type="button" className="hknapp" title="Pi:ns skärm visar sin vy igen, och tangentbordet och musen låses." onClick={lockOutput}>
               Lås skärmen
@@ -157,7 +159,7 @@ export function Sidhuvud(props: HeaderProps) {
           <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
             <Gear />
           </a>
-          {admin && (
+          {admin && !props.archive && (
             <>
               <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-controls="connect-panel" onClick={() => toggle("anslut")}>
                 Anslut
@@ -183,7 +185,7 @@ export function Sidhuvud(props: HeaderProps) {
           )}
         </div>
       </header>
-      {admin && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} joining={props.joining} at={props.joinedAt} />}
+      {admin && !props.archive && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} joining={props.joining} at={props.joinedAt} />}
       {bottom && <BottomNav items={bottom.items} label={bottom.label} navigate={navigate} />}
     </>
   );

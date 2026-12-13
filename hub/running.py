@@ -105,15 +105,23 @@ class Running:
         with self._lock:
             return self._store(self.meet, self.version)
 
-    def linked_stores(self, person: str) -> list[PreviewStore]:
-        """Drift files with this person's profiles, also after changing meet or restarting."""
+    def saved_files(self) -> list[tuple[Path, str, int]]:
+        """Only files created for a hub meet. Never the browser's own preview database."""
         files = [(self.data_dir / "traff.sqlite3", PROVBANAN, 1)]
         for path in (self.data_dir / "drift").glob("*-v*.sqlite3"):
             meet, _, version = path.stem.rpartition("-v")
             if _SAFE.fullmatch(meet) and version.isdigit() and meet != PROVBANAN:
                 files.append((path, meet, int(version)))
+        return [entry for entry in files if entry[0].is_file() and not entry[0].is_symlink()]
+
+    def selected_version(self) -> tuple[str, int]:
+        with self._lock:
+            return self.meet, self.version
+
+    def linked_stores(self, person: str) -> list[PreviewStore]:
+        """Drift files with this person's profiles, also after changing meet or restarting."""
         found = []
-        for path, meet, number in files:
+        for path, meet, number in self.saved_files():
             if path.is_file() and not path.is_symlink():
                 with reading(path) as db:
                     if not db.execute(

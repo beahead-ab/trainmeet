@@ -10,6 +10,8 @@ export type Leg = Schemas["trainmeet.drift-1.now.LegNow"];
 export type Clearance = Schemas["trainmeet.drift-1.now.Clearance"];
 export type Actor = Schemas["trainmeet.drift-1.event.Actor"];
 export type Refusal = Schemas["trainmeet.drift-1.refusal"];
+export type ArchivedRun = Schemas["trainmeet.drift-1.archived-run"];
+export type ArchivedLog = Schemas["trainmeet.drift-1.archived-log"];
 export type Automation = Schemas["trainmeet.drift-1.automation"];
 export type AutomationSettings = Schemas["trainmeet.drift-1.automation-settings"];
 export type AutomationPlace = Schemas["trainmeet.drift-1.automation.AutomationPlaceStatus"];
@@ -88,6 +90,13 @@ export const api = {
   },
   refusals: (headers?: (value: Headers) => void, cursor?: string) =>
     call<Refusal[]>(`${DRIFT}/refusals` + (cursor ? "?" + new URLSearchParams({cursor}) : ""), undefined, {}, headers),
+  archives: () => call<ArchivedRun[]>(`${DRIFT}/archives`),
+  archive: (key: string, place?: string | null, number?: string | null) => {
+    const query = new URLSearchParams();
+    if (place) query.set("place", place);
+    if (number) query.set("number", number);
+    return call<ArchivedLog>(`${DRIFT}/archives/${encodeURIComponent(key)}?${query}`);
+  },
   // Förare (TRAFIK-33, LOK-30): the drivers, hand out and take back, and the game's settings.
   drivers: () => call<DriverOverview>(`${DRIFT}/drivers/overview`),
   handOut: (driver: string, service: ServiceRef, expected_service: ServiceRef | null, expected_paper_status?: PaperService["status"] | null) =>
