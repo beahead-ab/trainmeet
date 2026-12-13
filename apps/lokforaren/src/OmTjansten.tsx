@@ -4,8 +4,8 @@ import type { Text } from "./text";
 
 // The rest of the service (LOK-28, LF15): the vehicles and the yards, from the package the
 // phone already reads for Topologi. A turn is the trains one set of vehicles runs. A yard is a
-// shadow yard, or a part of a station (PLAN-34). The package has no locomotive address, no
-// highest speed, and no list of which yard track serves which place.
+// shadow yard, a part of a station (PLAN-34), or any place with planned yard destinations
+// (LF27). The package has no locomotive address or highest speed.
 
 export type ServiceTrain = {
   id: string;
@@ -17,7 +17,7 @@ export type ServiceTrain = {
 
 export type Consist = { id: string; name: string; trains: ServiceTrain[] };
 
-export type YardKind = "shadow_yard" | "part";
+export type YardKind = "shadow_yard" | "part" | "planned";
 export type Yard = {
   id: string;
   name: string;
@@ -26,6 +26,7 @@ export type Yard = {
   station: string | null;
   tracks: string[];
   places: string[];
+  destinations: { track: string; names: string[] }[];
 };
 
 /** The trains the service runs: the duty's legs, the train itself, or the numbers it names. */
@@ -85,20 +86,29 @@ function neighbours(pkg: Package): Map<string, string[]> {
   return near;
 }
 
-/** Shadow yards, with the places their sections join, and a part of a station, with that
- * station. Track names are the plan's; which track serves which place is not in the package. */
+/** A connected place is not necessarily a destination of any track. Only the
+ * organiser's explicit assignments belong in the list of destinations. */
 export function yardsOf(pkg: Package): Yard[] {
   const byId = new Map(pkg.places.map((place) => [place.id, place]));
   const near = neighbours(pkg);
   const yards: Yard[] = [];
   for (const place of pkg.places) {
-    const tracks = (place.tracks ?? []).map((track) => track.name);
+    const destinations = (place.tracks ?? []).flatMap(track => {
+      const names = (track.destinations ?? []).flatMap(id => {
+        const found = byId.get(id);
+        return found && id !== place.id ? [found.name] : [];
+      });
+      return names.length ? [{ track: track.name, names }] : [];
+    });
+    const tracks = (place.tracks ?? []).filter(track => !track.destinations?.length).map(track => track.name);
     const parent = place.part_of ? byId.get(place.part_of) : undefined;
     if (parent && parent.id !== place.id) {
-      yards.push({ id: place.id, name: place.name, code: place.code, kind: "part", station: parent.name, tracks, places: [parent.name] });
+      yards.push({ id: place.id, name: place.name, code: place.code, kind: "part", station: parent.name, tracks, places: [parent.name], destinations });
     } else if (place.kind === "shadow_yard") {
       const joined = (near.get(place.id) ?? []).flatMap((id) => { const found = byId.get(id); return found ? [found.name] : []; });
-      yards.push({ id: place.id, name: place.name, code: place.code, kind: "shadow_yard", station: null, tracks, places: joined });
+      yards.push({ id: place.id, name: place.name, code: place.code, kind: "shadow_yard", station: null, tracks, places: joined, destinations });
+    } else if (destinations.length) {
+      yards.push({ id: place.id, name: place.name, code: place.code, kind: "planned", station: null, tracks: [], places: [], destinations });
     }
   }
   return yards;
@@ -163,9 +173,15 @@ export function Bangardar({ pkg, text }: { pkg: Package | null; text: Text }) {
           {yards.map((yard) => (
             <li key={yard.id}>
               <b>{yard.name}</b>
-              <span>{yard.kind === "part" ? text.partOfStation(yard.station ?? "") : text.shadowYard}</span>
+              {yard.kind === "part" && <span>{text.partOfStation(yard.station ?? "")}</span>}
+              {yard.kind === "shadow_yard" && <span>{text.shadowYard}</span>}
+              {yard.destinations.map(({track, names}) => (
+                <span key={track} className="lok-rangeringsmal">{text.trackDestinations(track, names.join(", "))}</span>
+              ))}
               {yard.tracks.length > 0 && <span>{text.yardTracks(yard.tracks.join(", "))}</span>}
-              {yard.kind === "shadow_yard" && yard.places.length > 0 && <span>{text.joinedTo} {yard.places.join(", ")}</span>}
+              {yard.kind === "shadow_yard" && yard.places.length > 0 && (
+                <span className="lok-anslutningar">{text.joinedTo} {yard.places.join(", ")}</span>
+              )}
             </li>
           ))}
         </ul>

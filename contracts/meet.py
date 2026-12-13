@@ -140,6 +140,12 @@ class Attachment(Contract):
 class PlanTrack(Contract):
     name: Text = Field(description="Spårets namn i planen, som tågbesöken använder.")
     sort_order: int = 0
+    # Keep the canonical JSON and checksum of published plans without destinations.
+    destinations: list[Id] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).",
+    )
 
 
 class DefaultTrack(Contract):
@@ -558,6 +564,12 @@ def _structural_problems(package: MeetPackage) -> list[str]:
         for dup in _duplicates([n.casefold() for n in names]):
             problems.append(f"Driftplatsen {place.id} har två spår som heter {dup}.")
         known = set(names)
+        for track in place.tracks:
+            goals = track.destinations
+            if len(set(goals)) != len(goals) or any(
+                goal == place.id or goal not in places for goal in goals
+            ):
+                problems.append(f"Spår {track.name} på {place.id} har ogiltiga rangeringsmål.")
         for default in place.default_tracks:
             if known and default.track not in known:
                 problems.append(f"Standardspåret {default.track} finns inte på {place.id}.")
