@@ -216,7 +216,7 @@ describe("sending the photos (CAT-147, CAT-149)", () => {
     const two = batch([draft(1), draft(2)], { already: [card(7)] });
     const asked = answers(json(one), json(two), json(batch([draft(1), draft(2)], { already: [card(7)] })));
     const done: number[] = [];
-    const sent = await sendPhotos({ id: BATCH, ai: true, consent: true }, [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")], (n) => done.push(n));
+    const sent = await sendPhotos({ id: BATCH, terms: "photo-1", ai: true, consent: true }, [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")], (n) => done.push(n));
     expect(sent).toMatchObject({ sent: 3, error: null, already: [card(7)] });
     expect(sent.batch?.cards).toHaveLength(2);
     expect(done).toEqual([1, 2, 3]);
@@ -225,13 +225,13 @@ describe("sending the photos (CAT-147, CAT-149)", () => {
       ["/api/catalog/1/batches", "POST"],
       ["/api/catalog/1/batches", "POST"],
     ]);
-    expect(asked.map((call) => sentAsk(call.init))).toEqual([0, 1, 2].map(() => ({ id: BATCH, ai: true, consent: true })));
+    expect(asked.map((call) => sentAsk(call.init))).toEqual([0, 1, 2].map(() => ({ id: BATCH, ai: true, consent: true, quote: expect.stringMatching(/^[a-f0-9]{64}$/) })));
     expect(asked.map((call) => (call.init.body as FormData).getAll("images").length)).toEqual([1, 1, 1]);
   });
 
   it("stops at the first no, so the rest can be sent again with the same id", async () => {
     answers(json(batch([draft(1)])), problem(415, "bad_picture"));
-    const sent = await sendPhotos({ id: BATCH, ai: false, consent: false }, [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")]);
+    const sent = await sendPhotos({ id: BATCH, terms: null, ai: false, consent: false }, [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")]);
     expect(sent.sent).toBe(1);
     expect(sent.error).toBeInstanceOf(ApiError);
     expect(sendProblem(t, sent.error)).toBe(t("problem_bad_picture"));
@@ -319,7 +319,7 @@ describe("the queue and the drafts (CAT-147, CAT-148, CAT-152)", () => {
   it("removes and reads again through the batch's own addresses", async () => {
     const asked = answers(json({ id: card(4) }), json(left(4, { status: "waiting", message: "" })));
     await api.removeCard(BATCH, card(4));
-    expect((await api.retryCard(BATCH, card(4))).status).toBe("waiting");
+    expect((await api.retryCard(BATCH, left(4), "photo-1")).status).toBe("waiting");
     expect(asked.map((call) => [call.init.method, call.url])).toEqual([
       ["DELETE", `/api/catalog/1/batches/${BATCH}/cards/${card(4)}`],
       ["POST", `/api/catalog/1/batches/${BATCH}/cards/${card(4)}/retry`],

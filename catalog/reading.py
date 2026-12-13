@@ -394,6 +394,8 @@ class IdMeter:
 
     def reserve(self, asked: TokenReserve) -> TokenReservation:
         answer = self.roles.call("POST", "tokens/reservations", body=asked.model_dump(mode="json"))
+        if answer.status_code == 409 and asked.ai_revision is not None:
+            raise new_consent()
         if answer.status_code not in (200, 201):
             raise _ids_no(answer.status_code)
         return _read(TokenReservation, answer)
@@ -404,6 +406,8 @@ class IdMeter:
         )
         if answer.status_code == 200:
             return _read(MeterAnswer, answer)
+        if answer.status_code == 409:
+            raise new_consent()
         LOGGER.warning("Mätaren svarade %s.", answer.status_code)
         if answer.status_code == 503:  # not connected here, or the month's budget is used
             raise Refused(
@@ -490,9 +494,50 @@ def _read[T: BaseModel](kind: type[T], answer: httpx.Response) -> T:
 # --- The readings -----------------------------------------------------------------------------
 
 
-def _basis(owner: UUID, ask: ReadingAsk, pictures: Sequence[bytes]) -> str:
+def new_consent() -> Refused:
+    return Refused(
+        409,
+        ProblemCode.CONSENT_REQUIRED,
+        "Kontrollera fotot, mottagaren och priset på nytt innan du godkänner avläsningen.",
+    )
+
+
+def _terms(person: UUID, payer: TokenOwner, balance: TokenBalance) -> str:
+    """A change of connection matters even if the model's display name is the same."""
+    if not balance.ai_revision or balance.owner != payer:
+        raise unavailable()
+    scope = [
+        CONSENT_VERSION,
+        str(person),
+        payer.kind.value,
+        str(payer.id),
+        balance.title,
+        balance.ai_revision,
+        balance.own_ai,
+        None if balance.own_ai else TRAINMEETS_AI,
+        0 if balance.own_ai else TOKENS_PER_PAGE,
+    ]
+    return "photo-" + hashlib.sha256(json.dumps(scope).encode()).hexdigest()[:32]
+
+
+def photo_quote(
+    terms: str,
+    action: str,
+    ident: UUID,
+    pictures: Sequence[bytes],
+    target: UUID | None = None,
+    version: int | None = None,
+) -> str:
+    """Same wire format as photoQuote in apps/catalog/src/api.ts. Names and EXIF are
+    never stored with the consent. Only the cleaned display picture is used for AI."""
+    parts = [terms, action, str(ident), str(target or ""), str(version or "")]
+    parts.extend(hashlib.sha256(photo).hexdigest() for photo in pictures)
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
+
+
+def _basis(owner: UUID, ask: ReadingAsk, pictures: Sequence[bytes], terms: str) -> str:
     """What was read: the fleet, the vehicle and its version, and the cleaned photos."""
-    digest = hashlib.sha256(f"{owner}|{ask.vehicle or ''}|{ask.version or ''}".encode())
+    digest = hashlib.sha256(f"{terms}|{owner}|{ask.vehicle or ''}|{ask.version or ''}".encode())
     for picture in pictures:
         digest.update(hashlib.sha256(picture).digest())
     return digest.hexdigest()
@@ -548,28 +593,53 @@ class Readings:
     # --- The consent (CAT-142) -----------------------------------------------------------------
 
     @staticmethod
-    def agree(conn: Connection[DictRow], person: UUID) -> None:
-        """Keep the person's yes as a privacy event, once per version of the text (CAT-142)."""
+    def agree(conn: Connection[DictRow], person: UUID, terms: str) -> None:
+        """Only the most recent consent is current, also after switching back."""
         conn.execute(
             "INSERT INTO privacy_event (person_id, kind, version) VALUES (%s, %s, %s) "
-            "ON CONFLICT DO NOTHING",
-            (person, CONSENT_KIND, CONSENT_VERSION),
+            "ON CONFLICT (person_id, kind, version) DO UPDATE SET at = clock_timestamp()",
+            (person, CONSENT_KIND, terms),
         )
 
-    def given(self, person: UUID) -> bool:
+    def given(self, person: UUID, terms: str) -> bool:
         with self.db.transaction() as conn:
             row = conn.execute(
-                "SELECT 1 FROM privacy_event WHERE person_id = %s AND kind = %s AND version = %s",
-                (person, CONSENT_KIND, CONSENT_VERSION),
+                "SELECT version FROM privacy_event WHERE person_id = %s AND kind = %s "
+                "ORDER BY at DESC LIMIT 1",
+                (person, CONSENT_KIND),
             ).fetchone()
-        return row is not None
+        return row is not None and row["version"] == terms
+
+    def approved(
+        self,
+        person: UUID,
+        owner: UUID,
+        club: bool,
+        action: str,
+        ident: UUID,
+        photos: Sequence[bytes],
+        consent: bool,
+        quote: str | None,
+        target: UUID | None = None,
+        version: int | None = None,
+    ) -> str:
+        if self.meter is None:
+            raise without_id()
+        payer = _payer(owner, club)
+        terms = _terms(person, payer, self.meter.balance(person, payer))
+        if quote != photo_quote(terms, action, ident, photos, target, version):
+            raise new_consent()
+        if not consent and not self.given(person, terms):
+            raise Refused(
+                422, ProblemCode.CONSENT_REQUIRED, "Säg först ja till att fotona skickas till AI:n."
+            )
+        return terms
 
     def consent(self, person: UUID, owner: UUID, *, club: bool) -> ReadingConsent:
         """What is sent and to whom, the price, and the balance that pays."""
-        given = self.given(person)
         unknown = ReadingConsent(
             available=False,
-            given=given,
+            given=False,
             version=CONSENT_VERSION,
             sent_to=TRAINMEETS_AI,
             text=_sent(TRAINMEETS_AI),
@@ -578,14 +648,16 @@ class Readings:
         if self.meter is None:
             return unknown.model_copy(update={"message": without_id().message})
         try:
-            balance = self.meter.balance(person, _payer(owner, club))
+            payer = _payer(owner, club)
+            balance = self.meter.balance(person, payer)
+            terms = _terms(person, payer, balance)
         except Refused as refused:
             return unknown.model_copy(update={"message": refused.message})
         sent_to = f"din egen AI ({balance.own_ai})" if balance.own_ai else TRAINMEETS_AI
         return ReadingConsent(
             available=True,
-            given=given,
-            version=CONSENT_VERSION,
+            given=self.given(person, terms),
+            version=terms,
             sent_to=sent_to,
             text=_sent(sent_to),
             own_ai=balance.own_ai,
@@ -605,19 +677,27 @@ class Readings:
             raise without_id()
         if not 1 <= len(photos) <= MAX_PICTURES:
             raise Refused(422, ProblemCode.BAD_PICTURE, "Välj 1–4 foton.")
-        if not ask.consent and not self.given(person):
-            raise Refused(
-                422,
-                ProblemCode.CONSENT_REQUIRED,
-                "Säg först ja till att fotot skickas till AI:n.",
-            )
+        terms = self.approved(
+            person,
+            owner,
+            club,
+            "read",
+            ask.id,
+            photos,
+            ask.consent,
+            ask.quote,
+            ask.vehicle,
+            ask.version,
+        )
         # Checked and made anew without metadata before anything is sent (CAT-124).
         pictures = [prepare(photo).display for photo in photos]
-        basis = _basis(owner, ask, pictures)
+        basis = _basis(owner, ask, pictures, terms)
         self._give_up_old(person)
-        stored = self._start(person, owner, ask, basis, len(pictures))
+        stored = self._start(person, owner, ask, basis, len(pictures), terms)
         found = (
-            stored if stored is not None else self._run(person, _payer(owner, club), ask, pictures)
+            stored
+            if stored is not None
+            else self._run(person, _payer(owner, club), ask, pictures, terms)
         )
         return self.with_prototype(found)
 
@@ -637,6 +717,7 @@ class Readings:
         owner: UUID,
         reading: UUID,
         picture: bytes,
+        terms: str,
         *,
         club: bool,
         claim: Claim,
@@ -655,11 +736,18 @@ class Readings:
         self._give_up_old(person)
         try:
             self._start(
-                person, owner, ask, _basis(owner, ask, [picture]), 1, batch=True, claim=claim
+                person,
+                owner,
+                ask,
+                _basis(owner, ask, [picture], terms),
+                1,
+                terms,
+                batch=True,
+                claim=claim,
             )
         except _Unclaimed:
             return None
-        return self._run(person, _payer(owner, club), ask, [picture], batch=True, done=done)
+        return self._run(person, _payer(owner, club), ask, [picture], terms, batch=True, done=done)
 
     def recover(self) -> int:
         """Every reading that never finished, as when the process stopped halfway: failed, and
@@ -724,6 +812,7 @@ class Readings:
         ask: ReadingAsk,
         basis: str,
         pictures: int,
+        terms: str,
         *,
         batch: bool = False,
         claim: Claim | None = None,
@@ -784,7 +873,7 @@ class Readings:
                     retry_after=wait,
                 )
             if ask.consent:
-                self.agree(conn, person)
+                self.agree(conn, person, terms)
             conn.execute(
                 "INSERT INTO reading (id, owner_id, person_id, kind, basis, pictures, vehicle_id, "
                 "vehicle_version, month, expires_at, batch) VALUES (%s, %s, %s, 'image', %s, %s, "
@@ -812,6 +901,7 @@ class Readings:
         payer: TokenOwner,
         ask: ReadingAsk,
         pictures: Sequence[bytes],
+        terms: str,
         *,
         batch: bool = False,
         done: Done | None = None,
@@ -822,6 +912,8 @@ class Readings:
         reservation: TokenReservation | None = None
         try:
             balance = meter.balance(person, payer)
+            if _terms(person, payer, balance) != terms:
+                raise new_consent()
             needed = 0 if balance.own_ai else TOKENS_PER_PAGE * len(pictures)
             if needed > balance.available:
                 raise no_tokens(needed, balance.available)
@@ -829,6 +921,7 @@ class Readings:
                 TokenReserve(
                     person=person,
                     owner=payer,
+                    ai_revision=balance.ai_revision,
                     amount=needed,
                     key=f"catalog-avlasning-{ask.id}",
                     what=_what(len(pictures), batch),
@@ -837,6 +930,12 @@ class Readings:
             if reservation.state is not TokenReservationState.HELD:
                 LOGGER.warning("Avläsningens reservation var redan %s.", reservation.state.value)
                 raise _failed()
+            if (
+                reservation.ai_revision != balance.ai_revision
+                or reservation.owner != payer
+                or reservation.amount != needed
+            ):
+                raise new_consent()
             self._note(ask.id, reservation.id)
             answer = meter.read(
                 MeterRead(
