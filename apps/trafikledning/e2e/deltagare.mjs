@@ -36,10 +36,13 @@ try {
       }
       if (path === "/api/drift/1/package") {
         const meet = current;
-        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Mellby"] : [firstPlace, "Nystad", "Furö"];
+        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Torp", "Mellby"] : [firstPlace, "Smalspårsjärnvägens Västra", "Furö", "Sjövik"];
         if (missing) return route.fulfill({ status: 503, json: { detail: "Offline" } });
         if (delay) await delay.promise;
-        return route.fulfill({ json: { ...plan, meet: { ...plan.meet, id: meet }, places: plan.places.map((p, i) => ({ ...p, name: names[i] ?? p.name })) } });
+        const places = plan.places.filter(p => meet !== "grimslov" || p.id !== "sjv").map((p, i) => ({ ...p, name: names[i] ?? p.name }));
+        const sections = plan.sections.filter(s => meet !== "grimslov" || s.place_b !== "sjv");
+        const trains = meet === "grimslov" ? [] : plan.trains;
+        return route.fulfill({ json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
       }
       if (path.endsWith(".svg")) return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><text x="30" y="90">PROV</text></svg>' });
       errors.push(path);
@@ -58,6 +61,31 @@ try {
     await shot("deltagare");
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
+    const pan = page.locator(".bana-svep");
+    const left = page.locator(".bana-vanster button");
+    const right = page.locator(".bana-hoger button");
+    if (width <= 390) {
+      assert.equal(await right.count(), 1, "Namnet på grannen till höger saknas.");
+      assert.equal(await left.count(), 0);
+      assert.match(await right.innerText(), /Fy Syd/);
+      await right.press("Enter");
+      await left.waitFor();
+      assert.ok(await pan.evaluate(el => document.activeElement === el));
+      assert.match(await left.innerText(), /Östby/);
+      assert.match(await right.innerText(), /Mellby/);
+      await shot("mitt");
+      await right.click();
+      await right.waitFor({ state: "detached" });
+      assert.match(await left.innerText(), /Fy Syd/);
+      await pan.evaluate(el => el.scrollLeft = 0);
+      await left.waitFor({ state: "detached" });
+      await page.setViewportSize({ width: 1040, height: 844 });
+      await right.waitFor({ state: "detached" });
+      assert.equal(await left.count(), 0);
+      assert.equal(await page.locator(".bana-tips").isVisible(), false);
+      await page.setViewportSize({ width, height: 844 });
+      await right.waitFor();
+    }
     await share.focus();
     await page.keyboard.press("Enter");
     await sheet.waitFor();
@@ -149,6 +177,18 @@ try {
     assert.doesNotMatch(await text(), /Slättby|Östby/);
     assert.match(await page.locator(".deltagare-bana").innerText(), /Gårdsjö/);
     assert.match(await text(), /You see the traffic/);
+    assert.match(await text(), /1 train at a station/);
+    assert.match(await text(), /0 trains on the line/);
+    assert.match(await page.locator(".banoversikt").getAttribute("aria-label"), /stations and 3 sections/);
+    assert.match(await page.locator(".plats-sort").first().textContent(), /staffed/);
+    if (width <= 390) {
+      await right.waitFor();
+      assert.match(await right.innerText(), /To the right/);
+      assert.match(await right.innerText(), /Smalspårsjärnvägens Västra/);
+      assert.equal(await left.count(), 0);
+      assert.ok(await right.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    assert.ok(await fits());
     await shot("internet");
     missing = true;
     await page.evaluate(() => window.visa("var", false, "sv", 3));

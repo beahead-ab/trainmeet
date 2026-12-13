@@ -101,6 +101,29 @@ describe("Swedish and English first (DELT-14)", () => {
     expect(html).toContain("Running · ×4 · Saturday · day 2");
     expect(html).toContain("You see the traffic.");
     expect(html).toContain("leaves Norrby for Åsen");
+    expect(html).toContain("4 stations and 3 sections");
+    expect(html).toContain("staffed");
+    expect(html).toContain("Section Norrby–Åsen");
+    expect(html).not.toMatch(/bemannad|begärd|driftplatser och/);
+  });
+
+  it("translates the labels and the minimum wait while retaining the places and train number", () => {
+    const changed = {
+      ...pkg,
+      places: pkg.places.map(p => p.id === "mla" ? { ...p, kind: "remote", remote_from: "asn" } : p.id === "sjv" ? { ...p, kind: "shadow_yard" } : p),
+    } as Package;
+    const waiting = {
+      ...now,
+      legs: [{ ...now.legs[0], state: "requested", clearance_id: "c1", section: "s-nby-asn" }],
+      clearances: [{ clearance_id: "c1", reminders: 1, requested_at: "05:48" }],
+    } as Now;
+    const draw = (language: "sv" | "en") => renderToStaticMarkup(
+      <DeltagarePage now={waiting} elapsedMs={0} message="" language={language} initial={{ participant: outside, pkg: changed }} onLogIn={() => undefined} />
+    );
+    const en = draw("en");
+    for (const word of ["on request", "101 to Åsen · pending", "≥3 min real time", "controlled from Åsen", "fiddle yard", "0 trains"]) expect(en).toContain(word);
+    const sv = draw("sv");
+    for (const word of ["begärd", "101 begärt mot Åsen", "≥3 min i verklig tid", "styrs från Åsen", "skuggbangård", "0 tåg"]) expect(sv).toContain(word);
   });
 });
 
