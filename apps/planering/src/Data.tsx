@@ -45,7 +45,11 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: "place" | "station" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
+export type Edit = { kind: "place" | "station" | "destinations" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
+
+// Place ids cannot contain slashes or commas. Track names are free text.
+const trackKey = (place: string, track: string) => place + "/" + track;
+const goalsOf = (value: string | null) => value ? value.split(",") : [];
 
 type AnyChange = Changes["changes"][number];
 type Days = Extract<AnyChange, { days: unknown }>["days"];
@@ -110,6 +114,10 @@ export function changesOf(pending: Edit[]): AnyChange[] {
         return { place: change.id, phone: change.after };
       case "station":
         return { place: change.id, station: change.after };
+      case "destinations": {
+        const split = change.id.indexOf("/");
+        return { place: change.id.slice(0, split), track: change.id.slice(split + 1), destinations: goalsOf(change.after) };
+      }
       case "tracks":
         return { section: change.id, tracks: change.after as "single" | "double" };
       case "section":
@@ -136,13 +144,18 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
   const trains = new Set(pkg?.trains?.map((t) => t.id));
   const calls = new Set(pkg?.trains?.flatMap((t) => t.calls.map((c) => c.id)));
   const targets = {
+    destinations: new Set(pkg?.places.flatMap(p => (p.tracks ?? []).map(t => trackKey(p.id, t.name)))),
     place: places, station: places, tracks: sections, section: sections,
     arrival: calls, departure: calls, track: calls, number: trains, note: trains, days: trains,
   };
-  return (edits) => edits.map((edit) => targets[edit.kind].has(edit.id) ? edit : { ...edit, missing: true });
+  return (edits) => edits.map(edit => {
+    const lostGoal = edit.kind === "destinations" && goalsOf(edit.after).some(id => !places.has(id));
+    return !lostGoal && targets[edit.kind].has(edit.id) ? edit : { ...edit, missing: true };
+  });
 }
 
 const editLabels: Record<Edit["kind"], string> = {
+  destinations: "Rangeringsmål",
   place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
   arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
 };
@@ -177,6 +190,28 @@ function makeBlocks(context: Context): AnyBlock[] {
     })),
   }));
   const placeName = (id: string) => places.find((place) => place.id === id)?.name ?? id;
+  type TrackRow = { place: Place; track: NonNullable<Place["tracks"]>[number] };
+  const destinations = ({place, track}: TrackRow) =>
+    goalsOf(value("destinations", trackKey(place.id, track.name), (track.destinations ?? []).join(",")));
+  const goalNames = (row: TrackRow) => destinations(row).map(placeName).join(", ") || "–";
+  const goalPicker = (row: TrackRow) => {
+    if (!admin || places.length < 2) return goalNames(row);
+    const goals = destinations(row);
+    return (
+      <div className="rangeringsmal" role="group" aria-label="Rangeringsmål">
+        <span className="liten">{goals.length} av {places.length - 1} valda</span>
+        {places.filter(p => p.id !== row.place.id).map(p => (
+          <label key={p.id}>
+            <input type="checkbox" checked={goals.includes(p.id)} onChange={event => {
+              const next = event.target.checked ? [...goals, p.id] : goals.filter(id => id !== p.id);
+              edit({kind:"destinations", id:trackKey(row.place.id, row.track.name), before:goals.join(","), after:next.join(",")});
+            }} />
+            <span>{p.name}</span>
+          </label>
+        ))}
+      </div>
+    );
+  };
   const trainLabel = (id: string) => {
     const train = trains.find((item) => item.id === id);
     return train ? trainName(train) : id;
@@ -480,7 +515,7 @@ function makeBlocks(context: Context): AnyBlock[] {
         ["Instruktioner", Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
       ],
     }),
-    block<{ place: Place; track: NonNullable<Place["tracks"]>[number] }>({
+    block<TrackRow>({
       key: "tracks",
       label: "Spår",
       chosen: "Valt spår",
@@ -493,11 +528,13 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Driftplats", text: (row) => row.place.name },
         { name: "Spår", text: (row) => row.track.name, cell: (row) => <b>{row.track.name}</b> },
         { name: "Ordning", cls: "tal", text: (row) => String((row.track.sort_order ?? 0) + 1) },
+        { name: "Rangeringsmål", text: goalNames },
       ],
       title: (row) => `${row.place.name} · spår ${row.track.name}`,
       detail: (row) => [
         ["Driftplats", row.place.name],
         ["Spår", row.track.name],
+        ["Rangeringsmål", goalPicker(row)],
       ],
     }),
     block<Section>({

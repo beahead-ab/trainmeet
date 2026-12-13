@@ -1289,6 +1289,9 @@
                 "$ref": "#/$defs/StationChange"
               },
               {
+                "$ref": "#/$defs/YardChange"
+              },
+              {
                 "$ref": "#/$defs/InstructionsChange"
               },
               {
@@ -2863,6 +2866,15 @@
           "default": 0,
           "title": "Sort Order",
           "type": "integer"
+        },
+        "destinations": {
+          "description": "Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Destinations",
+          "type": "array"
         }
       },
       "required": [
@@ -4245,6 +4257,38 @@
       ],
       "title": "Weekday",
       "type": "string"
+    },
+    "YardChange": {
+      "additionalProperties": true,
+      "description": "Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "destinations": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Destinations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "place",
+        "track",
+        "destinations"
+      ],
+      "title": "YardChange",
+      "type": "object"
     }
   },
   "additionalProperties": true,
