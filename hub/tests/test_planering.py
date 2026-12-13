@@ -562,11 +562,27 @@ def test_the_exports_of_the_draft_and_of_a_version(planned: TestClient) -> None:
     assert timetable.content.count(b"\r\n") == 1 + 1366
     duties = anonymous.get(path + "/koruppdrag")
     assert duties.content.decode("utf-8-sig").startswith("Köruppdrag;Del;Tåg")
+    papers = anonymous.get(path + "/koruppdrag-pdf")
+    assert papers.status_code == 200
+    assert papers.headers["content-type"] == "application/zip"
+    assert "utkast-koruppdrag.zip" in papers.headers["content-disposition"]
+    assert papers.headers["cache-control"] == "no-store"
+    with zipfile.ZipFile(io.BytesIO(papers.content)) as archive:
+        assert len(set(archive.namelist())) == 141
+        assert all(name.endswith(".pdf") for name in archive.namelist())
+        assert all(archive.read(name).startswith(b"%PDF-") for name in archive.namelist())
     assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
     version = anonymous.get(path + "/paket", params={"version": 1})
     assert "v1-paket.json" in version.headers["content-disposition"]
     assert MeetPackage.model_validate_json(version.content).meet.id == MEET
     assert anonymous.get(path + "/paket", params={"version": 9}).status_code == 404
+    assert anonymous.get(path + "/koruppdrag-pdf", params={"version": 9}).status_code == 404
+    published = anonymous.get(path + "/koruppdrag-pdf", params={"version": 1})
+    assert published.status_code == 200
+    assert "v1-koruppdrag.zip" in published.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(published.content)) as archive:
+        assert len(set(archive.namelist())) == 141
+        assert b"Version 1" in archive.read(archive.namelist()[0])
     assert anonymous.get(path + "/underlag").status_code == 401
     sources = planned.get(path + "/underlag")
     assert sources.headers["content-type"] == "application/zip"
@@ -589,6 +605,8 @@ def test_station_lists_alone_build_the_draft(hub: TestClient) -> None:
     applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
     draft = planning.Draft.model_validate(applied.json())
     assert draft.package is not None and len(draft.package.trains) > 50
+    no_duties = hub.get(f"{API}/meets/{MEET}/export/koruppdrag-pdf")
+    assert no_duties.status_code == 409 and "inga köruppdrag" in no_duties.json()["detail"]
     assert {p.code for p in draft.package.places} >= {"Mkd", "Lek", "Gdö"}
     facts = {f.ref: f for f in draft.facts}
     section = draft.package.sections[0]
