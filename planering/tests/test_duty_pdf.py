@@ -31,6 +31,22 @@ def test_two_legs_keep_the_printed_order_and_numbers() -> None:
     assert "Mån" in first and first.count("Åsen") == 2
 
 
+def test_vehicles_on_each_leg_stay_with_their_own_train() -> None:
+    plan = package()
+    legs = plan.duties[0].legs
+    legs[0] = legs[0].model_copy(
+        update={"locomotive": "Rc 1", "dcc_address": "0042", "consist": "Två B7"}
+    )
+    legs[1] = legs[1].model_copy(update={"locomotive": "Du 2", "dcc_address": "78"})
+    first, *others = _papers(duties_zip(plan, "Version 2"))
+    out, back = first.split("Tåg 104")
+    assert "Tåg 101" in out and "Dragfordon Rc 1" in out
+    assert "DCC-adress 0042" in out and "Vagnsätt Två B7" in out
+    assert "Dragfordon Du 2" in back and "DCC-adress 78" in back
+    assert "Vagnsätt" not in back and "0042" not in back and "Du 2" not in out
+    assert all("DCC-adress" not in other for other in others)
+
+
 def test_only_the_assigned_calls_with_a_pass_a_note_and_midnight() -> None:
     plan = package()
     train = next(t for t in plan.trains if t.id == "t101")

@@ -52,6 +52,7 @@ from contracts.planning import (
     ConfirmChange,
     DoubleTrackAnswer,
     Draft,
+    DutyVehicleChange,
     Fact,
     ImportPreview,
     ImportReport,
@@ -959,6 +960,10 @@ def _target(change: Change) -> tuple[str, Id]:
         return "place", change.place
     if isinstance(change, YardChange):
         return "destinations", json.dumps([change.place, change.track])
+    if isinstance(change, DutyVehicleChange):
+        return f"duty.{change.vehicle_field}", "/".join(
+            (change.duty, change.train, change.from_call, change.to_call)
+        )
     if isinstance(change, SectionTracksChange):
         return "tracks", change.section
     if isinstance(change, CallChange):
@@ -983,6 +988,16 @@ def _instructions_target(change: InstructionsChange) -> str:
     return "pdf" if change.instructions == "pdf" else f"text:{change.language.value}"
 
 
+def _duty_parts(package: MeetPackage) -> dict[str, int]:
+    """Only unambiguous legs. Stable IDs cannot contain / and order may change on import."""
+    parts: dict[str, int] = {}
+    for duty in package.duties:
+        for i, leg in enumerate(duty.legs):
+            key = "/".join((duty.id, leg.train, leg.from_call, leg.to_call))
+            parts[key] = -1 if key in parts else i
+    return {key: i for key, i in parts.items() if i >= 0}
+
+
 def _things(package: MeetPackage) -> dict[str, set[Id]]:
     """What each kind of change may point at in the draft."""
     places = {p.id for p in package.places}
@@ -997,6 +1012,8 @@ def _things(package: MeetPackage) -> dict[str, set[Id]]:
     }
     kinds.update({f"call.{field}": calls for field in ("arrival", "departure", "track")})
     kinds.update({f"train.{field}": trains for field in ("number", "note", "days")})
+    legs = set(_duty_parts(package))
+    kinds.update({f"duty.{field}": legs for field in ("locomotive", "dcc_address", "consist")})
     kinds["instructions"] = {"pdf", *(f"text:{language.value}" for language in Language)}
     return kinds
 
@@ -1168,6 +1185,8 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         }
     )
     answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
+    # Once the leg is gone, never reattach its address to a later reuse of those IDs.
+    parts = _duty_parts(result.package)
     fresh = Draft(
         meet=meet,
         revision=draft.revision,
@@ -1177,7 +1196,11 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         sources=[s for s in draft.sources if s.kind != source.kind] + [source],
         questions=result.questions,
         report=result.report,
-        changes=draft.changes,
+        changes=[
+            c
+            for c in draft.changes
+            if not isinstance(c, DutyVehicleChange) or _target(c)[1] in parts
+        ],
         taken=draft.taken,
         double_track_declined=draft.double_track_declined,
         let_stand=draft.let_stand,
@@ -1233,6 +1256,8 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
     }
     sections: dict[Id, Section] = {s.id: s for s in package.sections}
     trains: dict[Id, Train] = {t.id: t for t in package.trains}
+    duties = {duty.id: duty for duty in package.duties}
+    parts = _duty_parts(package)
     owner = {c.id: t.id for t in package.trains for c in t.calls}
     coupled: dict[Id, Id | None] = {
         change.place: change.station
@@ -1297,6 +1322,15 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         elif isinstance(change, PlaceChange) and change.place in places:
             places[change.place] = places[change.place].model_copy(update={"phone": change.phone})
             ref = f"place:{change.place}.phone"
+        elif isinstance(change, DutyVehicleChange):
+            index = parts.get(_target(change)[1])
+            if index is None:
+                continue
+            duty = duties[change.duty]
+            legs = list(duty.legs)
+            legs[index] = legs[index].model_copy(update={change.vehicle_field: change.value})
+            duties[duty.id] = duty.model_copy(update={"legs": legs})
+            ref = f"duty:{duty.id}.leg{index + 1}.{change.vehicle_field}"
         elif isinstance(change, YardChange) and change.place in places:
             place = places[change.place]
             if not any(track.name == change.track for track in place.tracks):
@@ -1391,6 +1425,7 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
                     "places": list(places.values()),
                     "sections": list(sections.values()),
                     "trains": list(trains.values()),
+                    "duties": list(duties.values()),
                     "about": about,
                     "attachments": attachments,
                     "clock": clock,
