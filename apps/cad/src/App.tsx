@@ -117,7 +117,7 @@ export type ShellProps = {
   onRead?: (corners: Point[], kant1: number, ai: boolean, consent: boolean, gableA?: number, frame?: number) => void;
   onOrientation?: (kant1: number, gableA: number) => void;
   onAnswer?: (key: string, answer: string) => void;
-  onCloseup?: (key: string, file: File, consent: boolean) => void;
+  onCloseup?: (key: string, file: File) => void;
   onUseMeasure?: (measure: { gable?: "A" | "B"; track?: number; length?: number; width?: number }) => void;
   onApprovePhotoPlan?: () => void;
   onPhotoSettings?: (change: { keep_original?: boolean; training?: boolean }) => void;
@@ -508,6 +508,7 @@ function LibraryApp() {
   const [stale, setStale] = useState(false);
   const [photoJob, setPhotoJob] = useState<PhotoJob | null>(null);
   const [consent, setConsent] = useState<PhotoConsent | null>(null);
+  const [offerChange, refreshOffer] = useState(0);
   const [storage, setStorage] = useState<StorageUse | null>(null);
   /** Follows the job again after Läs av, which keeps its id. */
   const [follows, setFollows] = useState(0);
@@ -630,9 +631,15 @@ function LibraryApp() {
   const wantsPhoto = route.page === "upload" || route.page === "sketch" || photoModule !== null;
   useEffect(() => {
     if (!account || !wantsPhoto) return;
-    api.photoConsent(photoModule ?? undefined).then(setConsent, () => setConsent(null));
+    let current = true;
+    setConsent(null);
+    api.photoConsent(photoModule ?? undefined).then(
+      (offer) => current && setConsent(offerChange || photoJob?.state === "failed" ? { ...offer, given: false } : offer),
+      () => current && setConsent(null),
+    );
     api.storage().then(setStorage, () => setStorage(null));
-  }, [account, wantsPhoto, photoModule]);
+    return () => { current = false; };
+  }, [account, wantsPhoto, photoModule, offerChange, photoJob?.state === "failed"]);
 
   // Ritningen: a change set on the newest version, kept while one goes to Lås mått and back.
   const drawingModule = (route.page === "drawing" || route.page === "lock") && module?.id === route.id && module.may_edit ? module : null;
@@ -714,6 +721,10 @@ function LibraryApp() {
   };
 
   const photoFailed = (failure: unknown) => {
+    if (failure instanceof ApiError && failure.problem?.code === "consent_required") {
+      setConsent(null);
+      refreshOffer((n) => n + 1);
+    }
     setBusy(false);
     setError(message(failure));
   };
@@ -849,9 +860,10 @@ function LibraryApp() {
       if (!photoJob) return;
       setBusy(true);
       setError(null);
-      api.readPhoto(photoJob.id, { corners, kant1, ai, consent: agreed, gable_a: gableA ?? null, frame: frame ?? null }).then((job) => {
+      api.readPhoto(photoJob.id, { corners, kant1, ai, consent: agreed, gable_a: gableA ?? null, frame: frame ?? null }, consent).then((job) => {
         setBusy(false);
         setPhotoJob(job);
+        refreshOffer(0);
         setFollows((n) => n + 1);
         if (agreed) setConsent((known) => (known ? { ...known, given: true } : known));
         if (job.id !== photoJob.id || job.state === "done") {
@@ -867,6 +879,7 @@ function LibraryApp() {
       api.orientPhoto(photoJob.id, { kant1, gable_a: gableA }).then((job) => {
         setBusy(false);
         setPhotoJob(job);
+        refreshOffer(0);
         setFollows((n) => n + 1);
         api.module(job.module).then(setModule, () => undefined);
         api.history(job.module).then(setHistory, () => undefined);
@@ -887,10 +900,11 @@ function LibraryApp() {
         }
       }, photoFailed);
     },
-    onCloseup: (key, file, agreed) => {
-      if (!photoJob) return;
+    onCloseup: (key, file) => {
+      if (!photoJob || !consent?.available) return;
+      setError(null);
       setBusy(true);
-      api.closeup(photoJob.id, key, file, agreed).then((job) => {
+      api.closeup(photoJob.id, key, file, consent).then((job) => {
         setBusy(false);
         setPhotoJob(job);
       }, photoFailed);

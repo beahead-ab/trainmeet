@@ -1871,6 +1871,9 @@ class PhotoRead(Contract):
     gable_a: int | None = Field(default=None, ge=0, le=3, description="Null: before Kant 1.")
     frame: int | None = Field(default=None, ge=0)
     ai: bool = True
+    quote: str | None = Field(
+        default=None, max_length=64, description="Displayed terms and user selection (TOKEN-31)."
+    )
     consent: bool = False
 
 
@@ -1892,6 +1895,9 @@ class PhotoAnswers(Contract):
 
 
 class PhotoCloseup(Contract):
+    quote: str | None = Field(
+        default=None, max_length=64, description="Displayed terms and user selection (TOKEN-31)."
+    )
     consent: bool = False
 
 

@@ -59,6 +59,14 @@ def failed(message: str = "AI:n kunde inte läsa fotot. Inget drogs.") -> Refuse
     return Refused(502, ProblemCode.READING_FAILED, message)
 
 
+def new_consent() -> Refused:
+    return Refused(
+        409,
+        ProblemCode.CONSENT_REQUIRED,
+        "Kontrollera bilden, AI-tjänsten och priset på nytt innan du godkänner avläsningen.",
+    )
+
+
 def _ids_no(status: int) -> Refused:
     if status == 402:
         return no_tokens()
@@ -100,6 +108,8 @@ class IdMeter:
 
     def reserve(self, asked: TokenReserve) -> TokenReservation:
         answer = self.roles.call("POST", "tokens/reservations", body=asked.model_dump(mode="json"))
+        if answer.status_code == 409 and asked.ai_revision is not None:
+            raise new_consent()
         if answer.status_code not in (200, 201):
             raise _ids_no(answer.status_code)
         return _read(TokenReservation, answer)
@@ -110,6 +120,8 @@ class IdMeter:
         )
         if answer.status_code == 200:
             return _read(MeterAnswer, answer)
+        if answer.status_code == 409:
+            raise new_consent()
         LOGGER.warning("Mätaren svarade %s.", answer.status_code)
         if answer.status_code == 503:
             raise Refused(

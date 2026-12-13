@@ -103,6 +103,7 @@ class PretendMeter:
 
     balance: int = 86
     own_ai: str | None = None
+    revision: str | None = "prov-1"
     reservations: dict[str, dict[str, Any]] = field(default_factory=dict)
     reads: int = 0
     hard: list[bool] = field(default_factory=list)
@@ -124,11 +125,13 @@ class PretendMeter:
                 "available": self.balance,
                 "month": now.strftime("%Y-%m"),
                 "own_ai": self.own_ai,
+                "ai_revision": self.revision,
             }
 
         def made(found: dict[str, Any]) -> dict[str, Any]:
             return {
                 "id": found["id"],
+                "ai_revision": found.get("ai_revision"),
                 "owner": found["owner"],
                 "amount": found["amount"],
                 "drawn": found["drawn"],
@@ -149,6 +152,8 @@ class PretendMeter:
             )
             if existing is not None:
                 return httpx.Response(200, json=made(existing))
+            if body.get("ai_revision") and body["ai_revision"] != self.revision:
+                return httpx.Response(409, json={"code": "conflict", "message": "Nytt pris."})
             if int(body["amount"]) > self.balance:
                 return httpx.Response(
                     402, json={"code": "no_tokens", "message": "Saldot räcker inte."}
@@ -157,6 +162,7 @@ class PretendMeter:
             found = {
                 "id": str(uuid.uuid4()),
                 "key": body["key"],
+                "ai_revision": body.get("ai_revision"),
                 "owner": body["owner"],
                 "amount": int(body["amount"]),
                 "drawn": 0,
@@ -171,6 +177,10 @@ class PretendMeter:
                 return httpx.Response(
                     409, json={"code": "conflict", "message": "Ingen reservation."}
                 )
+            if held.get("ai_revision") and held["ai_revision"] != self.revision:
+                self.balance += held["amount"]
+                held["state"] = "returned"
+                return httpx.Response(409, json={"code": "conflict", "message": "Ny AI."})
             cost = 0 if self.own_ai else 12 * len(body["images"])
             if held["amount"] < cost:
                 # As ID's meter: no picture is read on less than its price (id/meter.py).

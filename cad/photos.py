@@ -63,7 +63,8 @@ from cad.db import Database
 from cad.editor import Drawing
 from cad.errors import Refused, forbidden, invalid, not_found
 from cad.library import SHAPE, Modules, Right, Who
-from cad.meter import Meter, failed, no_tokens
+from cad.meter import Meter, failed, new_consent, no_tokens
+from cad.photo_terms import closeup_quote, read_quote, terms_for
 from cad.store import Store, StoreFailed, new_key
 from contracts.cad import (
     Curve,
@@ -115,6 +116,7 @@ from contracts.tokens import (
     TOKENS_PER_PAGE,
     MeterImage,
     MeterRead,
+    TokenBalance,
     TokenOwner,
     TokenOwnerKind,
     TokenReservation,
@@ -278,25 +280,48 @@ class Photos:
         club = who.club(row["owner_id"])
         return club is not None and club.admin
 
-    def given(self, person: UUID) -> bool:
+    def given(self, person: UUID, terms: str) -> bool:
         with self.db.transaction() as conn:
             found = conn.execute(
-                "SELECT 1 FROM privacy_event WHERE person_id = %s AND kind = %s AND version = %s",
-                (person, CONSENT_KIND, CONSENT_VERSION),
+                "SELECT version FROM privacy_event WHERE person_id = %s AND kind = %s "
+                "ORDER BY at DESC LIMIT 1",
+                (person, CONSENT_KIND),
             ).fetchone()
-        return found is not None
+        return found is not None and found["version"] == terms
 
     @staticmethod
-    def _agree(conn: Connection[DictRow], person: UUID) -> None:
+    def _agree(conn: Connection[DictRow], person: UUID, terms: str) -> None:
         conn.execute(
             "INSERT INTO privacy_event (person_id, kind, version) VALUES (%s, %s, %s) "
-            "ON CONFLICT DO NOTHING",
-            (person, CONSENT_KIND, CONSENT_VERSION),
+            "ON CONFLICT (person_id, kind, version) DO UPDATE SET at = clock_timestamp()",
+            (person, CONSENT_KIND, terms),
         )
+
+    def _offer(self, person: UUID, payer: TokenOwner) -> tuple[TokenBalance, str]:
+        if self.meter is None:
+            raise Refused(503, ProblemCode.UNAVAILABLE, "AI-avläsningen kräver TrainMeet ID.")
+        balance = self.meter.balance(person, payer)
+        return balance, terms_for(person, payer, balance, CONSENT_VERSION, TRAINMEETS_AI)
+
+    def _approved_balance(self, job: dict[str, Any]) -> TokenBalance:
+        balance, terms = self._offer(job["person_id"], _payer(job))
+        if terms != job["ai_terms"]:
+            raise new_consent()
+        return balance
+
+    @staticmethod
+    def _check_hold(held: TokenReservation, balance: TokenBalance, needed: int) -> None:
+        if held.state is not TokenReservationState.HELD:
+            raise failed()
+        if (
+            held.ai_revision != balance.ai_revision
+            or held.owner != balance.owner
+            or held.amount != needed
+        ):
+            raise new_consent()
 
     def consent(self, who: Who, module: UUID | None) -> PhotoConsent:
         """What is sent and to whom, the price and the balance that pays."""
-        given = self.given(who.person)
         if module is not None:
             row, _ = self._module_row(who, module, Right.EDIT)
             payer = _payer(row)
@@ -306,7 +331,7 @@ class Photos:
             may = True
         base = PhotoConsent(
             available=False,
-            given=given,
+            given=False,
             version=CONSENT_VERSION,
             sent_to=TRAINMEETS_AI,
             text=_sent(TRAINMEETS_AI),
@@ -320,14 +345,14 @@ class Photos:
                 update={"message": "Bara modulens ägare läser med AI. Du kan läsa utan AI."}
             )
         try:
-            balance = self.meter.balance(who.person, payer)
+            balance, terms = self._offer(who.person, payer)
         except Refused as refused:
             return base.model_copy(update={"message": refused.message})
         sent_to = f"din egen AI ({balance.own_ai})" if balance.own_ai else TRAINMEETS_AI
         return PhotoConsent(
             available=True,
-            given=given,
-            version=CONSENT_VERSION,
+            given=self.given(who.person, terms),
+            version=terms,
             sent_to=sent_to,
             text=_sent(sent_to),
             own_ai=balance.own_ai,
@@ -491,10 +516,12 @@ class Photos:
                 derived, why = True, _DERIVED
         job = uuid.uuid4()
         checksums = [t.clean_sha256 for t in taken]
+        encoded = [intake.jpeg(t.pixels) for t in taken]
         info = {
             **start.model_dump(mode="json"),
             "module": str(module),
             "checksums": checksums,
+            "stored": [hashlib.sha256(data).hexdigest() for data in encoded],
             "focal_35mm": taken[0].focal_35mm,
             "size": [taken[0].width, taken[0].height],
             "new_module": start.module is None,
@@ -542,7 +569,7 @@ class Photos:
                     job,
                     row["owner_id"],
                     "original",
-                    intake.jpeg(t.pixels),
+                    encoded[i],
                     position=i,
                     counted=keep,
                     until=until,
@@ -601,11 +628,13 @@ class Photos:
         corners, frames = sketches.frame_corners(sheet)
         kant1 = sketches.top_kant1(corners)
         preview, factor = _preview(sheet.pixels)
+        encoded = intake.jpeg(taken.pixels)
         job = uuid.uuid4()
         info = {
             **start.model_dump(mode="json"),
             "module": str(module),
             "checksums": [taken.clean_sha256],
+            "stored": [hashlib.sha256(encoded).hexdigest()],
             "focal_35mm": None,
             "size": [sheet.pixels.shape[1], sheet.pixels.shape[0]],
             "new_module": start.module is None,
@@ -654,7 +683,7 @@ class Photos:
                 job,
                 row["owner_id"],
                 "original",
-                intake.jpeg(taken.pixels),
+                encoded,
                 counted=keep,
                 until=until,
                 size=(taken.width, taken.height),
@@ -919,7 +948,7 @@ class Photos:
 
     # --- 2. Läs av --------------------------------------------------------------------------
 
-    def read(self, who: Who, job: UUID, ask: PhotoRead) -> PhotoJob:
+    def read(self, who: Who, job: UUID, ask: PhotoRead, *, reorient: bool = False) -> PhotoJob:
         """The owner's corners and Kant 1, with or without AI: the job waits in the queue, or
         the same job that was done before is given back."""
         with self.db.transaction() as conn:
@@ -927,17 +956,27 @@ class Photos:
         module_row, _ = self._module_row(who, row["module_id"], Right.EDIT)
         if row["state"] in ("queued", "running"):
             raise _busy()
+        terms = None
         if ask.ai:
             if not self._may_read_with_ai(who, module_row):
                 raise forbidden()
-            if self.meter is None:
-                raise Refused(503, ProblemCode.UNAVAILABLE, "AI-avläsningen kräver TrainMeet ID.")
-            if not ask.consent and not self.given(who.person):
-                raise Refused(
-                    422,
-                    ProblemCode.CONSENT_REQUIRED,
-                    "Säg först ja till att mätbilden skickas till AI:n.",
-                )
+            if _payer(row) != _payer(module_row):
+                raise new_consent()
+            _, terms = self._offer(who.person, _payer(module_row))
+            if reorient:
+                # The server rotates the SAME photo at the owner's request. Never
+                # turn a previous approval into permission for a new connection.
+                if terms != row["ai_terms"]:
+                    raise new_consent()
+            else:
+                if not ask.consent and not self.given(who.person, terms):
+                    raise Refused(
+                        422,
+                        ProblemCode.CONSENT_REQUIRED,
+                        "Säg först ja till att mätbilden skickas till AI:n.",
+                    )
+                if ask.quote != read_quote(terms, job, ask):
+                    raise new_consent()
         start = row["start"]
         factor = float((row["result"] or {}).get("preview_factor", 1.0))
         corners = clockwise(np.array(ask.corners, np.float64) / factor)
@@ -959,8 +998,13 @@ class Photos:
         setup = self._setup(start, module_row, corners, ask.kant1, gable_a)
         key = job_key(start["checksums"], setup.as_dict(), ask.ai)
         with self.db.transaction() as conn:
-            if ask.ai and ask.consent:
-                self._agree(conn, who.person)
+            current = conn.execute(
+                "SELECT state FROM photo_job WHERE id=%s FOR UPDATE", (job,)
+            ).fetchone()
+            if not current or current["state"] in ("queued", "running"):
+                raise _busy()
+            if terms and ask.consent:
+                self._agree(conn, who.person, terms)
             same = conn.execute(
                 "SELECT id FROM photo_job WHERE module_id = %s AND key = %s AND state = 'done' "
                 "AND id <> %s ORDER BY created_at DESC LIMIT 1",
@@ -977,10 +1021,12 @@ class Photos:
             if running is not None:
                 raise _busy()
             conn.execute(
-                "UPDATE photo_job SET state = 'queued', key = %s, setup = %s, progress = 0, "
+                "UPDATE photo_job SET state = 'queued', ai_terms = %s, key = %s, "
+                "setup = %s, progress = 0, "
                 "step = 'I kön', message = NULL, person_id = %s, person_name = %s, "
                 "updated_at = now(), result = result || %s WHERE id = %s",
                 (
+                    terms,
                     key,
                     Jsonb({**setup.as_dict(), "ai": ask.ai, "ask_corners": ask_corners}),
                     who.person,
@@ -1148,15 +1194,25 @@ class Photos:
                 (progress, text, job),
             )
 
-    def _originals(self, job: UUID) -> list[intake.Intake]:
+    def _originals(self, job: dict[str, Any]) -> list[intake.Intake]:
         with self.db.transaction() as conn:
-            files = self._files(conn, job)
+            files = self._files(conn, job["id"])
         originals = files.of("original")
         if not originals:
             raise chain.Stop("Originalfotona finns inte längre. Ladda upp fotot igen.")
-        return [intake.take(self.store.get(f["key"])) for f in originals]
+        data = [self.store.get(f["key"]) for f in originals]
+        self.check_originals(job, data)
+        return [intake.take(blob) for blob in data]
+
+    @staticmethod
+    def check_originals(job: dict[str, Any], data: list[bytes]) -> None:
+        expected = job["start"].get("stored")
+        if expected and expected != [hashlib.sha256(blob).hexdigest() for blob in data]:
+            raise chain.Stop("Originalet har ändrats. Ladda upp bilden igen.")
 
     def _run(self, job: dict[str, Any]) -> None:
+        if job["setup"].get("ai") and not job["ai_terms"]:
+            raise new_consent()
         if job["start"].get("profile") == "skiss":
             sketches.run(self, job)
             return
@@ -1166,7 +1222,7 @@ class Photos:
         use_ai = bool(setup_data.pop("ai", False))
         ask_corners = bool(setup_data.pop("ask_corners", False))
         self._step(job_id, "prepare")
-        taken = self._originals(job_id)
+        taken = self._originals(job)
         prepared = chain.prepare(
             taken,
             setup_data.get("kind") == "curve",
@@ -1234,6 +1290,8 @@ class Photos:
             try:
                 reading = self._ask_ai(job, measured, crossings)
             except Refused as refused:
+                if refused.code == ProblemCode.CONSENT_REQUIRED:
+                    raise
                 message = (
                     f"AI:n kunde inte läsa fotot: {refused.message} Du får frågorna i stället."
                 )
@@ -1264,6 +1322,8 @@ class Photos:
         try:
             chosen = self._ask_choice(job, choice)
         except Refused as refused:
+            if refused.code == ProblemCode.CONSENT_REQUIRED:
+                raise
             return setup, f"AI:n kunde inte se hörnen: {refused.message} Koden valde konturen."
         ids = list(choices.COLOURS)
         with self.db.transaction() as conn:
@@ -1339,7 +1399,7 @@ class Photos:
                 )
             return found
         payer = _payer(job)
-        balance = meter.balance(job["person_id"], payer)
+        balance = self._approved_balance(job)
         with self.db.transaction() as conn:
             paid = bool(self._row(conn, job["id"])["paid"])
         # A job already paid for (read again in another frame, or a follow-up question) asks
@@ -1354,13 +1414,13 @@ class Photos:
                 TokenReserve(
                     person=job["person_id"],
                     owner=payer,
+                    ai_revision=balance.ai_revision,
                     amount=needed,
-                    key=f"cad-foto-{job['id']}-{sheet.checksum[:16]}",
+                    key=f"cad-foto-{job['id']}-{sheet.checksum[:16]}-{job['ai_terms']}",
                     what="Fotokontroll av en modul i CAD",
                 )
             )
-            if reservation.state is not TokenReservationState.HELD:
-                raise failed()
+            self._check_hold(reservation, balance, needed)
             with self.db.transaction() as conn:
                 conn.execute(
                     "UPDATE photo_job SET reservation = %s WHERE id = %s",
@@ -1442,7 +1502,7 @@ class Photos:
             self._keep_choice(job["id"], choice.key, found, str(kept["model"]), 0, False)
             return found
         payer = _payer(job)
-        balance = meter.balance(job["person_id"], payer)
+        balance = self._approved_balance(job)
         with self.db.transaction() as conn:
             paid = bool(self._row(conn, job["id"])["paid"])
         # The meter holds a picture's price while it reads; a job already paid for gives it
@@ -1456,13 +1516,13 @@ class Photos:
                 TokenReserve(
                     person=job["person_id"],
                     owner=payer,
+                    ai_revision=balance.ai_revision,
                     amount=needed,
-                    key=f"cad-fraga-{job['id']}-{choice.checksum[:16]}",
+                    key=f"cad-fraga-{job['id']}-{choice.checksum[:16]}-{job['ai_terms']}",
                     what="Följdfråga om en modul i CAD",
                 )
             )
-            if reservation.state is not TokenReservationState.HELD:
-                raise failed()
+            self._check_hold(reservation, balance, needed)
             answer = meter.read(
                 MeterRead(
                     reservation=reservation.id,
@@ -1746,6 +1806,7 @@ class Photos:
                     ai=bool((row["setup"] or {}).get("ai")),
                     consent=False,
                 ),
+                reorient=True,
             )
         measured = self._measured(row)
         setup = measured.setup
@@ -1779,6 +1840,7 @@ class Photos:
                     ai=bool((row["setup"] or {}).get("ai")),
                     consent=False,
                 ),
+                reorient=True,
             )
         del module_row
         corners = corners.model_copy(update={"kant1": ask.kant1, "gable_a": ask.gable_a})
@@ -1894,7 +1956,9 @@ class Photos:
             found = self.modules._row(conn, module, int(latest["latest"]))
         return list(found["gables"])
 
-    def closeup(self, who: Who, job: UUID, key: str, photo: bytes, consent: bool) -> PhotoJob:
+    def closeup(
+        self, who: Who, job: UUID, key: str, photo: bytes, consent: bool, quote: str | None
+    ) -> PhotoJob:
         """Ta en närbild: the part photographed again, and the AI asked about it alone; a new
         image, 12 tokens (CAD-29). The code does not measure from it: the owner decides."""
         with self.db.transaction() as conn:
@@ -1904,7 +1968,13 @@ class Photos:
             raise forbidden()
         if self.meter is None:
             raise Refused(503, ProblemCode.UNAVAILABLE, "AI-avläsningen kräver TrainMeet ID.")
-        if not consent and not self.given(who.person):
+        payer = _payer(module_row)
+        if _payer(row) != payer:
+            raise new_consent()
+        balance, terms = self._offer(who.person, payer)
+        if quote != closeup_quote(terms, job, key, photo):
+            raise new_consent()
+        if not consent and not self.given(who.person, terms):
             raise Refused(
                 422, ProblemCode.CONSENT_REQUIRED, "Säg först ja till att fotot skickas till AI:n."
             )
@@ -1928,7 +1998,7 @@ class Photos:
         )
         with self.db.transaction() as conn:
             if consent:
-                self._agree(conn, who.person)
+                self._agree(conn, who.person, terms)
             self._put(
                 conn,
                 job,
@@ -1939,8 +2009,6 @@ class Photos:
                 until=_now() + timedelta(days=ORIGINAL_DAYS),
             )
         meter = self.meter
-        payer = _payer(row)
-        balance = meter.balance(who.person, payer)
         needed = 0 if balance.own_ai else TOKENS_PER_PAGE
         if needed > balance.available:
             raise no_tokens(needed, balance.available)
@@ -1948,12 +2016,14 @@ class Photos:
             TokenReserve(
                 person=who.person,
                 owner=payer,
+                ai_revision=balance.ai_revision,
                 amount=needed,
-                key=f"cad-narbild-{job}-{hashlib.sha256(data).hexdigest()[:16]}",
+                key=f"cad-narbild-{job}-{quote[:32]}",
                 what="Närbild av ett parti i CAD",
             )
         )
         try:
+            self._check_hold(reservation, balance, needed)
             answer = meter.read(
                 MeterRead(
                     reservation=reservation.id,
@@ -1987,11 +2057,17 @@ class Photos:
         now, only on the button; the same key gives the stored job back."""
         with self.db.transaction() as conn:
             row = self._row(conn, job)
-        self._module_row(who, row["module_id"], Right.EDIT)
+        module_row, _ = self._module_row(who, row["module_id"], Right.EDIT)
         if row["setup"] is None:
             raise invalid("Fotot är inte läst än.")
         setup = dict(row["setup"])
         ai = bool(setup.pop("ai", False))
+        if ai:
+            if not self._may_read_with_ai(who, module_row):
+                raise forbidden()
+            _, terms = self._offer(who.person, _payer(module_row))
+            if terms != row["ai_terms"] or _payer(row) != _payer(module_row):
+                raise new_consent()
         key = job_key(row["start"]["checksums"], setup, ai)
         with self.db.transaction() as conn:
             same = conn.execute(
@@ -2011,9 +2087,11 @@ class Photos:
             conn.execute(
                 "INSERT INTO photo_job (id, module_id, owner_kind, owner_id, person_id, "
                 "person_name, key, "
-                "state, start, setup, answers, chain, result) SELECT %s, module_id, owner_kind, "
+                "state, start, setup, answers, chain, ai_terms, result) SELECT %s, "
+                "module_id, owner_kind, "
                 "owner_id, "
-                "%s, %s, %s, 'queued', start, setup, answers, %s, jsonb_build_object('corners', "
+                "%s, %s, %s, 'queued', start, setup, answers, %s, ai_terms, "
+                "jsonb_build_object('corners', "
                 "result->'corners', 'preview_factor', result->'preview_factor') FROM photo_job "
                 "WHERE id = %s",
                 (made, who.person, who.name, key, chain.CHAIN_VERSION, job),
