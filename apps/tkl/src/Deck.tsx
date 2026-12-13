@@ -103,8 +103,11 @@ export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: 
   if (face.tile) children.push(<TileDrawing key="tile" tile={face.tile} plan={plan} />);
   if (top) children.push(<span key="top" className="sd-top">{top}</span>);
   if (text) {
+    const fontSize = face.type === "place" && !top
+      ? Math.max(8, size * Math.min(0.24, 0.82 / ([...text].length * 0.62)))
+      : size * textSize(text);
     children.push(
-      <span key="text" className={`sd-text${top ? " med-top" : under || face.chip ? " med-under" : ""}`} style={{ fontSize: Math.round(size * textSize(text)) }}>
+      <span key="text" className={`sd-text${top ? " med-top" : under || face.chip ? " med-under" : ""}`} style={{ fontSize: Math.round(fontSize) }}>
         {text}
       </span>,
     );

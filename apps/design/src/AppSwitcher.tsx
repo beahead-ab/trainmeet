@@ -35,32 +35,39 @@ export function AppSwitcher({ apps, current, title, sameAccount, buttonLabel, co
           <h2>{title}</h2>
           <span>{sameAccount}</span>
         </div>
-        <ul>
-          {apps.map((app) => {
-            const isCurrent = app.product === current;
-            const content = (
-              <>
-                <span className="tm-mini-skylt" aria-hidden="true">TRAINMEET</span>
-                <ProductName name={app.product} label={app.label} className="tm-namn-liten" />
-                <span className="tm-vad">{app.href || isCurrent ? app.what : comingLabel}</span>
-              </>
-            );
-            return (
-              <li key={app.product}>
-                {app.href && !isCurrent ? (
-                  <a className="tm-app" href={app.href}>
-                    {content}
-                  </a>
-                ) : (
-                  <span className="tm-app" aria-current={isCurrent ? "true" : undefined} aria-disabled={isCurrent ? undefined : "true"}>
-                    {content}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <AppList apps={apps} current={current} comingLabel={comingLabel} />
       </div>
     </div>
+  );
+}
+
+/** The same destinations and unavailable states in the menu and on the account page. */
+export function AppList({ apps, current, comingLabel }: Pick<Props, "apps" | "current" | "comingLabel">) {
+  return (
+    <ul>
+      {apps.map((app) => {
+        const isCurrent = app.product === current;
+        const content = (
+          <>
+            <span className="tm-mini-skylt" aria-hidden="true">TRAINMEET</span>
+            <ProductName name={app.product} label={app.label} className="tm-namn-liten" />
+            <span className="tm-vad">{app.href || isCurrent ? app.what : comingLabel}</span>
+          </>
+        );
+        return (
+          <li key={app.product}>
+            {app.href && !isCurrent ? (
+              <a className="tm-app" href={app.href}>
+                {content}
+              </a>
+            ) : (
+              <span className="tm-app" aria-current={isCurrent ? "true" : undefined} aria-disabled={isCurrent ? undefined : "true"}>
+                {content}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

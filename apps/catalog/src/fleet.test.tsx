@@ -78,7 +78,28 @@ describe("the fleet", () => {
     );
     expect(html).toContain("Inga fordon passar sökningen.");
     expect(html).toContain("Flytta 2 valda");
+    expect(html).toContain("2 valda syns inte i listan.");
+    expect(html).toContain("Rensa urval");
     expect(html).toMatch(/aria-pressed="true"[^>]*>Lok</);
+  });
+
+  it("shows each active tag kind only to the owner, without tag identifiers or stale actions", () => {
+    const tag = { assignment: "a", tag: "t", name: "Privat namn", uid: "privatuid", address: "https://trainmeet.app/t/privatuid", linked_at: NOW };
+    const item = vehicle({ tagged: true, tags: [
+      { ...tag, kind: "nfc" }, { ...tag, assignment: "b", kind: "qr" },
+    ] });
+    const render = (right: Ctx["right"]) => renderToStaticMarkup(
+      <VehiclesView ctx={{ ...ctx(), right }} account={account} list={list([item])} q="" state={null} group="all" selected={new Set([item.id])} error={null} />,
+    );
+    const own = render("owner");
+    expect(own).toContain("NFC-tagg");
+    expect(own).toContain("QR-etikett");
+    expect(own).not.toMatch(/privatuid|Privat namn|syns inte i listan/);
+    for (const right of ["view", "edit"] as const) {
+      const shared = render(right);
+      expect(shared).toContain("Har tagg");
+      expect(shared).not.toMatch(/NFC-tagg|QR-etikett|privatuid|Privat namn|Flytta 1 vald|Rensa urval|type="checkbox"/);
+    }
   });
 
   it("names a draft without litt and number", () => {

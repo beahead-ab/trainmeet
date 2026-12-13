@@ -37,8 +37,20 @@ export type VehiclesViewProps = {
   onState?: (state: VehicleState | null) => void;
   onGroup?: (group: KindGroup) => void;
   onSelect?: (id: string, on: boolean) => void;
+  onClearSelection?: () => void;
   onMove?: () => void;
 };
+
+/** Only the owner sees kinds. Do not copy tag names or UIDs into the fleet list. */
+function VehicleTags({ ctx, vehicle }: { ctx: Ctx; vehicle: Vehicle }) {
+  const { t } = ctx;
+  if (isOwner(ctx) && vehicle.tags?.length) {
+    return vehicle.tags.map(tag => (
+      <span key={tag.assignment} className={`cat-pill cat-pill-tagg-${tag.kind}`}>{t(`tagKind_${tag.kind}`)}</span>
+    ));
+  }
+  return <span className="cat-pill">{vehicle.tagged ? t("tagged") : t("untagged")}</span>;
+}
 
 /** The fleet as it looks, from its state. Rendered in the tests without fetching. */
 export function VehiclesView(props: VehiclesViewProps) {
@@ -48,6 +60,8 @@ export function VehiclesView(props: VehiclesViewProps) {
   const searching = q.trim() !== "" || group !== "all" || state !== null;
   // The thumbnails get a column only when some vehicle in the list has a picture (CAT-125).
   const pictured = list?.vehicles.some((vehicle) => vehicle.picture) ?? false;
+  const owner = isOwner(ctx);
+  const hidden = selected.size - (list?.vehicles.filter(vehicle => selected.has(vehicle.id)).length ?? 0);
   return (
     <>
       <div className="cat-rubrikrad">
@@ -110,7 +124,7 @@ export function VehiclesView(props: VehiclesViewProps) {
       {props.offers}
       <BatchesSection ctx={ctx} batches={props.batches} />
 
-      <section className="tm-kort cat-lista" aria-label={t("vehicles")}>
+      <section className="tm-kort cat-lista cat-vagnpark" aria-label={t("vehicles")}>
         <div className="cat-verktyg">
           <input
             className="cat-sok"
@@ -139,14 +153,16 @@ export function VehiclesView(props: VehiclesViewProps) {
           </div>
         </div>
 
-        {selected.size > 0 ? (
+        {owner && selected.size > 0 ? (
           <div className="cat-urval">
+            {hidden > 0 && <span role="status">{hidden === 1 ? t("hiddenSelectionOne") : t("hiddenSelection", { n: hidden })}</span>}
             <button type="button" className="tm-knapp" onClick={props.onMove}>
               {t("moveSelected", { n: selected.size })}
             </button>
             <a className="tm-knapp" href={labelsPath([...selected])} onClick={linkClick(navigate, labelsPath([...selected]))}>
               {t("labelsSelected", { n: selected.size })}
             </a>
+            <button type="button" className="tm-knapp" onClick={props.onClearSelection}>{t("clearSelection")}</button>
           </div>
         ) : null}
 
@@ -167,6 +183,7 @@ export function VehiclesView(props: VehiclesViewProps) {
                 <th>{t("colVehicle")}</th>
                 <th className="cat-evn">{t("colEvn")}</th>
                 <th>{t("colWhere")}</th>
+                <th className="cat-taggcell">{t("colTag")}</th>
               </tr>
             </thead>
             <tbody>
@@ -192,7 +209,7 @@ export function VehiclesView(props: VehiclesViewProps) {
                       ) : null}
                     </td>
                   ) : null}
-                  <td>
+                  <td className="cat-fordonscell">
                     <a className="cat-fordon" href={vehiclePath(vehicle.id)} onClick={linkClick(navigate, vehiclePath(vehicle.id))}>
                       <b>{title(t, vehicle)}</b>
                       {vehicle.status === "draft" ? <span className="cat-pill">{t("draft")}</span> : null}
@@ -200,11 +217,14 @@ export function VehiclesView(props: VehiclesViewProps) {
                     <span className="cat-under">{subtitle(t, vehicle)}</span>
                   </td>
                   <td className="cat-evn tm-mono">{vehicle.evn?.text ?? ""}</td>
-                  <td>
+                  <td className="cat-platscell">
                     <div className="cat-var">
-                      {vehicle.state !== "home" ? <StatePill t={t} state={vehicle.state} /> : null}
+                      {vehicle.state !== "home" ? <StatePill t={t} state={vehicle.state} /> : t("state_home")}
                       <span>{whereText(vehicle)}</span>
                     </div>
+                  </td>
+                  <td className="cat-taggcell">
+                    <div className="cat-var"><VehicleTags ctx={ctx} vehicle={vehicle} /></div>
                   </td>
                 </tr>
               ))}
@@ -310,6 +330,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         onQ={setQ}
         onState={setState}
         onGroup={setGroup}
+        onClearSelection={() => setSelected(new Set())}
         onSelect={(id, on) =>
           setSelected((before) => {
             const next = new Set(before);

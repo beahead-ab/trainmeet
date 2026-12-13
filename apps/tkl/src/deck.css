@@ -189,6 +189,32 @@
 .sd-chip.gron {
   color: #15803d;
 }
+/* Platser (bild 09), aligned with tkl/deck/render.py. Leave the top row
+   clear for signal numbers or a mark when the station uses them. */
+.sd-face[data-type="place"]:not(:has(.sd-top)) {
+  --sd-name-y: 21%;
+  --sd-number-y: 51%;
+  --sd-message-y: 51%;
+}
+.sd-face[data-type="place"]:has(.sd-small, .sd-dot, .sd-star) {
+  --sd-name-y: 32%;
+  --sd-number-y: 55%;
+  --sd-message-y: 58%;
+}
+.sd-face[data-type="place"]:not(:has(.sd-top)) .sd-text {
+  left: 9%;
+  right: 9%;
+  top: var(--sd-name-y);
+  font-family: var(--tm-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.sd-face[data-type="place"] .sd-chip { top: var(--sd-number-y, 60%); }
+.sd-face[data-type="place"]:not(:has(.sd-top, .sd-chip)) .sd-under {
+  top: var(--sd-message-y);
+  bottom: auto;
+  transform: translateY(-50%);
+}
 .sd-plan {
   position: absolute;
   inset: 0;

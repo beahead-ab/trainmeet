@@ -141,6 +141,16 @@ try {
       assert.equal(metrics.width,width);
       assert.equal(metrics.left,0,"Verkligt klockslag utanför telefonen");
       assert.ok(metrics.line>=metrics.top && metrics.line+36<=metrics.panel,"NU ska synas");
+      if (mode === "linjen" || mode === "ljust") {
+        const passage = await page.locator(".lok-passage .lok-innehall b").boundingBox();
+        assert.ok(passage.y > metrics.line && passage.y + passage.height <= metrics.panel, "Väster får inte döljas av nästa stopp.");
+        const wrapped = await page.locator(".lok-verklig").evaluateAll(items => items.filter(el => {
+          const time = document.createRange();
+          time.selectNodeContents(el);
+          return time.getClientRects().length > 1;
+        }).map(el => el.textContent));
+        assert.deepEqual(wrapped, [], "De svenska tidsangivelserna ska rymmas på en rad var.");
+      }
       if (mode === "linjen") await checkSheets(page, width);
       for (const language of ["sv", "da", "nb", "de", "en"]) {
         await page.evaluate(lang => window.lok.setLanguage(lang),language);
