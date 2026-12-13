@@ -1383,6 +1383,39 @@ section > .lok-lista {
   width: 100%;
   margin-top: 10px;
 }
+.lok-fore .lok-avsnitt { margin-top: 0; }
+.lok-handelser li:last-child { padding-bottom: 0; }
+.lok-handelser li > span:last-child { overflow-wrap: anywhere; }
+.lok-handelser li:not(:last-child) .lok-ring { position: relative; }
+.lok-handelser li:not(:last-child) .lok-ring::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  border-left: 2px dashed var(--tm-mute);
+  height: 24px;
+  transform: translateX(-50%);
+}
+@media (max-width: 640px) {
+  .lok-korplan:has(> .lok-fore) .lok-sidhuvud { padding-block: 8px; margin-bottom: 10px; }
+  .lok-fore-rubrik { font-size: 17px; overflow-wrap: anywhere; }
+  .lok-nedrakning { font-size: clamp(48px, 16vw, 64px); }
+  .lok-fore-ord { font-size: 17px; }
+  .lok-fore .lok-not { margin: 2px 0 10px; }
+  .lok-fore .lok-kort { padding: 14px; }
+  .lok-handelser li { grid-template-columns: 52px 18px minmax(0, 1fr); gap: 8px; padding-bottom: 14px; }
+  .lok-handelser li > .tm-mono { font-size: 16px; }
+  .lok-handelser li > span:last-child { line-height: 1.3; }
+  .lok-handelser li > span:last-child span { font-size: 15px; }
+  .lok-handelser .lok-ring { width: 16px; height: 16px; }
+  .lok-fore .lok-knappar { margin-top: 10px; gap: 8px; }
+  .lok-fore .lok-knapp.stor { min-height: 50px; font-size: 16px; padding: 6px; min-width: 0; }
+}
+@media (max-width: 359px) {
+  .lok-fore .lok-kort { padding: 10px; }
+  .lok-handelser li { gap: 6px; padding-bottom: 10px; }
+  .lok-handelser li > span:last-child span { font-size: 14px; }
+}
 
 /* The sheets from the bottom (meddela.jpg, slapp.jpg). */
 .lok-ark::backdrop {

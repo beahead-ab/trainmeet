@@ -123,6 +123,8 @@ export const de: Text = {
   noServiceNote: "Wähle unter Züge einen Dienst oder warte, bis dir die Betriebsleitung einen zuteilt.",
   toTrains: "Zu den Zügen",
   beginsAt: (time: string, place: string) => `Der Dienst beginnt um ${time} in ${place}`,
+  trainDeparts: (time: string, place: string) => `Der Zug fährt um ${time} in ${place} ab`,
+  remindTrain: (minutes: number, number: string, time: string, real: string) => `${minutes} Min. bis Zug ${number} · Abfahrt ${time}${real}`,
   minutesLeft: (minutes: number) => `${minutes} Min.`,
   leftOnClock: "verbleibend laut Modelluhr",
   realTime: (minutes: number, speed: string) => `≈ ${minutes} Min. in Echtzeit · Uhr läuft ×${speed}`,

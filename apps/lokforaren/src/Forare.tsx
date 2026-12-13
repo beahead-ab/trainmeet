@@ -1,7 +1,8 @@
 import { rowsOf, UNKNOWN_PLACE, type Presence } from "./api";
 import { timeSeconds } from "./clock";
 import type { Lok, LokState } from "./store";
-import { TEXT, type Text } from "./text";
+import { type Text } from "./text";
+import { driverText } from "./trainText";
 import { Avatar, Icon, PageHead, Problem, TrainMark } from "./ui";
 
 // Förare (LOK-27, forare.jpg): who drives along my service, by their own check-ins; who is on
@@ -25,13 +26,14 @@ function Pill({ presence, text, paper }: { presence: Presence; text: Text; paper
 /** paper: the driver's own service is run after the paper (LOK-13). The list says it only of
  * the driver's own: it has no mark for the others'. */
 function DriverRow({ presence, text, paper }: { presence: Presence; text: Text; paper: boolean }) {
-  const said = [
+  // On a timetable-only meet the assignment and the train have the same number.
+  const said = [...new Set([
     presence.driver.state ? text.states[presence.driver.state] : text.levels[presence.driver.level],
     presence.service_number ? text.serviceOf(presence.service_number) : null,
     paper ? text.afterPaper.toLowerCase() : null,
     presence.train_number ? text.trains(presence.train_number) : null,
     presence.checkin ? text.checkedIn(presence.checkin.place_name, presence.checkin.model_time) : null,
-  ]
+  ])]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -49,7 +51,7 @@ function DriverRow({ presence, text, paper }: { presence: Presence; text: Text; 
 }
 
 export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const presence = state.presence ?? [];
   const korplan = state.korplan;
   const route = korplan ? [...new Map(rowsOf(korplan).filter((row) => row.stops && row.place !== UNKNOWN_PLACE).map((row) => [row.place, row.place_name])).entries()] : [];
