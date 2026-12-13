@@ -15,7 +15,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from contracts.meet import Call, DriverLevel, Duty, MeetPackage, Train
+from contracts.meet import Call, DriverLevel, Duty, DutyLeg, MeetPackage, Train
 from planering.export import days
 
 _BLUE = "#2145C8"
@@ -135,15 +135,29 @@ class _Sheet:
             self._text(x, self.y - 15, label, _BOLD, 9, _INK)
         self.y -= 22
 
-    def part(self, index: int, train: Train, calls: list[Call], names: dict[str, str]) -> None:
+    def part(
+        self, index: int, leg: DutyLeg, train: Train, calls: list[Call], names: dict[str, str]
+    ) -> None:
         heading = f"Del {index}   /   Tåg {train.number}"
         continuation = _lines(heading, _WIDTH - 60, _BOLD, 11)
         again = continuation[0] + ("..." if len(continuation) > 1 else "") + "  /  forts."
+        vehicle = "   ·   ".join(
+            f"{label} {value}"
+            for label, value in (
+                ("Dragfordon", leg.locomotive),
+                ("DCC-adress", leg.dcc_address),
+                ("Vagnsätt", leg.consist),
+            )
+            if value
+        )
+        vehicle_lines = len(_lines(vehicle, _WIDTH, _BOLD, 10)) if vehicle else 0
         # Keep a short return trip on one sheet if possible.
-        self._room(min(510, 66 + 20 * len(calls)))
+        self._room(min(510, 66 + 15 * vehicle_lines + 20 * len(calls)))
         self.paragraph(heading, 14, _BOLD, _BLUE)
         info = [days(train.days), train.operator, train.train_type]
         self.paragraph("   ·   ".join(item for item in info if item), 10, _BOLD, _MUTED)
+        if vehicle:
+            self.paragraph(vehicle, 10, _BOLD, _INK)
         if train.note:
             self.paragraph(train.note, 10, _REGULAR, _INK)
         self.y -= 4
@@ -201,7 +215,7 @@ def _paper(
             visits = {call.id: pos for pos, call in enumerate(train.calls)}
             start, end = visits.get(leg.from_call), visits.get(leg.to_call)
             if start is not None and end is not None and start <= end:
-                sheet.part(index, train, train.calls[start : end + 1], names)
+                sheet.part(index, leg, train, train.calls[start : end + 1], names)
                 continue
         sheet.paragraph(f"Del {index} saknar en giltig sträcka i planen.", 11, _BOLD, _INK)
     return sheet.finish()

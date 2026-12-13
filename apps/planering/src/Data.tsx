@@ -45,7 +45,31 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: "place" | "station" | "destinations" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
+export type Edit = { kind: VehicleField | "place" | "station" | "destinations" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
+
+type Leg = NonNullable<Duty["legs"]>[number];
+const vehicleFields = ["locomotive", "dcc_address", "consist"] as const;
+type VehicleField = typeof vehicleFields[number];
+const legKey = (duty: Duty, leg: Leg) => [duty.id, leg.train, leg.from_call, leg.to_call].join("/");
+const badAddress = (value: string | null) => value !== null && !/^[0-9]{1,8}$/.test(value);
+
+function uniqueLegs(pkg: Package | null | undefined) {
+  const keys = new Set<string>(), repeated = new Set<string>();
+  for (const duty of pkg?.duties ?? []) {
+    for (const leg of duty.legs ?? []) {
+      const key = legKey(duty, leg);
+      if (keys.has(key)) repeated.add(key);
+      keys.add(key);
+    }
+  }
+  for (const key of repeated) keys.delete(key);
+  return keys;
+}
+
+// Keep all attempts for undo, send only the final address for each leg.
+function latestAddresses(pending: Edit[]) {
+  return new Map(pending.filter(edit => edit.kind === "dcc_address").map(edit => [edit.id, edit]));
+}
 
 // Place ids cannot contain slashes or commas. Track names are free text.
 const trackKey = (place: string, track: string) => place + "/" + track;
@@ -108,8 +132,16 @@ export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, orig
 /** The changes Spara sends: a place's phone, a section's tracks or its clearance mode, a
  * call's time or track, a train's number, note or days. */
 export function changesOf(pending: Edit[]): AnyChange[] {
-  return pending.map((change): AnyChange => {
+  const addresses = latestAddresses(pending);
+  return pending.filter(edit => edit.kind !== "dcc_address" || addresses.get(edit.id) === edit).map((change): AnyChange => {
     switch (change.kind) {
+      case "locomotive":
+      case "dcc_address":
+      case "consist": {
+        const [duty, train, from_call, to_call] = change.id.split("/");
+        if (!duty || !train || !from_call || !to_call) throw new Error("Köruppdragets del saknas.");
+        return { duty, train, from_call, to_call, vehicle_field: change.kind, value: change.after };
+      }
       case "place":
         return { place: change.id, phone: change.after };
       case "station":
@@ -143,7 +175,9 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
   const sections = new Set(pkg?.sections?.map((s) => s.id));
   const trains = new Set(pkg?.trains?.map((t) => t.id));
   const calls = new Set(pkg?.trains?.flatMap((t) => t.calls.map((c) => c.id)));
+  const legs = uniqueLegs(pkg);
   const targets = {
+    locomotive: legs, dcc_address: legs, consist: legs,
     destinations: new Set(pkg?.places.flatMap(p => (p.tracks ?? []).map(t => trackKey(p.id, t.name)))),
     place: places, station: places, tracks: sections, section: sections,
     arrival: calls, departure: calls, track: calls, number: trains, note: trains, days: trains,
@@ -155,6 +189,7 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
 }
 
 const editLabels: Record<Edit["kind"], string> = {
+  locomotive: "Dragfordon", dcc_address: "DCC-adress", consist: "Vagnsätt",
   destinations: "Rangeringsmål",
   place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
   arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
@@ -217,6 +252,44 @@ function makeBlocks(context: Context): AnyBlock[] {
     return train ? trainName(train) : id;
   };
   const trainCalls = (id: string) => trains.find((train) => train.id === id)?.calls ?? [];
+  const editableLegs = uniqueLegs(pkg);
+  const vehicleText = (duty: Duty) => (duty.legs ?? []).flatMap(leg =>
+    vehicleFields.map(kind => value(kind, legKey(duty, leg), leg[kind] ?? null))
+  ).filter(Boolean).join(" · ") || "–";
+  const vehicles = (duty: Duty) => (
+    <div className="uppdragsfordon">
+      {admin && !!duty.legs?.length && <p className="liten">Uppgifterna syns för alla som kan läsa träffpaketet. Ange bara det som behövs för körningen. Lämna ägarnamn och andra personuppgifter utanför.</p>}
+      {(duty.legs ?? []).map((leg, index) => {
+        const id = legKey(duty, leg);
+        const calls = trainCalls(leg.train);
+        const stopName = (call: string) => placeName(calls.find(c => c.id === call)?.place ?? call);
+        const canEdit = admin && editableLegs.has(id);
+        return (
+          <fieldset key={id + "/" + index}>
+            <legend>Del {index + 1} · {trainLabel(leg.train)}</legend>
+            <p>{stopName(leg.from_call)} – {stopName(leg.to_call)}</p>
+            {admin && !canEdit && <p className="liten">Samma del finns flera gånger. Kontrollera underlaget innan du anger fordon.</p>}
+            {vehicleFields.map(kind => {
+              const shown = value(kind, id, leg[kind] ?? null);
+              const address = kind === "dcc_address";
+              if (!canEdit) return <div key={kind}>{editLabels[kind]} <b>{shown ?? "–"}</b></div>;
+              return (
+                <label key={kind}>{editLabels[kind]}
+                  <input key={shown ?? ""} defaultValue={shown ?? ""} autoComplete="off"
+                    inputMode={address ? "numeric" : "text"} maxLength={address ? undefined : 120}
+                    aria-invalid={address && badAddress(shown)}
+                    onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                    onBlur={event => edit({kind, id, before: shown, after: event.currentTarget.value.trim() || null})}
+                  />
+                </label>
+              );
+            })}
+          </fieldset>
+        );
+      })}
+      {!duty.legs?.length && "Inga delar i köruppdraget."}
+    </div>
+  );
   const via = (section: Section) => {
     const names = (section.parts ?? []).slice(0, -1).map((part) => placeName(part.to_place));
     return names.length ? `via ${names.join(", ")}` : "–";
@@ -625,9 +698,10 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Uppdrag", text: (duty) => duty.name, cell: (duty) => <b>{duty.name}</b> },
         { name: "Tåg", text: (duty) => (duty.legs ?? []).map((leg) => trainLabel(leg.train)).join(", ") },
         { name: "Delar", cls: "tal", text: (duty) => String((duty.legs ?? []).length) },
+        { name: "Fordon", text: vehicleText },
       ],
       title: (duty) => `Köruppdrag ${duty.name}`,
-      detail: (duty) => [["Tåg", (duty.legs ?? []).map((leg) => trainLabel(leg.train)).join(", ")]],
+      detail: (duty) => [["Fordon per del", vehicles(duty)]],
     }),
     block<Turn>({
       key: "turns",
@@ -825,6 +899,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
   const drawerNode = admin && drawer ? <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail} /> : null;
 
   const missing = pending.filter((change) => change.missing);
+  const invalidAddress = [...latestAddresses(pending).values()].some(edit => !edit.missing && badAddress(edit.after));
   const missingNotice = admin && missing.length > 0 && (
     <section className="att-kolla" role="alert" id="missing-edits">
       <b>En eller flera rader har tagits bort i en annan version.</b>
@@ -897,7 +972,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     });
 
   const save = async () => {
-    if (missing.length || saving) return;
+    if (missing.length || saving || invalidAddress) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
@@ -1041,12 +1116,13 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
               >
                 ↷
               </button>
-              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length} onClick={() => void save()}>
+              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length || invalidAddress} onClick={() => void save()}>
                 Spara
               </button>
             </>
           )}
         </div>
+        {invalidAddress && <p role="alert" className="att-kolla">Skriv DCC-adressen med en till åtta siffror eller lämna fältet tomt.</p>}
         {missingNotice}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">

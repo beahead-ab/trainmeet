@@ -17,19 +17,21 @@ from enum import StrEnum
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID
 
-from pydantic import Discriminator, Field, Tag
+from pydantic import Discriminator, Field, Tag, TypeAdapter, model_validator
 
 from contracts.common import Contract, Id, Language, Text, Weekday
 from contracts.drift import DriftChange, ProposalStatus
 from contracts.meet import (
     Attachment,
     ClearanceMode,
+    DccAddress,
     Finding,
     MapPoint,
     Meet,
     MeetPackage,
     PlaceKind,
     TrackKind,
+    VehicleText,
 )
 from contracts.station_outside import StationOutside
 
@@ -263,6 +265,23 @@ class PlaceChange(Contract):
 
     place: Id
     phone: Text | None = None
+
+
+class DutyVehicleChange(Contract):
+    """En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den."""
+
+    duty: Id
+    train: Id
+    from_call: Id
+    to_call: Id
+    vehicle_field: Literal["locomotive", "dcc_address", "consist"]
+    value: VehicleText | None
+
+    @model_validator(mode="after")
+    def check_address(self) -> DutyVehicleChange:
+        if self.vehicle_field == "dcc_address" and self.value is not None:
+            TypeAdapter(DccAddress).validate_python(self.value)
+        return self
 
 
 class YardChange(Contract):
@@ -504,6 +523,7 @@ def _change_kind(value: Any) -> str:
             ("confirm", "confirm"),
             ("station", "station"),
             ("destinations", "destinations"),
+            ("vehicle_field", "vehicle_field"),
             ("call", "call"),
             ("days", "days"),
             ("train", "train"),
@@ -520,6 +540,7 @@ def _change_kind(value: Any) -> str:
         (ConfirmChange, "confirm"),
         (StationChange, "station"),
         (YardChange, "destinations"),
+        (DutyVehicleChange, "vehicle_field"),
         (CallChange, "call"),
         (TrainDaysChange, "days"),
         (TrainChange, "train"),
@@ -542,6 +563,7 @@ Change = Annotated[
     | Annotated[ConfirmChange, Tag("confirm")]
     | Annotated[StationChange, Tag("station")]
     | Annotated[YardChange, Tag("destinations")]
+    | Annotated[DutyVehicleChange, Tag("vehicle_field")]
     | Annotated[InstructionsChange, Tag("instructions")]
     | Annotated[RemoteAreaChange, Tag("remote_area")],
     Discriminator(_change_kind),
