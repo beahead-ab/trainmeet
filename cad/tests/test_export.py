@@ -382,4 +382,5 @@ def test_the_landscape_and_export_contracts_round_trip() -> None:
         "moduldatabas.csv",
         "mmm.csv",
         "modul.dxf",
+        "tm-modul.json",
     }

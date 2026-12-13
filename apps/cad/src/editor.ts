@@ -197,5 +197,6 @@ export function sourceBadge(source: string | undefined): { text: string; kind: s
   if (source === "photo") return { text: "AI-förslag", kind: "forslag" };
   if (source === "sketch") return { text: "Förslag ur skissen", kind: "forslag" };
   if (source === "drawn") return { text: "Ritad", kind: "ritad" };
+  if (source === "file") return { text: "Importerad ritning", kind: "ritad" };
   return { text: "Ur måtten", kind: "matt" };
 }

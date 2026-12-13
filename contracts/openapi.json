@@ -1096,6 +1096,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       }
@@ -22008,6 +22015,72 @@
         "title": "ChangeRef",
         "type": "object"
       },
+      "trainmeet.drift-1.event.LogLeg": {
+        "additionalProperties": true,
+        "description": "Names at the time of a movement. Later plan versions can reuse both IDs and numbers.",
+        "properties": {
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "from_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "From Place",
+            "type": "string"
+          },
+          "to_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Place",
+            "type": "string"
+          },
+          "departure": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Departure",
+            "type": "string"
+          },
+          "arrival": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Arrival",
+            "type": "string"
+          },
+          "section": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Section",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          },
+          "ends_here": {
+            "title": "Ends Here",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "train_number",
+          "from_place",
+          "to_place",
+          "departure",
+          "arrival",
+          "section",
+          "ends_here"
+        ],
+        "title": "LogLeg",
+        "type": "object"
+      },
       "trainmeet.drift-1.event.ClearanceRequested": {
         "additionalProperties": true,
         "properties": {
@@ -22015,6 +22088,17 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Clearance Id",
             "type": "string"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "section": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -22043,6 +22127,17 @@
             "title": "Clearance Id",
             "type": "string"
           },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "approved": {
             "title": "Approved",
             "type": "boolean"
@@ -22068,6 +22163,17 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Clearance Id",
             "type": "string"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -22085,11 +22191,36 @@
             "title": "Clearance Id",
             "type": "string"
           },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "count": {
             "description": "Vilken påminnelse i ordningen, från 1.",
             "minimum": 1,
             "title": "Count",
             "type": "integer"
+          },
+          "interval_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hela verkliga sekunder i just detta påminnelseintervall.",
+            "title": "Interval Seconds"
           }
         },
         "required": [
@@ -22107,6 +22238,17 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Clearance Id",
             "type": "string"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "track": {
             "anyOf": [
@@ -22153,6 +22295,17 @@
             ],
             "default": null,
             "title": "Track"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "title": "TrainMovedHere",
@@ -22161,7 +22314,33 @@
       "trainmeet.drift-1.event.TrainSetAside": {
         "additionalProperties": true,
         "description": "Ställ undan: a train that ended here is put away, and its track is free.",
-        "properties": {},
+        "properties": {
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
         "title": "TrainSetAside",
         "type": "object"
       },
