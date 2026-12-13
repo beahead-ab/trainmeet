@@ -8,8 +8,8 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  for (const width of [1920, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1575 } });
+  for (const [width, height] of [[1920,1575], [1366,768], [390,844], [320,844]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
     page.setDefaultTimeout(4500);
     page.on("pageerror", console.error);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
@@ -20,6 +20,59 @@ try {
     await phone.focus();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,"data-"+width+".png")});
+    const layout = await page.evaluate(() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const rows = s => new Set(Array.from(document.querySelectorAll(s), el => el.offsetTop)).size;
+      return {
+        card: rect("#data").width,
+        saveAligned: Math.abs(rect("#save").top - rect("#search").top) < 8,
+        chips: rows("#blocks button"),
+        sources: rows(".vald-rad .kalla"),
+        tables: Array.from(document.querySelectorAll("#data .rulla"), el => el.scrollWidth - el.clientWidth),
+        overflow: ["#data",".chiprad",".filterrad","#detail"].map(s => {
+          const el = document.querySelector(s);
+          return el.scrollWidth - el.clientWidth;
+        }),
+      };
+    });
+    assert.deepEqual(await page.locator('#blocks [aria-pressed="true"]').allTextContents(), ["8 Driftplatser", "5 Sträckor"]);
+    assert.equal(await page.locator("#row-count").innerText(), "13 rader · 1 osparad ändring");
+    assert.deepEqual(layout.overflow, [0,0,0,0]);
+    assert.equal(layout.sources, 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    if (width >= 1366) {
+      assert.equal(layout.card, width === 1920 ? 1856 : 1318);
+      assert.ok(layout.saveAligned);
+      assert.deepEqual(layout.tables, [0,0]);
+      if (width === 1920) assert.equal(layout.chips, 1);
+    } else {
+      for (const table of await page.locator("#data .rulla").all()) {
+        assert.ok(await table.evaluate(el => {
+          const before = el.scrollLeft;
+          el.scrollLeft = el.scrollWidth;
+          const scrolled = el.scrollLeft > before && window.scrollX === 0;
+          el.scrollLeft = before;
+          return scrolled;
+        }));
+      }
+    }
+    if (process.env.PROV_BILDER && width < 400) {
+      await page.evaluate(() => window.scrollTo(0,0));
+      await page.screenshot({path:join(process.env.PROV_BILDER,"filter-"+width+".png")});
+    }
+    if (width === 1366 || width === 320) {
+      await page.locator("#filter-source option").last().evaluate(el => {
+        el.textContent = "Stationslista-" + "Långt-filnamn-".repeat(12) + ".pdf";
+      });
+      assert.ok(await page.locator(".filterrad").evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.locator("#search").fill("Mellby");
+      assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 1);
+      await page.locator("#clear").click();
+      assert.equal(await phone.inputValue(), "202");
+      assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 8);
+      await page.close();
+      continue;
+    }
     const info = page.locator("#detail dl");
     assert.match(await info.innerText(), /TKL Mellby · v3/);
     assert.match(await info.innerText(), /Mot Västby · Vänster → B/);
