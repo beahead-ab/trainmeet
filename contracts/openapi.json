@@ -35608,6 +35608,407 @@
         "title": "ServiceRef",
         "type": "object"
       },
+      "trainmeet.driver-1.paper-comparison": {
+        "additionalProperties": true,
+        "description": "LOK-19. Ett foto att jämföra med planen. Ingen tilldelning i Drift.",
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Number"
+          },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Train Number"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Operator"
+          },
+          "start": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.PaperEnd"
+          },
+          "end": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.PaperEnd"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.PaperMatch"
+            },
+            "maxItems": 3,
+            "title": "Matches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "matches"
+        ],
+        "title": "PaperComparison",
+        "type": "object"
+      },
+      "trainmeet.driver-1.paper-comparison.DriverLevel": {
+        "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+        "enum": [
+          "easy",
+          "medium",
+          "experienced"
+        ],
+        "title": "DriverLevel",
+        "type": "string"
+      },
+      "trainmeet.driver-1.paper-comparison.PaperEnd": {
+        "additionalProperties": true,
+        "description": "Där tjänsten startar eller slutar, som det står på papprets framsida.",
+        "properties": {
+          "time": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tom när den inte gick att läsa.",
+            "title": "Time"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Driftplatsen i träffen; tom när namnet inte finns där.",
+            "title": "Place"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Platsen som den står på pappret.",
+            "title": "Place Name"
+          },
+          "unreadable": {
+            "default": false,
+            "description": "Något stod där men gick inte att läsa.",
+            "title": "Unreadable",
+            "type": "boolean"
+          }
+        },
+        "title": "PaperEnd",
+        "type": "object"
+      },
+      "trainmeet.driver-1.paper-comparison.PaperMatch": {
+        "additionalProperties": true,
+        "description": "Framsidan jämförd med en planerad tjänst. Oläsligt är inte en träff.",
+        "properties": {
+          "offer": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.ServiceOffer"
+          },
+          "number": {
+            "enum": [
+              "same",
+              "different",
+              "unknown"
+            ],
+            "title": "Number",
+            "type": "string"
+          },
+          "start": {
+            "enum": [
+              "same",
+              "different",
+              "unknown"
+            ],
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "enum": [
+              "same",
+              "different",
+              "unknown"
+            ],
+            "title": "End",
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "same",
+              "different",
+              "unknown"
+            ],
+            "title": "Operator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offer",
+          "number",
+          "start",
+          "end",
+          "operator"
+        ],
+        "title": "PaperMatch",
+        "type": "object"
+      },
+      "trainmeet.driver-1.paper-comparison.PaperStatus": {
+        "description": "Var en tjänst efter pappret står.",
+        "enum": [
+          "waiting",
+          "approved",
+          "rejected",
+          "withdrawn"
+        ],
+        "title": "PaperStatus",
+        "type": "string"
+      },
+      "trainmeet.driver-1.paper-comparison.ServiceEnd": {
+        "additionalProperties": true,
+        "description": "Där tjänsten startar eller slutar, som på framsidan: tid och driftplats.",
+        "properties": {
+          "time": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Time"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "place_name"
+        ],
+        "title": "ServiceEnd",
+        "type": "object"
+      },
+      "trainmeet.driver-1.paper-comparison.ServiceKind": {
+        "enum": [
+          "duty",
+          "train",
+          "paper"
+        ],
+        "title": "ServiceKind",
+        "type": "string"
+      },
+      "trainmeet.driver-1.paper-comparison.ServiceOffer": {
+        "additionalProperties": true,
+        "description": "En tjänst som listan visar den, med samma uppgifter som papprets framsida: nummer, start,\nslut, bolag och svårighet (LOK-19). Tagen visar att någon kör den.",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.ServiceRef"
+          },
+          "number": {
+            "description": "Papprets nummer, eller tågets nummer.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Number",
+            "type": "string"
+          },
+          "start": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.ServiceEnd"
+          },
+          "end": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.ServiceEnd"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Operator"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.DriverLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "trains": {
+            "description": "Tågnumren, i ordning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Trains",
+            "type": "array"
+          },
+          "taken": {
+            "default": false,
+            "title": "Taken",
+            "type": "boolean"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Föraren som har tjänsten.",
+            "title": "Driver"
+          },
+          "driver_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Bara där namn får visas.",
+            "title": "Driver Name"
+          },
+          "released_on_line": {
+            "default": false,
+            "description": "Släppt på linjen: står först i listan (LOK-40).",
+            "title": "Released On Line",
+            "type": "boolean"
+          },
+          "matches_level": {
+            "default": false,
+            "description": "Passar förarens nivå (LOK-32).",
+            "title": "Matches Level",
+            "type": "boolean"
+          },
+          "exact": {
+            "default": false,
+            "description": "Numret är exakt det som söktes.",
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "done": {
+            "default": false,
+            "description": "Klar: Framme vid sista tågbesöket.",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.PaperStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Efter pappret: tjänsten finns inte i planen (LOK-13)."
+          }
+        },
+        "required": [
+          "service",
+          "number",
+          "start",
+          "end"
+        ],
+        "title": "ServiceOffer",
+        "type": "object"
+      },
+      "trainmeet.driver-1.paper-comparison.ServiceRef": {
+        "additionalProperties": true,
+        "description": "En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.ServiceKind"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ServiceRef",
+        "type": "object"
+      },
       "trainmeet.driver-1.paper-price": {
         "additionalProperties": true,
         "description": "Priset innan något läses (TOKEN-14): 12 tokens per sida, ur träffens saldo eller förarens\neget som träffen valt (LOK-33), eller inget med hubbens egen AI. ready säger om det går.",
@@ -35623,6 +36024,21 @@
             "minimum": 0,
             "title": "Price",
             "type": "integer"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Skicka tillbaka som X-TrainMeet-Paper-Terms vid läsning av de här sidorna.",
+            "title": "Terms"
           },
           "per_page": {
             "minimum": 0,

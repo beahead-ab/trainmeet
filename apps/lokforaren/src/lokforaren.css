@@ -1784,6 +1784,73 @@ section > .lok-lista {
   height: 100%;
   object-fit: cover;
 }
+@media (max-width: 480px) {
+  .lok-sida:has(> .lok-jamfor) .lok-sidhuvud {
+    margin-bottom: 12px;
+    padding-block: 8px;
+  }
+  .lok-sida:has(> .lok-jamfor) .lok-rubrik h1 {
+    font-size: 23px;
+  }
+}
+.lok-jamfor {
+  overflow-wrap: anywhere;
+}
+.lok-jamfor:focus {
+  outline: none;
+}
+.lok-sida:has(.lok-sidor) .lok-knappar .lok-not {
+  margin: 8px 0 0;
+  font-weight: normal;
+}
+.lok-jamfor .lok-kort {
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.lok-forslag.stammer {
+  border-color: var(--lok-green);
+}
+.lok-forslag p,
+.lok-forslag h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0 0 6px;
+}
+.lok-forslag .lok-knapp {
+  width: 100%;
+  margin-top: 6px;
+}
+.lok-svar {
+  color: var(--tm-mute);
+  font-size: 14px;
+  font-weight: 700;
+}
+.lok-svar.same { color: var(--lok-green); }
+.lok-svar.different { color: var(--lok-amber); }
+@media (max-width: 420px) {
+  .lok-jamfor .lok-kort {
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .lok-jamfor .lok-pa-pappret {
+    grid-template-columns: clamp(56px, 18vw, 72px) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .lok-jamfor p:not(.lok-overrubrik) {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .lok-jamfor h2 {
+    font-size: 22px;
+  }
+  .lok-jamfor .lok-knapp {
+    min-height: 48px;
+    padding-block: 10px;
+  }
+}
 .lok-ditt-foto svg {
   width: 28px;
   height: 28px;

@@ -17414,6 +17414,214 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PaperComparison
+         * @description LOK-19. Ett foto att jämföra med planen. Ingen tilldelning i Drift.
+         */
+        "trainmeet.driver-1.paper-comparison": {
+            /**
+             * Number
+             * @default null
+             */
+            number: string | null;
+            /**
+             * Train Number
+             * @default null
+             */
+            train_number: string | null;
+            /**
+             * Operator
+             * @default null
+             */
+            operator: string | null;
+            start: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperEnd"];
+            end: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperEnd"];
+            /** Matches */
+            matches: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperMatch"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverLevel
+         * @description Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).
+         * @enum {string}
+         */
+        "trainmeet.driver-1.paper-comparison.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * PaperEnd
+         * @description Där tjänsten startar eller slutar, som det står på papprets framsida.
+         */
+        "trainmeet.driver-1.paper-comparison.PaperEnd": {
+            /**
+             * Time
+             * @description Tom när den inte gick att läsa.
+             * @default null
+             */
+            time: string | null;
+            /**
+             * Place
+             * @description Driftplatsen i träffen; tom när namnet inte finns där.
+             * @default null
+             */
+            place: string | null;
+            /**
+             * Place Name
+             * @description Platsen som den står på pappret.
+             * @default null
+             */
+            place_name: string | null;
+            /**
+             * Unreadable
+             * @description Något stod där men gick inte att läsa.
+             * @default false
+             */
+            unreadable: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperMatch
+         * @description Framsidan jämförd med en planerad tjänst. Oläsligt är inte en träff.
+         */
+        "trainmeet.driver-1.paper-comparison.PaperMatch": {
+            offer: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceOffer"];
+            /**
+             * Number
+             * @enum {string}
+             */
+            number: "same" | "different" | "unknown";
+            /**
+             * Start
+             * @enum {string}
+             */
+            start: "same" | "different" | "unknown";
+            /**
+             * End
+             * @enum {string}
+             */
+            end: "same" | "different" | "unknown";
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "same" | "different" | "unknown";
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperStatus
+         * @description Var en tjänst efter pappret står.
+         * @enum {string}
+         */
+        "trainmeet.driver-1.paper-comparison.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
+        /**
+         * ServiceEnd
+         * @description Där tjänsten startar eller slutar, som på framsidan: tid och driftplats.
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceEnd": {
+            /**
+             * Time
+             * @default null
+             */
+            time: string | null;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ServiceKind
+         * @enum {string}
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceKind": "duty" | "train" | "paper";
+        /**
+         * ServiceOffer
+         * @description En tjänst som listan visar den, med samma uppgifter som papprets framsida: nummer, start,
+         *     slut, bolag och svårighet (LOK-19). Tagen visar att någon kör den.
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceOffer": {
+            service: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceRef"];
+            /**
+             * Number
+             * @description Papprets nummer, eller tågets nummer.
+             */
+            number: string;
+            start: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceEnd"];
+            end: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceEnd"];
+            /**
+             * Operator
+             * @default null
+             */
+            operator: string | null;
+            /** @default null */
+            level: components["schemas"]["trainmeet.driver-1.paper-comparison.DriverLevel"] | null;
+            /**
+             * Trains
+             * @description Tågnumren, i ordning.
+             */
+            trains?: string[];
+            /**
+             * Taken
+             * @default false
+             */
+            taken: boolean;
+            /**
+             * Driver
+             * @description Föraren som har tjänsten.
+             * @default null
+             */
+            driver: string | null;
+            /**
+             * Driver Name
+             * @description Bara där namn får visas.
+             * @default null
+             */
+            driver_name: string | null;
+            /**
+             * Released On Line
+             * @description Släppt på linjen: står först i listan (LOK-40).
+             * @default false
+             */
+            released_on_line: boolean;
+            /**
+             * Matches Level
+             * @description Passar förarens nivå (LOK-32).
+             * @default false
+             */
+            matches_level: boolean;
+            /**
+             * Exact
+             * @description Numret är exakt det som söktes.
+             * @default false
+             */
+            exact: boolean;
+            /**
+             * Done
+             * @description Klar: Framme vid sista tågbesöket.
+             * @default false
+             */
+            done: boolean;
+            /**
+             * @description Efter pappret: tjänsten finns inte i planen (LOK-13).
+             * @default null
+             */
+            paper: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperStatus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ServiceRef
+         * @description En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceRef": {
+            kind: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceKind"];
+            /** Id */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PaperPrice
          * @description Priset innan något läses (TOKEN-14): 12 tokens per sida, ur träffens saldo eller förarens
          *     eget som träffen valt (LOK-33), eller inget med hubbens egen AI. ready säger om det går.
@@ -17426,6 +17634,12 @@ export interface components {
              * @description Tokens för sidorna.
              */
             price: number;
+            /**
+             * Terms
+             * @description Skicka tillbaka som X-TrainMeet-Paper-Terms vid läsning av de här sidorna.
+             * @default null
+             */
+            terms: string | null;
             /** Per Page */
             per_page: number;
             /** @default null */

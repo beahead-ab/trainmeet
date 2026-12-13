@@ -37,6 +37,7 @@ export type Now = Schemas["trainmeet.drift-1.now"];
 export type HubInfo = Schemas["trainmeet.hub-1.info"];
 /** Efter pappret (LOK-13, LOK-29, LOK-33): the price before reading, and the paper as read. */
 export type PaperPrice = Schemas["trainmeet.driver-1.paper-price"];
+export type PaperComparison = Schemas["trainmeet.driver-1.paper-comparison"] & Plan;
 export type PaperService = Schemas["trainmeet.driver-1.me.PaperService"];
 export type PaperRow = Schemas["trainmeet.driver-1.me.PaperRow"];
 export type PaperEnd = Schemas["trainmeet.driver-1.me.PaperEnd"];
@@ -68,7 +69,7 @@ export class Problem extends Error {
   }
 }
 
-type Send = { body?: unknown; raw?: Blob; form?: FormData; signal?: AbortSignal; assignment?: string };
+type Send = { body?: unknown; raw?: Blob; form?: FormData; signal?: AbortSignal; assignment?: string; terms?: string | null };
 
 /** One call to the hub: GET without a body, POST with JSON, a picture's bytes or a form. A form
  * gets its Content-Type with the boundary from the browser. */
@@ -76,6 +77,7 @@ export async function call<T>(path: string, send: Send = {}, onHeaders?: (header
   const posting = send.body !== undefined || send.raw !== undefined || send.form !== undefined;
   const headers: Record<string, string> = {};
   if (send.assignment) headers["X-TrainMeet-Assignment"] = send.assignment;
+  if (send.terms) headers["X-TrainMeet-Paper-Terms"] = send.terms;
   if (send.body !== undefined) headers["Content-Type"] = "application/json";
   if (send.raw !== undefined) headers["Content-Type"] = send.raw.type || "application/octet-stream";
   const response = await fetch(path, {
@@ -145,10 +147,15 @@ export const api = {
   paperPrice: (pages: number) => call<PaperPrice>(`${DRIVERS}/paper/price?pages=${pages}`),
   /** Kör efter pappret (LOK-29): the photos as a form, each part named pages, with the price the
    * driver was shown; a higher one is not paid without asking again. */
-  readPaper: (pages: Blob[], price: number) => {
+  readPaper: (pages: Blob[], price: number, terms?: string | null) => {
     const form = new FormData();
     pages.forEach((page, index) => form.append("pages", page, `sida${index + 1}.${extensionOf(page)}`));
-    return call<PaperService>(`${DRIVERS}/paper?price=${price}`, { form });
+    return call<PaperService>(`${DRIVERS}/paper?price=${price}`, { form, terms });
+  },
+  compareFront: (page: Blob, price: number, terms: string) => {
+    const form = new FormData();
+    form.append("pages", page, `sida1.${extensionOf(page)}`);
+    return versioned<PaperComparison>(`${DRIVERS}/paper/front?price=${price}`, { form, terms });
   },
   /** Nu is open to everyone and holds no names (B13): the meet's name and its places. */
   now: () => call<Now>("/api/drift/1/now"),

@@ -346,7 +346,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
         title={trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
         sub={[trainsOf(offer).length ? text.trains(trainsOf(offer).join(", ")) : null, offer.operator].filter(Boolean).join(" · ")}
         back
-        onBack={() => lok.navigate(isMine ? "korplan" : instead ? "papper" : "tag")}
+        onBack={() => lok.navigate(isMine ? "korplan" : instead || state.comparison ? "papper" : "tag")}
         backLabel={text.back}
       />
       <Problem text={state.problem} />
