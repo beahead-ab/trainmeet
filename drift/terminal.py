@@ -55,6 +55,8 @@ NAVIGATION_ACTIONS: Final = frozenset(
         "requests",
         "next_request",
         "previous_request",
+        "previous_place",
+        "next_place",
         "active",
         "next_active",
         "previous_active",
@@ -86,6 +88,8 @@ SHORT_LABELS: Final = {
     "Visa kommande tåg": "KOMMANDE",
     "Föregående aktiva tåg": "FÖREG",
     "Föregående tåg": "FÖREG",
+    "Föregående driftplats": "FÖREG",
+    "Nästa driftplats": "NÄSTA",
     "Föregående förfrågan": "FÖREG",
     "Nästa aktiva tåg": "NÄSTA",
     "Nästa tåg": "NÄSTA",
@@ -161,6 +165,13 @@ class Box:
     attention_at: float | None = None
     seen: int = 0
     processed: list[list[Any]] = field(default_factory=list)
+    # Older saved boxes have only "place". On a shared box this remains the place on the LCD.
+    places: list[str] = field(default_factory=list)
+    place_revision: int = 0
+
+    @property
+    def assigned(self) -> list[str]:
+        return self.places or ([self.place] if self.place else [])
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -236,9 +247,11 @@ class Boxes:
         (Casper, 2026-10-01). Both, the default, is the whole place."""
         if box.side == "both" or box.place is None:
             return True
-        own = leg.departure.place == box.place
-        other = leg.arrival.place if own else leg.departure.place
-        return self._side(box.place, leg.section, other) == box.side
+        return self._on_side_at(box, leg, box.place)
+
+    def _on_side_at(self, box: Box, leg: Leg, place: str) -> bool:
+        other = leg.arrival.place if leg.departure.place == place else leg.departure.place
+        return box.side == "both" or self._side(place, leg.section, other) == box.side
 
     def _label(self, place: str, leg: Leg) -> tuple[str, str]:
         own = leg.departure.place == place
@@ -324,8 +337,8 @@ class Boxes:
         return [
             key
             for key in self._active_keys()
-            if self.legs[key].arrival.place == box.place
-            and self._on_side(box, self.legs[key])
+            if self.legs[key].arrival.place in box.assigned
+            and self._on_side_at(box, self.legs[key], self.legs[key].arrival.place)
             and self._state(key) == LineState.REQUESTED
         ]
 
@@ -406,6 +419,10 @@ class Boxes:
         choices = self._requests(box)
         current = choices.index(box.selected) if box.selected in choices else None
         index = (current + direction) % len(choices) if current is not None else 0
+        if choices:
+            destination = self.legs[choices[index]].arrival.place
+            if destination != box.place:
+                self._focus_place(box, destination)
         box.selected = choices[index] if choices else None
         box.screen, box.notice = "requests", ""
 
@@ -430,6 +447,36 @@ class Boxes:
         number = leg.train.number
         sender = leg.departure.place == box.place
         receiver = leg.arrival.place == box.place
+        if (
+            not receiver
+            and leg.arrival.place in box.assigned
+            and self._on_side_at(box, leg, leg.arrival.place)
+            and not self.drift.left_here(leg.arrival.place)
+        ):
+            # Ring for the other place too, but do not switch out from under the operator.
+            if (
+                event.kind == events.EventKind.CLEARANCE_REQUESTED
+                and self._state(key) == LineState.REQUESTED
+            ):
+                self._signal(box, "incoming_request")
+            elif event.kind == events.EventKind.TRAIN_DEPARTED:
+                self._signal(box, "incoming_train")
+        if (
+            not sender
+            and leg.departure.place in box.assigned
+            and self._on_side_at(box, leg, leg.departure.place)
+            and not self.drift.left_here(leg.departure.place)
+        ):
+            if (
+                event.kind == events.EventKind.CLEARANCE_ANSWERED
+                and event.actor.kind != events.ActorKind.SYSTEM
+            ):
+                self._signal(
+                    box, "request_approved" if event.data.get("approved") else "request_denied"
+                )
+            elif event.kind == events.EventKind.TRAIN_ARRIVED:
+                box.receipts.append([number, leg.arrival.place])
+                box.revision += 1
         if not (sender or receiver) or not self._on_side(box, leg):
             return  # The box for the other side is not told (Casper, 2026-10-01).
         if self._automatic_here(box):
@@ -442,7 +489,7 @@ class Boxes:
                 if box.notice in ("", "INGA FRÅGOR") and (
                     box.screen == "overview" or (box.screen == "requests" and box.selected is None)
                 ):
-                    self._open_requests(box)
+                    self._open_here(box)
                     box.revision += 1
             case events.EventKind.CLEARANCE_ANSWERED if sender:
                 if event.actor.kind == events.ActorKind.SYSTEM:
@@ -542,6 +589,9 @@ class Boxes:
                 buttons["#"] = ("takeback_view", "Ta tillbaka stationen…")
             elif self.drift.automation.enabled:
                 buttons["*"] = ("automatic_view", "Lämna till automatiken…")
+            if len(box.places) > 1:
+                buttons["C"] = ("previous_place", "Föregående driftplats")
+                buttons["D"] = ("next_place", "Nästa driftplats")
             return buttons
         buttons = {"*": ("back", "Tillbaka")}
         if box.screen == "requests":
@@ -913,16 +963,33 @@ class Boxes:
                 station=place.name,
             )
         blank = " " * width
-        lines = [titles[0], row_(hint, clock)]
+        if (
+            len(box.places) > 1
+            and box.screen == "overview"
+            and not box.notice
+            and box.receipt_until is None
+        ):
+            hint = "C/D"
+            if requests:
+                hint += " A" + compact(len(requests))
+            elif automatic:
+                hint += " " + t("#Aktiv")
+            elif active:
+                hint += " B" + compact(len(active))
+            status = t("C/D byter driftplats. A visar alla förfrågningar.") + (
+                " " + status if automatic else ""
+            )
+        last = self._footer(box, hint, clock)
+        lines = [titles[0], last]
         for top in titles:
             if height == 4:
-                lines = [top, *([*(middle or []), blank, blank][:2]), row_(hint, clock)]
+                lines = [top, *([*(middle or []), blank, blank][:2]), last]
                 if not lcd.fits(lines):
                     # Only eight places for own characters: rows two and three give way,
                     # one and four are always shown.
                     lines[1] = lines[2] = blank
             else:
-                lines = [top, row_(hint, clock)]
+                lines = [top, last]
             if lcd.fits([lines[0], lines[-1]]):
                 break
         return self._picture(box, lines, buttons, clock, status, requests, active, active_position)
@@ -1069,15 +1136,33 @@ class Boxes:
             "status": status,
         }
 
+    def _footer(self, box: Box, hint: str, clock: str) -> str:
+        """A shared box always names the place of the keys, including while typing.
+        Give the full action and the place priority over the clock on a short row."""
+        if len(box.places) <= 1 or box.place is None:
+            return lcd.row(hint, clock, box.cols)
+        code = lcd.cells(self._code(box.place))
+        if (
+            len(code) > 4
+            or not lcd.fits([code, hint])
+            or sum(lcd.cells(self._code(p)) == code for p in box.places) != 1
+        ):
+            code = f"[{box.places.index(box.place) + 1}]"
+        line = f"{code} {hint}".rstrip()
+        return lcd.row(line, clock if len(line) + len(clock) < box.cols else "", box.cols)
+
+    def _entry_context(self, box: Box) -> str:
+        return f"{self.epoch}:{box.client_id}:{box.place or '-'}:{box.place_revision}"
+
     def _entry(self, box: Box, clock: str) -> dict[str, Any]:
         """The picture while a train number is typed; the digits go at row 0, column 5."""
         language = box.language
         width, blank = box.cols, " " * box.cols
         first = lcd.row(terminal_text.text(language, "TÅG: _____"), "", width)
-        last = lcd.row(terminal_text.text(language, "#Sök B:Del"), clock, width)
+        last = self._footer(box, terminal_text.text(language, "#Sök B:Del"), clock)
         lines = [first, blank, blank, last] if box.rows == 4 else [first, last]
         return {
-            "context": f"{self.epoch}:{box.client_id}:{box.place or '-'}",
+            "context": self._entry_context(box),
             "max_length": 5,
             "lines": lines,
             "lcd": lcd.encode(lines),
@@ -1199,6 +1284,11 @@ class Boxes:
             box.screen = "auto_confirm"
         elif action == "takeback_view":
             box.return_screen, box.screen = "overview", "takeback"
+        elif action in {"previous_place", "next_place"}:
+            assert box.place is not None
+            index = box.places.index(box.place) + (1 if action == "next_place" else -1)
+            self._focus_place(box, box.places[index % len(box.places)])
+            self._open_here(box)
         elif action in {"requests", "next_request", "previous_request"}:
             step = {"requests": 0, "next_request": 1, "previous_request": -1}[action]
             self._open_requests(box, step)
@@ -1233,7 +1323,7 @@ class Boxes:
 
     def _enter(self, box: Box, body: dict[str, Any]) -> tuple[bool, str]:
         number = body["train_number"]
-        context = f"{self.epoch}:{box.client_id}:{box.place}"
+        context = self._entry_context(box)
         if body.get("entry_context") != context or not (
             isinstance(number, str) and number.isascii() and number.isdigit() and len(number) <= 5
         ):
@@ -1419,11 +1509,18 @@ class Boxes:
             box.notice_until = self.t + NOTICE_SECONDS
         return ""
 
-    def assign(self, box: Box, place: str, side: str = "both", language: str | None = None) -> None:
+    def assign(
+        self, box: Box, place: str | list[str], side: str = "both", language: str | None = None
+    ) -> None:
         """The dispatcher gives the box a place and a side: it starts on the start screen, told
         nothing old, with the requests waiting there open (old runtime). A key pressed for the
         old place or side does nothing, since the picture it was pressed on is gone."""
-        if place not in self.places:
+        places = [place] if isinstance(place, str) else place
+        if (
+            not places
+            or len(places) != len(set(places))
+            or not set(places).issubset(self.drift.stops())
+        ):
             raise Refused(Reason.WRONG_PLACE)
         if side not in {"both", "left", "right"}:
             raise ValueError("Sidan är both, left eller right.")
@@ -1431,11 +1528,23 @@ class Boxes:
             if language not in terminal_text.LANGUAGES:
                 raise ValueError("Språket finns inte på boxen.")
             box.language = language
-        box.place, box.side = place, side
-        box.screen, box.selected, box.return_screen = "overview", None, "detail"
-        box.notice, box.notice_hint, box.notice_until = "", "", None
+        box.places, box.side = list(places), side
         box.receipts, box.receipt_until = [], None
         box.seen = len(self.drift.history)
+        self._focus_place(box, places[0])
+        self._open_here(box)
+
+    def _focus_place(self, box: Box, place: str) -> None:
+        assert place in box.places
+        box.place = place
+        box.screen, box.selected, box.return_screen = "overview", None, "detail"
+        box.notice, box.notice_hint, box.notice_until = "", "", None
+        box.browse_filter, box.track = "all", 0
         box.revision += 1
-        if self._requests(box):
-            self._open_requests(box)
+        box.place_revision = box.revision
+
+    def _open_here(self, box: Box) -> None:
+        for key in self._requests(box):
+            if self.legs[key].arrival.place == box.place:
+                box.selected, box.screen, box.notice = key, "requests", ""
+                return

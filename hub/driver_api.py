@@ -52,6 +52,7 @@ from drift.store import (
     PreviewStore,
     RunLimit,
     UnknownDriver,
+    switch_revision,
 )
 from hub.deltagare import on_meet_network
 from hub.driver_cards import CardAccess, changed
@@ -228,7 +229,9 @@ def router(
         ]
         return papers.view(drift, kept, names=names, photos=photos)
 
-    def me_view(drift: Drift, record: DriverRecord) -> dict[str, Any]:
+    def me_view(drift: Drift, record: DriverRecord, response: Response) -> dict[str, Any]:
+        # Bind the service to the same snapshot as its line, turns and yards (LOK-28).
+        response.headers["X-TrainMeet-Revision"] = switch_revision(record.run_id, drift)
         now = now_utc()
         held = drift.drivers.service_of(record.id)
         service = drivers.find(drift, held.service) if held is not None else None
@@ -360,7 +363,7 @@ def router(
     def mine(response: Response, cookie: KeyCookie = None, header: KeyHeader = None) -> Any:
         response.headers["Cache-Control"] = "no-store"
         found, record = me(cookie, header)
-        return me_view(state(found, record.run_id), record)
+        return me_view(state(found, record.run_id), record, response)
 
     @routes.post("/me")
     def change_me(
@@ -389,7 +392,7 @@ def router(
                 clear_state=given.clear_state,
                 person=person,
             )
-        return me_view(state(found, record.run_id), record)
+        return me_view(state(found, record.run_id), record, response)
 
     @routes.post("/me/photo")
     async def photo(
@@ -415,7 +418,7 @@ def router(
             found.set_driver_photo, record.run_id, record.id, (data, kind)
         )
         drift = await run_in_threadpool(state, found, record.run_id)
-        return me_view(drift, record)
+        return me_view(drift, record, response)
 
     @routes.post("/me/photo/remove")
     def remove_photo(
@@ -425,7 +428,7 @@ def router(
         same_site(request)
         found, record = me(cookie, header)
         record = found.set_driver_photo(record.run_id, record.id, None)
-        return me_view(state(found, record.run_id), record)
+        return me_view(state(found, record.run_id), record, response)
 
     @routes.post("/leave", status_code=204)
     def leave(request: Request, cookie: KeyCookie = None, header: KeyHeader = None) -> Response:
@@ -502,6 +505,7 @@ def router(
         drift = state(found, record.run_id)
         shown = names_shown(request, session, authorization)
         names = {r.id: r.name for r in found.drivers(record.run_id)} if shown else {}
+        response.headers["X-TrainMeet-Revision"] = switch_revision(record.run_id, drift)
         return drivers.service_list(drift, level=record.level, query=q, names=names).model_dump(
             mode="json"
         )
@@ -519,7 +523,7 @@ def router(
         same_site(request)
         found, record = me(cookie, header)
         drift = act(found, record.run_id, lambda d, now: drivers.claim(d, given, record.id, now))
-        return me_view(drift, record)
+        return me_view(drift, record, response)
 
     @routes.post("/release")
     def release(
@@ -530,7 +534,7 @@ def router(
         same_site(request)
         found, record = me(cookie, header)
         drift = act(found, record.run_id, lambda d, now: drivers.release(d, record.id, now))
-        return me_view(drift, record)
+        return me_view(drift, record, response)
 
     @routes.get("/korplan")
     def korplan(response: Response, cookie: KeyCookie = None, header: KeyHeader = None) -> Any:
@@ -564,7 +568,7 @@ def router(
             record.run_id,
             lambda d, now: drivers.check_in(d, record.id, given.place, given.track, now),
         )
-        return me_view(drift, record)
+        return me_view(drift, record, response)
 
     @routes.post("/framme")
     def framme(
@@ -582,7 +586,7 @@ def router(
         drift = act(
             found, record.run_id, lambda d, now: drivers.framme(d, record.id, given.call, now)
         )
-        return me_view(drift, record)
+        return me_view(drift, record, response)
 
     @routes.post("/messages", status_code=201)
     def send(

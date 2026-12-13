@@ -103,6 +103,60 @@ def test_a_request_reaches_only_the_box_on_its_side(sided: Lab) -> None:
     assert "MOTTAGET" in sided.lines("nby")[0]
 
 
+def test_a_shared_box_observes_each_places_side_and_keeps_its_neighbours_separate(
+    sided: Lab,
+) -> None:
+    for side in ("left", "right"):
+        sided.view().assign(sided.boxes["asn-" + side], ["sjv", "asn"], side)
+    sided.lookup("101")
+    left = sided.frame("asn-left")
+    right = sided.frame("asn-right")
+    assert left["station"] == right["station"] == "Sjövik"
+    assert left["requests"]["count"] == 1 and left["attention"]["kind"] == "incoming_request"
+    assert right["requests"]["count"] == 0 and right["attention"]["kind"] is None
+    assert sided.accept("asn-left", "A")["frame"]["station"] == "Åsen"
+    assert sided.frame("asn-right")["station"] == "Sjövik"
+    assert sided.accept("asn-right", "D")["frame"]["station"] == "Åsen"
+    assert sided.frame("asn-right")["requests"]["count"] == 0
+    sided.lookup("101", "asn-right")
+    assert "t101-nby" not in keys(sided, "asn-right")
+    assert "t101-asn" in keys(sided, "asn-right")
+    assert sided.frame("asn-right")["requests"]["count"] == 0
+    sided.accept("asn-left", "#")
+    sided.accept("nby", "#")
+    sided.accept("asn-left", "#")
+    assert "MOTTAGET" in sided.lines("nby")[0]
+
+
+@pytest.mark.parametrize("language", terminal_text.LANGUAGES)
+def test_shared_box_switches_only_in_the_overview(lab: Lab, language: str) -> None:
+    box = lab.boxes["sjv"]
+    lab.view().assign(box, ["sjv", "asn"], "both", language)
+    here = lab.frame("sjv")
+    assert here["keys"]["D"]["label"] == terminal_text.text(language, "Nästa driftplats")
+    assert "C/D" in here["status"]
+    lab.accept("sjv", "#")
+    assert lab.accept("sjv", "D")["frame"]["station"] == "Sjövik"
+    lab.accept("sjv", "*")
+    assert lab.accept("sjv", "D")["frame"]["station"] == "Åsen"
+    lab.accept("sjv", "*")
+    lab.accept("sjv", "#")
+    assert set(lab.drift.left) == {"asn"}
+    assert lab.accept("sjv", "C")["frame"]["station"] == "Sjövik"
+    assert lab.accept("sjv", "D")["frame"]["station"] == "Åsen"
+    lab.accept("sjv", "#")
+    lab.accept("sjv", "#")
+    assert not lab.drift.left
+
+
+def test_legacy_box_has_one_place_and_can_be_reassigned(lab: Lab) -> None:
+    box = Box.from_json('{"client_id":"box-sjv","name":"Äldre","place":"sjv"}')
+    assert box.assigned == ["sjv"]
+    assert lab.view().frame(box)["lines"][1] == "Nr# A:Kö   06:00"
+    lab.view().assign(box, ["asn", "nby"])
+    assert Box.from_json(box.to_json()).assigned == ["asn", "nby"]
+
+
 def test_the_receipt_goes_to_the_senders_side_only(sided: Lab) -> None:
     sided.lookup("101", "asn-right")  # Asks Mellanå at once.
     assert sided.frame("mla")["requests"]["count"] == 1

@@ -205,6 +205,34 @@ try {
     assert.deepEqual(writes[4].change.places, ["v"]);
     await list.getByText("Telefon", { exact: true }).waitFor();
     assert.equal(await queue.count(), 0);
+    await edit.click();
+    const form = list.locator(".klientval");
+    const toggle = form.locator("summary").filter({hasText: "Fler driftplatser"});
+    await toggle.click();
+    await form.getByLabel("Sjöhagen", { exact: true }).check();
+    await update();
+    assert.ok(await form.getByLabel("Sjöhagen", { exact: true }).isChecked());
+    assert.equal(await form.getByLabel("Mellby", { exact: true }).count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.PROV_BILDER) {
+      await toggle.scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(process.env.PROV_BILDER, "flera-"+width+".png")});
+    }
+    await form.getByRole("button", { name: "Ändra", exact: true }).click();
+    await changed.getByText(/Mellby \+ Sjöhagen/).waitFor();
+    assert.deepEqual(writes[5].change.places, ["m","s"]);
+    assert.equal(writes[5].change.side, "left");
+    await edit.click();
+    await toggle.click();
+    assert.ok(await form.getByLabel("Sjöhagen", { exact: true }).isChecked());
+    await form.getByLabel("Driftplats för TMBOX-C81F02").selectOption("s");
+    assert.ok(await form.getByLabel("Mellby", { exact: true }).isChecked());
+    await form.getByLabel("Mellby", { exact: true }).uncheck();
+    await form.getByRole("button", { name: "Ändra", exact: true }).click();
+    await form.waitFor({state:"detached"});
+    assert.deepEqual(writes[6].change.places, ["s"]);
+    assert.doesNotMatch(await changed.innerText(), /Mellby/);
+    console.log(width,"Mellby och Sjöhagen, sidval, omval och återgång till en plats OK");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator("#slapp-in").waitFor();
     assert.deepEqual(errors, []);

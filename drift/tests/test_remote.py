@@ -235,6 +235,36 @@ def test_physical_box_only_heard_on_input_not_outgoing_frames(meet: Meet) -> Non
     assert store.clients(run)[0]["in_contact"] is True
 
 
+def test_multi_box_places_survive_reconnect_restart_and_reassignment(
+    meet: Meet, tmp_path: Path
+) -> None:
+    store, run = meet.store, meet.run
+    store.device_hello(run, "prov", "Box")
+    [item] = store.clients(run)
+    client = item["client_id"]
+    places = ["nby", "asn"]
+    store.assign(run, events.Assign(client_id=client, places=places, side="left"))
+    assert all(not store.automatik(run).present(p) for p in places)
+    image = store.device_frames(run, ["prov"], ["prov"])["prov"]
+    assert all(store.automatik(run).present(p) == [client] for p in places)
+    ack = store.device_press(
+        run, "prov", {"key": "D", "command_id": "p1", "view_token": image["view_token"]}
+    )
+    assert ack["frame"]["station"] == "Åsen"
+    assert store.device_hello(run, "prov", "Box")["station"] == "Åsen"
+    meet.later(46)
+    assert all(not store.automatik(run).present(p) for p in places)
+    restarted = stores.PreviewStore(tmp_path / "run.sqlite3", package(), automation=False)
+    [again] = restarted.clients(run)
+    assert again["places"] == places and again["side"] == "left"
+    assert all(not restarted.automatik(run).present(p) for p in places)
+    assert restarted.device_hello(run, "prov", "Box")["station"] == "Åsen"
+    assert restarted.automatik(run).present("asn") == [client]
+    restarted.assign(run, events.Assign(client_id=client, places=["nby"]))
+    assert not restarted.automatik(run).present("asn")
+    assert restarted.automatik(run).present("nby") == [client]
+
+
 def hand_over(asen: Pretend, to: Pretend) -> None:
     assert asen.send(Action.PLACE_OFFER, "asn", to=to.client_id).status == "accepted"
     assert to.send(Action.PLACE_OFFER_ANSWER, "asn", accept=True).status == "accepted"
