@@ -1,0 +1,102 @@
+// Real participant page and Hub header with a controlled Drift clock.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const pkg = JSON.parse(await readFile("contracts/examples/provbanan.meet.json", "utf8"));
+const server = await createServer({ configFile: false, root: "apps/trafikledning", server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const [width, locale, colorScheme] of [[320, "sv-SE", "dark"], [390, "en-GB", "light"], [1440, "sv-SE", "light"]]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, locale, colorScheme });
+    page.setDefaultTimeout(5000);
+    const en = locale === "en-GB";
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const time = new Date("2026-12-13T14:32:00Z");
+    await page.clock.install({ time });
+    await page.clock.pauseAt(new Date(+time + 1000));
+    let mode = "ok", minute = 32, release;
+    const held = new Promise(resolve => { release = resolve; });
+    const path = "/api/drift/1/now";
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url()).pathname;
+      if (url === "/api/hub") return route.fulfill({ json: { set_up: true, name: "Hubben", logged_in: false, admin: false } });
+      if (url === "/api/deltagare") return route.fulfill({ json: { full: false, logged_in: false, wifi: null, link: null } });
+      if (url === "/api/drift/1/package") return route.fulfill({ json: pkg });
+      if (url !== path) return route.fulfill({ status: 404, json: {} });
+      if (mode === "fail") return route.fulfill({ status: 503, json: {} });
+      if (mode === "empty") return route.fulfill({ status: 404, json: {} });
+      if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
+      const snapshot = {
+        meet_id: pkg.meet.id, name: "Grimslöv", version: 1, traffic_day: "sat", game_day: 2,
+        clock: { time: "14:" + minute, seconds: 14 * 3600 + minute * 60, speed: 4, running: mode !== "pause", game_day: 2 },
+        places: [], changes: [], legs: [], clearances: [],
+      };
+      if (mode === "hold") await held;
+      return route.fulfill({ json: snapshot });
+    });
+    const tick = async (ms = 2500) => {
+      const response = page.waitForResponse(r => r.url().endsWith(path));
+      await page.clock.fastForward(ms);
+      await (await response).finished();
+    };
+    const show = text => page.locator(".deltagare-live").filter({ hasText: text }).waitFor();
+    const clocks = () => page.locator("#clock b,.stor-klocka").allTextContents();
+    await page.goto(server.resolvedUrls.local[0] + "deltagare");
+    await show("Live");
+    await page.locator(".stor-klocka").waitFor();
+    assert.deepEqual(await clocks(), ["14:32", "14:32"]);
+    mode = "fail";
+    await tick(31000);
+    console.log(width, "Efter avbrott", await page.locator(".deltagare-live").innerText(), await clocks());
+    const stale = en ? "Reconnecting" : "Återansluter";
+    await show(stale);
+    assert.equal(await page.locator("#clock").getAttribute("title"), stale);
+    await page.getByText(en ? /Last confirmed time/ : /Senast bekräftad tid/).waitFor();
+    assert.deepEqual(await clocks(), ["14:32", "14:32"]);
+    assert.equal(await page.locator("#clock.gar").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    mode = "ok";
+    minute = 40;
+    await tick();
+    await show("Live");
+    assert.deepEqual(await clocks(), ["14:40", "14:40"]);
+    mode = "hold";
+    await page.clock.fastForward(11000);
+    await show(stale);
+    assert.deepEqual(await clocks(), ["14:40", "14:40"]);
+    mode = "broken";
+    await tick();
+    await show(stale);
+    minute = 48;
+    mode = "ok";
+    await tick();
+    await show("Live");
+    release();
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(await clocks(), ["14:48", "14:48"]);
+    mode = "pause";
+    await tick();
+    await page.locator(".deltagare-klocka").getByText(en ? /Stopped/ : /Står still/).waitFor();
+    await show("Live");
+    assert.equal(await page.locator("#clock.avbrott, #clock.gar").count(), 0);
+    mode = "empty";
+    await tick();
+    await page.locator("#deltagare-ingen").waitFor();
+    assert.equal(await page.locator(".deltagare-live .prick, .stor-klocka").count(), 0);
+    mode = "fail";
+    await tick();
+    await show(stale);
+    assert.equal(await page.locator("#deltagare-ingen").count(), 0);
+    assert.deepEqual(errors, []);
+    console.log(width, "Avbrott, återkomst, tystnad, trasigt svar, sen bild och tomt läge OK");
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}
