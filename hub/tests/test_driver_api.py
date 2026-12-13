@@ -11,7 +11,9 @@ lokledare's side (TRAFIK-33, LOK-30).
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import pytest
@@ -160,6 +162,32 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
     released = contract.DriverMe.model_validate(anna.post(API + "/release", json={}).json())
     assert released.service is None
     assert bo.post(API + "/claim", json=D1).status_code == 200
+
+
+def test_concurrent_framme_only_counts_once(made: Any, admin: TestClient) -> None:
+    """Two taps, one driver. Both messages reach Logg but the train moves only once."""
+    anna = phone(made, admin, "Anna")
+    assert anna.post(API + "/claim", json=D1).is_success
+    assert admin.post(API + "/settings", json={"arrival": True}).is_success
+    key = anna.cookies[COOKIE]
+    ready = Barrier(2, timeout=10)
+
+    def report() -> None:
+        client = TestClient(made, client=CLOUD)
+        client.cookies.set(COOKIE, key)
+        ready.wait()
+        assert client.post(API + "/framme", json={"call": "t101-asn"}).status_code == 200
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reports = [pool.submit(report) for _ in range(2)]
+        for result in reports:
+            result.result(timeout=15)
+    log = admin.get("/api/drift/1/log").json()
+    assert sorted(e["data"]["counted"] for e in log if e["kind"] == "driver.arrived") == [
+        False,
+        True,
+    ]
+    assert sum(e["kind"] in {"train.arrived", "train.moved_here"} for e in log) == 1
 
 
 def test_names_and_photos_only_on_the_meets_network_or_logged_in(
