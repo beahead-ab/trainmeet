@@ -360,6 +360,22 @@ class Meter:
         self.budget = budget
         self.searcher = searcher
 
+    def paid_answer(self, app: str, reservation: UUID) -> MeterAnswer:
+        """Recover a paid answer without a prompt, images, a new draw or another AI call."""
+        held = self.tokens.reservation(app, reservation)
+        if held.state != TokenReservationState.DRAWN or not self.tokens.has_person(
+            app, reservation
+        ):
+            raise Refused(409, ProblemCode.CONFLICT, "Ingen betald avskrift finns att hämta.")
+        kept = self._kept(reservation)
+        if kept is None:
+            raise Refused(
+                410,
+                ProblemCode.CONFLICT,
+                "Avskriften är redan betald men finns inte kvar i ID. Inget mer har dragits.",
+            )
+        return MeterAnswer(text=kept.text, cost=held.drawn, model=kept.model, reservation=held)
+
     def read(self, app: str, asked: MeterRead) -> MeterAnswer:
         held = self.tokens.reservation(app, asked.reservation)
         if not self.tokens.has_person(app, asked.reservation):
