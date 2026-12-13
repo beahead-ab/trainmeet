@@ -173,11 +173,16 @@ jobs:
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Börja köra"
           npm ci --no-audit --no-fund
           node apps/lokforaren/e2e/forestart.mjs
+          node apps/lokforaren/e2e/framsida.mjs
           node apps/lokforaren/e2e/andring.mjs
+          node apps/lokforaren/e2e/tjansteval.mjs
+          node apps/lokforaren/e2e/startlista.mjs
           node apps/lokforaren/e2e/trafiklage.mjs
           node apps/lokforaren/e2e/taover.mjs
           node apps/lokforaren/e2e/tva-forare.mjs
+          node apps/lokforaren/e2e/instruktioner.mjs
           node apps/lokforaren/e2e/banbyte.mjs
+          node apps/lokforaren/e2e/tjanstekort.mjs
 
       - name: Provbanans första klarering vid fördröjd boxkod
         timeout-minutes: 2

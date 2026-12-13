@@ -96,6 +96,13 @@ const PAPER = JSON.stringify({
   ],
 });
 
+// Only the front, with an old duty number. No timetable row is available.
+const FRONT = JSON.stringify({
+  number: "34",
+  start: { time: "06:00", place: "Norrby" },
+  end: { time: "07:34", place: "Norrby" },
+});
+
 /** A chat service on this machine that reads the probe and the paper. It notes the pictures it
  * was sent. */
 async function pretendAi() {
@@ -113,7 +120,8 @@ async function pretendAi() {
       const prompt = content.find((part) => part.type === "text")?.text ?? "";
       const pictures = content.filter((part) => part.type === "image_url").map((part) => part.image_url.url);
       asked.push({ prompt, pictures });
-      const text = prompt.startsWith("Vilket tal") ? readProbe(Buffer.from(pictures[0].split(",")[1], "base64")) : `Här är avskriften:\n${PAPER}`;
+      const text = prompt.startsWith("Vilket tal") ? readProbe(Buffer.from(pictures[0].split(",")[1], "base64"))
+        : prompt.startsWith("Skriv av framsidan") ? FRONT : `Här är avskriften:\n${PAPER}`;
       reply(200, { choices: [{ message: { content: text } }] });
     });
   });
@@ -299,6 +307,39 @@ try {
   await eva.getByRole("link", { name: "Tåg" }).last().click();
   await eva.getByRole("button", { name: "Hittar inte min tjänst · fota pappret" }).waitFor();
 
+  // Two phones compare the same front independently. An occupied service
+  // changes on the second screen without a new reading or a waiting paper.
+  const before = ai.asked.length;
+  const fronts = [];
+  for (const name of ["Finn", "Gerd"]) {
+    const phonePage = await phone(browser, dispatch.address, name, errors);
+    await phonePage.locator("label.lok-kamera input[type=file]").setInputFiles(PAGES[0]);
+    await phonePage.getByText("Hubbens egen AI läser, utan tokens.").waitFor();
+    check(ai.asked.length === before + fronts.length, "Läsning före förarens val.");
+    await phonePage.getByRole("button", { name: "Jämför framsidan" }).click();
+    await phonePage.locator(".lok-jamfor").getByText("Tjänst 34").waitFor();
+    const card = phonePage.locator(".lok-forslag").first();
+    await card.getByRole("button", { name: "Ta tjänsten · 1", exact: true }).waitFor();
+    check(await card.locator(".same").count() === 2, "Start och slut ska stämma.");
+    check(await card.locator(".unknown").count() === 1, "Okänt bolag har gissats.");
+    check(ai.asked.at(-1).pictures.length === 1, "Framsidan ska läsas ensam.");
+    const me = await (await phonePage.request.get(`${DRIVERS}/me`)).json();
+    check(!me.service && !(await paperOf(api, name)), "Jämförelsen tog en tjänst eller skapade ett papper.");
+    fronts.push(phonePage);
+  }
+  const [finn, gerd] = fronts;
+  await screenshot(finn, "framsida");
+  await finn.getByRole("button", { name: "Ta tjänsten · 1", exact: true }).click();
+  await finn.getByText("Papper 34").first().waitFor();
+  await screenshot(finn, "papper-34");
+  await gerd.locator(".lok-forslag").first().getByText(/Tagen/i).waitFor();
+  check(!await gerd.locator(".lok-forslag").first().getByRole("button").count(), "Upptagen tjänst kan tas.");
+  await screenshot(gerd, "tagen");
+  await gerd.getByRole("button", {name: "Fota tidtabellen"}).click();
+  await gerd.getByText("Hubbens egen AI läser, utan tokens.").waitFor();
+  check(!await gerd.locator(".lok-sidor img").count(), "Framsidan följde med av misstag.");
+  check(ai.asked.length === before + 2, "Jämförelsen läste om framsidan.");
+  console.log("Framsida 34 jämförd på två telefoner. Finn tog tjänst 1, Gerd såg den upptagen. Två läsningar.");
   check(errors.length === 0, `Fel i sidan:\n${errors.join("\n")}`);
   console.log("Efter pappret: priset först, läst med den låtsade AI:n, de närmaste tjänsterna först, körplanen märkt med den oläsliga tiden okänd, godkänd, släppt för en tjänst i planen, och avslagen med skälet.");
 } catch (error) {

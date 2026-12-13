@@ -507,6 +507,56 @@ section.lok-val {
   font-size: 20px;
   outline: none;
 }
+@media (max-width: 430px) {
+  .lok-sokfalt {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .lok-sokfalt input {
+    font-size: 16px;
+    padding-inline: 0;
+  }
+}
+@media (max-width: 350px) {
+  .lok-sokfalt:has(+ .lok-kamera) svg {
+    display: none;
+  }
+}
+.lok-filter-val {
+  display: flex;
+  margin-top: 10px;
+  gap: 6px;
+}
+.lok-filter-val select {
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--tm-line);
+  border-radius: 22px;
+  background-color: var(--tm-panel);
+  color: var(--tm-text);
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 16px;
+}
+.lok-filter-val select:has(option:checked:not([value=""])) {
+  color: var(--tm-blue-text);
+  border-color: var(--tm-blue);
+}
+.lok-filter-svar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.lok-filter-svar button {
+  min-height: 44px;
+}
 .lok-lista-ram {
   overflow: hidden;
   border: 1px solid var(--tm-line);
@@ -519,6 +569,47 @@ section.lok-val {
   background: var(--tm-panel-2);
   font-size: 16px;
   font-weight: 700;
+}
+@media (max-width: 480px) {
+  .lok-sida:has(> .lok-nummertraff) .lok-sidhuvud {
+    margin-bottom: 8px;
+    padding-block: 8px;
+  }
+  .lok-sida:has(> .lok-nummertraff) .lok-rubrik h1 {
+    font-size: 23px;
+  }
+  .lok-nummertraff .lok-avsnitt {
+    margin-block: 10px 6px;
+  }
+  .lok-nummertraff .lok-framsida {
+    padding: 10px;
+    gap: 0;
+    overflow-wrap: anywhere;
+  }
+  .lok-nummertraff .lok-framsida p {
+    font-size: 16px;
+    line-height: 1.35;
+    margin-block: 2px;
+  }
+  .lok-nummertraff .lok-framsida-nummer {
+    max-width: 100%;
+    font-size: clamp(52px, 17vw, 72px);
+  }
+  .lok-nummertraff .lok-varning {
+    margin-block: 8px;
+    padding: 10px;
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .lok-nummertraff .lok-knappar {
+    margin-block: 8px;
+    gap: 6px;
+  }
+  .lok-nummertraff .lok-knapp.stor {
+    min-height: 48px;
+    padding: 9px;
+    font-size: 17px;
+  }
 }
 .lok-lista {
   list-style: none;
@@ -536,7 +627,8 @@ section > .lok-lista {
 }
 .lok-tjanst {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: fit-content(24%) minmax(0, 1fr) fit-content(32%);
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 14px;
   width: 100%;
@@ -557,7 +649,7 @@ section > .lok-lista {
   display: grid;
   place-items: center;
   min-width: 52px;
-  height: 52px;
+  min-height: 52px;
   padding: 0 6px;
   border-radius: 12px;
   background: var(--tm-panel-2);
@@ -579,6 +671,7 @@ section > .lok-lista {
 }
 .lok-hoger {
   display: grid;
+  min-width: 0;
   justify-items: end;
   gap: 4px;
 }
@@ -680,6 +773,19 @@ section > .lok-lista {
 .lok-utan-forare .lok-knapp,
 .lok-min-tjanst .lok-knapp {
   width: 100%;
+}
+@media (max-width: 420px) {
+  .lok-tjanst {
+    gap: 8px;
+    padding: 10px;
+    grid-template-columns: 52px minmax(0,1fr) fit-content(32%);
+  }
+  .lok-tjanst .lok-nummer {
+    font-size: 17px;
+    padding-inline: 2px;
+  }
+  .lok-vag b, .lok-vag span { font-size: 16px; }
+  .lok-hoger .lok-status { font-size: 14px; }
 }
 
 /* Topologi (LOK-28, om-taget.jpg): the line with the service's way, scrolled sideways when wide. */
@@ -1658,24 +1764,61 @@ section > .lok-lista {
 .lok-lamna .lok-knapp {
   width: 100%;
 }
+.lok-anvisningar {
+  overflow-wrap: anywhere;
+}
+.lok-anvisningar .lok-sidhuvud {
+  padding-block: 4px 8px;
+  margin-bottom: 12px;
+}
+.lok-anvisningar .lok-rubrik h1 {
+  font-size: 22px;
+  gap: 4px;
+}
+.lok-anvisningar .lok-rubrik p {
+  margin-top: 0;
+  font-size: 14px;
+}
+.lok-anvisningar .lok-not {
+  font-size: 14px;
+}
+.lok-anvisningar .lok-lankar :is(a, button) {
+  min-height: 48px;
+  padding: 10px 14px;
+  gap: 10px;
+  font-size: 16px;
+}
+.lok-anvisningar .lok-lankar span {
+  min-width: 0;
+}
 .lok-instruktioner {
   padding: 0;
 }
 .lok-instruktioner > div {
-  padding: 18px;
+  padding: 12px 14px;
 }
 .lok-instruktioner > div + div {
   border-top: 1px solid var(--tm-line);
 }
 .lok-instruktioner h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
+  margin: 0 0 4px;
+  font-size: 16px;
 }
 .lok-instruktioner p {
   margin: 0;
   white-space: pre-line;
   color: var(--tm-mute);
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+@media (max-width: 360px) {
+  .lok-anvisningar .lok-sidhuvud { margin-bottom: 8px; }
+  .lok-anvisningar .lok-not { margin-block: 8px; }
+  .lok-anvisningar .lok-lankar { margin-block: 8px; }
+  .lok-anvisningar .lok-lankar :is(a, button) { padding: 8px 10px; gap: 6px; }
+  .lok-anvisningar > .lok-knapp.stor { min-height: 48px; }
+  .lok-instruktioner > div { padding: 8px 12px; }
+  .lok-instruktioner p { line-height: 1.35; }
 }
 
 /* A word to the driver: the reminders when notifications are not allowed (LOK-41). */
@@ -1846,6 +1989,73 @@ section > .lok-lista {
   height: 100%;
   object-fit: cover;
 }
+@media (max-width: 480px) {
+  .lok-sida:has(> .lok-jamfor) .lok-sidhuvud {
+    margin-bottom: 12px;
+    padding-block: 8px;
+  }
+  .lok-sida:has(> .lok-jamfor) .lok-rubrik h1 {
+    font-size: 23px;
+  }
+}
+.lok-jamfor {
+  overflow-wrap: anywhere;
+}
+.lok-jamfor:focus {
+  outline: none;
+}
+.lok-sida:has(.lok-sidor) .lok-knappar .lok-not {
+  margin: 8px 0 0;
+  font-weight: normal;
+}
+.lok-jamfor .lok-kort {
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.lok-forslag.stammer {
+  border-color: var(--lok-green);
+}
+.lok-forslag p,
+.lok-forslag h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0 0 6px;
+}
+.lok-forslag .lok-knapp {
+  width: 100%;
+  margin-top: 6px;
+}
+.lok-svar {
+  color: var(--tm-mute);
+  font-size: 14px;
+  font-weight: 700;
+}
+.lok-svar.same { color: var(--lok-green); }
+.lok-svar.different { color: var(--lok-amber); }
+@media (max-width: 420px) {
+  .lok-jamfor .lok-kort {
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .lok-jamfor .lok-pa-pappret {
+    grid-template-columns: clamp(56px, 18vw, 72px) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .lok-jamfor p:not(.lok-overrubrik) {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .lok-jamfor h2 {
+    font-size: 22px;
+  }
+  .lok-jamfor .lok-knapp {
+    min-height: 48px;
+    padding-block: 10px;
+  }
+}
 .lok-ditt-foto svg {
   width: 28px;
   height: 28px;
@@ -1971,4 +2181,45 @@ b + .lok-olaslig {
   .lok-nasta {
     bottom: 12px;
   }
+}
+
+/* Hela tjänsten (LOK-28): the plan can be read before taking the duty. */
+.lok-framsida + .lok-kort { margin-top: 12px; }
+.lok-tidtabell { padding: 14px 0 4px; }
+.lok-tidtabell h2 { margin-inline: 14px; }
+.lok-tidtabell table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.lok-tidtabell caption {
+  padding: 6px 14px;
+  text-align: left;
+  font-weight: 650;
+}
+.lok-tidtabell th, .lok-tidtabell td {
+  text-align: left;
+  padding: 9px 4px;
+  vertical-align: baseline;
+}
+.lok-tidtabell th {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--tm-mute);
+  padding-block: 4px;
+}
+.lok-tidtabell td { border-top: 1px solid var(--tm-line); }
+.lok-tidtabell .lok-tidslag, .lok-tidtabell td span { color: var(--tm-mute); }
+.lok-tidtabell .lok-tidslag { font-size: 12px; }
+.lok-tidtabell :is(th,td):first-child { width: 16%; padding-left: 12px; }
+.lok-tidtabell :is(th,td):nth-child(3) { width: 17%; text-align: center; }
+.lok-tidtabell :is(th,td):nth-child(4) { width: 4.8rem; text-align: right; padding-right: 12px; }
+.lok-tidtabell small { color: var(--tm-mute); margin-left: 3px; }
+.lok-tidtabell .lok-besoksnot td {
+  padding: 0 14px 10px;
+  border-top: none;
+  color: var(--tm-mute);
+  line-height: 1.45;
 }

@@ -227,7 +227,7 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
   const text = driverText(state);
   const said = instructions ? (instructions.text?.[state.language] ?? Object.values(instructions.text ?? {})[0] ?? null) : null;
   return (
-    <main className="lok-sida" id="innehall">
+    <main className="lok-sida lok-anvisningar" id="innehall">
       <PageHead title={text.instructionsTitle} sub={state.meetName ?? ""} back onBack={() => lok.navigate(state.me?.service ? "korplan" : "jag")} backLabel={text.back} />
       <p className="lok-not">{text.instructionsNote}</p>
       {state.instructionsUnavailable && (
