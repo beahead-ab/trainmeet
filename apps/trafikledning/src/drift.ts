@@ -184,13 +184,27 @@ export function clientDetails(client: Client, now: Now | null): string {
   return details.join(" · ");
 }
 
-export type ClientGroup = "all" | "boxes" | "stations" | "screens" | "phones";
+// Only an observed loss of contact goes in the filter. Older Hubs and clients
+// not heard since a restart have no observation yet.
+export const lostContact = (client: Client) => client.status === "approved" && client.in_contact === false;
+
+export function contactAge(client: Client): string {
+  const seconds = client.contact_seconds;
+  if (seconds == null) return "Okänt";
+  if (seconds < 5) return "nu";
+  if (seconds < 60) return `${seconds} s sedan`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min sedan`;
+  return `${Math.floor(seconds / 3600)} tim sedan`;
+}
+
+export type ClientGroup = "all" | "boxes" | "stations" | "screens" | "phones" | "lost";
 export const CLIENT_GROUPS: [ClientGroup, string, (client: Client) => boolean][] = [
   ["all", "Alla", () => true],
   ["boxes", "Boxar", (client) => client.kind === "tmbox" || client.kind === "tmbox_web"],
   ["stations", "TKL", (client) => client.kind === "tkl" || client.kind === "remote"],
   ["screens", "Skärmar", (client) => client.kind === "screen"],
   ["phones", "Telefoner", (client) => client.kind === "tmbox_app"],
+  ["lost", "Kontakt saknas", lostContact],
 ];
 
 /** Who did it: the client's name if it is still connected, else its id; the hub itself. */
