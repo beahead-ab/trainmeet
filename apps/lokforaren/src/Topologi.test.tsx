@@ -54,7 +54,7 @@ describe("Topologi in the service (LOK-28)", () => {
     const html = renderToStaticMarkup(<Topologi pkg={PKG} offer={offer("1")} text={TEXT.sv} />);
     expect(html).toContain(">Topologi</h2>");
     expect(html).toContain('aria-label="Linjen, med tjänstens väg genom Norrby, Åsen, Sjövik"');
-    expect(html).toContain('<g class="plats pa-vagen"><circle cx="40" cy="40" r="7" class="uppehall"></circle><text x="40" y="62" text-anchor="middle">Norrby</text></g>');
+    expect(html).toContain('<g data-place="nby" class="plats pa-vagen"><circle cx="40" cy="40" r="7" class="uppehall"></circle><text x="40" y="62" text-anchor="middle">Norrby</text></g>');
     expect(html).toContain("Din tjänst");
     expect(html).not.toContain("Hållplatsen");
   });

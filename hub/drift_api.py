@@ -391,6 +391,7 @@ def router(
             run_id = store.current()
             state = store.state(run_id)
             response.headers["X-TrainMeet-Revision"] = switch_revision(run_id, state)
+            response.headers["X-TrainMeet-Traffic-Day"] = state.traffic_day.value
             return state.package.model_dump(mode="json")
         except MissingRun as error:
             _error(error)

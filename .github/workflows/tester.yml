@@ -177,6 +177,7 @@ jobs:
           node apps/lokforaren/e2e/taover.mjs
           node apps/lokforaren/e2e/tva-forare.mjs
           node apps/lokforaren/e2e/banbyte.mjs
+          node apps/lokforaren/e2e/tjanstekort.mjs
 
       - name: Provbanans första klarering vid fördröjd boxkod
         timeout-minutes: 2

@@ -8,8 +8,8 @@ function plan(name) {
     meet:{id:"prov",name:"Prov"},
     places:[{id:"nby",name:"Norrby",kind:"manned"},{id:"dep",name,code:"Dp",kind:"shadow_yard"}],
     sections:[{id:"s",place_a:"nby",place_b:"dep"}],
-    trains:[{id:"t101",number:"101",operator:name+" AB",calls:[{place:"nby"},{place:"dep"}]}],
-    duties:[{id:"d1",legs:[{train:"t101"}]}],
+    trains:[{id:"t101",number:"101",days:["sat"],operator:name+" AB",calls:[{id:"a",place:"nby"},{id:"b",place:"dep"}]}],
+    duties:[{id:"d1",legs:[{train:"t101",from_call:"a",to_call:"b"}]}],
   };
 }
 const server = await createServer({configFile:false, server:{host:"127.0.0.1",port:0}});
@@ -47,6 +47,7 @@ try {
     await read();
     await show();
     await line.getByText("Sjövik").waitFor();
+    assert.match(await line.locator("svg").getAttribute("aria-label"),/Norrby.*Sjövik/);
     await close();
     await line.waitFor({state:"detached"});
     await show();
