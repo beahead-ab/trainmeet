@@ -529,6 +529,10 @@ button:disabled {
 }
 .diagram .tagnr {
   fill: #c4c9d1;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
   font-size: 16px;
   font-weight: 700;
 }
