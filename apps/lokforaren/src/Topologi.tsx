@@ -77,27 +77,49 @@ export function topologyOf(pkg: Package, offer: ServiceOffer): Topology | null {
 }
 
 const FRESH_MS = 60_000;
-let kept: { pkg: Package; at: number } | null = null;
+type Line = { key: string; pkg: Package; at: number };
+let kept: Line | null = null;
 
-/** The package for the line, read once a minute at most: the line changes only with a
- * driftändring, and the phone need not fetch the timetable each time a card opens. */
-export function usePackage(): Package | null {
-  const [pkg, setPkg] = useState<Package | null>(kept?.pkg ?? null);
+/** Only reuse an identified plan for the same driver. A new plan may reuse
+ * every train and duty id. Older hubs have no revision, so reread on open. */
+export function usePackage(driver?: string, revision?: string): Package | null {
+  const key = driver ? JSON.stringify([driver, revision]) : null;
+  const [line, setLine] = useState<Line | null>(null);
   useEffect(() => {
-    if (kept && Date.now() - kept.at < FRESH_MS) return;
+    setLine(null);
+    if (!key) return;
+    if (revision && kept?.key === key && Date.now() - kept.at < FRESH_MS) {
+      setLine(kept);
+      return;
+    }
     let gone = false;
-    api.package().then(
-      (found) => {
-        kept = { pkg: found, at: Date.now() };
-        if (!gone) setPkg(found);
-      },
-      () => undefined,
-    );
+    let timer: number | undefined;
+    let request: AbortController;
+    async function read(key: string) {
+      request = new AbortController();
+      timer = window.setTimeout(() => request.abort(), 10000);
+      try {
+        const pkg = await api.package(revision, request.signal);
+        if (gone) return;
+        if (!Array.isArray(pkg?.places)) throw new Error("Missing places");
+        window.clearTimeout(timer);
+        const found = { key, pkg, at: Date.now() };
+        if (revision) kept = found;
+        setLine(found);
+      } catch {
+        if (gone) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => void read(key), 10000);
+      }
+    }
+    void read(key);
     return () => {
       gone = true;
+      request.abort();
+      window.clearTimeout(timer);
     };
-  }, []);
-  return pkg;
+  }, [key, revision]);
+  return line?.key === key ? line.pkg : null;
 }
 
 /** Topologi: the card in Hela tjänsten. Wide lines scroll sideways in the card (SKARM-22). */
