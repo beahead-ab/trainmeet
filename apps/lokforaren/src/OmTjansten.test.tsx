@@ -26,9 +26,9 @@ const PKG = {
     { id: "s2", place_a: "asn", place_b: "dep" },
   ],
   trains: [
-    { id: "t101", number: "101", train_type: "Pt", operator: "SJ", note: null, days: ["mon"], calls: [] },
+    { id: "t101", number: "101", train_type: "Pt", operator: "SJ", note: null, days: ["mon"], calls: [{ id: "a", place: "nby" }, { id: "b", place: "asn" }] },
     { id: "t104", number: "104", train_type: "Pt", operator: null, note: "Ställ upp.", days: ["mon"], calls: [] },
-    { id: "t4501", number: "4501", train_type: "Gt", operator: null, note: "Godståg.", days: ["mon"], calls: [] },
+    { id: "t4501", number: "4501", train_type: "Gt", operator: null, note: "Godståg.", days: ["mon"], calls: [{ id: "c", place: "asn" }, { id: "d", place: "dep" }] },
   ],
   duties: [{ id: "d1", name: "1", legs: [{ train: "t101", from_call: "a", to_call: "b" }, { train: "t4501", from_call: "c", to_call: "d" }] }],
   turns: [{ id: "o1", name: "1", trains: ["t101", "t104"] }],
