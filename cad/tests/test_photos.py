@@ -12,13 +12,16 @@ from functools import cache
 from typing import Any
 from uuid import UUID
 
+import httpx
 import numpy as np
 import pytest
 
 from cad.bildkedjan import corners as corners_
 from cad.bildkedjan import intake, syntetisk
 from cad.bildkedjan.corners import clockwise
+from cad.photo_terms import closeup_quote, read_quote
 from cad.tests.conftest import API, CLUB, A, B, World
+from contracts.cad import PhotoRead
 
 PHOTOS = f"{API}/photos"
 
@@ -62,11 +65,22 @@ def kant1_of(job: dict[str, Any], photo: syntetisk.Photo) -> tuple[list[list[flo
     return ordered.tolist(), first
 
 
+def offered(world: World, person: UUID, job: dict[str, Any]) -> str:
+    client = world.as_(person)
+    return str(client.get(f"{PHOTOS}/consent", params={"module": job["module"]}).json()["version"])
+
+
+def quote_for(world: World, person: UUID, job: dict[str, Any], body: dict[str, Any]) -> str:
+    return read_quote(offered(world, person, job), UUID(job["id"]), PhotoRead.model_validate(body))
+
+
 def read(
     world: World, person: UUID, job: dict[str, Any], photo: syntetisk.Photo, **ask: Any
 ) -> dict[str, Any]:
     corners, kant1 = kant1_of(job, photo)
     body = {"corners": corners, "kant1": kant1, "ai": False, "consent": False, **ask}
+    if body["ai"]:
+        body["quote"] = quote_for(world, person, job, body)
     answer = world.as_(person).post(f"{PHOTOS}/{job['id']}/read", json=body)
     assert answer.status_code == 200, answer.text
     world.app.state.photos.work()
@@ -119,8 +133,9 @@ def test_a_photo_that_does_not_fit_the_measures_is_a_question_not_an_error(
     assert np.abs(found - clockwise(np.array(photo.corners))).max() < 8
 
 
+@pytest.mark.parametrize("changed", [False, True])
 def test_corners_code_is_not_sure_of_are_a_hard_question_inside_the_price(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, monkeypatch: pytest.MonkeyPatch, changed: bool
 ) -> None:
     """Part c5: when code finds two outlines that differ by more than 1 % of the module's
     width, the owner sees both in their colours (Vilken kontur följer modulens kant?). Read
@@ -142,6 +157,8 @@ def test_corners_code_is_not_sure_of_are_a_hard_question_inside_the_price(
 
     def ai(prompt: str) -> str:
         if "Vilken kontur följer modulens kant?" in prompt:
+            if changed:
+                world.id.revision = "ny-anslutning"
             return json.dumps({"svar": "bla", "osakert": ""})
         return str(connections(prompt))
 
@@ -152,6 +169,12 @@ def test_corners_code_is_not_sure_of_are_a_hard_question_inside_the_price(
     assert not corners["certain"] and "Vilken kontur" in corners["why"]
     start = world.id.balance
     done = read(world, A.id, job, photo, ai=True, consent=True)
+    if changed:
+        assert done["state"] == "failed" and world.id.hard == [True]
+        assert world.id.balance == start - 12
+        # The approved first question was paid for. Continue with new terms,
+        # without charging for the included follow-up.
+        done = read(world, A.id, done, photo, ai=True, consent=True)
     assert done["state"] == "done", done["message"]
     assert done["cost"] == 12 and world.id.balance == start - 12
     assert world.id.hard == [True, False]
@@ -456,3 +479,110 @@ def test_mirroring_after_reading_costs_nothing_and_reads_nothing_again(world: Wo
         f"{PHOTOS}/{job['id']}/orientation", json={"kant1": kant1, "gable_a": (kant1 + 2) % 4}
     )
     assert refused.status_code == 422
+
+
+def test_queued_picture_cannot_go_from_own_to_paid_ai(world: World) -> None:
+    photo = straight()
+    world.id.own_ai = "egen-modell"
+    job = upload(world, A.id, photo.jpeg, width=480, length=1200)
+    corners, kant1 = kant1_of(job, photo)
+    path = f"{PHOTOS}/{job['id']}"
+    client = world.as_(A.id)
+    body = {"corners": corners, "kant1": kant1, "ai": True, "consent": True}
+    body["quote"] = quote_for(world, A.id, job, body)
+    assert client.post(f"{path}/read", json=body).status_code == 200
+    world.id.own_ai = None
+    world.app.state.photos.work()
+    assert not world.id.reservations and not world.id.reads
+    stopped = client.get(path).json()
+    assert stopped["state"] == "failed"
+    assert "godkänner" in stopped["message"]
+    world.id.answer = truth_answer(syntetisk.straight_scene(), {("A1", "B1"), ("A2", "B2")})
+    done = read(world, A.id, stopped, photo, ai=True, consent=True)
+    assert done["cost"] == 12 and int(world.id.reads) == 1
+
+
+@pytest.mark.parametrize("during", [False, True])
+@pytest.mark.parametrize("own", [False, True])
+def test_paid_to_own_or_same_model_other_provider(world: World, during: bool, own: bool) -> None:
+    photo = straight()
+    world.id.own_ai = "samma-modell" if own else None
+    job = upload(world, A.id, photo.jpeg, width=480, length=1200)
+    corners, kant1 = kant1_of(job, photo)
+    path = f"{PHOTOS}/{job['id']}"
+    client = world.as_(A.id)
+    body = {"corners": corners, "kant1": kant1, "ai": True, "consent": True}
+    body["quote"] = quote_for(world, A.id, job, body)
+    if during:
+        assert client.post(f"{path}/read", json=body).status_code == 200
+    world.id.own_ai = "samma-modell"
+    world.id.revision = "prov-2"
+    if during:
+        world.app.state.photos.work()
+        stopped = client.get(path).json()
+        assert stopped["state"] == "failed" and "godkänner" in stopped["message"]
+    else:
+        response = client.post(f"{path}/read", json=body)
+        assert (response.status_code, response.json()["code"]) == (409, "consent_required")
+    assert not world.id.reservations and not world.id.reads
+    assert not client.get(f"{PHOTOS}/consent", params={"module": job["module"]}).json()["given"]
+
+
+def test_photo_quote_identifies_operation_image_and_selection(world: World) -> None:
+    photo = straight()
+    job = upload(world, A.id, photo.jpeg, width=480, length=1200)
+    corners, kant1 = kant1_of(job, photo)
+    path = f"{PHOTOS}/{job['id']}"
+    client = world.as_(A.id)
+    ask = {"corners": corners, "kant1": kant1, "ai": True, "consent": True}
+    offered_quote = quote_for(world, A.id, job, ask)
+    for change in (
+        {"quote": None},
+        {"frame": 1},
+        {"kant1": (kant1 + 1) % 4},
+        {"corners": list(reversed(corners))},
+    ):
+        body = {**ask, "quote": offered_quote, **change}
+        response = client.post(f"{path}/read", json=body)
+        assert response.json()["code"] == "consent_required"
+    assert not world.id.reservations and not world.id.reads
+    read(world, A.id, job, photo)
+    key = "forbindelser"
+    offer = offered(world, A.id, job)
+    quote = closeup_quote(offer, UUID(job["id"]), key, photo.jpeg)
+    world.id.revision = "prov-2"
+    url = f"{path}/questions/{key}/closeup"
+    for old in [offered_quote, quote]:
+        _, files = _form({"consent": True, "quote": old}, photo.jpeg)
+        refused = client.post(url, files=files)
+        assert (refused.status_code, refused.json()["code"]) == (409, "consent_required")
+    assert not world.id.reads and not world.id.reservations
+    fresh = closeup_quote(offered(world, A.id, job), UUID(job["id"]), key, photo.jpeg)
+    _, files = _form({"consent": True, "quote": fresh}, photo.jpeg)
+    world.id.answer = lambda prompt: '{"svar":"ja"}'
+    answer = client.post(url, files=files)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["cost"] == 12
+    assert int(world.id.reads) == 1
+
+
+@pytest.mark.parametrize("stage", ["tokens/reservations", "meter"])
+def test_changed_connection_between_cad_and_id(
+    world: World, monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    photo = straight()
+    job = upload(world, A.id, photo.jpeg, width=480, length=1200)
+    respond = world.id.meter_answer
+    start = world.id.balance
+
+    def change(request: httpx.Request, what: str) -> httpx.Response:
+        if what == stage:
+            world.id.revision = "ny-anslutning"
+        return respond(request, what)
+
+    monkeypatch.setattr(world.id, "meter_answer", change)
+    stopped = read(world, A.id, job, photo, ai=True, consent=True)
+    assert stopped["state"] == "failed" and "godkänner" in stopped["message"]
+    assert world.id.balance == start and not world.id.reads
+    assert len(world.id.reservations) == (0 if stage == "tokens/reservations" else 1)
+    assert all(r["state"] == "returned" for r in world.id.reservations.values())

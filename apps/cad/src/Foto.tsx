@@ -31,7 +31,7 @@ export function PriceText({ consent }: { consent: PhotoConsent | null }) {
   if (consent.own_ai) {
     return (
       <p className="cad-pris">
-        <b>Gratis</b> med din egen AI ({consent.own_ai}).
+        <b>Gratis</b> med din egen AI ({consent.own_ai}).{consent.payer ? ` · ${consent.payer}` : ""}
       </p>
     );
   }
@@ -663,7 +663,7 @@ export type PhotoPageProps = {
   /** Another Kant 1 or gable A after reading: at no cost (part c2). */
   onOrientation?: (kant1: number, gableA: number) => void;
   onAnswer?: (key: string, answer: string) => void;
-  onCloseup?: (key: string, file: File, consent: boolean) => void;
+  onCloseup?: (key: string, file: File) => void;
   /** Använd the photo's value for a gable's track, or the length: a new version of the measures. */
   onUseMeasure?: (measure: { gable?: "A" | "B"; track?: number; length?: number; width?: number }) => void;
   onApprovePlan?: () => void;
@@ -695,7 +695,8 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
   // The frame the corners start on: the one code chose (the largest), or the one read before.
   const startFrame = job.frame ?? job.frames?.findIndex((f) => JSON.stringify(f.corners) === JSON.stringify(start)) ?? -1;
   const [frame, setFrame] = useState<number | undefined>(job.frames?.length ? Math.max(0, startFrame) : undefined);
-  const [agreed, setAgreed] = useState(false);
+  const [accepted, setAccepted] = useState<PhotoConsent | null>(null);
+  const agreed = consent != null && accepted === consent;
   const aiPossible = Boolean(consent?.available && consent.may_read);
   const needsYes = aiPossible && !consent?.given;
   const sketch = job.profile === "skiss";
@@ -821,7 +822,7 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
                 koden mäter. Du godkänner det en gång.
               </p>
               <label className="cad-kryss">
-                <input type="checkbox" name="samtycke" checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)} />
+                <input type="checkbox" name="samtycke" checked={agreed} onChange={(event) => setAccepted(event.currentTarget.checked ? consent : null)} />
                 Jag godkänner att mätbilden skickas till {consent?.sent_to}.
               </label>
             </div>
@@ -1420,11 +1421,32 @@ export function Sketch({ kind }: { kind: NonNullable<PhotoChoice["sketch"]> | nu
   );
 }
 
+/** No upload until the owner has seen the price and recipient for this extra image. */
+export function CloseupApproval({ file, consent, busy, onSend, onCancel }: {
+  file: File;
+  consent: PhotoConsent | null;
+  busy?: boolean;
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="cad-kort">
+      <b>{file.name}</b>
+      {consent?.available ? (
+        <p>Närbilden skickas utan metadata till {consent.sent_to}. {consent.payer ? `${consent.payer} · ` : ""}{consent.price} tokens.</p>
+      ) : <p>{consent?.message ?? "Hämtar priset …"}</p>}
+      <button type="button" className="tm-knapp" disabled={busy} onClick={onCancel}>Avbryt</button>{" "}
+      <button type="button" className="tm-knapp primar" disabled={busy || !consent?.available} onClick={onSend}>Skicka närbild</button>
+    </div>
+  );
+}
+
 function Osakert(props: PhotoPageProps) {
   const { module, job, question, navigate, onAnswer, onCloseup, consent, busy } = props;
   const all = job ? (job.questions ?? []).filter((q) => q.topology) : [];
   const open = all.filter((q) => !q.answer);
   const asked = all.find((q) => q.key === question) ?? open[0] ?? all[0];
+  const [closeup, setCloseup] = useState<{ job: string; key: string; file: File } | null>(null);
   const [chosen, setChosen] = useState<string | null>(asked?.answer ?? asked?.ai ?? asked?.code ?? null);
   const kontroll = job ? photoPath(module.id, job.id) : modulePath(module.id);
   if (!job || !asked) {
@@ -1531,10 +1553,15 @@ function Osakert(props: PhotoPageProps) {
               disabled={busy || !consent?.available}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) onCloseup?.(asked.key, file, Boolean(consent && !consent.given));
+                if (file) setCloseup({ job: job.id, key: asked.key, file });
+                event.currentTarget.value = "";
               }}
             />
           </label>
+          {closeup && closeup.job === job.id && closeup.key === asked.key ? (
+            <CloseupApproval file={closeup.file} consent={consent} busy={busy} onCancel={() => setCloseup(null)}
+              onSend={() => { onCloseup?.(asked.key, closeup.file); setCloseup(null); }} />
+          ) : null}
           <div className="cad-sparrad">
             <span className="cad-dampad">Resten av spårplanen påverkas inte av valet.</span>
             <span className="cad-fyll" />
