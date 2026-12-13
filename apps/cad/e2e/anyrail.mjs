@@ -15,7 +15,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 export async function anyrail(page, { base, shot, check }) {
   const started = Date.now();
   const file = join(mkdtempSync(join(tmpdir(), "anyrail-")), "Exempelstation.xml");
-  execFileSync("uv", ["run", "--locked", "python", "-m", "cad.tests.anyrail_syntetisk", file], { cwd: ROOT, stdio: "inherit" });
+  const pair = join(dirname(file), "Dubbel.xml");
+  execFileSync("uv", ["run", "--locked", "python", "-m", "cad.tests.anyrail_syntetisk", file, pair], { cwd: ROOT, stdio: "inherit" });
 
   // Ny modul › AnyRail.
   await page.goto(`${base}/moduler/ny`);
@@ -66,5 +67,22 @@ export async function anyrail(page, { base, shot, check }) {
   check((await page.locator("svg.cad-anl-bild .cad-skiva").count()) === 6, "Anläggningen ska visa sex moduler.");
   await page.getByText("utkast", { exact: false }).first().waitFor();
   await shot(page, "43-anyrail-anlaggningen");
+  // AR3: två moduler kan ha samma lokala växel-id. Den andra ska förbli gul.
+  await page.goto(`${base}/moduler/ny/anyrail`);
+  await page.locator('input[name="fil"]').setInputFiles(pair);
+  const first = page.getByLabel("Bekräfta växel 1", { exact: true });
+  const second = page.getByLabel("Bekräfta växel 2", { exact: true });
+  const yellow = page.locator("svg.cad-anyrail-bild .cad-anyrail-vaxel.antagen");
+  await first.check();
+  check(!(await second.isChecked()) && (await yellow.count()) === 1, "En växel bekräftade båda modulerna.");
+  await page.locator('li.antagen[data-vaxel="2"]').waitFor();
+  await shot(page, "44-anyrail-tva-moduler");
+  await page.getByRole("button", { name: "Läs om med måtten" }).click();
+  await page.locator('li.antagen[data-vaxel="1"]').waitFor();
+  check(!(await first.isChecked()) && (await yellow.count()) === 2, "En ny tolkning behöll ett tidigare godkännande.");
+  await second.check();
+  check(!(await first.isChecked()) && (await yellow.count()) === 1, "Modul ett ändrades av modul två.");
+  await page.getByRole("button", { name: "Skapa modulerna" }).click();
+  await page.getByRole("heading", { name: "Modulerna är skapade" }).waitFor();
   console.log(`AnyRail-provet tog ${((Date.now() - started) / 1000).toFixed(1)} s.`);
 }
