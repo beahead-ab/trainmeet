@@ -1,5 +1,5 @@
 """TrainMeet ID on Centrera (ST26): Keycloak, ID's API and Caddy in one container, as one
-address, like test.id.trainmeet.app (deploy/testmiljo/Caddyfile).
+address, like id.trainmeet.se (deploy/testmiljo/Caddyfile).
 
 Centrera runs the container as uid 10001 with only /tmp writable and gives the secrets only as
 variables. So this, before anything starts:
@@ -17,7 +17,7 @@ it again. Only the standard library. A value of a secret is never written out.
 The variables, besides those Keycloak reads itself (KC_DB_URL, KC_DB_USERNAME, KC_DB_PASSWORD,
 KC_BOOTSTRAP_ADMIN_*) and those the realm and ID's API read (ID_*, id/settings.py):
 
-ID_PUBLIC_URL        ID's address, for example https://id.trainmeet.app. Keycloak's hostname and
+ID_PUBLIC_URL        ID's address, for example https://id.trainmeet.se. Keycloak's hostname and
                      the API's address unless KC_HOSTNAME and ID_API_PUBLIC_URL say otherwise.
 ID_SMTP_PASSWORD     The mail server's password: the vault's trainmeet_smtp-password.
 ID_ANTHROPIC_KEY     The key to Anthropic's API, for the meter and the web search (TK18, C40):
@@ -109,7 +109,7 @@ def environments(source: Mapping[str, str], vault: Path, data: Path) -> Environm
     public = source.get("ID_PUBLIC_URL", "").strip().rstrip("/")
     if not _ADDRESS.fullmatch(public):
         raise StartError(
-            "ID_PUBLIC_URL saknas eller är inte en adress, till exempel https://id.trainmeet.app."
+            "ID_PUBLIC_URL saknas eller är inte en adress, till exempel https://id.trainmeet.se."
         )
     common = {k: v for k, v in source.items() if k not in SECRETS}
     common["HOME"] = str(data.parent)

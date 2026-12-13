@@ -1,4 +1,4 @@
-import { AccountMenu, AppSwitcher, BottomNav, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
+import { AccountMenu, AppSwitcher, hostedLinks, BottomNav, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   api,
@@ -36,15 +36,15 @@ export type T = (key: TextKey, vars?: Record<string, string | number>) => string
 const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", catalog: "CATALOG", driver: "LOKFÖRAREN", id: "ID" };
 const APP_NAMES: Record<AppKey, string> = { hub: "TrainMeet Hub", tkl: "TrainMeet TKL", cad: "TrainMeet CAD", catalog: "TrainMeet Catalog", driver: "Lokföraren", id: "TrainMeet ID" };
 
-/** The other TrainMeet apps. Catalog has a test environment beside ID's. With the person's
+/** The other TrainMeet apps. With the person's
  * apps from ID, only those they have something in (KONTO-38, ID11). */
 export function switcherApps(t: T, host: string, apps?: AppKey[] | null): SwitcherApp[] {
-  const test = host.startsWith("test.") || host.startsWith("localhost") || host.startsWith("127.");
+  const at = hostedLinks(host);
   const all = [
-    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: test ? "https://hub.trainmeet.se" : undefined },
-    { product: "TKL", label: "TrainMeet TKL", what: t("appTkl") },
-    { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: test ? "https://test.cad.trainmeet.app" : undefined },
-    { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog"), href: test ? "https://test.catalog.trainmeet.app" : undefined },
+    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: at("hub") },
+    { product: "TKL", label: "TrainMeet TKL", what: t("appTkl"), href: at("tkl") },
+    { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: at("cad") },
+    { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog"), href: at("catalog") },
     { product: "LOKFÖRAREN", label: "Lokföraren", what: t("appDriver") },
     { product: "ID", label: "TrainMeet ID", what: t("appId") },
   ];

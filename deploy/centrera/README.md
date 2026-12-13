@@ -61,7 +61,7 @@ I Centreras portal, för varje tjänst:
 Grenarna ändras bara av jobbet; skriv aldrig i dem. Grenen ändrar inget hos Centrera förrän en
 tjänst där pekar på den.
 
-TrainMeet ID är tre program i en container, på en adress som `test.id.trainmeet.app`: Keycloak
+TrainMeet ID är tre program i en container, på en adress som `id.trainmeet.se`: Keycloak
 med vårt tillägg och realmen, ID:s API med webbappen, och Caddy framför dem på `PORT`
 (`deploy/centrera/id/start.py` och `Caddyfile`). Keycloak och API:t lyssnar bara inne i
 containern, så Keycloaks administration och realmen master nås inte utifrån. Hemligheterna
@@ -103,7 +103,7 @@ lagring, också säkerhetskopiorna.
 
 **TrainMeet ID**
 
-- `ID_PUBLIC_URL`: ID:s adress, till exempel `https://id.trainmeet.app`. Keycloaks
+- `ID_PUBLIC_URL`: ID:s adress, till exempel `https://id.trainmeet.se`. Keycloaks
   `KC_HOSTNAME` och API:ts adress om inget annat sägs.
 - `KC_DB_URL` (`jdbc:postgresql://<värd>:5432/<databas>?sslmode=require`), `KC_DB_USERNAME` och
   `KC_DB_PASSWORD`: Keycloaks databas. `ID_API_DATABASE_URL`: ID:s API:s, en annan databas.

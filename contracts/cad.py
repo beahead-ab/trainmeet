@@ -1,6 +1,6 @@
 """TrainMeet CAD's API, trainmeet.cad/1 (#89): the module library.
 
-CAD is a cloud service of its own on TrainMeet ID, at cad.trainmeet.app (CAD-14, stacken). It
+CAD is a cloud service of its own on TrainMeet ID, at cad.trainmeet.se (CAD-14, stacken). It
 owns the modules with their versions, the gables and the gable profiles, and the drawings as
 geometry (CAD-08). It never owns the signals, addresses and routes (Studio), the stations (TKL)
 or the meet's line (the Hub) (CAD-09). Code measures and decides; AI only proposes (CAD-17).

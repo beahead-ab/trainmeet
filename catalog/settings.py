@@ -11,7 +11,7 @@ CATALOG_WEB_DIR        The built web app (apps/catalog/dist). Default: next to t
 CATALOG_TAG_BASE       The tags' address up to the uid. Default https://trainmeet.app/t/ (C9);
                        the test environment uses its own, so its tags can be tapped there.
 CATALOG_SIMULATED_TAGS "on" allows simulated tags, only in the test environment (CAT-96).
-CATALOG_ID_ISSUER      TrainMeet ID's realm, for example https://id.trainmeet.app/realms/trainmeet.
+CATALOG_ID_ISSUER      TrainMeet ID's realm, for example https://id.trainmeet.se/realms/trainmeet.
                        Turns on the login with ID (#66, KONTO-27). The browser goes there.
 CATALOG_ID_INTERNAL    Where Catalog itself reaches the same realm, if not at the issuer's
                        address, for example http://id:8080/realms/trainmeet next to it.

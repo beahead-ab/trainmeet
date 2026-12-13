@@ -141,6 +141,8 @@ def test_only_the_original_hosted_name_changes_once(tmp_path: Path) -> None:
         run("localhost")
         assert db.execute("SELECT name FROM hub").fetchone() == ("Testhubben",)
         run("test.hub.trainmeet.app")
+        assert db.execute("SELECT name FROM hub").fetchone() == ("Testhubben",)
+        run("hub.trainmeet.se")
         assert db.execute("SELECT name, pin_hash FROM hub").fetchone() == ("Hubben", b"\x01")
         db.execute("UPDATE hub SET name='Testhubben'")
         db.commit()
@@ -153,17 +155,46 @@ def test_only_the_original_hosted_name_changes_once(tmp_path: Path) -> None:
         assert db.execute("SELECT name FROM hub").fetchone() == ("Klubbens station",)
 
 
-def test_old_hub_links_follow_the_switch_but_api_clients_still_reach_the_hub() -> None:
+def test_only_the_new_app_names_are_published() -> None:
     folder = ROOT / "deploy" / "testmiljo"
-    old = (folder / "tidigare-hubb.caddy").read_text()
-    assert "test.hub.trainmeet.app {" in old
-    assert "redir @page https://hub.trainmeet.se{uri} 302" in old
-    assert "not path /api/* /relay/*" in old and "reverse_proxy hub:8080" in old
-    assert "redir /api/hub/id/login https://hub.trainmeet.se{uri} 302" in old
+    assert not (folder / "tidigare-hubb.caddy").exists()
     workflow = (ROOT / ".github" / "workflows" / "tester.yml").read_text()
-    assert "vars.TESTHUB_DOMAIN || 'hub.trainmeet.se'" in workflow
-    gate = workflow.split('if [ "$DOMAIN" = hub.trainmeet.se ]; then')[1].split("# Plats")[0]
-    assert gate.index("getent ahostsv4") < gate.index("exit 1") < gate.index("tidigare-hubb")
+    assert "tidigare-hubb" not in workflow
+    config = "\n".join(
+        [workflow] + [(folder / p).read_text() for p in ("Caddyfile", "compose.yaml", "up.sh")]
+    )
+    for app in ("hub", "catalog", "id", "pi", "tkl", "cad"):
+        assert f"vars.TEST{app.upper()}_DOMAIN || '{app}.trainmeet.se'" in workflow
+        assert f"test.{app}.trainmeet.app" not in config
+    assert workflow.index("sh deploy/testmiljo/domaner.sh") < workflow.index(
+        "# Plats för de nya bilderna"
+    )
+
+
+def test_domain_gate_rejects_an_old_name_a_parked_name_or_missing_dns(tmp_path: Path) -> None:
+    script = ROOT / "deploy" / "testmiljo" / "domaner.sh"
+    names = [f"{app}.trainmeet.se" for app in ("hub", "catalog", "id", "pi", "tkl", "cad")]
+    lookup = tmp_path / "getent"
+    lookup.write_text(
+        '#!/bin/sh\ncase "$2" in\n'
+        '  "$MISSING") exit 2 ;;\n'
+        '  "$PARKED") echo "192.0.2.2 STREAM" ;;\n'
+        'esac\necho "192.0.2.1 STREAM"\necho "192.0.2.1 DGRAM"\n'
+    )
+    lookup.chmod(0o700)
+
+    def verify(*addresses: str, **env: str) -> int:
+        return subprocess.run(
+            ["sh", str(script), "192.0.2.1", *addresses],
+            env={"PATH": f"{tmp_path}:/bin:/usr/bin", **env},
+            check=False,
+        ).returncode
+
+    assert verify(*names) == 0
+    assert verify(*names, MISSING="id.trainmeet.se") != 0
+    assert verify(*names, PARKED="cad.trainmeet.se") != 0
+    assert verify(*names[:-1]) != 0
+    assert verify("test.hub.trainmeet.app", *names[1:]) != 0
 
 
 def test_a_pretend_pi_follows_the_test_hub() -> None:
@@ -179,7 +210,7 @@ def test_a_pretend_pi_follows_the_test_hub() -> None:
     assert "image: trainmeet-hub:${HUB_TAG}" in pi and "TRAINMEET_HUB_NAME: Låtsas-Pi" in pi
     assert "- pi-data:/data" in pi and "127.0.0.1:8084:8080" in pi
     assert "{$PI_DOMAIN}" in caddyfile and "reverse_proxy pi:8080" in caddyfile
-    assert 'PI_DOMAIN="${7:-test.pi.trainmeet.app}"' in up and "pi:8084" in up
+    assert 'PI_DOMAIN="${7:-pi.trainmeet.se}"' in up and "pi:8084" in up
     assert '"$TAG_BASE" "$PI_DOMAIN" "$TKL_DOMAIN" "$CAD_DOMAIN" < /dev/null' in workflow
     hub_image = (ROOT / "hub" / "Dockerfile").read_text()
     assert "mkdir /data && chown hub:hub /data" in hub_image
@@ -253,10 +284,15 @@ def test_the_tags_final_address_goes_on_to_catalog_once_its_dns_row_is_there() -
         "< /dev/null" in workflow
     )
     assert "- name: Prova taggarnas adress" in workflow
+    check = workflow.split("- name: Prova taggarnas adress")[1]
+    assert 'if [ "$PEKAR" != "$IP" ]' not in check
+    assert 'if [ "$WHERE" = "https://$CATALOG_DOMAIN/t/prov" ]' in check
+    tags = (ROOT / "deploy" / "centrera" / "taggar" / "Caddyfile").read_text()
+    assert "redir https://catalog.trainmeet.se{uri} 302" in tags
 
 
 def test_tkl_in_the_cloud_reaches_the_test_hub_only_over_the_internet() -> None:
-    """KLAR-22, #76: test.tkl.trainmeet.app is TKL in the cloud, one station per browser. It
+    """KLAR-22, #76: tkl.trainmeet.se is TKL in the cloud, one station per browser. It
     reaches the test hub by its public address, through Caddy, so the hub counts it as over the
     internet and asks for a code (H23); never by compose's network, where it would look near."""
     folder = ROOT / "deploy" / "testmiljo"
@@ -273,10 +309,10 @@ def test_tkl_in_the_cloud_reaches_the_test_hub_only_over_the_internet() -> None:
     assert "TKL_KONTO: ${TKL_KONTO:-off}" in tkl
     assert "if [ -s id-vault/trainmeet_smtp-password ]; then TRIAL=off; KONTO=on; fi" in up
     assert "printf 'TKL_KONTO=%s\\n' \"$KONTO\"" in up
-    assert "TKL_DOMAIN: ${TKL_DOMAIN:-test.tkl.trainmeet.app}" in compose
+    assert "TKL_DOMAIN: ${TKL_DOMAIN:-tkl.trainmeet.se}" in compose
     site = caddyfile.split("{$TKL_DOMAIN} {")[1].split("\n}")[0]
     assert "reverse_proxy tkl:8090" in site and 'X-Robots-Tag "noindex, nofollow"' in site
-    assert 'TKL_DOMAIN="${8:-test.tkl.trainmeet.app}"' in up and "tkl:8085" in up
+    assert 'TKL_DOMAIN="${8:-tkl.trainmeet.se}"' in up and "tkl:8085" in up
     assert 'docker build -f tkl/Dockerfile -t "trainmeet-tkl:$TAG"' in workflow
     assert "- name: Prova TKL:s adress" in workflow
     assert "name: TKL:s bild" in workflow
@@ -295,7 +331,7 @@ def test_the_cad_check_gives_compose_every_name_it_requires() -> None:
 
 
 def test_cad_has_its_own_database_behind_the_same_caddy() -> None:
-    """#89: test.cad.trainmeet.app is CAD with its own PostgreSQL, backed up before every
+    """#89: cad.trainmeet.se is CAD with its own PostgreSQL, backed up before every
     migration and every night as Catalog's. Its three secrets come from deploy/testmiljo.py to
     cad.env, as Catalog's, so CAD always runs and no one adds a secret by hand."""
     folder = ROOT / "deploy" / "testmiljo"
@@ -317,7 +353,7 @@ def test_cad_has_its_own_database_behind_the_same_caddy() -> None:
     assert "ID_API_APPS: catalog,hub,cad" in compose
     site = caddyfile.split("{$CAD_DOMAIN} {")[1].split("\n}")[0]
     assert "reverse_proxy cad:8080" in site and 'X-Robots-Tag "noindex, nofollow"' in site
-    assert 'CAD_DOMAIN="${9:-test.cad.trainmeet.app}"' in up
+    assert 'CAD_DOMAIN="${9:-cad.trainmeet.se}"' in up
     assert "COMPOSE_PROFILES=cad" in up and "cad:8086" in up
     assert up.index("cad-backup.sh fore-migrering") < up.index("python -m cad.migrate")
     assert "cad-backup.sh natt" in up

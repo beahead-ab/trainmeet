@@ -13,7 +13,7 @@ const at = "2026-11-09T10:00:00Z";
 
 function render(overrides: Partial<ShellProps> = {}): string {
   return renderToStaticMarkup(
-    <Shell route={{ page: "account" }} language="sv" host="test.id.trainmeet.app" session={loggedIn} offline={false} {...overrides} />,
+    <Shell route={{ page: "account" }} language="sv" host="id.trainmeet.se" session={loggedIn} offline={false} {...overrides} />,
   );
 }
 
@@ -326,10 +326,12 @@ describe("Hjälp och fel and the app switcher (KONTO-06, KONTO-38)", () => {
   });
 
   it("shows only the apps the person has something in", () => {
-    const shown = switcherApps(t, "test.id.trainmeet.app", ["catalog", "driver", "id"]).map((app) => app.product);
+    const shown = switcherApps(t, "id.trainmeet.se", ["catalog", "driver", "id"]).map((app) => app.product);
     expect(shown).toEqual(["CATALOG", "LOKFÖRAREN", "ID"]);
-    expect(switcherApps(t, "test.id.trainmeet.app", ["hub"])[0]?.href).toBe("https://hub.trainmeet.se");
-    expect(switcherApps(t, "test.id.trainmeet.app", [])).toHaveLength(6);
+    expect(switcherApps(t, "id.trainmeet.se", ["hub"])[0]?.href).toBe("https://hub.trainmeet.se");
+    expect(switcherApps(t, "id.trainmeet.se", [])).toHaveLength(6);
+    expect(switcherApps(t, "id.trainmeet.se", ["tkl"])[0]?.href).toBe("https://tkl.trainmeet.se");
+    expect(switcherApps(t, "id.trainmeet.se.example.org").every((a) => !a.href)).toBe(true);
   });
 });
 

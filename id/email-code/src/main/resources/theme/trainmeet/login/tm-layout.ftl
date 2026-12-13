@@ -18,7 +18,7 @@
     <img class="id-skylt" src="${url.resourcesPath}/img/skylt.svg" alt="TrainMeet" width="128" height="36">
     <img class="id-namn" src="${url.resourcesPath}/img/id.svg" alt="ID" width="33" height="21">
     <span class="id-streck" aria-hidden="true"></span>
-    <span class="id-plats">id.trainmeet.app</span>
+    <span class="id-plats">id.trainmeet.se</span>
     <span class="id-fyll"></span>
     <#if locale?? && locale.supported?size gt 1>
       <nav class="id-sprak" aria-label="${msg('tmLanguage')}">
