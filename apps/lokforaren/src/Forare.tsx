@@ -32,7 +32,7 @@ function DriverRow({ presence, text, paper }: { presence: Presence; text: Text; 
     presence.service_number ? text.serviceOf(presence.service_number) : null,
     paper ? text.afterPaper.toLowerCase() : null,
     presence.train_number ? text.trains(presence.train_number) : null,
-    presence.checkin ? text.checkedIn(presence.checkin.place_name, presence.checkin.model_time) : null,
+    !presence.driver.state && presence.checkin ? text.checkedIn(presence.checkin.place_name, presence.checkin.model_time) : null,
   ])]
     .filter(Boolean)
     .join(" · ");
@@ -57,10 +57,18 @@ export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
   const route = korplan ? [...new Map(rowsOf(korplan).filter((row) => row.stops && row.place !== UNKNOWN_PLACE).map((row) => [row.place, row.place_name])).entries()] : [];
   // A service run after the paper is marked so wherever it shows (LOK-13): here the driver's own.
   const paper = (p: Presence) => p.me && Boolean(state.me?.service?.paper);
-  const onRoute = new Set(route.map(([place]) => place));
-  const along = presence.filter((p) => p.checkin && onRoute.has(p.checkin.place));
-  const driving = presence.filter((p) => p.service_number && !along.includes(p));
-  const resting = presence.filter((p) => !p.service_number && !along.includes(p));
+  const along = new Map<string, Presence[]>(route.map(([place]) => [place, []]));
+  const driving: Presence[] = [];
+  const resting: Presence[] = [];
+  for (const p of presence) {
+    // Paus and Inväntar start are explicit choices. They can coexist with
+    // an assignment and a check-in from before the driver changed mode.
+    const stop = p.checkin && along.get(p.checkin.place);
+    if (p.driver.state) resting.push(p);
+    else if (stop) stop.push(p);
+    else if (p.service_number) driving.push(p);
+    else resting.push(p);
+  }
   const free = (state.services?.services ?? []).filter((offer) => !offer.taken && !offer.done);
   const nextFree = free.map((offer) => offer.start.time).filter((time): time is string => Boolean(time)).sort((a, b) => (timeSeconds(a) ?? 0) - (timeSeconds(b) ?? 0))[0];
   const hidden = presence.some((p) => !p.me && p.driver.name === null);
@@ -77,11 +85,9 @@ export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
                 <span className="lok-ring" aria-hidden="true" />
                 <b>{name}</b>
                 <span className="lok-pills">
-                  {along
-                    .filter((p) => p.checkin?.place === place)
-                    .map((p) => (
-                      <Pill key={p.driver.id} presence={p} text={text} paper={paper(p)} />
-                    ))}
+                  {along.get(place)?.map((p) => (
+                    <Pill key={p.driver.id} presence={p} text={text} paper={paper(p)} />
+                  ))}
                 </span>
               </li>
             ))}

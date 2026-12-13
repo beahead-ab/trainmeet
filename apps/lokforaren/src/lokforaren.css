@@ -1607,11 +1607,19 @@ section > .lok-lista {
   padding: 0;
 }
 .lok-langs li {
-  display: grid;
-  grid-template-columns: 30px auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
+  padding-block: 4px;
   min-height: 52px;
+  overflow-wrap: anywhere;
+}
+.lok-langs li > .lok-ring {
+  flex: none;
+}
+.lok-langs li > b {
+  max-width: calc(100% - 40px);
 }
 .lok-langs b {
   font-size: 19px;
@@ -1620,14 +1628,21 @@ section > .lok-lista {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  margin-left: auto;
+  max-width: 100%;
   gap: 6px;
+}
+.lok-pills:empty {
+  display: none;
 }
 .lok-forare-pill {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 8px;
   padding: 4px 14px 4px 4px;
-  border-radius: 999px;
+  border-radius: 21px;
   border: 1px solid var(--tm-line);
   background: var(--tm-panel-2);
 }
@@ -1663,6 +1678,8 @@ section > .lok-lista {
 }
 .lok-forare-rad > span:last-child {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .lok-forare-rad b {
   font-size: 19px;

@@ -417,6 +417,28 @@ describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
 });
 
 describe("Förare and Jag (LOK-27, LOK-37)", () => {
+  it.each([["pause", "Paus"], ["waiting_start", "Inväntar start"]] as const)(
+    "keeps %s off the line with an assigned service and a previous check-in",
+    (mode, label) => {
+      const onLine = presence("Jon", {
+        service_number: "32",
+        checkin: { place: "asn", place_name: "Åsen", track: null, train: "t101", train_number: "101",
+          model_time: "05:09", age_seconds: 30, fading: false },
+      });
+      const show = (entry: typeof onLine) => draw({
+        me: me(), korplan: korplan(), route: "forare", presence: [entry, presence("Anna", { service_number: "21" })],
+      }).html;
+      const away = show({ ...onLine, driver: { ...onLine.driver, state: mode } });
+      const [active, resting] = away.split("Inte på banan");
+      expect(active).not.toContain("Jon");
+      expect(active).toContain("Anna");
+      expect(resting).toContain("Jon");
+      expect(resting).toContain(label + " · tjänst 32");
+      expect(resting).not.toContain("05:09");
+      expect(show(onLine)).toMatch(/lok-forare-pill[^<]*>.*Jon.*tj 32/);
+    },
+  );
+
   it("hides the names and photos when the API gives none, and never shows another's photo it did not give", () => {
     const list = [
       presence("Kim Ek", { me: true, service_number: "1", checkin: { place: "asn", place_name: "Åsen", track: null, train: "t101", train_number: "101", model_time: "06:09", age_seconds: 30, fading: false } }),
