@@ -196,7 +196,8 @@ def router(
 
     def view(record: DriverRecord, shown: bool) -> contract.Driver:
         photo = (
-            f"/api/drift/1/drivers/photos/{record.id}?v={record.photo_version}"
+            # Use a new URL so previously cached five-minute responses are not reused.
+            f"/api/drift/1/drivers/photos/{record.id}?v=2-{record.photo_version}"
             if record.photo_type and shown
             else None
         )
@@ -291,9 +292,10 @@ def router(
         elif not on_meet_network(request):
             raise HTTPException(422, "Skanna QR-koden på träffen, eller skriv koden.")
         try:
-            record, key = found.join_driver(
-                run_id, given.name, given.level, person_of(session, authorization)
-            )
+            with login.identity_guard:
+                record, key = found.join_driver(
+                    run_id, given.name, given.level, person_of(session, authorization)
+                )
         except RunLimit as error:
             raise HTTPException(429, "Träffen har nått sin gräns för förare.") from error
         except MissingRun as error:
@@ -329,15 +331,16 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = me(cookie, header)
-        record = found.change_driver(
-            record.run_id,
-            record.id,
-            name=given.name,
-            level=given.level,
-            state=given.state.value if given.state else None,
-            clear_state=given.clear_state,
-            person=person_of(session, authorization),
-        )
+        with login.identity_guard:
+            record = found.change_driver(
+                record.run_id,
+                record.id,
+                name=given.name,
+                level=given.level,
+                state=given.state.value if given.state else None,
+                clear_state=given.clear_state,
+                person=person_of(session, authorization),
+            )
         return me_view(state(found, record.run_id), record)
 
     @routes.post("/me/photo")
@@ -424,10 +427,12 @@ def router(
         kept = found.driver_photo(run_id, driver_id)
         if kept is None:
             raise HTTPException(404, "Föraren har inget foto.")
+        # LOK-37. Even a private browser cache would skip the next access check
+        # after losing the session, leaving the meet network or deleting a profile.
         return Response(
             kept[0],
             media_type=kept[1],
-            headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
 
     # --- The services, the körplan, check-in, Framme and the messages -----------------------

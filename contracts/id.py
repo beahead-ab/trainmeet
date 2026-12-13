@@ -29,7 +29,7 @@ For the person, with ID's session cookie (the web app at id.trainmeet.app):
     POST   /api/id/1/help                                 HelpRequest -> HelpSent (KONTO-06, ID9)
     GET    /api/id/1/account/removal                      RemovalPlan: what goes with the account
     GET    /api/id/1/account/export                       AccountExport, as a file (KONTO-31)
-    POST   /api/id/1/account/remove                       RemoveAccount -> Session (KONTO-31, ID7)
+    POST   /api/id/1/account/remove                       RemoveAccount -> RemovedSession (KONTO-31)
     GET    /api/id/1/invitations                          [Invitation] to the person
     POST   /api/id/1/invitations/{invitation}/answer      Answer -> Invitation
     DELETE /api/id/1/invitations/{invitation}             Removed; the inviter takes it back
@@ -178,6 +178,12 @@ class Session(Contract):
     owner: bool = Field(
         default=False, description="TrainMeets ägare: ser ägarsidan för tokens (TOKEN-05)."
     )
+
+
+class RemovedSession(Session):
+    """The account is gone. Any Hub still to acknowledge is retried by ID."""
+
+    hub_removal_pending: bool
 
 
 class HelpKind(StrEnum):
@@ -491,9 +497,25 @@ class RemoveAccount(Contract):
     confirm: Literal[True]
 
 
+class LinkedDriver(Contract):
+    """The driver's own profile, with the icon but no login key or session."""
+
+    name: str
+    level: str
+    state: str | None = None
+    joined_at: datetime
+    photo_type: str | None = None
+    photo_base64: str | None = None
+
+
+class HubExport(Contract):
+    hub: str
+    drivers: list[LinkedDriver]
+
+
 class AccountExport(Contract):
     """Everything TrainMeet holds for the person, as one file before the account is removed
-    (KONTO-31, ID7): ID's own, and Catalog's."""
+    (KONTO-31, ID7): ID, Catalog and linked driver profiles on connected Hubs."""
 
     made_at: datetime
     account: Account
@@ -501,6 +523,7 @@ class AccountExport(Contract):
     roles: list[Grant]
     invitations: list[Invitation]
     meets: list[Meet]
+    hubs: list[HubExport] = Field(default_factory=list)
     catalog: CatalogExport | None = Field(
         default=None, description="Catalog's data, where Catalog runs beside ID."
     )

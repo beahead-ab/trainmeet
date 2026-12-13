@@ -645,6 +645,7 @@ jobs:
             echo "ID_CATALOG_SECRET=$(openssl rand -hex 32)"
             echo "ID_APP_SECRET=$(openssl rand -hex 32)"
             echo "ID_HUB_SECRET=$(openssl rand -hex 32)"
+            echo "ID_HUB_ACCOUNT_KEY=$(openssl rand -hex 32)"
             echo "HOST_UID=$(id -u)"
           } > .env
           docker compose up -d --wait catalog-db
@@ -1209,6 +1210,7 @@ jobs:
             echo "ID_CATALOG_SECRET=$(openssl rand -hex 32)"
             echo "ID_APP_SECRET=$(openssl rand -hex 32)"
             echo "ID_HUB_SECRET=$(openssl rand -hex 32)"
+            echo "ID_HUB_ACCOUNT_KEY=$(openssl rand -hex 32)"
             echo "HOST_UID=$(id -u)"
             # CAD, med profilen cad som up.sh slår på när hemligheterna finns.
             echo "COMPOSE_PROFILES=cad"

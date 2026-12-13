@@ -21,6 +21,7 @@ from contracts.common import Weekday
 from contracts.drift import DriftEvent, ProposalStatus
 from contracts.meet import MeetPackage
 from contracts.reasons import Reason
+from core.sqlite import reading
 from drift.copy import EventCopy
 from drift.engine import Refused, now_utc
 from drift.exits import ExitMemory
@@ -101,6 +102,29 @@ class Running:
         """The running meet's store."""
         with self._lock:
             return self._store(self.meet, self.version)
+
+    def linked_stores(self, person: str) -> list[PreviewStore]:
+        """Drift files with this person's profiles, also after changing meet or restarting."""
+        files = [(self.data_dir / "traff.sqlite3", PROVBANAN, 1)]
+        for path in (self.data_dir / "drift").glob("*-v*.sqlite3"):
+            meet, _, version = path.stem.rpartition("-v")
+            if _SAFE.fullmatch(meet) and version.isdigit() and meet != PROVBANAN:
+                files.append((path, meet, int(version)))
+        found = []
+        for path, meet, number in files:
+            if path.is_file() and not path.is_symlink():
+                with reading(path) as db:
+                    if not db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='driver'"
+                    ).fetchone():
+                        continue
+                    linked = db.execute(
+                        "SELECT 1 FROM driver WHERE person=? LIMIT 1", (person,)
+                    ).fetchone()
+                if linked:
+                    with self._lock:
+                        found.append(self._store(meet, number))
+        return found
 
     @contextmanager
     def selected(self, run_id: str) -> Iterator[PreviewStore]:

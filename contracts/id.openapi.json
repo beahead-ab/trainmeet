@@ -613,7 +613,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/trainmeet.id-1.session"
+                  "$ref": "#/components/schemas/trainmeet.id-1.removed-session"
                 }
               }
             }
@@ -6740,6 +6740,111 @@
         "title": "ClubBrief",
         "type": "object"
       },
+      "trainmeet.id-1.removed-session": {
+        "additionalProperties": true,
+        "description": "The account is gone. Any Hub still to acknowledge is retried by ID.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.id-1.removed-session.Account"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "logout_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only in the answer to logging out: where the browser goes next.",
+            "title": "Logout Url"
+          },
+          "apps": {
+            "description": "The app switcher's apps for the person (ID11).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.id-1.removed-session.AppKey"
+            },
+            "title": "Apps",
+            "type": "array"
+          },
+          "owner": {
+            "default": false,
+            "description": "TrainMeets ägare: ser ägarsidan för tokens (TOKEN-05).",
+            "title": "Owner",
+            "type": "boolean"
+          },
+          "hub_removal_pending": {
+            "title": "Hub Removal Pending",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hub_removal_pending"
+        ],
+        "title": "RemovedSession",
+        "type": "object"
+      },
+      "trainmeet.id-1.removed-session.Account": {
+        "additionalProperties": true,
+        "description": "The person who is logged in, as ID knows them.",
+        "properties": {
+          "id": {
+            "description": "The account's id, the same in every app (the token's sub).",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "initials": {
+            "maxLength": 3,
+            "minLength": 1,
+            "title": "Initials",
+            "type": "string"
+          },
+          "email": {
+            "description": "Verified by the code to it (KONTO-10).",
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "initials",
+          "email"
+        ],
+        "title": "Account",
+        "type": "object"
+      },
+      "trainmeet.id-1.removed-session.AppKey": {
+        "description": "The TrainMeet apps, in the app switcher (KONTO-38) and in Hjälp och fel (KONTO-06).",
+        "enum": [
+          "hub",
+          "tkl",
+          "cad",
+          "catalog",
+          "driver",
+          "id"
+        ],
+        "title": "AppKey",
+        "type": "string"
+      },
       "trainmeet.id-1.remove-account": {
         "additionalProperties": true,
         "description": "The person has typed the word that confirms (TA BORT).",
@@ -6758,7 +6863,7 @@
       },
       "trainmeet.id-1.account-export": {
         "additionalProperties": true,
-        "description": "Everything TrainMeet holds for the person, as one file before the account is removed\n(KONTO-31, ID7): ID's own, and Catalog's.",
+        "description": "Everything TrainMeet holds for the person, as one file before the account is removed\n(KONTO-31, ID7): ID, Catalog and linked driver profiles on connected Hubs.",
         "properties": {
           "made_at": {
             "format": "date-time",
@@ -6794,6 +6899,13 @@
               "$ref": "#/components/schemas/trainmeet.id-1.account-export.Meet"
             },
             "title": "Meets",
+            "type": "array"
+          },
+          "hubs": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.id-1.account-export.HubExport"
+            },
+            "title": "Hubs",
             "type": "array"
           },
           "catalog": {
@@ -7183,6 +7295,28 @@
         "title": "Grant",
         "type": "object"
       },
+      "trainmeet.id-1.account-export.HubExport": {
+        "additionalProperties": true,
+        "properties": {
+          "hub": {
+            "title": "Hub",
+            "type": "string"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.id-1.account-export.LinkedDriver"
+            },
+            "title": "Drivers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "hub",
+          "drivers"
+        ],
+        "title": "HubExport",
+        "type": "object"
+      },
       "trainmeet.id-1.account-export.Invitation": {
         "additionalProperties": true,
         "description": "An invitation to a club (KONTO-35) or to a shared fleet (KONTO-29). Gives nothing\nuntil the person it was sent to has said yes.",
@@ -7278,6 +7412,68 @@
           "since"
         ],
         "title": "Lending",
+        "type": "object"
+      },
+      "trainmeet.id-1.account-export.LinkedDriver": {
+        "additionalProperties": true,
+        "description": "The driver's own profile, with the icon but no login key or session.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "State"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "photo_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo Type"
+          },
+          "photo_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo Base64"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "joined_at"
+        ],
+        "title": "LinkedDriver",
         "type": "object"
       },
       "trainmeet.id-1.account-export.Meet": {
