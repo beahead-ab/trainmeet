@@ -3,6 +3,7 @@
 // the uncertain digit, and what Spara sends. PhotoFlow.tsx shows it.
 import {
   api,
+  photoQuote,
   ApiError,
   KINDS,
   READING_PICTURES,
@@ -157,16 +158,17 @@ const noAnswer = (error: unknown) => !(error instanceof ApiError) || (error.code
  * running, the same id gives the stored reading without reading or drawing again (CAT-144). After
  * any other answer nothing was read or drawn, and the next reading is a new one. */
 export function keepsId(error: unknown): boolean {
-  return noAnswer(error) || (error instanceof ApiError && (error.code === "reading_busy" || error.code === "consent_required"));
+  return noAnswer(error) || (error instanceof ApiError && error.code === "reading_busy");
 }
 
 export type Attempt = { kind: "consent" } | { kind: "read"; reading: Reading } | { kind: "failed"; error: unknown; keepId: boolean };
 
 /** One try at the reading, with the id the client made for it. */
 export async function attemptReading(id: string, photos: Blob[], consent: ReadingConsent | null, agreed: boolean): Promise<Attempt> {
-  if (needsConsent(consent, agreed)) return { kind: "consent" };
+  if (!consent?.available || needsConsent(consent, agreed)) return { kind: "consent" };
   try {
-    const reading = await api.read({ id, consent: agreed, vehicle: null, version: null }, photos);
+    const quote = await photoQuote(consent.version, "read", id, photos);
+    const reading = await api.read({ id, quote, consent: agreed, vehicle: null, version: null }, photos);
     if (reading.status !== "done") return { kind: "failed", error: new ApiError(502, "reading_failed"), keepId: false };
     return { kind: "read", reading };
   } catch (error) {
