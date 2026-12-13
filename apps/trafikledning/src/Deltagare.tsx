@@ -1,5 +1,6 @@
-import { Banoversikt, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Banoversikt, clockText, ENGLISH, hub, lineStrip, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { neighbours, type Neighbour } from "./grannar";
 import { api } from "./api";
 import { IdLogIn } from "./StartPage";
 
@@ -33,6 +34,8 @@ export const TEXT = {
     share: "Dela träffen",
     onTheLine: "På banan nu",
     swipe: "svep i sidled",
+    left: "Till vänster",
+    right: "Till höger",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
     wholeLine: "hela banan",
@@ -84,6 +87,8 @@ export const TEXT = {
     share: "Share the meet",
     onTheLine: "On the line now",
     swipe: "swipe sideways",
+    left: "To the left",
+    right: "To the right",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
     wholeLine: "the whole line",
@@ -283,7 +288,7 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
         )}
       </section>
 
-      {now && pkg && <Line now={now} pkg={pkg} t={t} />}
+      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} />}
       {now && !pkg && key === failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} />}
 
@@ -320,12 +325,14 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
   );
 }
 
-function Line({ now, pkg, t }: { now: Now; pkg: Package; t: Text }) {
+function Line({ now, pkg, t, language }: { now: Now; pkg: Package; t: Text; language: Language }) {
   const traffic = trafficOf(pkg, now);
+  const strip = useMemo(() => lineStrip(pkg), [pkg]);
+  const scroll = useRef<HTMLDivElement>(null);
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
       <h2 id="deltagare-bana">
-        {t.onTheLine} <span className="liten">{t.swipe}</span>
+        {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
       </h2>
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
@@ -337,10 +344,52 @@ function Line({ now, pkg, t }: { now: Now; pkg: Package; t: Text }) {
           ))}
       </ul>
       {/* The line as on Nu and the screens (H47), as a cut-out to swipe on the phone (H49). */}
-      <div className="bana-svep" tabIndex={0}>
-        <Banoversikt pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} aspect={3} />
+      <div className="bana-svep" ref={scroll} role="region" aria-label={t.onTheLine} tabIndex={0}>
+        <div style={{ minWidth: strip.width }}>
+          <Banoversikt pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} strip={strip} language={language} />
+        </div>
       </div>
+      <Edges strip={strip} scroll={scroll} t={t} />
     </section>
+  );
+}
+
+function Edges({ strip, scroll, t }: { strip: ReturnType<typeof lineStrip>; scroll: React.RefObject<HTMLDivElement | null>; t: Text }) {
+  const [edges, setEdges] = useState(() => neighbours(strip, 0, 0));
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const update = () => {
+      const next = neighbours(strip, el.scrollLeft, el.clientWidth);
+      setEdges(next);
+    };
+    const resize = new ResizeObserver(update);
+    resize.observe(el);
+    el.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      resize.disconnect();
+      el.removeEventListener("scroll", update);
+    };
+  }, [scroll, strip]);
+  const jump = (place: Neighbour) => {
+    const el = scroll.current;
+    if (!el) return;
+    el.scrollLeft = place.center - el.clientWidth / 2;
+    el.focus({ preventScroll: true });
+  };
+  if (!edges.left.length && !edges.right.length) return null;
+  const side = (places: Neighbour[], label: string) => places.map((place) => (
+    <button className="tm-knapp" type="button" key={place.id} onClick={() => jump(place)}>
+      <span>{label}</span>
+      {place.name}
+    </button>
+  ));
+  return (
+    <div className="bana-grannar">
+      <div className="bana-vanster">{side(edges.left, t.left)}</div>
+      <div className="bana-hoger">{side(edges.right, t.right)}</div>
+    </div>
   );
 }
 
