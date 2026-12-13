@@ -206,6 +206,31 @@
       "title": "Name",
       "type": "string"
     },
+    "contact_seconds": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Verkliga sekunder sedan kontakt. Saknas tills klienten hörts efter omstart.",
+      "title": "Contact Seconds"
+    },
+    "in_contact": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Kontakt inom Driftens närvarogräns. Skilt från godkännande och bemanning.",
+      "title": "In Contact"
+    },
     "kind": {
       "enum": [
         "tkl",

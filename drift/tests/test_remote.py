@@ -184,6 +184,57 @@ def lines(meet: Meet) -> tuple[Pretend, Pretend, Pretend, Pretend]:
     return norrby, asen, mellana, remote
 
 
+def test_clients_only_report_real_contact_and_do_not_man_places(meet: Meet) -> None:
+    store, run = meet.store, meet.run
+    tkl = meet.connect("tkl", "TKL Åsen", ["asn"], station_id="asen", level=1)
+    remote = meet.connect("remote", "Fjärr Västra", ["asn", "mla"])
+    screen, screen_key = store.screen_login("Entrén", meet.code)
+    box, key = store.login("Box", meet.code)
+    store.assign(run, events.Assign(client_id=box, places=["asn"]))
+    store.show_view(run, screen, "clock")
+
+    def clients() -> dict[str, events.Client]:
+        return {c["client_id"]: events.Client.model_validate(c) for c in store.clients(run)}
+
+    assert all(c.contact_seconds is None and c.in_contact is None for c in clients().values())
+    store.screen_picture(screen_key)
+    store.overview(remote.key, ["asn"])
+    assert not store.automatik(run).present("asn")
+    tkl.snapshot("asn")
+    store.box_frame(key)
+    assert set(store.automatik(run).present("asn")) == {tkl.client_id, box}
+    meet.later(45)
+    assert all(c.contact_seconds == 45 and c.in_contact for c in clients().values())
+    meet.later(1)
+    assert all(c.contact_seconds == 46 and c.in_contact is False for c in clients().values())
+    store.box_frame(key)
+    found = clients()
+    assert found[box].in_contact and found[box].contact_seconds == 0
+    assert not found[tkl.client_id].in_contact and not found[screen].in_contact
+    assert store.automatik(run).present("asn") == [box]
+    store._automatik[run] = Automatik(now=lambda: meet.mono)
+    assert all(c.contact_seconds is None and c.in_contact is None for c in clients().values())
+    store.screen_picture(screen_key)
+    assert clients()[screen].in_contact
+    assert not store.automatik(run).present("asn")
+    status = store.automation(run)
+    assert status.halts == {"lvh": "Lövhult"}
+    assert "lvh" not in {p.place for p in status.places}
+
+
+def test_physical_box_only_heard_on_input_not_outgoing_frames(meet: Meet) -> None:
+    store, run = meet.store, meet.run
+    store.device_hello(run, "prov", "Fysisk box")
+    [item] = store.clients(run)
+    store.assign(run, events.Assign(client_id=item["client_id"], places=["nby"]))
+    store.device_frames(run, ["prov"], ["prov"])
+    meet.later(50)
+    store.device_frames(run, ["prov"])
+    assert store.clients(run)[0]["in_contact"] is False
+    store.device_frames(run, ["prov"], ["prov"])
+    assert store.clients(run)[0]["in_contact"] is True
+
+
 def hand_over(asen: Pretend, to: Pretend) -> None:
     assert asen.send(Action.PLACE_OFFER, "asn", to=to.client_id).status == "accepted"
     assert to.send(Action.PLACE_OFFER_ANSWER, "asn", accept=True).status == "accepted"
