@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { Driver } from "./api";
 import type { ClockMode } from "./clock";
 import { speedText, type Text } from "./text";
@@ -160,26 +160,28 @@ export function ClockPill({ mode, speed, text }: { mode: ClockMode; speed: numbe
 
 /** A sheet from the bottom, over the page (meddela.jpg, slapp.jpg): Escape and Avbryt close it. */
 export function Sheet({ title, onClose, children, text, closeLabel }: { title: string; onClose: () => void; children: ReactNode; text: Text; closeLabel?: string }) {
-  const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    panel.current?.querySelector<HTMLElement>("button, input, select, a[href]")?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const panel = useRef<HTMLDialogElement>(null);
+  // The clock redraws the app every second. Move focus only when opening.
+  useLayoutEffect(() => {
+    const dialog = panel.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   return (
-    <div className="lok-ark-bakom" onClick={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="lok-ark" role="dialog" aria-modal="true" aria-label={title} ref={panel}>
-        <span className="lok-ark-grepp" aria-hidden="true" />
-        <h2>{title}</h2>
-        {children}
-        <button type="button" className="lok-avbryt" onClick={onClose}>
-          {closeLabel ?? text.cancel}
-        </button>
-      </div>
-    </div>
+    <dialog className="lok-ark" aria-label={title} ref={panel}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientY < box.top || event.clientX < box.left || event.clientX > box.right) onClose();
+      }}>
+      <span className="lok-ark-grepp" aria-hidden="true" />
+      <h2>{title}</h2>
+      {children}
+      <button type="button" className="lok-avbryt" onClick={onClose}>
+        {closeLabel ?? text.cancel}
+      </button>
+    </dialog>
   );
 }
 
