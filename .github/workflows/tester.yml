@@ -224,6 +224,7 @@ jobs:
           PROV_BILDER: ${{ runner.temp }}/paminnelser
         run: |
           node apps/trafikledning/e2e/paminnelser.mjs
+          node apps/trafikledning/e2e/klockkort.mjs
           node apps/skarmar/e2e/bildprov.mjs
 
       - name: Bilder av Nu och skärmarna

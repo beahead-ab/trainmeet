@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
+import { Klockkort } from "./Klockkort";
 import { Andringar } from "./Andringar";
 import { Följer, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
 import { BanaSvep } from "./BanaSvep";
 import { numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
-import { CASES, DRIVER_MESSAGES, ORDINARY, SPEEDS, STATES, WEEKDAYS, byStation, clockAt, dayDue, dayName, dayNote, dayTitle, jumpNote, jumpText, minuteOf, modeText, partText, placeCode, placeName, stationOf } from "./drift";
+import { CASES, DRIVER_MESSAGES, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
 
@@ -14,6 +15,8 @@ import { Chip, Chips } from "./ui";
 
 export type NuProps = {
   admin: boolean;
+  elapsedMs?: number;
+  stale?: boolean;
   /** The one with the hub's PIN (H18): Ta över i molnet too. Left out, the same as admin. */
   owner?: boolean;
   now: Now | null;
@@ -135,49 +138,6 @@ function NoMeet({ admin, choices, asked, onStart }: NuProps) {
         </div>
       ) : (
         <p className="liten">Logga in för att starta en träff.</p>
-      )}
-    </section>
-  );
-}
-
-/** Tidshopp (TRAFIK-01, H37): the slider picks a minute of the game day, and Hoppa closes the
- * open clearances and places the trains by the timetable. Every jump can be undone (F6), so it
- * is made at once and Ångra is offered after it. */
-function Tidshopp({ now, onClock }: { now: Now; onClock?: (control: ClockControl) => void }) {
-  const [minute, setMinute] = useState(() => Math.floor(now.clock.seconds / 60) % 1440);
-  const time = clockAt(minute);
-  const last = now.jump;
-  return (
-    <section id="time-jump" aria-labelledby="time-jump-title">
-      <h2 id="time-jump-title">Tidshopp</h2>
-      <div className="rad">
-        <label className="slider">
-          Tid
-          <input id="jump-slider" type="range" min={0} max={1439} step={1} value={minute} aria-valuetext={time} onChange={(event) => setMinute(Number(event.target.value))} />
-        </label>
-        <input
-          id="jump-time"
-          type="time"
-          step={60}
-          aria-label="Tid att hoppa till"
-          value={time}
-          onChange={(event) => {
-            const picked = minuteOf(event.target.value);
-            if (picked !== null) setMinute(picked);
-          }}
-        />
-        <button id="jump" type="button" onClick={() => onClock?.({ action: "jump", time, speed: null, game_day: null, jump: null })}>
-          {`Hoppa till ${time}`}
-        </button>
-      </div>
-      <p className="liten">{jumpNote(now.clearances.length)}</p>
-      {last && (
-        <div className="rad" id="jump-undo">
-          <span>{jumpText(last)}</span>
-          <button id="undo-jump" type="button" onClick={() => onClock?.({ action: "undo_jump", jump: last.seq, speed: null, time: null, game_day: null })}>
-            {last.kind === "day" ? "Ångra nya dagen" : "Ångra hoppet"}
-          </button>
-        </div>
       )}
     </section>
   );
@@ -366,9 +326,17 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <h1 id="title">{now.name}</h1>
         <p id="subtitle" className="liten">
           {`Trafikdag ${dayName(now.traffic_day)} · dag ${now.game_day} · `}
-          {now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
+          {props.stale || now.external_clock?.available === false ? "senast bekräftad tid" : now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
         </p>
       </div>
+      <Klockkort key={JSON.stringify([now.meet_id, now.game_day, now.version, now.traffic_day, now.jump?.seq, admin, !!now.external_clock])}
+        admin={admin && !props.stale} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={props.stale} onClock={onClock}
+        pkg={admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null}>
+        {admin && !props.stale && now.day && <details className="klockbyte" open={now.day.due || now.day.waiting || undefined}>
+          <summary>Nytt trafikdygn{now.day.due || now.day.waiting ? " · dags för byte" : ""}</summary>
+          <Dygnsskifte now={now} onNewDay={props.onNewDay}/>
+        </details>}
+      </Klockkort>
       <FastClock now={now} />
       <Tellurian now={now} />
       <Följer now={now} admin={props.leaderAdmin} onTakeOver={props.onTakeOver} />
@@ -376,22 +344,6 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       <Tillbakadragen now={now} />
       <Forarna now={now} />
       {admin && props.switching}
-      {admin && (!now.external_clock || now.external_clock.can_control) && (
-        <div className="rad" id="clock-controls">
-          <button id="clock-toggle" type="button" className="primar" onClick={() => onClock?.({ action: now.clock.running ? "stop" : "start", speed: null, time: null, game_day: null, jump: null })}>
-            {now.clock.running ? "Stoppa klockan" : "Starta klockan"}
-          </button>
-          {!now.external_clock && (
-            <Chips label="Hastighet">
-              {SPEEDS.map((speed) => (
-                <Chip key={speed} label={`${speed}×`} pressed={now.clock.speed === speed} onClick={() => onClock?.({ action: "speed", speed, time: null, game_day: null, jump: null })} />
-              ))}
-            </Chips>
-          )}
-        </div>
-      )}
-      {admin && !now.external_clock && <Tidshopp now={now} onClock={onClock} />}
-      {admin && <Dygnsskifte now={now} onNewDay={props.onNewDay} />}
       {admin && <Andringar now={now} pkg={props.pkg ?? null} onMake={props.onChange} onDrop={props.onDrop} onForce={props.onForce} />}
       {admin && props.automation && <Automatiken {...props} automation={props.automation} />}
       <Reminders now={now} pkg={admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null} />
