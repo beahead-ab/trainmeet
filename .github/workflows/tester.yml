@@ -207,6 +207,7 @@ jobs:
           node apps/skarmar/e2e/skarmlas.mjs
           node apps/skarmar/e2e/paketbyte.mjs
           node apps/skarmar/e2e/klockpaket.mjs
+          node apps/skarmar/e2e/skarmflode.mjs
 
       - name: Skärmlåsets skärmbilder om något gick fel
         if: failure()
