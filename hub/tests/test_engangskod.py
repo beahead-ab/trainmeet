@@ -105,6 +105,74 @@ def test_a_code_works_once(made: Any, admin: TestClient) -> None:
     )
 
 
+@pytest.mark.parametrize("role", ["dispatcher", "loco_lead"])
+def test_let_in_session_keeps_its_original_deadline_across_restart(
+    tmp_path: Path, admin: TestClient, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """Current upper limit, distinct from the 15 minute code (#377)."""
+    at = datetime.now(UTC).replace(microsecond=0)
+    monkeypatch.setattr(local, "_now", lambda: at)
+    given = admin.post(CODES, json={"role": role}).json()
+    at += timedelta(minutes=14, seconds=59)
+    other = TestClient(admin.app)
+    login = other.post("/api/hub/login/code", json={"code": given["code"]})
+    assert login.status_code == 200 and "Max-Age=604800" in login.headers["set-cookie"]
+    ends = at + timedelta(days=7)
+    path = "/api/drift/1/let-in"
+    [item] = admin.get(path).json()
+    assert contract.LetIn.model_validate(item).until == ends
+    at = ends - timedelta(seconds=1)
+    new = create_app(BuildInfo(version="0.1.0"), preview_db=tmp_path / "p.db")
+    owner = TestClient(new)
+    assert owner.post("/api/hub/login", json={"pin": PIN}).status_code == 200
+    returning = TestClient(new, cookies=other.cookies)
+    assert info(returning).meet_role == role
+    assert owner.get(path).json() == [item]
+    for now in (ends, ends + timedelta(seconds=1)):
+        at = now
+        # Send the original cookie deliberately. The server enforces the limit itself.
+        assert not info(returning).logged_in
+        assert returning.post(CODES, json={}).status_code == 401
+        assert owner.get(path).json() == []
+        assert info(owner).admin
+    # A new one-time code is required. The expired one is still unusable.
+    assert returning.post("/api/hub/login/code", json={"code": given["code"]}).status_code == 401
+    fresh = owner.post(CODES, json={"role": role}).json()
+    assert info(let_in(new, fresh["code"])).meet_role == role
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"role": "admin"},
+        {"role": "tkl"},
+        {"role": "driver"},
+        {"role": "dispatcher", "place": "asn"},
+    ],
+)
+def test_let_in_does_not_grant_station_or_owner_access(
+    admin: TestClient, body: dict[str, str]
+) -> None:
+    assert admin.post(CODES, json=body).status_code == 422
+
+
+def test_roles_and_revoked_dispatcher_cannot_issue_another_code(
+    made: Any, admin: TestClient
+) -> None:
+    lead = let_in(made, admin.post(CODES, json={"role": "loco_lead"}).json()["code"])
+    dispatcher = let_in(made, give(admin, "Trafikledning").code)
+    path = "/api/drift/1/let-in"
+    assert lead.get(path).status_code == 401
+    assert dispatcher.post(CODES, json={"role": "loco_lead"}).status_code == 201
+    person = next(v["person"] for v in admin.get(path).json() if v["role"] == "dispatcher")
+    assert admin.post(f"{path}/{person}/remove").status_code == 204
+    for who in (dispatcher, lead):
+        for role in ("dispatcher", "loco_lead"):
+            assert who.post(CODES, json={"role": role}).status_code == 401
+        assert who.get(path).status_code == 401
+    assert info(lead).meet_role == MeetRole.LOCO_LEAD
+
+
 def test_a_code_lasts_15_minutes(
     made: Any, admin: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
