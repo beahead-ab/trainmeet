@@ -56,7 +56,7 @@
     "variables": {
       "CATALOG_WEB_DIR": "/app/apps/catalog/dist",
       "CATALOG_BACKGROUND_MODEL": "/app/models/u2netp.onnx",
-      "CATALOG_MIGRATE": "auto",
+      "CATALOG_MIGRATE": "init",
       "ORT_DISABLE_TELEMETRY": "1",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*"
