@@ -1,5 +1,5 @@
 import { changeText } from "@trainmeet/hubben";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Follower, type Home, type LinkCode, type Proposal, type Version } from "./api";
 import { days } from "./data";
 import { when } from "./text";
@@ -196,7 +196,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
           </tbody>
         </table>
       </section>
-      {planned && <Exportera admin={planner} meet={meet} versions={versions ?? []} />}
+      {planned && <Exportera key={meet} admin={planner} meet={meet} versions={versions ?? []} />}
       {planned && home !== null && <KopplaPi admin={admin} meet={meet} home={home} mayReclaim={mayReclaim} onSyncError={onSyncError} />}
     </>
   );
@@ -327,6 +327,58 @@ export function KopplaPi({ admin, meet, initial, home, mayReclaim = false, onSyn
   );
 }
 
+/** Show an empty plan or a lost connection here. Discard a late archive if
+ * the user picked a different meet or version while the hub was printing. */
+function Korpapper({ url }: { url: string }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function download() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setProblem("");
+    try {
+      const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+      if (response.status === 409) {
+        const error = await response.json();
+        if (typeof error.detail === "string") {
+          setProblem(error.detail);
+          return;
+        }
+      }
+      if (!response.ok || response.headers.get("content-type") !== "application/zip") throw new Error();
+      const file = await response.blob();
+      if (controller.signal.aborted) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = /filename="([\w.-]+\.zip)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "koruppdrag.zip";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch {
+      if (!controller.signal.aborted) setProblem("Det gick inte att hämta körpappren. Försök igen.");
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  return (
+    <li>
+      <a href={url} download aria-disabled={busy} onClick={(event) => {
+        event.preventDefault();
+        void download();
+      }}>
+        {busy ? "Skapar körpapper …" : "Körpapper som PDF"}
+      </a>
+      <span className="liten">En PDF per tjänst i en ZIP-fil</span>
+      {problem && <span role="alert">{problem}</span>}
+    </li>
+  );
+}
+
 /** Exportera (PLAN-07): the draft or a version, as files. The graph is printed from Graf. */
 function Exportera({ admin, meet, versions }: { admin: boolean; meet: string; versions: Version[] }) {
   const [from, setFrom] = useState("");
@@ -357,6 +409,7 @@ function Exportera({ admin, meet, versions }: { admin: boolean; meet: string; ve
         </select>
       </label>
       <ul id="exports" className="export">
+        <Korpapper key={from} url={`${base}/koruppdrag-pdf${query}`} />
         {files.map(([what, label, note]) => (
           <li key={what}>
             <a href={`${base}/${what}${query}`} download>
