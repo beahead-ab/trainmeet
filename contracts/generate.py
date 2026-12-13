@@ -717,6 +717,26 @@ def openapi() -> str:
                     else ("place", "train")
                 )
             )
+        if path in {"/api/drift/1/log", "/api/drift/1/refusals"}:
+            params.append(
+                {
+                    "name": "cursor",
+                    "in": "query",
+                    "schema": {"type": "string"},
+                    "description": "Senaste X-TrainMeet-Cursor för samma lista och urval. "
+                    "Utelämna för hela listan.",
+                }
+            )
+            entry["responses"]["200"]["headers"] = {
+                name: {"schema": {"type": "string"}, "description": meaning}
+                for name, meaning in {
+                    "X-TrainMeet-Run": "Körningsmarkör. Listor från olika körningar "
+                    "får inte blandas.",
+                    "X-TrainMeet-Cursor": "Ny läsposition, även om filtret inte gav någon träff.",
+                    "X-TrainMeet-After": "Bara nya rader, nyast först, om värdet är skickad "
+                    "position. Saknas vid hel ersättningslista.",
+                }.items()
+            }
         if params:
             entry["parameters"] = params
         paths.setdefault(path, {})[method] = entry

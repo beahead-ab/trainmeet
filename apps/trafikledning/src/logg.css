@@ -86,7 +86,8 @@ main.loggsida {
   color: var(--tm-mute);
 }
 .log-list th { background: var(--tm-panel-2); padding: 10px 15px; }
-.log-list th:first-child, .log-list th:nth-child(2) { width: 7.8%; }
+.log-list th:first-child, .log-list th:nth-child(2) { width: 118px; }
+.log-list td:first-child, .log-list td:nth-child(2) { white-space: nowrap; }
 .log-list th:nth-child(3) { width: 9%; }
 .log-list th:nth-child(4) { width: 5.5%; }
 .log-list th:nth-child(5) { width: 10.5%; }
@@ -120,7 +121,7 @@ main.loggsida {
 @media (max-width: 1550px) {
   .log-list th, .log-list td { padding: 11px 9px; }
   .log-list th { font-size: 12px; }
-  .log-list th:first-child, .log-list th:nth-child(2) { width: 86px; }
+  .log-list th:first-child, .log-list th:nth-child(2) { width: 94px; }
   .log-list th:nth-child(3) { width: 110px; }
   .log-list th:nth-child(4) { width: 62px; }
   .log-list th:nth-child(5) { width: 130px; }

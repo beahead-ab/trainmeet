@@ -571,6 +571,7 @@ class Drift:
             }
         ):
             data = {**data, "leg_at_event": self._log_leg(leg)}
+        stamp = self.clock.at(now) if seconds is None else seconds
         self._apply(
             events.DriftEvent(
                 seq=len(self.history) + 1,
@@ -578,7 +579,8 @@ class Drift:
                 meet_id=self.package.meet.id,
                 version=self.version,
                 game_day=self.context.game_day,
-                model_time=model_time(self.clock.at(now) if seconds is None else seconds),
+                model_time=model_time(stamp),
+                model_second=int(stamp) % 60,
                 wall_time=now,
                 kind=kind,
                 actor=actor or self._actor(command),

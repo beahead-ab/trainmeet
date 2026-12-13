@@ -615,27 +615,41 @@ def router(
         place: Id | None = None,
         train: Id | None = None,
         number: Text | None = None,
+        cursor: str | None = None,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        rows = [
-            event.model_dump(mode="json")
-            for event in running.store.log(run_id, place, train, number=number)
-        ]
+        try:
+            batch, marker, continued = running.store.log_page(
+                run_id, place, train, number=number, cursor=cursor
+            )
+        except MissingRun as error:
+            raise HTTPException(409, "Körningen har bytts. Läs om loggen.") from error
+        rows = [event.model_dump(mode="json") for event in batch]
         confirm_log_run(response, run_id, session, authorization)
+        response.headers["X-TrainMeet-Cursor"] = marker
+        if continued and cursor:
+            response.headers["X-TrainMeet-After"] = cursor
         return rows
 
     @routes.get("/refusals")
     def refusals(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        cursor: str | None = None,
     ) -> list[dict[str, Any]]:
         """What clients were told no, newest first (B15)."""
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        rows = [refusal.model_dump(mode="json") for refusal in running.store.refusals(run_id)]
+        batch, marker, continued = running.store.refusal_page(run_id, cursor)
+        rows = [refusal.model_dump(mode="json") for refusal in batch]
         confirm_log_run(response, run_id, session, authorization)
+        response.headers["X-TrainMeet-Cursor"] = marker
+        if continued and cursor:
+            response.headers["X-TrainMeet-After"] = cursor
         return rows
 
     @routes.get("/connect")
