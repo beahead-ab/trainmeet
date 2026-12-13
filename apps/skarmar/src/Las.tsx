@@ -1,5 +1,5 @@
 import { hub, openOnOutput, Problem, useRelock } from "@trainmeet/hubben";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 // Skärmlåset (S4, SKARM-03): on the Pi's own outputs keyboard and mouse do nothing to the
 // screen. A key or a click asks for the hub's PIN, the same PIN as at Första start. Unlocked,
@@ -38,10 +38,24 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const locked = setUp && state !== "open";
+  const attempt = useRef(0);
+  const close = useCallback(() => {
+    attempt.current++;
+    setState("locked");
+    setPin("");
+    setSaid("");
+  }, []);
 
   useEffect(() => {
     if (!locked) return;
     const stop = (event: Event) => {
+      // The submit button can lose focus when disabled during a slow request.
+      if (event.type === "keydown" && event instanceof KeyboardEvent && event.key === "Escape" && box.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        return;
+      }
       if (event.target instanceof Node && box.current?.contains(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -49,15 +63,11 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
     };
     for (const kind of STOPPED) window.addEventListener(kind, stop, { capture: true, passive: false });
     return () => {
+      attempt.current++;
       for (const kind of STOPPED) window.removeEventListener(kind, stop, { capture: true });
     };
-  }, [locked]);
+  }, [locked, close]);
 
-  const close = () => {
-    setState("locked");
-    setPin("");
-    setSaid("");
-  };
   /** Locked again: the session the PIN gave this browser ends too. */
   const lock = () => {
     close();
@@ -68,20 +78,25 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
 
   const unlock = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy || !pin) return;
+    const sent = ++attempt.current;
     setBusy(true);
+    setSaid("");
     try {
       await hub.logIn(pin);
+      if (sent !== attempt.current) {
+        // The browser has already received the session cookie. End this session
+        // before taking another PIN, even if the dialog has been opened again.
+        await hub.logOut().catch(() => undefined);
+        return;
+      }
       setState("open");
-      setSaid("");
     } catch (error) {
-      setSaid(error instanceof Problem ? error.message : "Det gick inte.");
+      if (sent === attempt.current) setSaid(error instanceof Problem ? error.message : "Det gick inte.");
     } finally {
       setBusy(false);
       setPin("");
     }
-  };
-  const escape = (event: KeyboardEvent) => {
-    if (event.key === "Escape") close();
   };
   const toHub = () => {
     openOnOutput(output);
@@ -130,13 +145,13 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
         <div ref={box} id="lock-dialog" className="las" role="dialog" aria-modal="true" aria-labelledby="lock-title">
           <h2 id="lock-title">Skärmen är låst</h2>
           <p>Skriv hubbens PIN-kod för att använda tangentbordet och musen.</p>
-          <form id="unlock-form" onSubmit={(event) => void unlock(event)} onKeyDown={escape}>
+          <form id="unlock-form" onSubmit={(event) => void unlock(event)}>
             <label>
               PIN-kod{" "}
-              <input id="unlock-pin" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={12} value={pin} onChange={(event) => setPin(event.target.value)} />
+              <input id="unlock-pin" type="password" inputMode="numeric" autoComplete="off" autoFocus readOnly={busy} maxLength={12} value={pin} onChange={(event) => setPin(event.target.value)} />
             </label>
             <button type="submit" disabled={busy || !pin}>
-              Lås upp
+              {busy ? "Väntar på Hubben" : "Lås upp"}
             </button>
           </form>
           <p id="unlock-message" role="alert">
