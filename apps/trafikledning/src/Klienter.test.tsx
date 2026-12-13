@@ -66,6 +66,9 @@ describe("Släpp in en person (H56, KONTO-19)", () => {
     expect(html).toContain("<b>Sjövik</b>");
     expect(html).toContain("<b>Utan namn</b>");
     expect(html).toContain("Trafikledare · med engångskod sedan");
+    expect(html).toContain("högst sju dygn");
+    expect(html).toContain("För en enda driftplats");
+    expect(html).toContain('dateTime="2026-11-25T09:05:00Z"');
     expect(html.match(/>Ta bort</g)).toHaveLength(2);
   });
 
