@@ -129,7 +129,7 @@ describe("Foto och kontroll", () => {
     expect(html).toContain(">Använd 380,2</button>");
     expect(html).toContain(">Behåll 345</button>");
     expect(html).toContain("Uträtad ritning");
-    expect(html).toContain("1494 × 700 mm enligt fotot · du angav 1500 × 700");
+    expect(html).toContain("1494 × 705 mm enligt fotot · du angav 1500 × 700");
     expect(html).toContain('<span class="cad-tagg forslag">AI-förslag</span>');
     expect(html).toContain("2 vid A · 3 vid B");
     expect(html).toContain("1 med stoppbock");

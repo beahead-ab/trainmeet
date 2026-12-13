@@ -26,6 +26,7 @@ export function compared(module: Module, job: PhotoJob): PhotoMeasure[] {
     let tolerance = m.plus_minus;
     if (m.gable && m.track) {
       value = module.gables.find(g => g.end === m.gable)?.tracks[m.track - 1];
+      if (value == null) return { ...m, owner: null, owner_source: null, agrees: false };
       tolerance = Math.max(2, tolerance);
     } else if (shape.kind !== "curve") {
       const width = shape.kind === "straight" ? shape.width : shape.width_a;

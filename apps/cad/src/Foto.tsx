@@ -572,11 +572,11 @@ function CornerEditor({
 /** The photo as taken in, with the AI's tracks over it when the job is read. */
 function PhotoWithTracks({ job, tracks }: { job: PhotoJob; tracks: boolean }) {
   const preview = job.preview;
-  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget. Mätbilden finns kvar under Ritningen.</p>;
+  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget.{job.measure && " Mätbilden finns kvar under Ritningen."}</p>;
   const unit = Math.max(preview.width, preview.height) / 100;
   const corners = (job.corners?.corners ?? []) as Point[];
   return (
-    <svg className="cad-fotobild" viewBox={`0 0 ${preview.width} ${preview.height}`} role="img" aria-label={job.profile === "skiss" ? (tracks ? "Skissen med spåren" : "Skissen") : tracks ? "Fotot med AI:ns spår" : "Fotot"}>
+    <svg className="cad-fotobild" viewBox={`0 0 ${preview.width} ${preview.height}`} role="img" aria-label={job.profile === "skiss" ? (tracks ? "Skissen med spåren" : "Skissen") : tracks ? (job.ai ? "Fotot med AI:ns spår" : "Fotot med spåren") : "Fotot"}>
       <image href={preview.url} width={preview.width} height={preview.height} />
       {tracks
         ? (job.tracks_on_photo ?? []).map((line, i) => (
@@ -876,7 +876,8 @@ function Progress({ job }: { job: PhotoJob }) {
   );
 }
 
-function MeasureRow({ measure, module, busy, onUse, navigate }: {
+function MeasureRow({ measure, previous, module, busy, onUse, navigate }: {
+  previous?: PhotoMeasure;
   measure: PhotoMeasure; module: Module; busy?: boolean; onUse?: PhotoPageProps["onUseMeasure"]; navigate?: Navigate;
 }) {
   const [kept, setKept] = useState(false);
@@ -908,7 +909,10 @@ function MeasureRow({ measure, module, busy, onUse, navigate }: {
   const proposal = choice(measure.photo);
   const typed = /^\d+(?:[,.]\d+)?$/.test(entry.trim()) ? choice(Number(entry.replace(",", "."))) : null;
   const canSave = typed && withMeasurement(module, typed);
-  const previous = gable && track && track > 1 ? module.gables.find(g => g.end === gable)?.tracks[track - 2] : null;
+  // Never subtract a distance measured on the board from a position in the photo.
+  const ownerBefore = previous?.owner;
+  const showSpacing = previous && ownerBefore != null && measure.owner != null &&
+    measure.photo > previous.photo && measure.owner > ownerBefore;
   return (
     <li className="cad-mattrad avviker">
       <div className="cad-mattrad-topp">
@@ -919,8 +923,8 @@ function MeasureRow({ measure, module, busy, onUse, navigate }: {
       <p>
         {off == null ? "Du har inget mått här." : key === "proportion" ? "Längden i förhållande till bredden skiljer sig från fotot."
           : `${nr(off)} mm ifrån, mer än fotots ± ${nr(measure.plus_minus)} mm.`}
-        {previous != null && measure.owner != null && measure.photo > previous
-          ? ` Från spår ${track! - 1} till ${track} blir det cirka ${nr(measure.photo - previous)} mm med fotots mått. Du angav ${nr(measure.owner - previous)} mm.`
+        {showSpacing
+          ? ` Från spår ${previous.track} till ${track} är det cirka ${nr(measure.photo - previous.photo)} mm i fotot och ${nr(measure.owner! - ownerBefore)} mm enligt dina mått.`
           : null}
       </p>
       {module.may_edit && module.latest === module.version && (editing ? (
@@ -1004,6 +1008,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
   const length = job.length;
   const shape = module.shape;
   const width = shape.kind === "trapezoid" ? shape.width_a : shape.kind === "straight" ? shape.width : 0;
+  const photoWidth = measures.find(m => m.key === "bredd")?.photo;
   const worstPm = Math.max(job.length_plus_minus ?? 0, ...measures.map((m) => m.plus_minus));
   return (
     <>
@@ -1054,14 +1059,14 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
                 {job.ai ? ` · läst av ${job.ai}` : " · läst utan AI"}
               </span>
               <span className="cad-fyll" />
-              <div className="cad-vaxel" role="group" aria-label="Visa">
+              {job.preview && <div className="cad-vaxel" role="group" aria-label="Visa">
                 <button type="button" aria-pressed={!tracks} onClick={() => setTracks(false)}>
                   {sketch ? "Bara skissen" : "Bara fotot"}
                 </button>
                 <button type="button" aria-pressed={tracks} onClick={() => setTracks(true)}>
-                  {sketch ? "Med spåren" : "Med AI-spåren"}
+                  {sketch || !job.ai ? "Med spåren" : "Med AI-spåren"}
                 </button>
-              </div>
+              </div>}
             </div>
             <div className="cad-kontrollfoto">
               <PhotoWithTracks job={job} tracks={tracks} />
@@ -1090,7 +1095,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
             </div>
             <Straightened module={module} job={job} measures={measures} under={under} />
             <p className="cad-dampad cad-centrerad">
-              {length != null ? `${nr(length, 0)} × ${nr(width, 0)} mm enligt fotot` : `Längden räknas inte ur fotot`}
+              {length != null ? `${nr(length, 0)}${photoWidth != null ? ` × ${nr(photoWidth, 0)}` : ""} mm enligt fotot` : "Längden räknas inte ur fotot"}
               {job.length_given && shape.kind !== "curve" ? ` · du angav ${nr(shape.length, 0)} × ${nr(width, 0)}` : ""}
             </p>
           </div>
@@ -1104,7 +1109,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
             </div>
             <ul className="cad-mattlista">
               {measures.map((m) => (
-                <MeasureRow key={JSON.stringify([job.id, m.key, m.owner, m.photo])} measure={m} module={module} busy={busy} navigate={navigate} onUse={onUseMeasure} />
+                <MeasureRow key={JSON.stringify([job.id, module.version, m.key, m.owner, m.photo])}
+                  measure={m} module={module} busy={busy} navigate={navigate} onUse={onUseMeasure}
+                  previous={m.gable && m.track ? measures.find(p => p.gable === m.gable && p.track === m.track! - 1) : undefined} />
               ))}
             </ul>
             {!job.length_given && length != null ? (
@@ -1115,7 +1122,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               </p>
             ) : null}
           </div>
-          <Orientation job={job} busy={busy} onOrientation={onOrientation} />
+          {module.may_edit && module.latest === module.version && (
+            <Orientation job={job} busy={busy} onOrientation={onOrientation} />
+          )}
           {others.map((q) => (
             <div key={q.key} className="cad-kort cad-fraga">
               <h2>{q.title}</h2>
@@ -1144,7 +1153,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
           <div className="cad-kort">
             <div className="cad-kortrubrik">
               <h2>Spårplanen</h2>
-              <span className="cad-tagg forslag">{job.profile === "skiss" ? "Förslag ur skissen, ± 20 mm" : "AI-förslag"}</span>
+              <span className="cad-tagg forslag">{sketch ? "Förslag ur skissen, ± 20 mm" : job.ai ? "AI-förslag" : "Spårförslag"}</span>
             </div>
             {summary ? (
               <dl className="cad-fakta-lista">
