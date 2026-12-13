@@ -5,6 +5,7 @@ import type { components } from "../../../contracts/tkl";
 
 type Schemas = components["schemas"];
 export type State = Schemas["trainmeet.tkl-1.state"];
+export type Program = Schemas["trainmeet.tkl-1.program"];
 export type SetUp = Schemas["trainmeet.tkl-1.setup"];
 export type Studio = Schemas["trainmeet.tkl-1.studio"];
 export type Outside = Schemas["trainmeet.station-outside-1"];
@@ -242,6 +243,8 @@ export async function call<T>(path: string, method = "GET", body?: unknown, raw?
 
 export const api = {
   state: () => call<State>(`${TKL}/state`),
+  program: () => call<Program>(`${TKL}/program`),
+  updateProgram: (change: Schemas["trainmeet.tkl-1.update"]) => call<Program>(`${TKL}/program`, "POST", change),
   setUp: (change: SetUp) => call<State>(`${TKL}/setup`, "POST", change),
   unlock: (pin: string) => call<State>(`${TKL}/unlock`, "POST", { pin }),
   lock: () => call<State>(`${TKL}/lock`, "POST"),

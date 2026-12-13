@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.tkl-1.program.schema.json",
+  "title": "trainmeet.tkl-1.program",
+  "additionalProperties": true,
+  "description": "TKL15. The local program, separate from a station's published outside.",
+  "properties": {
+    "installation": {
+      "enum": [
+        "managed",
+        "manual",
+        "cloud"
+      ],
+      "title": "Installation",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    },
+    "build": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Build"
+    },
+    "latest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Latest"
+    },
+    "connected": {
+      "title": "Connected",
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "idle",
+        "requested",
+        "installing",
+        "testing",
+        "done",
+        "failed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Message"
+    }
+  },
+  "required": [
+    "installation",
+    "version",
+    "build",
+    "latest",
+    "connected",
+    "state",
+    "message"
+  ],
+  "type": "object"
+}
