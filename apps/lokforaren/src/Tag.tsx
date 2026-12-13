@@ -340,13 +340,14 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   const takenByOther = offer.taken && !isMine;
   // Instead of the paper that waits for Trafikledningen (LF16): the paper is let go.
   const instead = !isMine && me?.service?.paper === "waiting";
+  const back = () => lok.navigate(isMine ? "korplan" : instead || state.comparison ? "papper" : "tag");
   return (
     <main className="lok-sida" id="innehall">
       <PageHead
         title={trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
         sub={[trainsOf(offer).length ? text.trains(trainsOf(offer).join(", ")) : null, offer.operator].filter(Boolean).join(" · ")}
         back
-        onBack={() => lok.navigate(isMine ? "korplan" : instead || state.comparison ? "papper" : "tag")}
+        onBack={back}
         backLabel={text.back}
       />
       <Problem text={state.problem} />
@@ -375,7 +376,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
             {instead ? text.takeInstead : offer.released_on_line ? text.takeOver : trains ? text.takeTrain : text.takeIt}
           </button>
         )}
-        <button type="button" className="lok-knapp stor" onClick={() => lok.navigate(isMine ? "korplan" : instead ? "papper" : "tag")}>
+        <button type="button" className="lok-knapp stor" onClick={back}>
           {text.back}
         </button>
       </div>

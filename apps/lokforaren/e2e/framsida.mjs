@@ -65,6 +65,15 @@ try {
         else {
           assert.match(words, /Granska · 14/);
           assert.doesNotMatch(words, /Ta tjänsten/);
+          for (const selector of [".lok-tillbaka", "main > .lok-knappar button:last-child"]) {
+            await offers.first().getByRole("button").click();
+            await page.locator(".lok-framsida-nummer").waitFor();
+            assert.equal(await page.locator(".lok-framsida-nummer").innerText(), "14");
+            assert.equal(await page.evaluate(() => window.lok.state.paper), "24");
+            await page.locator(selector).click();
+            assert.equal(await page.evaluate(() => window.lok.state.route), "papper");
+            await front.waitFor();
+          }
         }
       }
       if (process.env.PROV_BILDER) {
