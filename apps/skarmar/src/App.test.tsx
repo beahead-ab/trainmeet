@@ -108,6 +108,29 @@ describe("a meet screen (SKARM-14)", () => {
     expect(renderToStaticMarkup(<Screen picture={shown} pkg={null} fetchedAt={0} now={0} message="" code="" />)).toContain("Hämtar banan");
   });
 
+  it("uses only Drift's reminders for real waiting, also across midnight, a stop and a reload", () => {
+    const render = (speed: number, time: string, reminders: number, running = true, answered = false) => {
+      const request = { clearance_id: "c1", requested_at: "23:56", reminders, status: answered ? "approved" : "waiting" };
+      const clock = { ...picture().clock, time, speed, running, seconds: Number(time.slice(-2)) * 60 };
+      const legs = [{ leg: "l", train: "t101", train_number: "101", section: "s-nby-asn", from_place: "nby", to_place: "asn",
+        state: answered ? "cleared" : "requested", clearance_id: "c1" }];
+      const seen = { clock, legs, clearances: [request] };
+      const shown = picture({ view: "tracks", now: seen as unknown as ScreenPicture["now"], clock, package: "k1" });
+      return renderToStaticMarkup(<Screen picture={shown} pkg={provbanan as unknown as Package} fetchedAt={0} now={900000} message="" code="" />);
+    };
+    const first = render(4, "00:08", 1);
+    expect(first).not.toContain("väntat 12 min");
+    expect(first).toContain("minst 3 min i verklig tid");
+    expect(first).toContain("≥3 min i verklig tid");
+    expect(render(4, "00:08", 1, false)).toContain("≥3 min i verklig tid");
+    expect(render(1, "00:02", 2)).toContain("minst 6 min i verklig tid");
+    expect(render(4, "00:20", 2)).toContain("minst 6 min i verklig tid");
+    const waiting = render(4, "00:07", 0);
+    expect(waiting).toContain("begärt 23:56 (speltid)");
+    expect(waiting).not.toContain("min i verklig tid");
+    expect(render(4, "00:09", 1, true, true)).not.toContain("min i verklig tid");
+  });
+
   it("draws Tågdiagrammet: three hours of the main line, run, planned and now (SKARM-18)", () => {
     const pkg = provbanan as unknown as Package;
     const line = lines(pkg as unknown as HubPackage)[0];
