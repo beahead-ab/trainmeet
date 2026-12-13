@@ -77,7 +77,7 @@ from typing import Final, Literal
 
 from pydantic import Field
 
-from contracts.common import Contract, Id, Text, TimeOfDay, Weekday
+from contracts.common import Contract, Id, Language, Text, TimeOfDay, Weekday
 from contracts.drift import (
     ClaimedBy,
     DriverAlarm,
@@ -89,6 +89,7 @@ from contracts.drift import (
     ServiceKind,
     ServiceRef,
 )
+from contracts.driver_card import DriverCard
 from contracts.meet import DriverLevel
 from contracts.station import Clock, DriverMessageKind
 
@@ -166,6 +167,20 @@ STATE_TEXT: Final[dict[str, dict[DriverState, str]]] = {
 # --- Coming in -------------------------------------------------------------------------------
 
 
+class MyDriverCard(Contract):
+    """Only for this phone, with its own ID session. No account id in the browser."""
+
+    profile_key: Id
+    profile: DriverCard | None = None
+
+
+class KeepDriverCard(Contract):
+    driver: Id
+    profile_key: Id
+    language: Language
+    photo_changed: bool = False
+
+
 class DriverJoin(Contract):
     """Kom in (LOK-01, LOK-16): QR-koden på träffen, namnet och nivån. Koden behövs inte på
     träffens nät, där föraren kommer till träffen som kör."""
@@ -175,6 +190,7 @@ class DriverJoin(Contract):
     )
     name: Text = Field(max_length=40, description="Namnet föraren skriver.")
     level: DriverLevel = DriverLevel.EASY
+    profile_key: Id | None = Field(default=None, description="Den personliga profil som visades.")
 
 
 class Driver(Contract):

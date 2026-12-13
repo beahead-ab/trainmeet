@@ -67,6 +67,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from contracts.catalog import CatalogExport
 from contracts.common import AppKey, Contract, Text
+from contracts.driver_card import DriverCard
 from contracts.tokens import TokenBalance
 
 Email = Annotated[
@@ -524,6 +525,7 @@ class AccountExport(Contract):
     invitations: list[Invitation]
     meets: list[Meet]
     hubs: list[HubExport] = Field(default_factory=list)
+    driver_profile: DriverCard | None = None
     catalog: CatalogExport | None = Field(
         default=None, description="Catalog's data, where Catalog runs beside ID."
     )

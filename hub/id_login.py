@@ -189,6 +189,7 @@ class IdLogin:
         self._keys: dict[str, jwt.PyJWK] = {}
         self._keys_read: float | None = None  # never yet: monotonic time starts at boot
         self._lock = threading.Lock()
+        self._refreshing = threading.Lock()
 
     # --- To ID ------------------------------------------------------------------------------
 
@@ -244,6 +245,23 @@ class IdLogin:
             pi_attempt=attempt.pi_attempt,
             access=access,
         )
+
+    def personal_token(self, session: str | None) -> str | None:
+        """The logged-in person's token for CAD and Lokföraren. Refresh only once."""
+        if not session:
+            return None
+        found = self.login.id_access(session)
+        if not found or found.until > time.time() + 30:
+            return found.token if found else None
+        with self._refreshing:
+            found = self.login.id_access(session)
+            if not found or found.until > time.time() + 30:
+                return found.token if found else None
+            renewed = self.refreshed(found.refresh) if found.refresh else None
+            if not renewed:
+                return None
+            self.login.new_access(session, renewed)
+            return renewed.token
 
     def refreshed(self, refresh: str) -> IdAccess | None:
         """A new access token with the refresh token, when the old has run out; None when ID
