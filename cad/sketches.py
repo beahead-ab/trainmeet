@@ -32,6 +32,7 @@ from cad.bildkedjan.corners import clockwise
 from cad.bildkedjan.paths import Terminal
 from cad.bildkedjan.rectify import Grid
 from cad.editor import Drawing
+from cad.errors import Refused
 from cad.library import SHAPE, Who
 from cad.store import StoreFailed
 from contracts.cad import (
@@ -54,6 +55,7 @@ from contracts.cad import (
     PhotoQuestion,
     PhotoQuestionKind,
     PhotoSummary,
+    ProblemCode,
     Scale,
     Smoothing,
     Straight,
@@ -115,7 +117,9 @@ def run(photos: Photos, job: dict[str, Any]) -> None:
     original = files.one("original")
     if original is None:
         raise chain.Stop("Skissen finns inte längre. Ladda upp den igen.")
-    _, sheet = sheet_of(photos.store.get(original["key"]))
+    data = photos.store.get(original["key"])
+    photos.check_originals(job, [data])
+    _, sheet = sheet_of(data)
     assert setup.corners is not None
     corners = chain.ordered(np.array(setup.corners, np.float64), setup.kant1, setup.gable)
     length = setup.length or 0.0
@@ -159,10 +163,10 @@ def run(photos: Photos, job: dict[str, Any]) -> None:
         for key, asked in sorted(sketched.asked.items()):
             try:
                 photos._ask_choice(job, choice_of(sketched, key, asked))
-            except Exception as error:  # the meter's refusals: the owner gets the questions
-                text = getattr(error, "message", None)
-                if text is None:
+            except Refused as error:
+                if error.code == ProblemCode.CONSENT_REQUIRED:
                     raise
+                text = error.message
                 message = f"AI:n kunde inte läsa skissen: {text} Du får frågorna i stället."
                 break
     if use_ai and sketched.uncertain and message is None:
@@ -171,10 +175,10 @@ def run(photos: Photos, job: dict[str, Any]) -> None:
             reading = photos._ask(
                 job, image, _grid(sketched), _terminals(sketched), sketched.uncertain
             )
-        except Exception as error:  # the meter's refusals: the owner gets the questions
-            text = getattr(error, "message", None)
-            if text is None:
+        except Refused as error:
+            if error.code == ProblemCode.CONSENT_REQUIRED:
                 raise
+            text = error.message
             message = f"AI:n kunde inte läsa skissen: {text} Du får frågorna i stället."
     photos._step(job_id, "assemble")
     with photos.db.transaction() as conn:

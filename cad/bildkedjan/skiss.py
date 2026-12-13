@@ -219,6 +219,29 @@ def _square(quad: Array) -> bool:
     return bool(FRAME_ASPECT[0] <= max(aspect, 1 / max(aspect, 1e-9)) <= FRAME_ASPECT[1])
 
 
+def _cut_by_line(frame: Array, strip: Array, parts: list[Array]) -> bool:
+    """A line across a frame can cut off a strip that almost looks rectangular.
+    Use the outer lines when a non-rectangular piece shares that cut and both
+    pieces are inside them. Two rectangular modules keep their shared edge."""
+    if not _square(frame) or _overlap(frame, strip) < 0.95:
+        return False
+    sides = np.linalg.norm(np.roll(frame, -1, axis=0) - frame, axis=1)
+    tolerance = FRAME_SAME * float(sides.min())
+    for part in parts:
+        if part is strip or _square(part) or _overlap(frame, part) < 0.95:
+            continue
+        if _overlap(strip, part) > FRAME_SAME:
+            continue
+        # Both polygons run clockwise: a shared edge runs in opposite directions.
+        for i, j in itertools.product(range(4), repeat=2):
+            if (
+                np.linalg.norm(strip[i - 1] - part[j]) <= tolerance
+                and np.linalg.norm(strip[i] - part[j - 1]) <= tolerance
+            ):
+                return True
+    return False
+
+
 def merged(closed: list[Array], drawn: list[Array]) -> list[Array]:
     """The frames found as closed areas (frames) and as lines (frames_of_lines, part c5) as
     one list: an area and a frame of lines that are the same are the area; of two that overlap
@@ -237,8 +260,12 @@ def merged(closed: list[Array], drawn: list[Array]) -> list[Array]:
             continue
         area = cv2.contourArea(quad.astype(np.float32))
         overlapping = [q for q in found if _overlap(quad, q) > 0.3]
-        if any(cv2.contourArea(q.astype(np.float32)) > area or _square(q) for q in overlapping):
-            # An area that is itself a module's shape is its frame.
+        if any(
+            cv2.contourArea(q.astype(np.float32)) > area
+            or (_square(q) and not _cut_by_line(quad, q, overlapping))
+            for q in overlapping
+        ):
+            # A whole, module-shaped area wins over a competing outline.
             continue
         found = [q for q in found if not any(q is o for o in overlapping)]
         found.append(quad)
