@@ -12,7 +12,7 @@ export const groups = {
   refused: "Avvisat",
 };
 export type Group = keyof typeof groups;
-export type Journal = { run?: string; events: DriftEvent[]; refusals: Refusal[] };
+export type Journal = { run?: string; events: DriftEvent[]; refusals: Refusal[]; eventCursor?: string; refusalCursor?: string };
 export type LogEntry = {
   group: Exclude<Group, "all">;
   label: string;
@@ -25,13 +25,49 @@ export type LogEntry = {
 
 /** Keep Drift's place filter: a leg can touch the selected station at either end.
  * A refusal has no train id, so never attribute a refusal to a specific train. */
-export async function readLog(place: string | null, train: string | null): Promise<Journal> {
-  const markers: (string | null)[] = [];
-  const identify = (headers: Headers) => { markers.push(headers.get("X-TrainMeet-Run")); };
-  const [events, refusals] = await Promise.all([api.log(place, train, identify), train ? [] : api.refusals(identify)]);
-  const run = markers[0];
-  if (!run || (!train && run !== markers[1])) throw new Problem("Körningen har bytts eller kan inte verifieras. Läs om loggen.", 409);
-  return { run, events: events.filter(shown), refusals: refusals.filter((r) => !place || r.place === place) };
+export async function readLog(place: string | null, train: string | null, previous?: Journal): Promise<Journal> {
+  const headers: { events?: Headers; refusals?: Headers } = {};
+  // An ordinary network error on one request must never hide an access denial
+  // or a change of run on the other one.
+  const guarded = async <T>(request: Promise<T>) => {
+    try { return { ok: true as const, value: await request }; }
+    catch (error) {
+      if (error instanceof Problem && [401, 403, 409].includes(error.status)) throw error;
+      return { ok: false as const, error };
+    }
+  };
+  const [log, rejected] = await Promise.all([
+    guarded(api.log(place, train, value => { headers.events = value; }, previous?.eventCursor)),
+    guarded(train ? Promise.resolve([]) : api.refusals(value => { headers.refusals = value; }, previous?.refusalCursor)),
+  ]);
+  if (!log.ok) throw log.error;
+  if (!rejected.ok) throw rejected.error;
+  const events = log.value, refusals = rejected.value;
+  const run = headers.events?.get("X-TrainMeet-Run");
+  if (!run || (!train && run !== headers.refusals?.get("X-TrainMeet-Run"))) {
+    throw new Problem("Körningen har bytts eller kan inte verifieras. Läs om loggen.", 409);
+  }
+  // Only continue when the hub confirms the exact cursor. Older hubs and changed
+  // selections send a full replacement. Refusals have their own bounded history.
+  function combine<T>(response: Headers | undefined, cursor: string | undefined, old: T[] | undefined, incoming: T[]) {
+    const after = response?.get("X-TrainMeet-After");
+    if (!after) return incoming;
+    if (after !== cursor || previous?.run !== run || !old || !response?.has("X-TrainMeet-Cursor")) {
+      throw new Problem("Loggens läsposition har ändrats. Läs om loggen.", 409);
+    }
+    return incoming.length ? [...incoming, ...old] : old;
+  }
+  const next = {
+    run,
+    eventCursor: headers.events?.get("X-TrainMeet-Cursor") ?? undefined,
+    refusalCursor: headers.refusals?.get("X-TrainMeet-Cursor") ?? undefined,
+    events: combine(headers.events, previous?.eventCursor, previous?.events, events.filter(shown)),
+    refusals: train && previous?.run === run && !previous.refusals.length ? previous.refusals :
+      combine(headers.refusals, previous?.refusalCursor, previous?.refusals, refusals.filter(r => !place || r.place === place)),
+  };
+  if (previous && next.events === previous.events && next.refusals === previous.refusals &&
+      next.eventCursor === previous.eventCursor && next.refusalCursor === previous.refusalCursor) return previous;
+  return next;
 }
 
 function groupOf(kind: string): LogEntry["group"] {

@@ -1074,6 +1074,26 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Run": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Körningsmarkör. Listor från olika körningar får inte blandas."
+              },
+              "X-TrainMeet-Cursor": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Ny läsposition, även om filtret inte gav någon träff."
+              },
+              "X-TrainMeet-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bara nya rader, nyast först, om värdet är skickad position. Saknas vid hel ersättningslista."
+              }
             }
           }
         },
@@ -1103,6 +1123,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Senaste X-TrainMeet-Cursor för samma lista och urval. Utelämna för hela listan."
           }
         ]
       }
@@ -1122,12 +1150,42 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Run": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Körningsmarkör. Listor från olika körningar får inte blandas."
+              },
+              "X-TrainMeet-Cursor": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Ny läsposition, även om filtret inte gav någon träff."
+              },
+              "X-TrainMeet-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bara nya rader, nyast först, om värdet är skickad position. Saknas vid hel ersättningslista."
+              }
             }
           }
         },
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Senaste X-TrainMeet-Cursor för samma lista och urval. Utelämna för hela listan."
           }
         ]
       }

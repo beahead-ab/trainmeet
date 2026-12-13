@@ -92,3 +92,20 @@ def test_log_and_refusals_identify_the_same_run_even_when_empty(hub: TestClient)
     after = hub.get(API + "/refusals").headers[marker]
     assert before != after
     assert hub.get(API + "/log").headers[marker] == after
+
+
+def test_log_checks_access_and_run_even_if_nothing_changed(hub: TestClient) -> None:
+    for path in ("/log", "/refusals"):
+        endpoint = API + path
+        page = hub.get(endpoint)
+        assert page.is_success and "x-trainmeet-after" not in page.headers
+        token = page.headers["x-trainmeet-cursor"]
+        same = hub.get(endpoint, params={"cursor": token})
+        assert same.headers["x-trainmeet-after"] == token and same.json() == []
+        assert same.headers["cache-control"] == "no-store"
+        assert TestClient(hub.app).get(endpoint, params={"cursor": token}).status_code == 401
+        assert hub.post(API + "/start", json={"version": 1}).is_success
+        changed = hub.get(endpoint, params={"cursor": token})
+        assert changed.headers["x-trainmeet-run"] != page.headers["x-trainmeet-run"]
+        assert "x-trainmeet-after" not in changed.headers
+        assert changed.json() == hub.get(endpoint).json()

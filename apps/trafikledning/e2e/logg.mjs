@@ -137,6 +137,88 @@ try {
     console.log("Logg", width, "filter, export, återkallelse, byte och återhämtning OK");
     await page.close();
   }
+  {
+    // Both streams have to succeed before either position can advance.
+    const page = await browser.newPage();
+    page.setDefaultTimeout(7000);
+    await page.clock.install({ time: new Date("2026-12-12T16:43:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
+    let rows = events.slice(), refused = [refusal], run = "a", disconnect = false, deny = false;
+    const requests = [];
+    await page.route("**/api/drift/1/**", async route => {
+      const url = new URL(route.request().url());
+      const rejected = url.pathname.endsWith("/refusals");
+      const cursor = url.searchParams.get("cursor");
+      const number = url.searchParams.get("number");
+      if (deny && !rejected) return route.fulfill({ status:403, json:{ detail:"Åtkomst nekad." } });
+      if (disconnect && rejected) return route.abort("connectionreset");
+      const prefix = run + "-" + (number || "all") + "-";
+      const seq = cursor?.startsWith(prefix) ? Number(cursor.slice(prefix.length)) : 0;
+      const marker = prefix + (rejected ? refused.length : rows[0].seq);
+      const continued = rejected ? cursor === marker : !!seq;
+      const json = rejected ? continued ? [] : refused :
+        rows.filter(e => e.seq > seq && (!number || e.data.leg_at_event?.train_number === number));
+      const headers = { "X-TrainMeet-Run":run, "X-TrainMeet-Cursor":marker };
+      if (continued) headers["X-TrainMeet-After"] = cursor;
+      requests.push({ rejected, cursor, size:Buffer.byteLength(JSON.stringify(json)) });
+      await route.fulfill({ json, headers });
+    });
+    const count = total => page.getByText("Visar 13 av " + total, {exact:true}).waitFor();
+    const tick = async () => {
+      const response = page.waitForResponse(r => r.url().includes("/api/drift/1/log"));
+      await page.clock.runFor(5010);
+      return (await response).body();
+    };
+    const search = page.getByRole("searchbox");
+    const trains = page.getByRole("combobox", { name: "Tåg" });
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html");
+    await count(31);
+    assert.equal((await tick()).length, 2);
+    assert.deepEqual(requests.slice(-2).map(r => r.size), [2,2]);
+    const fresh = seq => ({...events[1], seq, model_second:seq, wall_time:"2026-12-12T16:43:" + seq + "Z"});
+    rows.unshift(fresh(31));
+    disconnect = true;
+    await tick();
+    await page.getByText("Kontakt saknas").waitFor();
+    await count(31);
+    rows.unshift(fresh(32));
+    disconnect = false;
+    assert.deepEqual(JSON.parse(await tick()).map(r => r.seq), [32,31]);
+    await count(33);
+    assert.deepEqual((await page.locator("#log td:first-child").allTextContents()).slice(0,2), ["14:32:32","14:32:31"]);
+    refused = [{...refusal, message:"Stopp"}, refusal];
+    await tick();
+    await count(34);
+    await trains.selectOption("41");
+    await count(31);
+    assert.equal(requests.at(-1).cursor, null);
+    rows.unshift(fresh(33));
+    const one = await tick();
+    assert.deepEqual(JSON.parse(one).map(r => r.seq), [33]);
+    await count(32);
+    await search.fill("14:32:33");
+    await page.getByText("Visar 1 av 1").waitFor();
+    run = "b";
+    rows = events.slice(0, 16);
+    refused = [];
+    await tick();
+    await count(16);
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await trains.inputValue(), "");
+    await search.fill("Mellby");
+    deny = true;
+    await tick();
+    await page.getByText("Kontakt saknas").waitFor();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await page.locator("#log time").count(), 0);
+    assert.deepEqual(await trains.locator("option").allTextContents(), ["Alla","116"]);
+    deny = false;
+    await tick();
+    await count(16);
+    assert.ok(requests.slice(-2).every(r => r.cursor === null));
+    console.log("Logg, två tomma svar på 2 byte, tappad kontakt, återanslutning, avvisat, filter, ny körning och indragen roll OK");
+    await page.close();
+  }
   for (const width of [1920, 1366, 390]) {
     const page = await browser.newPage({ timezoneId:"Europe/Stockholm", viewport:{width, height:width === 1920 ? 1363 : 844} });
     page.setDefaultTimeout(6000);

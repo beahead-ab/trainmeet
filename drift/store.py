@@ -2213,37 +2213,117 @@ class PreviewStore:
         number: str | None = None,
     ) -> list[events.DriftEvent]:
         """Keep train (id or number) for older clients. Logg selects by displayed number only."""
-        drift = self.state(run_id)
-        ids = {t.id for t in drift.package.trains if t.number == number} if number else set()
-        found = [
-            event
-            for event in drift.history
-            if (place is None or event.place == place or self._touches(drift, event, place))
-            and (train is None or event.train == train or self._numbered(drift, event, train))
-            and (number is None or self._matches_number(drift, event, number, ids))
-        ]
-        return list(reversed(found))
+        return self.log_page(run_id, place, train, number=number)[0]
+
+    def log_page(
+        self,
+        run_id: str,
+        place: str | None = None,
+        train: str | None = None,
+        *,
+        number: str | None = None,
+        cursor: str | None = None,
+    ) -> tuple[list[events.DriftEvent], str, bool]:
+        """Newest first. Advance past *all* read rows, including those outside the filter.
+        A different filter, run or leader's replacement history requires a fresh list.
+        Checking the anchor and reading its tail share a single read-only snapshot."""
+
+        def position(seq: int, body: str) -> str:
+            return f"{seq}." + sha256((scope + body).encode()).hexdigest()
+
+        with self._reading() as db:
+            now = now_utc()
+            if not db.execute(
+                "SELECT 1 FROM preview_run WHERE id=? AND expires>? AND package=?",
+                (run_id, now.timestamp(), self.package_key),
+            ).fetchone():
+                raise MissingRun()
+            # Giving way may replace earlier events even if the last one happens to
+            # be identical. Include the last inserted fork, independent of clock order.
+            fork = db.execute(
+                "SELECT rowid, set_aside FROM forked_event WHERE run_id=? "
+                "ORDER BY rowid DESC LIMIT 1",
+                (run_id,),
+            ).fetchone()
+            scope = json.dumps([run_id, place, train, number, fork])
+            after = 0
+            prefix = (cursor or "").partition(".")[0]
+            if prefix.isdecimal() and len(prefix) <= 18:
+                seq = int(prefix)
+                previous = db.execute(
+                    "SELECT body FROM preview_event WHERE run_id=? AND seq=?", (run_id, seq)
+                ).fetchone()
+                if previous and cursor == position(seq, previous[0]):
+                    after = seq
+            rows = db.execute(
+                "SELECT seq, body FROM preview_event WHERE run_id=? AND seq>? ORDER BY seq DESC",
+                (run_id, after),
+            ).fetchall()
+            if not rows:
+                return [], cursor if cursor and after else position(0, ""), bool(after)
+            marker = position(*rows[0])
+            batch = [events.DriftEvent.model_validate_json(body) for _, body in rows]
+            if not (place or train or number):
+                return batch, marker, bool(after)
+
+            # A new plan can change how old rows without their own leg match. Replace
+            # instead of appending to an obsolete selection. Otherwise new movements and
+            # reminders carry their own endpoints and number, requiring no replay.
+            reset = after and any(
+                e.kind.value.startswith(("version.", "change.", "day.", "clock.jump"))
+                for e in batch
+            )
+            plan = None
+            ids: set[str] = set()
+
+            def needs_plan(event: events.DriftEvent) -> bool:
+                leg = event.data.get("leg_at_event")
+                if (
+                    number is not None
+                    and event.train is not None
+                    and (not isinstance(leg, dict) or not leg.get("train_number"))
+                ):
+                    return True
+                return place is not None and event.call is not None and not isinstance(leg, dict)
+
+            if reset or train is not None or any(needs_plan(e) for e in batch):
+                plan = self._load(db, run_id, now, restart=False)
+                if number:
+                    ids = {t.id for t in plan.package.trains if t.number == number}
+                if reset:
+                    after = 0
+                    batch = list(reversed(plan.history))
+            found = [
+                event
+                for event in batch
+                if (place is None or event.place == place or self._touches(plan, event, place))
+                and (train is None or event.train == train or self._numbered(plan, event, train))
+                and (number is None or self._matches_number(plan, event, number, ids))
+            ]
+            return found, marker, bool(after)
 
     @staticmethod
-    def _matches_number(drift: Drift, event: events.DriftEvent, number: str, ids: set[str]) -> bool:
+    def _matches_number(
+        drift: Drift | None, event: events.DriftEvent, number: str, ids: set[str]
+    ) -> bool:
         leg = event.data.get("leg_at_event")
         if isinstance(leg, dict) and leg.get("train_number"):
             return bool(leg["train_number"] == number)
-        return event.version == drift.version and event.train in ids
+        return drift is not None and event.version == drift.version and event.train in ids
 
     @staticmethod
-    def _touches(drift: Drift, event: events.DriftEvent, place: str) -> bool:
+    def _touches(drift: Drift | None, event: events.DriftEvent, place: str) -> bool:
         snapshot = event.data.get("leg_at_event")
         if isinstance(snapshot, dict):
             return place in (snapshot.get("from_place"), snapshot.get("to_place"))
-        if event.call is None or event.version != drift.version:
+        if drift is None or event.call is None or event.version != drift.version:
             return False
         leg = drift.legs.get(event.call) or drift.by_arrival.get(event.call)
         return leg is not None and place in {leg.departure.place, leg.arrival.place}
 
     @staticmethod
-    def _numbered(drift: Drift, event: events.DriftEvent, number: str) -> bool:
-        found = drift.calls.get(event.call or "")
+    def _numbered(drift: Drift | None, event: events.DriftEvent, number: str) -> bool:
+        found = drift.calls.get(event.call or "") if drift else None
         return found is not None and found[0].number == number
 
     # --- Refused commands, for Logg (B15) -------------------------------------------------
@@ -2285,13 +2365,23 @@ class PreviewStore:
         )
 
     def refusals(self, run_id: str) -> list[events.Refusal]:
+        return self.refusal_page(run_id)[0]
+
+    def refusal_page(
+        self, run_id: str, cursor: str | None = None
+    ) -> tuple[list[events.Refusal], str, bool]:
+        """The bounded list can lose old rows on insertion. Replace it on any change,
+        even if two refusals have the same timestamp or the clock has moved back."""
         with self._reading() as db:
             rows = db.execute(
                 "SELECT at, model_time, model_second, client_id, place, what, reason, message "
                 "FROM drift_refusal WHERE run_id=? ORDER BY at DESC, rowid DESC",
                 (run_id,),
             ).fetchall()
-        return [
+        marker = sha256(json.dumps([run_id, rows]).encode()).hexdigest()
+        if cursor == marker:
+            return [], marker, True
+        current = [
             events.Refusal(
                 wall_time=datetime.fromtimestamp(at, UTC),
                 model_time=model,
@@ -2304,6 +2394,7 @@ class PreviewStore:
             )
             for at, model, second, client, place, what, reason, message in rows
         ]
+        return current, marker, False
 
     # --- Lokföraren (LOK-01, LOK-16, LOK-40, LOK-41): the drivers of a run ---------------------
 

@@ -49,19 +49,24 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
     let active = true;
     let timer: number;
     let deadline: number;
+    let previous: Journal | undefined;
     async function read() {
       const timeout = new Promise<never>((_, reject) => {
         deadline = window.setTimeout(() => reject(new Error("timeout")), 10000);
       });
       try {
-        const data = await Promise.race([readLog(place, train), timeout]);
+        const data = await Promise.race([readLog(place, train, previous), timeout]);
         if (active) {
-          observe(data, !!(place || train));
-          setSnapshot({ data, status: "live" });
+          if (data !== previous) observe(data, !!(place || train));
+          previous = data;
+          setSnapshot(prev => prev.status === "live" && data === prev.data ? prev : { data, status: "live" });
         }
       } catch (error) {
         const denied = error instanceof Problem && (error.status === 401 || error.status === 403 || error.status === 409);
-        if (active && denied) observe(null, false);
+        if (active && denied) {
+          previous = undefined;
+          observe(null, false);
+        }
         if (active) setSnapshot((prev) => ({ data: denied ? null : prev.data, status: "offline" }));
       } finally {
         window.clearTimeout(deadline);
