@@ -208,6 +208,19 @@ try {
     await page.locator("tr").filter({hasText:"Mly"}).first().click();
     await phone.fill("205");
     await phone.press("Enter");
+    // At some heights Enter leaves Save inside the viewport but under the sticky header.
+    // Also cover reaching it from below, as when tabbing back through the editor.
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const reachable = () => save.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const bottom = document.querySelector(".hubbhuvud").getBoundingClientRect().bottom;
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return box.top >= bottom && box.bottom <= innerHeight && button.contains(hit);
+    });
+    await save.focus();
+    assert.ok(await reachable(), `Spara under sidhuvudet efter Enter vid ${width} px`);
+    await save.evaluate(button => button.scrollIntoView({ block: "start" }));
+    assert.ok(await reachable(), `Spara under sidhuvudet efter rullning vid ${width} px`);
     await save.click();
     await visit("B");
     await page.evaluate(() => window.reply(200));
