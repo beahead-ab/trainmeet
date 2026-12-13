@@ -235,6 +235,16 @@ class ServiceEnd(Contract):
     place_name: Text
 
 
+class Handover(Contract):
+    """Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren."""
+
+    train_number: Text
+    from_name: Text
+    to_name: Text
+    released_at: TimeOfDay | None = None
+    next_stops: list[ServiceEnd] = Field(max_length=2, description="Nästa uppehåll enligt planen.")
+
+
 class ServiceOffer(Contract):
     """En tjänst som listan visar den, med samma uppgifter som papprets framsida: nummer, start,
     slut, bolag och svårighet (LOK-19). Tagen visar att någon kör den."""
@@ -252,6 +262,11 @@ class ServiceOffer(Contract):
     released_on_line: bool = Field(
         default=False, description="Släppt på linjen: står först i listan (LOK-40)."
     )
+    handover: Handover | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).",
+    )
     matches_level: bool = Field(default=False, description="Passar förarens nivå (LOK-32).")
     exact: bool = Field(default=False, description="Numret är exakt det som söktes.")
     done: bool = Field(default=False, description="Klar: Framme vid sista tågbesöket.")
@@ -266,6 +281,7 @@ class ServiceList(Contract):
 
     kind: ServiceKind
     services: list[ServiceOffer] = Field(default_factory=list)
+    revision: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
 
 
 class HandOut(Contract):

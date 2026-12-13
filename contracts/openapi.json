@@ -31225,6 +31225,60 @@
         "title": "DriverState",
         "type": "string"
       },
+      "trainmeet.driver-1.me.Handover": {
+        "additionalProperties": true,
+        "description": "Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.",
+        "properties": {
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "from_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "From Name",
+            "type": "string"
+          },
+          "to_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "To Name",
+            "type": "string"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Released At"
+          },
+          "next_stops": {
+            "description": "Nästa uppehåll enligt planen.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.me.ServiceEnd"
+            },
+            "maxItems": 2,
+            "title": "Next Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train_number",
+          "from_name",
+          "to_name",
+          "next_stops"
+        ],
+        "title": "Handover",
+        "type": "object"
+      },
       "trainmeet.driver-1.me.PaperEnd": {
         "additionalProperties": true,
         "description": "Där tjänsten startar eller slutar, som det står på papprets framsida.",
@@ -31729,6 +31783,18 @@
             "title": "Released On Line",
             "type": "boolean"
           },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.me.Handover"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25)."
+          },
           "matches_level": {
             "default": false,
             "description": "Passar förarens nivå (LOK-32).",
@@ -31919,6 +31985,19 @@
             },
             "title": "Services",
             "type": "array"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Revision"
           }
         },
         "required": [
@@ -31936,6 +32015,60 @@
         ],
         "title": "DriverLevel",
         "type": "string"
+      },
+      "trainmeet.driver-1.services.Handover": {
+        "additionalProperties": true,
+        "description": "Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.",
+        "properties": {
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "from_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "From Name",
+            "type": "string"
+          },
+          "to_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "To Name",
+            "type": "string"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Released At"
+          },
+          "next_stops": {
+            "description": "Nästa uppehåll enligt planen.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.services.ServiceEnd"
+            },
+            "maxItems": 2,
+            "title": "Next Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train_number",
+          "from_name",
+          "to_name",
+          "next_stops"
+        ],
+        "title": "Handover",
+        "type": "object"
       },
       "trainmeet.driver-1.services.PaperStatus": {
         "description": "Var en tjänst efter pappret står.",
@@ -32087,6 +32220,18 @@
             "description": "Släppt på linjen: står först i listan (LOK-40).",
             "title": "Released On Line",
             "type": "boolean"
+          },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.services.Handover"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25)."
           },
           "matches_level": {
             "default": false,
@@ -34181,6 +34326,60 @@
         "title": "DriverState",
         "type": "string"
       },
+      "trainmeet.driver-1.overview.Handover": {
+        "additionalProperties": true,
+        "description": "Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.",
+        "properties": {
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "from_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "From Name",
+            "type": "string"
+          },
+          "to_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "To Name",
+            "type": "string"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Released At"
+          },
+          "next_stops": {
+            "description": "Nästa uppehåll enligt planen.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.overview.ServiceEnd"
+            },
+            "maxItems": 2,
+            "title": "Next Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train_number",
+          "from_name",
+          "to_name",
+          "next_stops"
+        ],
+        "title": "Handover",
+        "type": "object"
+      },
       "trainmeet.driver-1.overview.PaperEnd": {
         "additionalProperties": true,
         "description": "Där tjänsten startar eller slutar, som det står på papprets framsida.",
@@ -34603,6 +34802,19 @@
             },
             "title": "Services",
             "type": "array"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Revision"
           }
         },
         "required": [
@@ -34705,6 +34917,18 @@
             "description": "Släppt på linjen: står först i listan (LOK-40).",
             "title": "Released On Line",
             "type": "boolean"
+          },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.overview.Handover"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25)."
           },
           "matches_level": {
             "default": false,
@@ -35232,6 +35456,60 @@
         "title": "DriverLevel",
         "type": "string"
       },
+      "trainmeet.driver-1.paper.Handover": {
+        "additionalProperties": true,
+        "description": "Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.",
+        "properties": {
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "from_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "From Name",
+            "type": "string"
+          },
+          "to_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "To Name",
+            "type": "string"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Released At"
+          },
+          "next_stops": {
+            "description": "Nästa uppehåll enligt planen.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.paper.ServiceEnd"
+            },
+            "maxItems": 2,
+            "title": "Next Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train_number",
+          "from_name",
+          "to_name",
+          "next_stops"
+        ],
+        "title": "Handover",
+        "type": "object"
+      },
       "trainmeet.driver-1.paper.PaperEnd": {
         "additionalProperties": true,
         "description": "Där tjänsten startar eller slutar, som det står på papprets framsida.",
@@ -35548,6 +35826,18 @@
             "title": "Released On Line",
             "type": "boolean"
           },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.paper.Handover"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25)."
+          },
           "matches_level": {
             "default": false,
             "description": "Passar förarens nivå (LOK-32).",
@@ -35686,6 +35976,60 @@
         ],
         "title": "DriverLevel",
         "type": "string"
+      },
+      "trainmeet.driver-1.paper-comparison.Handover": {
+        "additionalProperties": true,
+        "description": "Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.",
+        "properties": {
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "from_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "From Name",
+            "type": "string"
+          },
+          "to_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "To Name",
+            "type": "string"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Released At"
+          },
+          "next_stops": {
+            "description": "Nästa uppehåll enligt planen.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.ServiceEnd"
+            },
+            "maxItems": 2,
+            "title": "Next Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train_number",
+          "from_name",
+          "to_name",
+          "next_stops"
+        ],
+        "title": "Handover",
+        "type": "object"
       },
       "trainmeet.driver-1.paper-comparison.PaperEnd": {
         "additionalProperties": true,
@@ -35948,6 +36292,18 @@
             "description": "Släppt på linjen: står först i listan (LOK-40).",
             "title": "Released On Line",
             "type": "boolean"
+          },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.paper-comparison.Handover"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25)."
           },
           "matches_level": {
             "default": false,

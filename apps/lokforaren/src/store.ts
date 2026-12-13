@@ -441,12 +441,20 @@ export class Lok {
     }
   }
 
+  // The driver list and the search both read offers. A delayed response must
+  // not put a train that someone already took back on the handover card.
+  private currentList(list: ServiceList): boolean {
+    if (list.planRevision !== this.state.me?.planRevision) return false;
+    if (list.revision == null) return true; // Older hub.
+    return list.revision >= Math.max(this.state.me?.revision ?? 0, this.state.services?.revision ?? 0);
+  }
+
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
     this.set({ query });
     try {
       const services = await api.services(query);
-      if (session === this.session && query === this.state.query && services.planRevision === this.state.me?.planRevision) {
+      if (session === this.session && query === this.state.query && this.currentList(services)) {
         this.set({ services });
       }
     } catch (error) {
@@ -460,7 +468,7 @@ export class Lok {
       const [presence, services] = await Promise.all([api.list(), api.services()]);
       if (session === this.session) this.set({
         presence,
-        services: this.state.query || services.planRevision !== this.state.me?.planRevision ? this.state.services : services,
+        services: !this.state.query && this.currentList(services) ? services : this.state.services,
       });
     } catch (error) {
       if (session === this.session) this.set({ problem: this.say(error) });

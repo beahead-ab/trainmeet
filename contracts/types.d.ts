@@ -15160,6 +15160,30 @@ export interface components {
          */
         "trainmeet.driver-1.me.DriverState": "pause" | "waiting_start";
         /**
+         * Handover
+         * @description Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.
+         */
+        "trainmeet.driver-1.me.Handover": {
+            /** Train Number */
+            train_number: string;
+            /** From Name */
+            from_name: string;
+            /** To Name */
+            to_name: string;
+            /**
+             * Released At
+             * @default null
+             */
+            released_at: string | null;
+            /**
+             * Next Stops
+             * @description Nästa uppehåll enligt planen.
+             */
+            next_stops: components["schemas"]["trainmeet.driver-1.me.ServiceEnd"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PaperEnd
          * @description Där tjänsten startar eller slutar, som det står på papprets framsida.
          */
@@ -15415,6 +15439,11 @@ export interface components {
              */
             released_on_line: boolean;
             /**
+             * @description Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).
+             * @default null
+             */
+            handover: components["schemas"]["trainmeet.driver-1.me.Handover"] | null;
+            /**
              * Matches Level
              * @description Passar förarens nivå (LOK-32).
              * @default false
@@ -15525,6 +15554,11 @@ export interface components {
             kind: components["schemas"]["trainmeet.driver-1.services.ServiceKind"];
             /** Services */
             services?: components["schemas"]["trainmeet.driver-1.services.ServiceOffer"][];
+            /**
+             * Revision
+             * @default null
+             */
+            revision: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -15534,6 +15568,30 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.driver-1.services.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * Handover
+         * @description Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.
+         */
+        "trainmeet.driver-1.services.Handover": {
+            /** Train Number */
+            train_number: string;
+            /** From Name */
+            from_name: string;
+            /** To Name */
+            to_name: string;
+            /**
+             * Released At
+             * @default null
+             */
+            released_at: string | null;
+            /**
+             * Next Stops
+             * @description Nästa uppehåll enligt planen.
+             */
+            next_stops: components["schemas"]["trainmeet.driver-1.services.ServiceEnd"][];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * PaperStatus
          * @description Var en tjänst efter pappret står.
@@ -15611,6 +15669,11 @@ export interface components {
              * @default false
              */
             released_on_line: boolean;
+            /**
+             * @description Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).
+             * @default null
+             */
+            handover: components["schemas"]["trainmeet.driver-1.services.Handover"] | null;
             /**
              * Matches Level
              * @description Passar förarens nivå (LOK-32).
@@ -16683,6 +16746,30 @@ export interface components {
          */
         "trainmeet.driver-1.overview.DriverState": "pause" | "waiting_start";
         /**
+         * Handover
+         * @description Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.
+         */
+        "trainmeet.driver-1.overview.Handover": {
+            /** Train Number */
+            train_number: string;
+            /** From Name */
+            from_name: string;
+            /** To Name */
+            to_name: string;
+            /**
+             * Released At
+             * @default null
+             */
+            released_at: string | null;
+            /**
+             * Next Stops
+             * @description Nästa uppehåll enligt planen.
+             */
+            next_stops: components["schemas"]["trainmeet.driver-1.overview.ServiceEnd"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PaperEnd
          * @description Där tjänsten startar eller slutar, som det står på papprets framsida.
          */
@@ -16897,6 +16984,11 @@ export interface components {
             kind: components["schemas"]["trainmeet.driver-1.overview.ServiceKind"];
             /** Services */
             services?: components["schemas"]["trainmeet.driver-1.overview.ServiceOffer"][];
+            /**
+             * Revision
+             * @default null
+             */
+            revision: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -16949,6 +17041,11 @@ export interface components {
              * @default false
              */
             released_on_line: boolean;
+            /**
+             * @description Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).
+             * @default null
+             */
+            handover: components["schemas"]["trainmeet.driver-1.overview.Handover"] | null;
             /**
              * Matches Level
              * @description Passar förarens nivå (LOK-32).
@@ -17210,6 +17307,30 @@ export interface components {
          */
         "trainmeet.driver-1.paper.DriverLevel": "easy" | "medium" | "experienced";
         /**
+         * Handover
+         * @description Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.
+         */
+        "trainmeet.driver-1.paper.Handover": {
+            /** Train Number */
+            train_number: string;
+            /** From Name */
+            from_name: string;
+            /** To Name */
+            to_name: string;
+            /**
+             * Released At
+             * @default null
+             */
+            released_at: string | null;
+            /**
+             * Next Stops
+             * @description Nästa uppehåll enligt planen.
+             */
+            next_stops: components["schemas"]["trainmeet.driver-1.paper.ServiceEnd"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PaperEnd
          * @description Där tjänsten startar eller slutar, som det står på papprets framsida.
          */
@@ -17377,6 +17498,11 @@ export interface components {
              */
             released_on_line: boolean;
             /**
+             * @description Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).
+             * @default null
+             */
+            handover: components["schemas"]["trainmeet.driver-1.paper.Handover"] | null;
+            /**
              * Matches Level
              * @description Passar förarens nivå (LOK-32).
              * @default false
@@ -17446,6 +17572,30 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.driver-1.paper-comparison.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * Handover
+         * @description Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.
+         */
+        "trainmeet.driver-1.paper-comparison.Handover": {
+            /** Train Number */
+            train_number: string;
+            /** From Name */
+            from_name: string;
+            /** To Name */
+            to_name: string;
+            /**
+             * Released At
+             * @default null
+             */
+            released_at: string | null;
+            /**
+             * Next Stops
+             * @description Nästa uppehåll enligt planen.
+             */
+            next_stops: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceEnd"][];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * PaperEnd
          * @description Där tjänsten startar eller slutar, som det står på papprets framsida.
@@ -17584,6 +17734,11 @@ export interface components {
              * @default false
              */
             released_on_line: boolean;
+            /**
+             * @description Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).
+             * @default null
+             */
+            handover: components["schemas"]["trainmeet.driver-1.paper-comparison.Handover"] | null;
             /**
              * Matches Level
              * @description Passar förarens nivå (LOK-32).

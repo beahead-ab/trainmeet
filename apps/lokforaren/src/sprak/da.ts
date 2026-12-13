@@ -63,6 +63,8 @@ export const da: Text = {
   standsWithout: "Står uden fører",
   between: (from: string, to: string) => `På strækningen mellem ${from} og ${to}.`,
   takeOver: "Overtag og kør videre",
+  releasedAt: (time: string) => `Frigivet kl. ${time}`,
+  plannedStops: "Næste planlagte stop",
   fromDispatch: "Fra trafikledelsen",
   fromLead: "Fra lokomotivlederen",
   givenBy: { dispatcher: "Fra trafikledelsen", loco_lead: "Fra lokomotivlederen", driver: "" },
