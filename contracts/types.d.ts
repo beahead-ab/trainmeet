@@ -10547,10 +10547,39 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * LogLeg
+         * @description Names at the time of a movement. Later plan versions can reuse both IDs and numbers.
+         */
+        "trainmeet.drift-1.event.LogLeg": {
+            /** Train Number */
+            train_number: string;
+            /** From Place */
+            from_place: string;
+            /** To Place */
+            to_place: string;
+            /** Departure */
+            departure: string;
+            /** Arrival */
+            arrival: string;
+            /** Section */
+            section: string;
+            /**
+             * Label
+             * @default null
+             */
+            label: string | null;
+            /** Ends Here */
+            ends_here: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /** ClearanceRequested */
         "trainmeet.drift-1.event.ClearanceRequested": {
             /** Clearance Id */
             clearance_id: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
             /** Section */
             section: string;
             /** To Place */
@@ -10562,6 +10591,8 @@ export interface components {
         "trainmeet.drift-1.event.ClearanceAnswered": {
             /** Clearance Id */
             clearance_id: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
             /** Approved */
             approved: boolean;
             /**
@@ -10577,6 +10608,8 @@ export interface components {
         "trainmeet.drift-1.event.ClearanceRef": {
             /** Clearance Id */
             clearance_id: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -10587,11 +10620,19 @@ export interface components {
         "trainmeet.drift-1.event.ClearanceReminded": {
             /** Clearance Id */
             clearance_id: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
             /**
              * Count
              * @description Vilken påminnelse i ordningen, från 1.
              */
             count: number;
+            /**
+             * Interval Seconds
+             * @description Hela verkliga sekunder i just detta påminnelseintervall.
+             * @default null
+             */
+            interval_seconds: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -10602,6 +10643,8 @@ export interface components {
         "trainmeet.drift-1.event.TrainArrived": {
             /** Clearance Id */
             clearance_id: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
             /**
              * Track
              * @description Spåret tåget kom in på.
@@ -10627,6 +10670,8 @@ export interface components {
              * @default null
              */
             track: string | null;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -10635,6 +10680,14 @@ export interface components {
          * @description Ställ undan: a train that ended here is put away, and its track is free.
          */
         "trainmeet.drift-1.event.TrainSetAside": {
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
+        } & {
             [key: string]: unknown;
         };
         /**
@@ -15553,9 +15606,22 @@ export interface components {
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.driver-1.hand-out.ServiceRef"];
+            /**
+             * @description Om angiven måste tjänsten vara ledig och förarens uppdrag oförändrat. Null betyder att föraren var ledig. Utelämna vid uttrycklig omfördelning.
+             * @default null
+             */
+            expected_service: components["schemas"]["trainmeet.driver-1.hand-out.ServiceRef"] | null;
+            /** @default null */
+            expected_paper_status: components["schemas"]["trainmeet.driver-1.hand-out.PaperStatus"] | null;
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PaperStatus
+         * @description Var en tjänst efter pappret står.
+         * @enum {string}
+         */
+        "trainmeet.driver-1.hand-out.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
         /**
          * ServiceKind
          * @enum {string}
@@ -15579,6 +15645,32 @@ export interface components {
         "trainmeet.driver-1.take-back": {
             /** Driver */
             driver: string;
+            /** @default null */
+            expected_service: components["schemas"]["trainmeet.driver-1.take-back.ServiceRef"] | null;
+            /** @default null */
+            expected_paper_status: components["schemas"]["trainmeet.driver-1.take-back.PaperStatus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperStatus
+         * @description Var en tjänst efter pappret står.
+         * @enum {string}
+         */
+        "trainmeet.driver-1.take-back.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
+        /**
+         * ServiceKind
+         * @enum {string}
+         */
+        "trainmeet.driver-1.take-back.ServiceKind": "duty" | "train" | "paper";
+        /**
+         * ServiceRef
+         * @description En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.
+         */
+        "trainmeet.driver-1.take-back.ServiceRef": {
+            kind: components["schemas"]["trainmeet.driver-1.take-back.ServiceKind"];
+            /** Id */
+            id: string;
         } & {
             [key: string]: unknown;
         };
@@ -30733,6 +30825,7 @@ export interface operations {
             query?: {
                 place?: string;
                 train?: string;
+                number?: string;
             };
             header?: never;
             path?: never;

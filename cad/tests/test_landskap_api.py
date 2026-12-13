@@ -207,6 +207,7 @@ def test_export_the_approved_version_and_a_draft_marked_utkast(world: World) -> 
         "database",
         "mmm",
         "dxf",
+        "module",
     ]
     assert draft["record"]["status"] == "draft"
     assert [t["deviation"] for t in draft["mmm"][0]["tracks"]] == [0, 0]

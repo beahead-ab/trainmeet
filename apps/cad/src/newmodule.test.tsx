@@ -24,13 +24,15 @@ describe("Ny modul", () => {
     expect(html).toContain("◎ 86 tokens kvar");
   });
 
-  it("says when the files come: TrainMeet-modul and DXF in part d; AnyRail is read here (#91)", () => {
+  it("offers TrainMeet and DXF file pickers alongside AnyRail (#479, #91)", () => {
     const html = renderToStaticMarkup(<NewModulePage />);
     expect(html).toContain("TrainMeet-modul från Exportera");
     expect(html).toContain("DXF-ritning");
     expect(html).toContain('<a class="tm-knapp" href="/moduler/ny/anyrail">AnyRail</a>');
     expect(html).not.toContain("ärende 91");
-    expect(html).toContain("kommer med exporten och anläggningarna (del d)");
-    expect(html).toContain("filen stannar i CAD");
+    expect(html).toContain('type="file" accept=".json"');
+    expect(html).toContain('type="file" accept=".dxf"');
+    expect(html).toContain("Filen stannar i CAD");
+    expect(html).not.toContain("kommer med exporten");
   });
 });

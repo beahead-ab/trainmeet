@@ -79,6 +79,7 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
   const back = modulePath(found.module);
   const fremo = fileOf(found, "fremo.svg");
   const print = fileOf(found, "utskrift.svg");
+  const portable = fileOf(found, "tm-modul.json");
   const record = found.record;
   return (
     <section className="cad-sida cad-export" aria-labelledby="rubrik">
@@ -195,6 +196,16 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
             </a>
           </div>
         </article>
+        {portable && (
+          <article className="cad-kort">
+            <h2>TrainMeet-modul</h2>
+            <p className="cad-dampad">Spara version {found.version} med mått, gavlar och spårgraf. Foton och landskap följer inte med.</p>
+            <p>Öppna filen i Ny modul för att skapa ett eget privat utkast.</p>
+            <div className="cad-knapprad">
+              <Download file={portable} label="Ladda ner TrainMeet-modul" />
+            </div>
+          </article>
+        )}
         <article className="cad-kort">
           <h2>Utskrift</h2>
           <p className="cad-dampad">Modulen med landskapet, ytorna och måtten, och FREMO-ritningen. Skriv ut, eller spara som PDF i utskriften.</p>
