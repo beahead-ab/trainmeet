@@ -97,8 +97,13 @@ export function activeDeparture(moments: Moment[], position: TrainPosition): num
   }
   if (position.state !== "on_the_way") return -1;
   const matching = candidates.filter(i => {
-    const arrival = moments.slice(i + 1).find(m => m.kind !== "pass");
-    return arrival?.kind === "arrival" && arrival.row.train === position.train && arrival.row.place === position.to_place;
+    for (let j = i + 1; j < moments.length; j += 1) {
+      const m = moments[j]!;
+      if (m.row.train !== position.train || m.row.first_of_train) break;
+      if (m.kind === "arrival" && m.row.place === position.to_place) return true;
+      if (m.kind === "departure" && m.row.place === place) break;
+    }
+    return false;
   });
   return matching.filter(i => moments[i]!.row.real?.passed).at(-1) ?? matching[0] ?? -1;
 }
@@ -111,8 +116,12 @@ export function nextStop(moments: Moment[], now: number, position?: TrainPositio
       if (position.state === "at") return { moment: moments[from]!, passes: [] };
       const passes: Moment[] = [];
       for (const moment of moments.slice(from + 1)) {
-        if (moment.kind !== "pass") return { moment, passes };
-        passes.push(moment);
+        // A halt can have its own dwell inside a single cleared section. Only
+        // the receiving station reports arrival. Keep it until Drift confirms.
+        if (moment.kind === "arrival" && moment.row.place === position.to_place) return { moment, passes };
+        if (moment.kind === "pass") passes.push(moment);
+        else if (moment.unknown || moment.t + (position.delay ?? 0) * 60 > now) return { moment, passes };
+        else passes.length = 0;
       }
     }
   }
@@ -132,8 +141,9 @@ export function nextStop(moments: Moment[], now: number, position?: TrainPositio
 export function frammeRow(moments: Moment[], now: number, position: TrainPosition | null = null): KorplanRow | null {
   if (position) {
     if (position.state !== "on_the_way") return null;
-    const from = activeDeparture(moments, position);
-    return moments.slice(from + 1).find((m) => m.kind === "arrival" && m.row.train === position.train && m.row.place === position.to_place)?.row ?? null;
+    const next = nextStop(moments, now, position)?.moment;
+    if (next?.kind !== "arrival" || next.row.place !== position.to_place || next.row.train !== position.train) return null;
+    return activeDeparture(moments, position) >= 0 ? next.row : null;
   }
   const { index } = nuPosition(moments, now);
   const next = moments[index];

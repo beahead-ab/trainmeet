@@ -159,6 +159,26 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     expect(html).toContain("06:02:05");
   });
 
+  it("keeps Mellanå's track separate from the intervening stop in Lövhult", () => {
+    const calls = rows();
+    calls[1] = { ...calls[1]!, clearance: { status:"approved", to_place:"mla", track:"2" } };
+    calls[2] = row("t101-lvh", "06:14", "06:15", { track:null });
+    const plan = korplan({
+      settings: {reality:true, clearances:true, arrival:true},
+      position: {train:"t101", train_number:"101", state:"on_the_way", from_place:"asn", to_place:"mla", delay:6, section:"s-asn-mla", place:null, paper:false},
+      rows: calls,
+    });
+    const panel = (time: string) => {
+      const {html} = draw({ me: me(), korplan: plan, route: "korplan" }, time);
+      return html.slice(html.indexOf('class="lok-nasta"'), html.lastIndexOf("</section>"));
+    };
+    expect(panel("06:17")).toContain("Ankomst Lövhult");
+    expect(panel("06:17")).toContain("Tågklareraren i Mellanå: 101 tas in på spår 2.");
+    expect(panel("06:17")).not.toContain("Framme");
+    expect(panel("06:23")).toContain("Ankomst Mellanå");
+    expect(panel("06:23")).toContain("Tågklareraren i Mellanå: 101 tas in på spår 2.");
+  });
+
   it("does not offer to finish a delayed service while the train is still on the way", () => {
     const plan = korplan({
       settings: {reality:true, clearances:true, arrival:false},

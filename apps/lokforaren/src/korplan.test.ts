@@ -101,6 +101,22 @@ describe("the körplan's moments (LOK-03)", () => {
     expect(frammeRow(moments, now, train)?.call).toBe("t101-asn-2");
   });
 
+  it("keeps the intervening halt on a late leg, then waits for the station's arrival", () => {
+    const calls = rows();
+    calls[2] = row("t101-lvh", "06:14", "06:15", { track: null });
+    const moments = momentsOf(calls);
+    const train = { train:"t101", train_number:"101", state:"on_the_way" as const, from_place:"asn", to_place:"mla", place:null, delay:6, section:"s", paper:false };
+    const next = (time: string) => nextStop(moments, at(time), train)?.moment;
+    expect(next("06:19")?.row.place).toBe("lvh");
+    expect(next("06:19")?.kind).toBe("arrival");
+    expect(frammeRow(moments, at("06:19"), train)).toBeNull();
+    expect(next("06:20")?.kind).toBe("departure");
+    expect(next("06:21")?.row.place).toBe("mla");
+    expect(next("06:26")?.row.place).toBe("mla");
+    expect(frammeRow(moments, at("06:26"), train)?.place).toBe("mla");
+    expect(frammeRow(moments, at("06:12"), {...train, from_place:"other"})).toBeNull();
+  });
+
   it("knows by the plan when the train is out on the line", () => {
     const moments = momentsOf(rows());
     expect(onLineByPlan(moments, at("06:04"))).toBe(true);
