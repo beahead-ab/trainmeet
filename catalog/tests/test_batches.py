@@ -39,6 +39,7 @@ from catalog.tests.test_reading import (
     MINE,
     PretendMeter,
     answer,
+    offered,
     read,
     rows,
     said,
@@ -121,7 +122,12 @@ def sent(
     consent: bool = True,
     fleet: str | None = None,
 ) -> httpx.Response:
-    data = {"id": str(ident or uuid.uuid4()), "ai": ai, "consent": consent}
+    request_id = str(ident or uuid.uuid4())
+    data = {"id": request_id, "ai": ai, "consent": consent}
+    if ai:
+        data["quote"] = photo_reading.photo_quote(
+            offered(client, fleet), "batch", UUID(request_id), photos
+        )
     files = [("images", (f"foto{n}.jpg", p, "image/jpeg")) for n, p in enumerate(photos)]
     path = f"{API}/batches" + (f"?fleet={fleet}" if fleet else "")
     answered: httpx.Response = client.post(path, data={"data": json.dumps(data)}, files=files)
@@ -170,7 +176,14 @@ def approve(client: TestClient, found: Batch, fleet: str | None = None) -> httpx
 
 def retry(client: TestClient, card: BatchCard, fleet: str | None = None) -> httpx.Response:
     answered: httpx.Response = client.post(
-        _in(f"/batches/{card.batch}/cards/{card.id}/retry", fleet)
+        _in(f"/batches/{card.batch}/cards/{card.id}/retry", fleet),
+        json={
+            "id": str(card.batch),
+            "consent": True,
+            "quote": photo_reading.photo_quote(
+                offered(client, fleet), "retry", card.batch, [], card.id, card.version
+            ),
+        },
     )
     return answered
 
@@ -793,3 +806,61 @@ def test_without_id_photos_are_left_but_not_read(database_url: str, tmp_path: Pa
         assert problem(sent(client, many(1))) == (503, "unavailable")
         left = batch(sent(client, many(1), ai=False))
         assert left.cards[0].status == "manual"
+
+
+def test_queued_picture_cannot_switch_from_own_to_paid_ai(
+    world: World, pretend: QueueMeter, queue: Batches
+) -> None:
+    pretend.own_ai[MINE] = "min-modell"
+    made = batch(sent(world.a, many(1)))
+    del pretend.own_ai[MINE]
+    assert queue.work() == 1
+    assert not pretend.reserved and not pretend.reads and not pretend.draws
+    stopped = shown(world.a, made.id).cards[0]
+    assert stopped.status == "failed"
+    assert card_of(retry(world.a, stopped)).status == "waiting"
+    assert queue.work() == 1
+    assert pretend.draws == [(MINE, 12)]
+
+
+def test_each_card_has_its_own_terms_across_a_restart(
+    world: World, database_url: str, tmp_path: Path, pretend: QueueMeter
+) -> None:
+    pretend.own_ai[MINE] = "min-modell"
+    made = batch(sent(world.a, many(1)))
+    pretend.revision = "prov-2"
+    batch(sent(world.a, many(1, start=1), ident=made.id))
+    with world_with(database_url, tmp_path, pretend=pretend, batch_queue=False) as again:
+        assert app_of(again.a).state.batches.work() == 2
+        stopped, ready = shown(again.a, made.id).cards
+        assert stopped.status == "failed" and ready.status == "ready"
+        assert len(pretend.reads) == 1
+        assert pretend.reserved[0]["ai_revision"] == "prov-2"
+        quote = photo_reading.photo_quote(
+            offered(again.a), "retry", made.id, [], stopped.id, stopped.version
+        )
+        pretend.revision = "prov-3"
+        stale = again.a.post(
+            f"{API}/batches/{made.id}/cards/{stopped.id}/retry",
+            json={"id": str(made.id), "quote": quote, "consent": True},
+        )
+        assert problem(stale) == (409, "consent_required")
+        assert app_of(again.a).state.batches.work() == 0
+        assert len(pretend.reads) == 1
+
+
+def test_unbound_or_replaced_card_never_reaches_id(
+    world: World, queue: Batches, pretend: QueueMeter, database_url: str
+) -> None:
+    made = batch(sent(world.a, many(3)))
+    rows(database_url, "UPDATE batch_card SET ai_terms=NULL WHERE id=%s", made.cards[0].id)
+    rows(database_url, "UPDATE batch_card SET ai_picture='changed' WHERE id=%s", made.cards[1].id)
+    pretend.own_ai[MINE] = "min-modell"
+    assert queue.work() == 3
+    assert [card.status for card in shown(world.a, made.id).cards] == ["failed"] * 3
+    assert not pretend.reserved and not pretend.reads and not pretend.draws
+    # The user can approve an older draft, but never silently accept changed bytes.
+    assert retry(world.a, made.cards[1]).status_code == 409
+    assert card_of(retry(world.a, made.cards[0])).status == "waiting"
+    assert queue.work() == 1
+    assert pretend.draws == [(MINE, 0)]

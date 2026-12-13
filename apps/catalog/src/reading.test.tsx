@@ -220,7 +220,7 @@ describe("the consent the first time (CAT-142)", () => {
     expect(first).toEqual({ kind: "read", reading: reading() });
     expect(asked[0]?.url).toBe("/api/catalog/1/readings");
     expect(asked[0]?.init.method).toBe("POST");
-    expect(sentAsk(asked[0]!.init)).toEqual({ id: ID, consent: true, vehicle: null, version: null });
+    expect(sentAsk(asked[0]!.init)).toEqual({ id: ID, consent: true, vehicle: null, version: null, quote: "814546ab55e93147d79b19d99ffc6915269c1e0acafcfc4e364a74255c72de7f" });
     expect((asked[0]!.init.body as FormData).getAll("images")).toHaveLength(2);
     // Said yes: Catalog keeps it, and the dialog does not come back.
     const given = consent({ given: true });
