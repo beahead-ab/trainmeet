@@ -202,6 +202,22 @@ def test_a_paper_naming_none_of_the_meets_places_is_not_run() -> None:
 # --- Matching first (LF16) ---------------------------------------------------------------------
 
 
+def test_a_completed_match_cannot_replace_the_drivers_waiting_paper() -> None:
+    drift = started()
+    duty = events.ServiceRef(kind=events.ServiceKind.DUTY, id="d1")
+    found = read(drift)
+    before = paper.view(drift, found)
+    assert any(c.number == "1" for c in before.candidates)
+    drivers.claim(drift, duty, "bo", at(11))
+    drivers.framme(drift, "bo", "t104-nby", at(12))
+    assert all(c.number != "1" for c in paper.view(drift, found).candidates)
+    with pytest.raises(Refused) as refused:
+        drivers.claim(drift, duty, "anna", at(20))
+    assert refused.value.reason == Reason.SERVICE_DONE
+    assert drift.drivers.papers[PAPER].status == events.PaperStatus.WAITING
+    assert drift.drivers.paper_of("anna") is not None
+
+
 def test_the_nearest_planned_services_are_offered_with_the_reading() -> None:
     """LF16, foto-saknas: no service starts there and then; the nearest at the same place first,
     then elsewhere close in time. The driver may take one of them instead."""
