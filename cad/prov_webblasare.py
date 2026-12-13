@@ -49,6 +49,7 @@ import httpx
 import psycopg
 import uvicorn
 from psycopg import conninfo
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cad.app import create_app
 from cad.login import TRIAL_ACCOUNTS
@@ -305,6 +306,26 @@ def settings_for(database_url: str, port: int, web: Path, photos: Path) -> Setti
     )
 
 
+def report_errors(app: ASGIApp) -> ASGIApp:
+    """Only for the browser test. A route template cannot disclose a phone's code."""
+
+    async def report(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await app(scope, receive, send)
+            return
+
+        async def forward(message: Message) -> None:
+            if message["type"] == "http.response.start" and message["status"] >= 400:
+                # Never log the actual path, query, cookies, headers or body.
+                route = getattr(scope.get("route"), "path", "okänd sökväg")
+                LOGGER.warning("HTTP %s %s %s", message["status"], scope["method"], route)
+            await send(message)
+
+        await app(scope, receive, forward)
+
+    return report
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--databas", required=True, help="PostgreSQL, t.ex. postgresql://...")
@@ -340,7 +361,13 @@ def main(argv: list[str] | None = None) -> None:
             id_http=httpx.Client(transport=httpx.MockTransport(pretend.handle)),
         )
         LOGGER.info("CAD med låtsad ID på http://127.0.0.1:%d", args.port)
-        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+        uvicorn.run(
+            report_errors(app),
+            host="127.0.0.1",
+            port=args.port,
+            log_level="warning",
+            access_log=False,
+        )
 
 
 if __name__ == "__main__":
