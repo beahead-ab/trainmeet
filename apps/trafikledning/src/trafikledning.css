@@ -689,10 +689,57 @@ main.deltagare {
 }
 .bana-svep .banoversikt {
   display: block;
-  min-width: 900px;
   width: 100%;
   height: auto;
 }
+@media (prefers-color-scheme: light) {
+  .bana-svep .banoversikt {
+    --bana-bg: var(--tm-panel);
+    --bana-ruta: var(--tm-bg);
+    --bana-kant: #b6b9bd;
+    --bana-mute: #505962;
+    --bana-text: var(--tm-text);
+    --bana-gul: #855000;
+    --bana-gron: var(--gron);
+    --bana-rod: var(--rod);
+    --bana-bla: var(--tm-blue);
+  }
+  .bana-svep .banoversikt .falt { fill: var(--tm-panel); }
+  .bana-svep .banoversikt .pratbubbla rect { fill: #fff3cc; }
+}
+.bana-tips { display: none; }
+.deltagare-bana:has(.bana-grannar) .bana-tips { display: inline; }
+.bana-grannar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.bana-grannar > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.bana-grannar .tm-knapp {
+  display: block;
+  min-width: 0;
+  width: min(100%, 220px);
+  min-height: 48px;
+  max-width: 100%;
+  padding: 5px 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--tm-blue-text);
+}
+.bana-grannar .tm-knapp span {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--tm-mute);
+}
+.bana-hoger .tm-knapp { text-align: right; justify-self: end; }
 .handelser {
   list-style: none;
   margin: 0;
