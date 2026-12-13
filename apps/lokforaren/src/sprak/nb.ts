@@ -38,6 +38,7 @@ export const nb: Text = {
   noDuties: "Treff uten kjøreoppdrag",
   searchService: "Nummer på papiret",
   searchTrain: "Tognummer",
+  searching: "Søker …",
   photoFront: "Ta bilde av forsiden",
   notFound: "Finner ikke tjenesten min · ta bilde",
   hitOnNumber: (number: string) => `Treff på nummer ${number}`,

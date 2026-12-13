@@ -38,6 +38,7 @@ export const da: Text = {
   noDuties: "Træf uden køreopgaver",
   searchService: "Nummer på papiret",
   searchTrain: "Tognummer",
+  searching: "Søger …",
   photoFront: "Tag et billede af forsiden",
   notFound: "Finder ikke min tjeneste · tag et billede",
   hitOnNumber: (number: string) => `Nummer ${number} fundet`,

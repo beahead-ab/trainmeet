@@ -38,6 +38,7 @@ export const de: Text = {
   noDuties: "Treffen ohne Fahrdienste",
   searchService: "Nummer auf dem Blatt",
   searchTrain: "Zugnummer",
+  searching: "Suche läuft …",
   photoFront: "Vorderseite fotografieren",
   notFound: "Dienst nicht gefunden · Blatt fotografieren",
   hitOnNumber: (number: string) => `Treffer für Nummer ${number}`,

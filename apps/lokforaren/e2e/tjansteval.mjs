@@ -18,9 +18,14 @@ try {
     page.on("request", r => { if (r.method() !== "GET") errors.push(r.method()); });
     const done = { service:{kind:"duty",id:"d1"}, number:"1", trains:["101","104"], done:true, taken:false,
       start:{time:"06:00",place:"nby",place_name:"Norrby"}, end:{time:"07:34",place:"nby",place_name:"Norrby"} };
-    await page.route("**/drivers/services**", route => route.fulfill({ json:{
-      kind:"duty", revision:5, services:[{...done, exact:new URL(route.request().url()).searchParams.get("q")==="1"}],
-    }}));
+    let resume;
+    const slow = new Promise(resolve => { resume = resolve; });
+    await page.route("**/drivers/services**", async route => {
+      const number = new URL(route.request().url()).searchParams.get("q");
+      if (number === "2") await slow;
+      const offer = number === "1" ? done : { ...done, service:{kind:"duty",id:"d"+number}, number, done:false };
+      await route.fulfill({json:{kind:"duty",revision:5,services:[{...offer,exact:true}]}});
+    });
     await page.goto(server.resolvedUrls.local[0] + "apps/lokforaren/e2e/banbyte.html");
     await page.evaluate(offer => {
       const lok = window.lok;
@@ -66,6 +71,20 @@ try {
     assert.equal(await input.inputValue(),"1");
     assert.equal(await page.getByRole("button",{name:"Det är min tjänst"}).count(),0);
     await page.getByText("Klar",{exact:true}).first().waitFor();
+    await input.fill("3");
+    await page.getByText("Träff på numret 3").waitFor();
+    const take = page.getByRole("button",{name:"Det är min tjänst"});
+    await take.waitFor();
+    const request = page.waitForRequest("**/services?q=2");
+    await input.fill("2");
+    await request;
+    await page.getByText("Söker …",{exact:true}).waitFor();
+    assert.equal(await take.count(),0);
+    assert.equal(await page.locator(".lok-framsida-nummer").count(),0);
+    resume();
+    await page.getByText("Träff på numret 2").waitFor();
+    assert.equal(await page.locator(".lok-framsida-nummer").textContent(),"2");
+    await take.waitFor();
     assert.deepEqual(errors,[]);
     console.log("Nummer från pappret", width, "fem språk, kamera och avslutad tjänst");
     await page.close();

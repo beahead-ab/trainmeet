@@ -145,6 +145,30 @@ describe("coming in (LOK-01, LOK-16, LOK-32)", () => {
 });
 
 describe("the list and the search (LOK-17, LOK-18, LOK-32)", () => {
+  it("discards previous hits immediately and ignores the first reply after 1, 2, 1", async () => {
+    const lok = lokWith({me:me({service:null}), services:{...services(),kind:"train"}});
+    const pending: ((res: Response) => void)[] = [];
+    vi.stubGlobal("fetch", () => new Promise(resolve => pending.push(resolve)));
+    const first = lok.loadServices("1");
+    const second = lok.loadServices("2");
+    const again = lok.loadServices("1");
+    expect(lok.state.services?.kind).toBe("train");
+    expect(lok.state.services?.services).toEqual([]);
+    pending[2]!(Response.json(services([offer("1", {exact:true, taken:true})])));
+    await again;
+    pending[0]!(Response.json(services([offer("1", {exact:true})])));
+    pending[1]!(Response.json({}, {status:503}));
+    await Promise.all([first,second]);
+    expect(lok.state.problem).toBeNull();
+    expect(lok.state.services?.services?.[0]?.taken).toBe(true);
+    const clear = lok.loadServices("");
+    expect(lok.state.services?.services).toEqual([]);
+    pending[3]!(Response.json({}, {status:503}));
+    await clear;
+    expect(lok.state.problem).toBeTruthy();
+    expect(lok.state.services?.services).toEqual([]);
+  });
+
   it("reads the list, and searches on the paper's number", async () => {
     const lok = lokWith({ me: me({ service: null }) });
     const { calls } = hub({

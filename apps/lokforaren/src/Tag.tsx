@@ -1,5 +1,5 @@
 import type { Package } from "@trainmeet/hubben";
-import { useState, type ChangeEvent } from "react";
+import type { ChangeEvent } from "react";
 import { LEVELS, refKey, trainsOf, type Level, type ServiceOffer } from "./api";
 import { timeSeconds } from "./clock";
 import { onAxis, wholeMinutes } from "./korplan";
@@ -168,18 +168,18 @@ function Camera({ lok, state, text }: { lok: Lok; state: LokState; text: Text })
 
 export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
   const text = TEXT[state.language];
-  const [query, setQuery] = useState(state.query);
+  const query = state.query;
   const offers = state.services?.services ?? [];
   const trains = state.services?.kind === "train";
   const mine = state.me?.service;
   const paper = runningPaper(state);
   const blocked = !lok.mayTake();
   const searching = query.trim() !== "";
+  const pending = searching && (!state.services || state.services.pending) && !state.problem;
   const exact = searching ? offers.find((o) => o.exact) : undefined;
   const groups = groupServices(searching && exact ? offers.filter((o) => o !== exact) : offers);
   const level = state.me?.driver.level;
   const search = (value: string) => {
-    setQuery(value);
     void lok.loadServices(value);
   };
   const lookByStart = () => {
@@ -269,7 +269,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           </div>
         </section>
       )}
-      {searching && !exact && state.services && (
+      {searching && !exact && state.services && !state.services.pending && (
         <p className="lok-upplysning">
           {text.noHit(query.trim())}{" "}
           <button type="button" className="lok-lank" onClick={lookByStart}>
@@ -297,7 +297,9 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       )}
       {groups.rest.length > 0 && (
         <section>
-          <h2 className="lok-avsnitt">{trains ? text.allTrains(offers.length) : text.allServices(offers.length)}</h2>
+          <h2 className="lok-avsnitt">
+            {offers.length === 1 ? (trains ? text.train : text.service) : (trains ? text.allTrains(offers.length) : text.allServices(offers.length))}
+          </h2>
           <div className="lok-lista-ram">
             {groups.rest.map((group) => (
               <div key={group.start}>
@@ -312,8 +314,10 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           </div>
         </section>
       )}
-      <p className="lok-not">{trains ? text.trainsOnly : text.wrongNumber}</p>
-      {!trains && !mine && (
+      {pending ? <p className="lok-not" role="status">{text.searching}</p> : (
+        <p className="lok-not">{trains ? text.trainsOnly : text.wrongNumber}</p>
+      )}
+      {!trains && !mine && !pending && (
         <button type="button" className="lok-knapp stor" onClick={() => lok.navigate("papper")}>
           {Icon.camera} {text.notFound}
         </button>

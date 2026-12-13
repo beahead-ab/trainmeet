@@ -63,7 +63,7 @@ export type LokState = {
   places: Place[];
   me: DriverMe | null;
   korplan: Korplan | null;
-  services: ServiceList | null;
+  services: (ServiceList & { pending?: true }) | null;
   query: string;
   /** The number on the driver's paper, when it did not match the plan's (LOK-19). */
   paper: string | null;
@@ -111,6 +111,7 @@ export class Lok {
   private planAsked = 0;
   private instructionsAsked = 0;
   private priceAsked = 0;
+  private searchChanged = 0;
   private reminders: ReminderHistory | null = null;
   private listeners = new Set<() => void>();
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -187,6 +188,14 @@ export class Lok {
         ...change, selected: null, services: null, korplan: null, sheet: null,
         instructions: null, instructionsUnavailable: false,
       };
+    }
+    // Keep the search mode (train or duty), never the matches for a
+    // different number. A new search for the same number is separate too.
+    if (change.query !== undefined && change.query !== this.state.query) {
+      this.searchChanged++;
+      if (change.services === undefined && this.state.services) {
+        change = { ...change, services: { ...this.state.services, services: [], pending: true } };
+      }
     }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
@@ -409,10 +418,12 @@ export class Lok {
 
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
-    this.set({ query });
+    if (query !== this.state.query) this.set({ query, problem: null });
+    const search = this.searchChanged;
+    const current = () => session === this.session && search === this.searchChanged;
     try {
       const services = await api.services(query);
-      if (session === this.session && query === this.state.query && services.planRevision === this.state.me?.planRevision) {
+      if (current() && services.planRevision === this.state.me?.planRevision) {
         // A driver may still be comparing the selected card with a photo
         // when a claim is refused. Refresh that card as well as the list.
         const selected = this.state.selected;
@@ -422,7 +433,7 @@ export class Lok {
         this.set({ services, selected: updated ?? selected });
       }
     } catch (error) {
-      if (session === this.session && query === this.state.query) this.set({ problem: this.say(error) });
+      if (current()) this.set({ problem: this.say(error) });
     }
   }
 
