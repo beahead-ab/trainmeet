@@ -178,6 +178,70 @@ def test_without_a_code_over_the_internet(hub: TestClient, tkl: TestClient) -> N
     )
 
 
+def test_missing_advertisement_and_network_change_during_approval(tmp_path: Path) -> None:
+    """S2, H23, H36. Finding a hub and being approved are separate steps (#385)."""
+    drift = "/api/drift/1"
+
+    def open_hub() -> TestClient:
+        return TestClient(
+            create_hub(BuildInfo(version="0.1.0"), preview_db=tmp_path / "hub.db"),
+            client=("192.168.10.5", 4000),
+        )
+
+    hub = open_hub()
+    assert hub.post("/api/hub/setup", json={"name": "Pi:n", "pin": "482915"}).status_code == 201
+    assert hub.post(drift + "/start", json={"version": 1}).status_code == 201
+    visible: list[str] = []
+    station_app = create_tkl(
+        tmp_path / "local", mode=TklMode.LOCAL, http=lambda: hub, discover=lambda: visible
+    )
+    tkl = TestClient(station_app)
+    assert (
+        tkl.post(
+            API + "/setup", json={"name": "Åsen", "station_id": "asen", "pin": "4711"}
+        ).status_code
+        == 201
+    )
+    assert tkl.get(API + "/hubs").json() == []
+    # Without DNS-SD, a manually supplied address still works on the meet network.
+    waiting = tkl.post(API + "/connection", json={"address": HUB})
+    assert waiting.json()["status"] == "waiting"
+    [client] = hub.get(drift + "/clients").json()
+    assert client["status"] == "waiting"
+    cookies = hub.cookies
+    hub = open_hub()
+    hub.cookies.update(cookies)
+    visible.append(HUB)
+    [found] = tkl.get(API + "/hubs").json()
+    assert found["nearby"] and found["meet"] == "Provbanan"
+    assert tkl.get(API + "/connection").json()["status"] == "waiting"
+    assert (
+        hub.post(
+            drift + "/clients/approve", json={"client_id": client["client_id"], "places": ["asn"]}
+        ).status_code
+        == 200
+    )
+    assert tkl.get(API + "/connection").json()["status"] == "approved"
+    b_sees(tkl)
+    # No announcements on the other network. A fresh client now needs a code.
+    visible.clear()
+    hub = TestClient(hub.app, client=("203.0.113.8", 4001))
+    assert tkl.get(API + "/hubs").json() == []
+    b_sees(tkl)
+    other = TestClient(
+        create_tkl(
+            tmp_path / "remote", mode=TklMode.LOCAL, http=lambda: hub, discover=lambda: visible
+        )
+    )
+    other.post(API + "/setup", json={"name": "Ny", "station_id": "ny", "pin": "4711"})
+    assert other.post(API + "/connection", json={"address": HUB}).status_code == 401
+    hub.cookies.update(cookies)
+    code = hub.get(drift + "/connect").json()["code"]
+    hub.cookies.clear()
+    remote = other.post(API + "/connection", json={"address": HUB, "code": code})
+    assert remote.json()["status"] == "waiting"
+
+
 def test_tkl_answers_hubbens_question_and_passes_the_hints_on(
     hub: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
