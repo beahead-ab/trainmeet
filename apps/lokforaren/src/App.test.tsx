@@ -263,6 +263,35 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
   });
 });
 
+describe("a timetable-only meet after the train has been taken (LOK-17, LOK-31)", () => {
+  const service = { kind: "train" as const, id: "t101" };
+  const held = offer("101", { service, taken: true, driver: "forare-a", trains: ["101"] });
+  const state = {
+    me: me({ service: held }), korplan: korplan({ service, number: "101" }),
+    services: { ...services([held]), kind: "train" as const },
+    presence: [presence("Anna", { service_number: "101", train_number: "101" })],
+  };
+  it.each(LANGUAGES)("uses train wording in the plan, handover, profile and driver list in %s", language => {
+    for (const route of ["korplan", "jag", "forare", "tag", "instruktioner"] as const) {
+      const { html } = draw({ ...state, route, language });
+      expect(html).not.toMatch(/tjänst|tjeneste|\bservices?\b|\bdienst/i);
+      expect(html).not.toContain("tåg 101 · tåg 101");
+    }
+    const { html } = draw({ ...state, route:"korplan", sheet:"release", language });
+    expect(html).not.toMatch(/tjänst|tjeneste|\bservices?\b|\bdienst/i);
+    if (language === "sv") {
+      expect(html).toContain("Släpp tåg 101");
+      expect(html).toContain("Tar ett annat tåg");
+      expect(html).toContain("Trafikledningen får");
+    }
+  });
+  it("explains what can be chosen even before the first train", () => {
+    const { html } = draw({ ...state, me: me({service:null}), korplan:null, route:"korplan" });
+    expect(html).toContain("Inget tåg valt");
+    expect(html).not.toMatch(/tjänst/i);
+  });
+});
+
 describe("the sheets: the four messages and releasing on the line (LOK-23, LOK-25, LOK-35)", () => {
   it("has the four ready messages", () => {
     const { html } = draw({ me: me(), korplan: korplan(), route: "korplan", sheet: "messages" });

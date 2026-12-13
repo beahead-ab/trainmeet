@@ -80,6 +80,35 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await panel.getByRole("button", {name:"Visa körplanen"}).tap();
     await page.locator(".lok-nu").waitFor();
+    // A train on a meet without duties. Both optional actions are visible.
+    await page.evaluate(() => {
+      const { lok } = window;
+      const { me, korplan } = lok.state;
+      const ref = {kind:"train",id:"r"};
+      me.driver.state = null;
+      me.service = {...me.service, number:"2231", service:ref};
+      me.start = {time:"05:10",seconds:18600};
+      korplan.rows[0].note = null;
+      lok.state = {...lok.state, showKorplan:false, remindersOn:true, korplan:{...korplan,service:ref,number:"2231"}};
+      lok.notificationsAskable = () => true;
+      lok.setLanguage("sv");
+      window.scrollTo(0,0);
+    });
+    await panel.getByText("Tåget avgår 05:10 från Särö").waitFor();
+    assert.equal(await panel.locator("button").count(), 4);
+    const release = panel.getByRole("button", {name:"Släpp tåget"});
+    assert.ok(await release.evaluate(e => e.getBoundingClientRect().bottom <= document.querySelector(".tm-bottenmeny").getBoundingClientRect().top));
+    await release.tap();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Släpp tåg 2231").waitFor();
+    for (const language of ["da", "de", "en", "nb", "sv"]) {
+      await page.evaluate(lang => window.lok.setLanguage(lang), language);
+      assert.equal(await dialog.evaluate(e => e.scrollWidth <= e.clientWidth), true, language);
+      assert.ok(await dialog.locator(".lok-avbryt").evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), language);
+      assert.ok((await dialog.locator(".lok-varning").innerText()).length > 20);
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
     assert.deepEqual(errors, []);
     await page.close();
   }

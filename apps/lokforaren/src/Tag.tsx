@@ -5,7 +5,8 @@ import { timeSeconds } from "./clock";
 import { onAxis, wholeMinutes } from "./korplan";
 import { paperStatusText, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState } from "./store";
-import { TEXT, type Text } from "./text";
+import { type Text } from "./text";
+import { driverText } from "./trainText";
 import { Bangardar, Fordon } from "./OmTjansten";
 import { Topologi, usePackage } from "./Topologi";
 import { Icon, PageHead, Problem } from "./ui";
@@ -122,7 +123,7 @@ export function GivenCard({ lok, state, now }: { lok: Lok; state: LokState; now:
   const by = lok.givenBy();
   const offer = state.me?.service;
   if (!by || !offer) return null;
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const minutes = minutesTo(offer.start.time, now);
   const trains = offer.service.kind === "train";
   return (
@@ -188,7 +189,7 @@ function Handover({ details, text, showTrain }: { details: ServiceOffer["handove
 }
 
 export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const [query, setQuery] = useState(state.query);
   const offers = state.services?.services ?? [];
   const trains = state.services?.kind === "train";
@@ -353,7 +354,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
 /** Tjänstens kort (taget.jpg, om-taget.jpg): the front, the vehicles and turns, the line
  * (LOK-28), the yards, the instructions, and Ta tjänsten. */
 export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; state: LokState; now: number | null; initialPackage?: Package | null }) {
-  const text = TEXT[state.language];
+  const text = driverText(state, state.selected?.service.kind);
   const fetched = usePackage(state.me?.driver.id, state.me?.planRevision);
   const pkg = initialPackage !== undefined ? initialPackage : fetched;
   const offer = state.selected ?? state.me?.service ?? null;
@@ -375,7 +376,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
     <main className="lok-sida" id="innehall">
       <PageHead
         title={trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
-        sub={[trainsOf(offer).length ? text.trains(trainsOf(offer).join(", ")) : null, offer.operator].filter(Boolean).join(" · ")}
+        sub={[!trains && trainsOf(offer).length ? text.trains(trainsOf(offer).join(", ")) : null, offer.operator].filter(Boolean).join(" · ")}
         back
         onBack={() => lok.navigate(isMine ? "korplan" : instead ? "papper" : "tag")}
         backLabel={text.back}

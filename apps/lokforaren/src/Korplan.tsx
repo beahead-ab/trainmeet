@@ -5,7 +5,8 @@ import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsO
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
-import { speedText, TEXT, type Text } from "./text";
+import { speedText, type Text } from "./text";
+import { driverText } from "./trainText";
 import { Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
 
 // Körplan (LOK-03, LOK-12, LOK-20–LOK-24, LOK-38, LOK-39, LOK-41): before the start the
@@ -52,7 +53,8 @@ export function headLine(korplan: Korplan | null, text: Text): string {
   const last = rowsOf(korplan)[rowsOf(korplan).length - 1]!;
   const position = korplan.settings.reality ? korplan.position : null;
   if (position && position.delay) return `${position.train_number} → ${last.place_name} · ${text.late(position.delay)}`;
-  return `${trains} · ${first.place_name} → ${last.place_name}`;
+  const route = `${first.place_name} → ${last.place_name}`;
+  return korplan.service.kind === "train" ? route : `${trains} · ${route}`;
 }
 
 /** Where the blue train mark goes: before the moment at this index (LOK-38). */
@@ -286,7 +288,7 @@ export function clearanceFor(moments: Moment[], next: NextStop, position?: Train
 /** NÄSTA at the bottom (korplan-plan.jpg): the next stop, its track, what is passed on the way,
  * the clearance's word, check-in, Framme where it may be said, and the four messages. */
 export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const position = korplan.settings.reality ? korplan.position : null;
   const next = nextStop(moments, now, position);
   const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
@@ -394,7 +396,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
 /** Before the start (fore-start.jpg): the countdown on the meet clock and the real time beside
  * it, the reminders, and Inväntar start. */
 export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokState; now: number; moments: Moment[] }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const me = state.me!;
   const start = me.start!;
   const speed = lok.clock.speed();
@@ -446,6 +448,14 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
           ))}
         </ol>
       </div>
+      <div className="lok-knappar">
+        <button type="button" className="lok-knapp mjuk stor" onClick={() => lok.seeKorplan()}>
+          {text.showKorplan}
+        </button>
+        <button type="button" className="lok-knapp stor" onClick={() => lok.open("release")}>
+          {text.release}
+        </button>
+      </div>
       {!state_ && (
         <button type="button" className="lok-knapp" disabled={state.busy} onClick={() => void lok.profile({ state: "waiting_start" })}>
           {text.standWaiting}
@@ -456,20 +466,12 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
           {Icon.bell} {text.allowNotifications}
         </button>
       )}
-      <div className="lok-knappar">
-        <button type="button" className="lok-knapp mjuk stor" onClick={() => lok.seeKorplan()}>
-          {text.showKorplan}
-        </button>
-        <button type="button" className="lok-knapp stor" onClick={() => lok.open("release")}>
-          {text.release}
-        </button>
-      </div>
     </section>
   );
 }
 
 export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const me = state.me;
   const korplan = state.korplan;
   if (!me?.service) {
@@ -541,7 +543,7 @@ function chooseWithArrow(event: KeyboardEvent<HTMLDivElement>) {
 
 /** Säg till trafikledningen (LOK-23, meddela.jpg): four ready messages, one tap and Skicka. */
 export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const [kind, setKind] = useState<MessageKind>("delayed");
   const service = state.me?.service;
   const sub = service ? [service.service.kind === "train" ? text.trainNumber(service.number) : text.serviceNumber(service.number), trainsOf(service).length && service.service.kind !== "train" ? text.trains(trainsOf(service).join(", ")) : null].filter(Boolean).join(" · ") : null;
@@ -568,7 +570,7 @@ export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
 /** Släpp tjänsten (LOK-25, LOK-35, slapp.jpg): released on the line, the train stands and the
  * dispatcher gets the alarm at once; the driver says what comes next. */
 export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const [then, setThen] = useState<Then>("pause");
   const korplan = state.korplan;
   const service = state.me?.service;
@@ -633,7 +635,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
 
 /** Checka in (LOK-22): a place and a track if the driver likes, or Paus. It controls nothing. */
 export function CheckInSheet({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const fromPlan = state.korplan ? [...new Map(rowsOf(state.korplan).filter((row) => row.stops && row.place !== UNKNOWN_PLACE).map((row) => [row.place, { place: row.place, name: row.place_name }])).values()] : [];
   const places = fromPlan.length ? fromPlan : state.places.map((p) => ({ place: p.place, name: p.name }));
   const [place, setPlace] = useState(places[0]?.place ?? "");

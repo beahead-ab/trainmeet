@@ -2,7 +2,8 @@ import { useState } from "react";
 import { idLoginAddress, LEVELS, trainsOf, type DriverState, type Instructions, type Level } from "./api";
 import { shrinkPhoto } from "./photo";
 import type { Lok, LokState, Theme } from "./store";
-import { LANGUAGES, LANGUAGE_NAMES, TEXT, type Language, type Text } from "./text";
+import { LANGUAGES, LANGUAGE_NAMES, type Language } from "./text";
+import { driverText } from "./trainText";
 import { Avatar, Icon, PageHead, Problem } from "./ui";
 
 // Jag (LOK-27, LOK-32, LOK-34, LOK-41; jag.jpg, instruktioner.jpg): the name and the photo icon,
@@ -11,7 +12,7 @@ import { Avatar, Icon, PageHead, Problem } from "./ui";
 // long as the meet runs (LOK-41).
 
 export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const me = state.me;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(me?.driver.name ?? "");
@@ -223,7 +224,7 @@ export function partsOf(text: string): { heading: string | null; body: string }[
 /** De allmänna instruktionerna (LOK-34): the text in the driver's language, or the other, and
  * the organiser's PDF. Lokföraren shows what there is. */
 export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: LokState; instructions: Instructions | null }) {
-  const text: Text = TEXT[state.language];
+  const text = driverText(state);
   const said = instructions ? (instructions.text?.[state.language] ?? Object.values(instructions.text ?? {})[0] ?? null) : null;
   return (
     <main className="lok-sida" id="innehall">
