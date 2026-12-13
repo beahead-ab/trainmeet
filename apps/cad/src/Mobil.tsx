@@ -24,7 +24,7 @@ import {
 } from "./api";
 import { bendText, count } from "./common";
 import { f, GableView, ModuleDrawing } from "./Drawing";
-import { PhotoImage, PriceText, Sketch, SketchUpload, tapSide } from "./Foto";
+import { CloseupApproval, PhotoImage, PriceText, Sketch, SketchUpload, tapSide } from "./Foto";
 import { Kamera } from "./Kamera";
 import {
   answerOps,
@@ -724,7 +724,8 @@ export function CornersPage({
   const [gableA, setGableA] = useState(job.corners?.gable_a ?? ((job.corners?.kant1 ?? 0) + 3) % 4);
   const [chosen, setChosen] = useState(Boolean(job.corners?.derived));
   const [frame, setFrame] = useState<number | undefined>(job.frames?.length ? Math.max(0, job.frame ?? 0) : undefined);
-  const [agreed, setAgreed] = useState(false);
+  const [accepted, setAccepted] = useState<PhotoConsent | null>(null);
+  const agreed = consent != null && accepted === consent;
   const aiPossible = Boolean(consent?.available && consent.may_read);
   const needsYes = aiPossible && !consent?.given;
   const sketch = job.profile === "skiss";
@@ -821,7 +822,7 @@ export function CornersPage({
           <div className="cad-samtycke" role="group" aria-label="Vad som skickas">
             <p>{consent?.text}</p>
             <label className="cad-kryss">
-              <input type="checkbox" name="mobil-samtycke" checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)} />
+              <input type="checkbox" name="mobil-samtycke" checked={agreed} onChange={(event) => setAccepted(event.currentTarget.checked ? consent : null)} />
               Jag godkänner att mätbilden skickas till {consent?.sent_to}.
             </label>
           </div>
@@ -1125,6 +1126,7 @@ export function QuestionPage({
 }) {
   const all = (job.questions ?? []).filter((q) => q.topology);
   const asked: PhotoQuestion | undefined = all.find((q) => q.key === question) ?? openTopology(job)[0] ?? all[0];
+  const [closeup, setCloseup] = useState<{ job: string; key: string; file: File } | null>(null);
   const [chosen, setChosen] = useState<string | null>(asked?.answer ?? asked?.ai ?? asked?.code ?? null);
   if (!asked) {
     return (
@@ -1190,10 +1192,15 @@ export function QuestionPage({
           disabled={busy || !consent?.available}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
-            if (file) onCloseup(asked.key, file);
+            if (file) setCloseup({ job: job.id, key: asked.key, file });
+            event.currentTarget.value = "";
           }}
         />
       </label>
+      {closeup && closeup.job === job.id && closeup.key === asked.key ? (
+        <CloseupApproval file={closeup.file} consent={consent} busy={busy} onCancel={() => setCloseup(null)}
+          onSend={() => { onCloseup?.(asked.key, closeup.file); setCloseup(null); }} />
+      ) : null}
       {consent && consent.available && !consent.given ? <p className="cad-dampad">Närbilden skickas till {consent.sent_to}.</p> : null}
       <Problem error={error} />
     </MobileFrame>
@@ -1343,6 +1350,7 @@ export function MobileApp() {
   const [module, setModule] = useState<Module | null>(null);
   const [job, setJob] = useState<PhotoJob | null>(null);
   const [consent, setConsent] = useState<PhotoConsent | null>(null);
+  const [offerChange, refreshOffer] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -1435,8 +1443,14 @@ export function MobileApp() {
 
   useEffect(() => {
     if (!account || !(page === "horn" || page === "fraga" || page === "fota" || page === "skiss")) return;
-    api.photoConsent(routeId).then(setConsent, () => setConsent(null));
-  }, [account, page, routeId]);
+    let current = true;
+    setConsent(null);
+    api.photoConsent(routeId).then(
+      (offer) => current && setConsent(offerChange || job?.state === "failed" ? { ...offer, given: false } : offer),
+      () => current && setConsent(null),
+    );
+    return () => { current = false; };
+  }, [account, page, routeId, offerChange, job?.state === "failed"]);
 
   // The job, followed while it waits or runs; the module again when it is read.
   useEffect(() => {
@@ -1468,6 +1482,12 @@ export function MobileApp() {
 
   const failedCall = (failure: unknown) => {
     setBusy(false);
+    if (failure instanceof ApiError && failure.problem?.code === "consent_required") {
+      setError(message(failure));
+      setConsent(null);
+      refreshOffer((n) => n + 1);
+      return;
+    }
     setError(failure instanceof ApiError && failure.status === 409 ? "Modulen har ändrats under tiden. Öppna den igen." : message(failure));
   };
 
@@ -1502,8 +1522,9 @@ export function MobileApp() {
   const readAlready = page === "horn" && job != null && job.id === routeJob && job.state !== "corners" && job.state !== "failed";
   useEffect(() => {
     if (page === "start" && bound) navigate(mobilePath("fota", bound), true);
+    else if (page === "kontroll" && job?.id === routeJob && job?.state === "failed" && routeId) navigate(mobilePath("horn", routeId, job.id), true);
     else if (readAlready && job && routeId) navigate(mobilePath("kontroll", routeId, job.id), true);
-  }, [page, bound, readAlready, job, routeId, navigate]);
+  }, [page, bound, readAlready, job, routeId, routeJob, navigate]);
 
   if (ended) return <EndedPage />;
   const login = session?.login === "trial" ? `${PATHS.login}?next=${encodeURIComponent(mobilePath("start"))}` : idLoginHref(mobilePath("start"));
@@ -1646,14 +1667,15 @@ export function MobileApp() {
         job={currentJob}
         consent={consent}
         busy={busy}
-        error={error}
+        error={error ?? (currentJob.state === "failed" ? currentJob.message : null)}
         onRetake={retake}
         onRead={(corners, kant1, ai, agreed, gableA, frame) => {
           setBusy(true);
           setError(null);
-          api.readPhoto(currentJob.id, { corners, kant1, ai, consent: agreed, gable_a: gableA, frame: frame ?? null }).then((read) => {
+          api.readPhoto(currentJob.id, { corners, kant1, ai, consent: agreed, gable_a: gableA, frame: frame ?? null }, consent).then((read) => {
             setBusy(false);
             setJob(read);
+            refreshOffer(0);
             setFollows((n) => n + 1);
             if (read.state === "done") api.module(read.module).then(setModule, () => undefined);
             navigate(mobilePath("kontroll", read.module, read.id));
@@ -1687,8 +1709,10 @@ export function MobileApp() {
         onBack={() => navigate(mobilePath("kontroll", current.id, currentJob.id))}
         onAnswer={answer}
         onCloseup={(key, file) => {
+          if (!consent?.available) return;
           setBusy(true);
-          api.closeup(currentJob.id, key, file, Boolean(consent && !consent.given)).then((seen) => {
+          setError(null);
+          api.closeup(currentJob.id, key, file, consent).then((seen) => {
             setBusy(false);
             setJob(seen);
             setConsent((known) => (known ? { ...known, given: true } : known));
