@@ -1,4 +1,4 @@
-import type { lineStrip } from "@trainmeet/hubben";
+import type { lineStrip } from "./Banoversikt";
 
 type Strip = ReturnType<typeof lineStrip>;
 export type Neighbour = { id: string; name: string; center: number };

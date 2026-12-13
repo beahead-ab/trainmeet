@@ -1,6 +1,5 @@
-import { clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BanaSvep } from "./BanaSvep";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 

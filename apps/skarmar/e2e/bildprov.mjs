@@ -83,6 +83,42 @@ try {
       assert.ok((await page.locator(".banoversikt").textContent()).includes(place), place);
     }
     for (const number of ["8042", "116", "41", "6131"]) assert.ok((await page.locator(".banoversikt").textContent()).includes(number));
+    if (view === "overview") {
+      const overview = page.locator("#overview-view");
+      assert.deepEqual(await overview.locator(".tal").allTextContents(), ["1", "9", "1", "1"]);
+      assert.match(await overview.locator(".vantar-svar").innerText(), /väntar på svar/);
+      assert.equal(await overview.locator("#next li").count(), 4);
+      assert.match(await overview.locator("#online").textContent(), /8042.*Östby → Mellby/);
+      assert.equal(await page.locator("#qr-koder").count(), 0);
+      for (const [width, height] of [[1920, 1080], [1366, 768], [768, 1024], [390, 844], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        const narrow = width < height;
+        const pan = overview.locator(".bana-svep");
+        await pan.waitFor({ state: narrow ? "visible" : "detached" });
+        if (narrow) await pan.evaluate(el => el.scrollLeft = 0);
+        await overview.evaluate(el => el.scrollTop = 0);
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        const fits = await overview.evaluate((el, narrow) => {
+          const box = selector => el.querySelector(selector).getBoundingClientRect();
+          const map = box(".oversikt-bana");
+          return el.scrollWidth <= el.clientWidth && (narrow || el.scrollHeight <= el.clientHeight)
+            && box(".oversikt-topp").bottom <= map.top && map.bottom <= box(".oversikt-botten").top
+            && box(".oversikt-ritning").height >= 200;
+        }, narrow);
+        assert.ok(fits, "Overview layout at " + width);
+        await capture("overview-" + width);
+        if (!narrow) continue;
+        const left = overview.locator(".bana-vanster button").first();
+        await left.waitFor({ state: "hidden" });
+        await overview.locator(".bana-hoger button").first().press("Enter");
+        await left.waitFor();
+        assert.ok(await pan.evaluate(el => el.scrollLeft > 0 && el === document.activeElement));
+        await overview.press("End");
+        await page.waitForFunction(() => document.querySelector("#online").getBoundingClientRect().bottom <= innerHeight);
+        await capture("overview-listor-" + width);
+      }
+      await page.setViewportSize({ width: 1920, height: 1080 });
+    }
   }
   const ran = await page.locator("text.tagnr.kort").allTextContents();
   assert.equal(await page.locator("text.tagnr").count(), 8, "all main-line trains should have a number");
