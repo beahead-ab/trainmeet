@@ -127,9 +127,11 @@ lagring, också säkerhetskopiorna.
 - Som i testmiljön: `ID_METER_MODEL`, `ID_METER_MODEL_HARD`, `ID_METER_HARD_FACTOR`,
   `ID_METER_GEO`, `ID_SEARCH_MODEL`, `ID_SEARCH_MAX_USES` och `ID_SEARCH_TIMEOUT`.
 
-Databaserna migreras när tjänsten startar (`CATALOG_MIGRATE=auto`, `CAD_MIGRATE=auto` och
-`ID_API_MIGRATE=auto` i konfigurationerna; Keycloak sköter sin egen). Säkerhetskopiorna tas av
-databasens plattform, och varje tjänst behöver sin egen databas.
+Varje tjänst behöver sin egen databas. CAD och ID migrerar vid start
+(`CAD_MIGRATE=auto` och `ID_API_MIGRATE=auto`). Keycloak sköter sin egen migrering.
+Catalog har `CATALOG_MIGRATE=init`. En tom databas får sin första version i en
+transaktion. En befintlig databas måste redan ha rätt version vid start.
+Se [kopiering och uppgradering av Catalog](#kopiering-och-uppgradering-av-catalog).
 
 **Hubben, Låtsas-Pi:n och TKL**
 
@@ -221,6 +223,50 @@ samma foto ur målets hink. ID flyttas med Keycloak stoppad, startar med samma s
 ur den flyttade databasen, och inloggningen med en kod till e-posten går igenom in i Catalog. Verktyget behöver nå både
 källans och målets databas; Centreras PostgreSQL nås bara inifrån containrarna, så hur
 återläsningen görs hos Centrera är inte bestämt (se listan nedan).
+
+## Kopiering och uppgradering av Catalog
+
+Driftansvarig kör kopieringen i en separat driftprocess som når PostgreSQL direkt.
+Använd samma källversion som ska startas, med gruppen `catalog` installerad och
+`pg_dump` och `pg_restore` för serverns huvudversion. Kör från repots rot.
+Webbcontainern behöver varken kopieringsnyckeln eller åtkomst till provservern.
+
+- `CATALOG_DATABASE_URL` pekar på Catalogs databas med en egen anslutning per session.
+- `CATALOG_VERIFY_DATABASE_URL` pekar på en avskild PostgreSQL för återläsning.
+  Användaren där behöver kunna skapa och ta bort sina egna provdatabaser.
+  Jobbet skapar ett nytt slumpat databasnamn och tar bort den databasen efter provet.
+- `CATALOG_ARCHIVE_DIR` är en absolut sökväg till en privat, beständig katalog som
+  stöder hårda länkar och synkronisering till disk. Håll arkivet utanför källkoden.
+  Ge driftprocessen en skyddad temporär katalog för klartextfiler och minne för
+  den komprimerade databasen och den krypterade kopian.
+- `CATALOG_ARCHIVE_KEY` är en separat hemlighet med 32 slumpbyte i standard-base64.
+  Förvara även återställningsnyckeln åtskild från arkivet. Behåll nyckeln till
+  varje kopia som ska kunna läsas tillbaka.
+
+**Varje natt** kör driftens schemaläggare `python -m deploy.catalog_backup natt`.
+Jobbet läser en ögonblicksbild av Catalogs schema `public`, krypterar den med
+AES-256-GCM och läser tillbaka filen i en tom provdatabas. Det jämför tabeller,
+radantal, kontrollsummor, sekvenser och migreringshistorik. Bilderna i hinken
+och plattformens egna scheman behöver egna säkerhetskopior.
+
+**Inför en uppgradering** stoppar driftansvarig skrivande klienter och kör
+`python -m deploy.catalog_backup migrera`. Jobbet låser migreringen och hindrar
+skrivningar under kopieringen. Det kräver en ny verifierad kopia från samma körning
+och sparar den före första ändringen. Hela serien av SQL-filer går i en transaktion.
+Vid fel finns den verifierade kopian kvar och uppgraderingen rullas tillbaka.
+Rätta felet och kör om jobbet. Starta den nya tjänsten efter lyckat jobb och
+kontrollera `/healthz` och `/api/version`.
+
+**Larm och uppföljning.** Larma driftansvarig på felkod och på uteblivet besked
+om verifierad nattkopia under det senaste dygnet. Kontrollera filen i den beständiga
+katalogen. Ett avbrutet jobb kan lämna en temporär katalog eller provdatabas som
+driftansvarig behöver granska. Behåll tidigare kopior tills en bevarandetid är
+beslutad. Ett plattformsbesked om att en kopia finns räcker inte för CAT-39.
+
+Kör `uv run pytest catalog/tests/test_backup.py` med `CATALOG_TEST_DATABASE_URL`
+till en fristående provserver. Provet omfattar både nattjobb och uppgradering.
+Driftprocess, schema, larm, lagring och återläsning hos Centrera återstår att
+verifiera före flytten i #340. Testmiljöns befintliga nattjobb är separat.
 
 ## Inte verifierat hos Centrera
 
