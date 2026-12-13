@@ -131,8 +131,8 @@ class DriverBook:
     on_line: set[str] = field(default_factory=set)
     # Ended with Framme at its last call.
     done: set[str] = field(default_factory=set)
-    # Framme said at these calls, per service.
-    framme: dict[str, set[str]] = field(default_factory=dict)
+    # Framme counted on this run, per driver and service. Other messages stay in Logg.
+    framme: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     checkins: dict[str, Checkin] = field(default_factory=dict)
     messages: list[Message] = field(default_factory=list)
     # Latest effective change per visit and field, rebuilt from events (LOK-24, LOK-41).
@@ -263,7 +263,11 @@ class DriverBook:
             case events.EventKind.DRIVER_ARRIVED:
                 arrived = events.DriverArrived.model_validate(event.data)
                 assert event.call is not None
-                self.framme.setdefault(key_of(arrived.service), set()).add(event.call)
+                if arrived.counted:
+                    reports = self.framme.setdefault(
+                        (arrived.driver, key_of(arrived.service)), set()
+                    )
+                    reports.add(event.call)
             case events.EventKind.PAPER_CREATED:
                 created = events.PaperCreated.model_validate(event.data)
                 self.papers[created.paper] = Paper(

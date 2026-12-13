@@ -15659,6 +15659,8 @@ export interface components {
             number: string;
             /** Rows */
             rows?: components["schemas"]["trainmeet.driver-1.korplan.KorplanRow"][];
+            /** @default null */
+            arrivals: components["schemas"]["trainmeet.driver-1.korplan.ArrivalReports"] | null;
             clock: components["schemas"]["trainmeet.driver-1.korplan.Clock"];
             settings: components["schemas"]["trainmeet.driver-1.korplan.DriverSettings"];
             /**
@@ -15681,6 +15683,18 @@ export interface components {
              * @default null
              */
             paper: components["schemas"]["trainmeet.driver-1.korplan.PaperStatus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ArrivalReports
+         * @description Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades.
+         */
+        "trainmeet.driver-1.korplan.ArrivalReports": {
+            /** Context */
+            context: string;
+            /** Counted */
+            counted: string[];
         } & {
             [key: string]: unknown;
         };
@@ -16044,11 +16058,17 @@ export interface components {
         /**
          * Framme
          * @description Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten
-         *     klar. Det räknas som ankomst bara när trafikspelet valt det och platsen är obemannad.
+         *     klar. Beskedet kan räknas som ankomst enligt LOK-39 och FR52.
          */
         "trainmeet.driver-1.framme": {
             /** Call */
             call: string;
+            /**
+             * Context
+             * @description Från körplanens arrivals. Äldre telefoner skickar enbart tågbesöket.
+             * @default null
+             */
+            context: string | null;
         } & {
             [key: string]: unknown;
         };
