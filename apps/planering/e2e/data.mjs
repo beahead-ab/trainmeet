@@ -315,6 +315,40 @@ try {
     };
     await fits();
     assert.match(await page.locator(".lista-kort > p").innerText(), /fortsätter med en varning i Nu/);
+    const exportFrom = page.locator("#export-from");
+    const paper = page.getByRole("link", { name: "Körpapper som PDF" });
+    const downloads = [];
+    page.on("download", item => downloads.push(item.suggestedFilename()));
+    let resume;
+    const held = new Promise(resolve => { resume = resolve; });
+    await page.route("**/export/koruppdrag-pdf*", async route => {
+      const url = new URL(route.request().url());
+      const v = url.searchParams.get("version");
+      if (!v) return route.fulfill({ status:409, json:{ detail:"Det finns inga köruppdrag i den här planen." } });
+      if (v === "1") await held;
+      return route.fulfill({
+        contentType:"application/zip", body:"PK",
+        headers:{"content-disposition": 'attachment; filename="grimslov-v' + v + '-koruppdrag.zip"'},
+      });
+    });
+    await paper.click();
+    await page.locator("#exports [role=alert]").filter({hasText:"inga köruppdrag"}).waitFor();
+    await fits();
+    await exportFrom.selectOption("1");
+    assert.equal(await page.locator("#exports [role=alert]").count(), 0);
+    const waiting = page.waitForRequest(/koruppdrag-pdf\?version=1$/);
+    await paper.click();
+    await waiting;
+    await page.getByRole("link", { name:/Skapar körpapper/, disabled:true }).waitFor();
+    await exportFrom.selectOption("2");
+    resume();
+    const ready = page.waitForEvent("download");
+    await paper.click();
+    await ready;
+    assert.deepEqual(downloads, ["grimslov-v2-koruppdrag.zip"]);
+    assert.match(await page.locator('#exports a[href*="/koruppdrag?"]').getAttribute("href"), /version=2$/);
+    await exportFrom.selectOption("");
+    await page.evaluate(() => window.scrollTo(0,0));
     if (process.env.PROV_BILDER) {
       await page.screenshot({path:join(process.env.PROV_BILDER,"versioner-"+width+".png")});
       await page.locator("#proposals").evaluate(el => el.scrollIntoView({block:"center"}));

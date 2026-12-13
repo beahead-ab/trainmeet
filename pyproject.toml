@@ -10,6 +10,8 @@ dependencies = [
     "paho-mqtt>=2.1,<3",
     "pdfminer-six>=20250506",
     "pydantic>=2.9",
+    # One printable, searchable PDF per duty from the planning package (F25).
+    "reportlab>=4.4.9,<5",
     "segno>=1.6.6",
     "uvicorn[standard]>=0.32",
 ]
@@ -132,6 +134,11 @@ allowed-confusables = ["×", "–"]
 python_version = "3.12"
 strict = true
 files = ["cad", "catalog", "contracts", "core", "drift", "hub", "id", "integrationer", "planering", "synk", "tkl", "deploy", "tests"]
+
+[[tool.mypy.overrides]]
+# The PDF writer ships without a py.typed marker.
+module = ["reportlab", "reportlab.*"]
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # These have type hints but no py.typed marker.
