@@ -257,12 +257,20 @@ class HandOut(Contract):
 
     driver: Id
     service: ServiceRef
+    expected_service: ServiceRef | None = Field(
+        default=None,
+        description="Om angiven måste tjänsten vara ledig och förarens uppdrag oförändrat. "
+        "Null betyder att föraren var ledig. Utelämna vid uttrycklig omfördelning.",
+    )
+    expected_paper_status: PaperStatus | None = None
 
 
 class TakeBack(Contract):
     """Trafikledningen eller lokledaren tar tillbaka förarens tjänst."""
 
     driver: Id
+    expected_service: ServiceRef | None = None
+    expected_paper_status: PaperStatus | None = None
 
 
 # --- Check-in, Framme and the messages -------------------------------------------------------

@@ -703,7 +703,11 @@ def openapi() -> str:
         if path.endswith("/log"):
             params.extend(
                 {"name": name, "in": "query", "schema": {"type": "string"}}
-                for name in ("place", "train")
+                for name in (
+                    ("place", "train", "number")
+                    if path == "/api/drift/1/log"
+                    else ("place", "train")
+                )
             )
         if params:
             entry["parameters"] = params

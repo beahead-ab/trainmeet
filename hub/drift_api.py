@@ -20,7 +20,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from contracts import drift, hub, screen
-from contracts.common import Id
+from contracts.common import Id, Text
 from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
 from drift.engine import Refused, now_utc
@@ -614,12 +614,16 @@ def router(
         response: Response,
         place: Id | None = None,
         train: Id | None = None,
+        number: Text | None = None,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
         run_id = dispatching(session, authorization)
-        rows = [event.model_dump(mode="json") for event in running.store.log(run_id, place, train)]
+        rows = [
+            event.model_dump(mode="json")
+            for event in running.store.log(run_id, place, train, number=number)
+        ]
         confirm_log_run(response, run_id, session, authorization)
         return rows
 
