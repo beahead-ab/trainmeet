@@ -1,7 +1,7 @@
 import { Header } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchFrame, follow, logIn, readSession, sendKeys, writeSession, type BoxSession, type Frame, type Key } from "./api";
-import { columnsOf, extras, KEYS, keyFor, labels, press, shownLines, type SendKey } from "./box";
+import { columnsOf, extras, guardNewView, KEYS, keyFor, labels, press, shownLines, type SendKey } from "./box";
 
 // TMBox web (BOXWEB-01–BOXWEB-14): one box per tab. Drift draws the picture (16×2 or 20×4);
 // this page shows it, keeps the typed train number until #, and sends the keys.
@@ -247,7 +247,7 @@ export function App() {
         entryRef.current = null;
         setEntry(null);
       }
-      if (next.view_token !== before?.view_token) shownAt.current = performance.now();
+      if (guardNewView(before, next)) shownAt.current = performance.now();
       const last = attention.current;
       const now = next.attention;
       if (last && now && now.epoch === last.epoch && now.seq > last.seq && now.kind) beep(now.kind);
