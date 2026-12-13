@@ -514,7 +514,8 @@ export function AnyRailPage({ id, navigate }: { id?: string; navigate?: Navigate
     setFound(next);
     setChosen(new Set((next.modules ?? []).map((m) => m.key)));
     setCreated(next.created ?? null);
-    setConfirmed((before) => new Set([...before].filter((k) => (next.switches ?? []).some((s) => s.confirm === k))));
+    // A new reading can assign a familiar local switch id to a different turnout.
+    setConfirmed(new Set());
   }, []);
 
   useEffect(() => {

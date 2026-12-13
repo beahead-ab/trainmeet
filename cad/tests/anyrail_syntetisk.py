@@ -401,6 +401,16 @@ def station_xml() -> bytes:
     return station().xml()
 
 
+def two_assumed_xml() -> bytes:
+    """Two separate modules whose assumed switches get the same drawing-local id."""
+    d = Drawing(3800, 1200)
+    for x in (100, 1600):
+        d.module(x, 0, 1500, 700)
+        d.line((x, 197), (x + 1500, 197))
+        d.bezier([(x + 400, 197), (x + 600, 197), (x + 700, 300), (x + 900, 300)])
+    return d.xml()
+
+
 def station_any() -> bytes:
     """The same station as AnyRail's own file."""
     return station().any_file()
@@ -412,3 +422,5 @@ if __name__ == "__main__":
 
     # The browser test's file: python -m cad.tests.anyrail_syntetisk <file.xml>
     Path(sys.argv[1]).write_bytes(station_xml())
+    if len(sys.argv) > 2:
+        Path(sys.argv[2]).write_bytes(two_assumed_xml())

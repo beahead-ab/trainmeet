@@ -3120,8 +3120,8 @@ class AnyRailModule(Contract):
 
 class AnyRailSwitch(Contract):
     """A row of the switch list (ANYRAIL-05): numbered from the west, with AnyRail's id kept as
-    its origin; an assumed one has none, and confirm is the module's Att kolla key that confirms
-    it (AR3)."""
+    its origin. For an assumed switch, confirm is an opaque key specific to this import,
+    revision, module and switch (AR3)."""
 
     number: int = Field(ge=1)
     anyrail: Text | None = Field(default=None, max_length=40, description="AnyRail's part id.")
@@ -3225,7 +3225,7 @@ class AnyRailChoice(Contract):
 
 class AnyRailCreate(Contract):
     """Skapa modulerna: the approved proposals of revision base, the assumed switches confirmed
-    (their Att kolla keys), and the assembly's name."""
+    (confirm values from this reading), and the assembly's name."""
 
     base: int = Field(ge=1)
     modules: list[AnyRailChoice] = Field(min_length=1, max_length=MAX_ASSEMBLY_MODULES)
