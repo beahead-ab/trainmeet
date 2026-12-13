@@ -4,10 +4,12 @@ import type { CallHere, Outside, Snapshot } from "./api";
 import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
+import { Linjer } from "./Linjer";
 import { readSounds, saveSounds, soundKey } from "./ljud";
 import { blocks, clockAt, driverSaid, revisionOf, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
-import { Stallverket } from "./Stallverket";
+import { Klarering, Stallverket } from "./Stallverket";
+import { text } from "./texter";
 import { FROM_MODEL, problems, Studio, withTrack } from "./Studio";
 
 // Åsen in Provbanan, as the hub's snapshot has it: Norrby to the west, Mellanå to the east.
@@ -341,5 +343,39 @@ describe("TrainMeet ID och molnet (TKL18, SYNK-30, H71)", () => {
   it("says when this TKL has no login with ID", () => {
     const html = renderToStaticMarkup(<Molnet initial={{ available: false, person: null, cloud: null, saved: null, local: null, bound: false, changed: false }} />);
     expect(html).toContain("Den här TKL har ingen inloggning med TrainMeet ID.");
+  });
+});
+
+describe("the line summary on a station panel", () => {
+  const lines = (snapshot: Snapshot) => renderToStaticMarkup(
+    <Linjer snapshot={snapshot} outside={null} say={(key, args) => text("sv", key, args)} />,
+  );
+  it("uses each section's traffic without treating a request as a moving train", () => {
+    const html = lines(base);
+    expect(html).toContain("Begäran för tåg 7");
+    expect(html).toContain("Tåg 102 på väg hit · Spår 2");
+    expect(html).not.toContain("Linjen fri");
+    expect(html).not.toContain("<button");
+  });
+  it("keeps a clearance separate from a departure and identifies the exit", () => {
+    const snapshot = { ...base, clearances: base.clearances.map(c => ({ ...c, status: "approved" as const })) };
+    const html = renderToStaticMarkup(<Linjer snapshot={snapshot} outside={outside} say={(key, args) => text("sv", key, args)} />);
+    expect(html).toContain("Mot Norrby");
+    expect(html).toContain("Klart för tåg 7");
+    expect(html).not.toContain("Tåg 7 på väg hit");
+  });
+  it("keeps the detection warning in the clearance view even when manual actions are allowed", () => {
+    const snapshot = { ...base, clearances: [], on_the_way: [], sections: [{ ...base.sections[1]!, occupied: false, detected: true }] };
+    const html = renderToStaticMarkup(<Klarering snapshot={snapshot} outside={outside} busy={false} onSend={() => undefined} />);
+    expect(html).toContain("Linjen belagd enligt detekteringen");
+    expect(html).not.toContain("Linjen fri");
+    expect(html).toContain("Begär klart för 101");
+  });
+  it("does not declare a detected line free or invent a train", () => {
+    const html = lines({ ...base, on_the_way: [], clearances: [],
+      sections: base.sections.map((s, i) => ({ ...s, occupied: false, detected: i === 1 })) });
+    expect(html.match(/Linjen fri/g)).toHaveLength(1);
+    expect(html).toContain("Linjen belagd");
+    expect(html).not.toContain("102");
   });
 });

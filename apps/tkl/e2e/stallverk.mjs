@@ -398,8 +398,11 @@ try {
   await mellana.send("clearance.request", { call: "t102-mla", section: "s-asn-mla", clearance_id: "prov-102" });
   const request = page.locator(".kort.begaran", { hasText: "102" });
   await request.waitFor();
+  const line = page.locator(".stv-linjer li", { hasText: "Mellanå" });
+  await line.getByText("Begäran för tåg 102").waitFor();
   await request.getByRole("button", { name: "Ge klart" }).click();
   await request.waitFor({ state: "detached" });
+  await line.getByText("Klart för tåg 102").waitFor();
   await mellana.send("train.departed", { call: "t102-mla" });
 
   // Tåg på väg hit: 102 syns från Hubben. Provbanan har Åsens utfarter kopplade i förväg som v och
@@ -407,6 +410,8 @@ try {
   // i stället ut med sitt nummer på linjen vid Öst 2, rött på linjens ruta (STV-54).
   const coming = page.locator(".kort.kommer", { hasText: "102" });
   await coming.waitFor({ timeout: 20_000 });
+  await line.getByText("Tåg 102 på väg hit").waitFor();
+  check(!(await line.getByText("Linjen fri").count()), "Tåg 102 är på väg men linjen visas fri.");
   await coming.getByRole("button", { name: "Sätt ut vid infarten" }).click();
   await page.locator(".stv-handelser li.nej", { hasText: "finns inte i stationsmodellen" }).waitFor();
   await page.getByLabel("Tågnummer", { exact: true }).fill("102");
@@ -459,6 +464,24 @@ try {
   for (const [name, skin] of skins) {
     await page.getByRole("group", { name: "Skal" }).getByRole("button", { name, exact: true }).click();
     await page.locator(`svg.stv-panel.skal-${skin}`).waitFor();
+    if (skin === "95") {
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const titles = page.locator(".kolumner > .kolumn > h2");
+      check(await titles.count() === 3 && await titles.evaluateAll(nodes => nodes.every(h => h.getBoundingClientRect().bottom + 30 <= innerHeight)), "Nederraden syns inte samtidigt med panelen.");
+      await screenshot(page, "95-liten-skarm");
+      await page.setViewportSize({ width: 320, height: 844 });
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Ställverket blir bredare än skärmen utanför spårplanen.");
+      await screenshot(page, "95-smal");
+      await page.setViewportSize(size);
+      const help = page.locator(".stv-nyckel summary");
+      await help.press("Enter");
+      await page.locator(".stv-forklaring").first().waitFor();
+      await help.press("Enter");
+      check(!(await page.locator(".stv-forklaring").first().isVisible()), "Hjälpen ligger kvar.");
+      check(!(await second.locator(".stv-linjer").count()), "Skärm 2 visar linjer utan panel.");
+    }
     await screenshot(page, `skal-${skin}`);
   }
   check((await revision()) === before, "Ett skalbyte ändrade ställverket.");
