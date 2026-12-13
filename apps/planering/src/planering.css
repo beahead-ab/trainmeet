@@ -475,7 +475,8 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 .notis { background: #fbf5e6; border: 1px solid #ecdcae; border-radius: 12px; padding: 12px 16px;
   margin: 0 0 18px; color: #3d3d3a; }
 .notis b { color: var(--gul); }
-.bana-yta { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px;
+main.planering:has(.bana-yta) { max-width: 1920px; }
+.bana-yta { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 26vw, 504px); gap: 18px;
   align-items: start; }
 .karta-kort { padding: 0; overflow: hidden; }
 .kort-rubrik { display: flex; gap: 10px; align-items: baseline; padding: 16px 20px;
@@ -485,7 +486,18 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
   background-image: linear-gradient(var(--tm-panel-2) 1px, transparent 1px),
     linear-gradient(90deg, var(--tm-panel-2) 1px, transparent 1px);
   background-size: 24px 24px; }
-.karta { display: block; max-width: none; }
+.karta { display: block; max-width: none; margin-inline: auto; }
+@media (min-width: 1101px) {
+  .karta-yta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    margin: 18px 20px;
+    min-height: clamp(284px, 25vw, 480px);
+    border-radius: 10px;
+  }
+  .bana-yta .vald dl .par { border-bottom: 1px solid var(--tm-line); padding-bottom: 10px; }
+}
 .forklaring { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .forklaring .bla { color: var(--tm-blue); }
 .lank path { fill: none; }
@@ -496,6 +508,8 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 .lank.osaker .enkel, .lank.osaker .yttre { stroke: var(--gul); stroke-dasharray: 7 5; }
 .lank.vald .enkel, .lank.vald .yttre { stroke: var(--tm-blue); }
 .lank .traff { stroke: transparent; stroke-width: 18; cursor: pointer; }
+.lank:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 6px; }
+.lank:focus-visible .traff { stroke: var(--tm-focus); stroke-opacity: 0.18; }
 .lank.utan .traff { cursor: default; }
 .lank:not(.utan):hover .enkel, .lank:not(.utan):hover .yttre { stroke: #374151; }
 .lank.vald:hover .enkel, .lank.vald:hover .yttre { stroke: var(--tm-blue); }
@@ -506,11 +520,13 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 .plats.shadow_yard .ruta { stroke-dasharray: 5 4; stroke: #3d3d3a; }
 .plats.remote .ruta, .plats.unmanned .ruta { stroke: #3d3d3a; }
 .plats .ring { fill: var(--tm-panel); stroke: #3d3d3a; stroke-width: 2.5; }
+.plats.osaker :is(.ring, .ruta) { stroke: var(--gul); }
 .plats.vald .ruta, .plats.vald .ring { stroke: var(--tm-blue); stroke-width: 3; }
 .plats text { text-anchor: middle; }
 .plats .kod { font: 600 14px "TrainMeet Mono", monospace; fill: var(--tm-text); }
 .plats .namn { font: 600 13px Inter, sans-serif; fill: var(--tm-text); }
 .plats .namn.under { font-weight: 500; fill: #3d3d3a; }
+.plats.osaker .namn { fill: var(--gul); }
 .plats .not { font: 12px Inter, sans-serif; fill: var(--tm-mute); }
 /* A part of a station that is its own driftplats (PLAN-34): dotted to its station. */
 .delar .del { stroke: #6b7280; stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }

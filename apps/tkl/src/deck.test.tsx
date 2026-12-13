@@ -210,6 +210,15 @@ describe("what a key shows", () => {
     expect(markup).toContain("inset 0 0 0 3.5555555555555554px #60a5fa");
   });
 
+  it("keeps the name the same size when a train appears on a place (bild 09)", () => {
+    const place = face({ type: "place", text: "V1", bar: "#8a939c" });
+    for (const shown of [place, { ...place, under: "4501 väntas" }, { ...place, chip: "4501" }]) {
+      const key = renderToStaticMarkup(<DeckKey face={shown} size={96} now={0} plan={null} />);
+      expect(key).toContain('font-size:23px">V1');
+      expect(key).toContain("sd-bar");
+    }
+  });
+
   it("lights Platser's goals: Lägg hit with the dashed bar, the planned one with a star (SD20, SD67)", () => {
     const view = deckView("xl", (n) => {
       const keys = Array.from({ length: n }, () => face({}));

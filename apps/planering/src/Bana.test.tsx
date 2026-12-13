@@ -90,6 +90,9 @@ describe("Bana (S6, H47)", () => {
     expect(looking).toContain('class="lank double"');
     expect(looking).toContain('class="lank single osaker"');
     expect(looking).toContain('class="lank utan"');
+    expect(looking.match(/aria-label="Sträcka 11 Alby – Cby"/g)).toHaveLength(1);
+    expect(looking).toContain('aria-label="Sträcka Cby – Dal · osäker uppgift"');
+    expect(looking).not.toContain('class="lank utan" role="button"');
     expect(looking).toContain(">11</text>");
     expect(looking).toContain('aria-label="Alby"');
     expect(looking).toContain("1 uppgift är osäker.");
