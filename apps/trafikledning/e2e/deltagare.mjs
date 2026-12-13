@@ -23,6 +23,7 @@ try {
       if (shots) await page.screenshot({ path: join(shots, name + "-" + width + ".png"), fullPage: true });
     };
     let participant = inside, current = "grimslov";
+    let revision;
     let block, delay, missing = false, firstPlace = "Slättby";
     const writes = [];
     await page.route("**/api/**", async route => {
@@ -42,7 +43,8 @@ try {
         const places = plan.places.filter(p => meet !== "grimslov" || p.id !== "sjv").map((p, i) => ({ ...p, name: names[i] ?? p.name }));
         const sections = plan.sections.filter(s => meet !== "grimslov" || s.place_b !== "sjv");
         const trains = meet === "grimslov" ? [] : plan.trains;
-        return route.fulfill({ json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
+        const headers = revision ? { "X-TrainMeet-Revision": revision } : {};
+        return route.fulfill({ headers, json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
       }
       if (path.endsWith(".svg")) return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><text x="30" y="90">PROV</text></svg>' });
       errors.push(path);
@@ -59,6 +61,38 @@ try {
     await connect.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await shot("deltagare");
+    const shortcut = page.locator("#snabb-anslut");
+    const events = page.locator("#visa-handelser");
+    const extra = page.locator("#fler-handelser");
+    const rows = page.locator(".handelser li:visible");
+    await page.evaluate(() => window.events(8, "sv"));
+    await page.locator(".handelser").getByText("123", { exact: true }).waitFor({ state: "attached" });
+    if (width <= 390) {
+      assert.ok(await shortcut.isVisible() && await events.isVisible(), "Genvägar saknas i telefonen");
+      for (const action of [shortcut, events, share]) {
+        assert.ok(await action.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+      }
+      await shortcut.press("Enter");
+      await sheet.waitFor();
+      await page.keyboard.press("Escape");
+      assert.ok(await shortcut.evaluate(el => el === document.activeElement));
+      await events.click();
+      assert.ok(await page.locator("#deltagare-handelser").evaluate(el =>
+        el === document.activeElement && el.getBoundingClientRect().top > 0 && el.getBoundingClientRect().bottom < innerHeight));
+      assert.equal(await rows.count(), 2);
+      await extra.click();
+      assert.equal(await rows.count(), 8);
+      await extra.press("Enter");
+      assert.equal(await rows.count(), 2);
+      await page.evaluate(() => window.events(8, "en"));
+      await page.getByText("Show all 8", { exact: true }).waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    } else {
+      assert.equal(await rows.count(), 8);
+      assert.ok(!await extra.isVisible() && !await shortcut.isVisible());
+    }
+    await page.evaluate(() => window.visa());
+    await extra.waitFor({ state: "detached" });
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
     const pan = page.locator(".bana-svep");
@@ -147,6 +181,7 @@ try {
     await publicOnly.waitFor();
     assert.equal(await sheet.count(), 0, "Anslut ligger kvar över den publika vyn.");
     assert.equal(await share.count(), 0);
+    assert.equal(await shortcut.count(), 0);
     assert.match(await text(), /Östby/);
     // Both permission loss and timeout must close the open sheet, without
     // reopening it after the next successful poll on the meet network.
@@ -221,6 +256,17 @@ try {
     firstPlace = "Särö";
     await page.clock.fastForward(11000);
     await page.locator(".handelser").getByText(/Särö/).waitFor();
+    // Same meet, but the Hub has already moved on when it reads the package.
+    revision = "revision-5";
+    firstPlace = "Förtidig";
+    await page.evaluate(() => window.visa("var", false, "sv", 4));
+    await page.locator(".handelser, [role=status]").filter({ hasText: /gick inte att hämta banan|Förtidig/ }).first().waitFor();
+    assert.doesNotMatch(await text(), /Särö|Förtidig/);
+    assert.equal(await pan.count(), 0);
+    await page.getByText(/gick inte att hämta banan/).waitFor();
+    firstPlace = "Alvik";
+    await page.evaluate(() => window.visa("var", false, "sv", 5));
+    await page.locator(".handelser").getByText(/Alvik/).waitFor();
     await page.evaluate(() => window.visa(null, false));
     await page.locator("#deltagare-ingen").waitFor();
     assert.equal(await page.locator(".deltagare-bana, .handelser").count(), 0);

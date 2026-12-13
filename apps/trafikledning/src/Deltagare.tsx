@@ -1,7 +1,7 @@
 import { clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BanaSvep } from "./BanaSvep";
-import { api } from "./api";
+import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
@@ -36,6 +36,9 @@ export const TEXT = {
     swipe: "svep i sidled",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
+    jump: "Händelser",
+    showAll: (total: number) => `Visa alla ${total}`,
+    showTwo: "Visa bara de två närmaste",
     wholeLine: "hela banan",
     nothing: "Inget händer de närmaste tre timmarna.",
     connect: "Anslut din TMBox",
@@ -87,6 +90,9 @@ export const TEXT = {
     swipe: "swipe sideways",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
+    jump: "Events",
+    showAll: (total: number) => `Show all ${total}`,
+    showTwo: "Show only the next two",
     wholeLine: "the whole line",
     nothing: "Nothing happens in the next three hours.",
     connect: "Connect your TMBox",
@@ -148,10 +154,6 @@ export type DeltagareProps = {
   onLogInAgain?: () => void;
 };
 
-/** The key that says when the package Drift goes by has changed: the version and the
- * driftändringar on top of it. */
-const packageKey = (now: Now) => JSON.stringify([now.meet_id, now.version, now.switch_revision, (now.changes ?? []).map((change) => [change.change_id, change.status])]);
-
 /** Only the newest access read may change the page. A response started before login must not
  * put the participant back in the anonymous state (#488). */
 export class ParticipantReads {
@@ -182,13 +184,11 @@ export function DeltagarePage(props: DeltagareProps) {
 function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
-  const [loaded, setLoaded] = useState<{ key: string; pkg: Package } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   // Back from ID with a login that did not go through: the login is open, with the reason.
   const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
-  const key = now ? packageKey(now) : null;
-  const pkg = initial ? initial.pkg : loaded && loaded.key === key ? loaded.pkg : null;
+  const { pkg: current, failed } = usePackage(initial ? null : now);
+  const pkg = initial ? initial.pkg : current;
 
   useEffect(() => {
     if (initial) return;
@@ -221,34 +221,6 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
   }, [initial]);
 
   useEffect(() => {
-    if (initial || !key) return;
-    let active = true;
-    let timer: number;
-    setLoaded(null);
-    setFailed(null);
-    const read = async () => {
-      try {
-        const found = await api.package();
-        if (!active) return;
-        if (found.meet.id === now?.meet_id) {
-          setLoaded({ key, pkg: found });
-          setFailed(null);
-          return;
-        }
-      } catch {
-        if (!active) return;
-      }
-      setFailed(key);
-      timer = window.setTimeout(read, 10000);
-    };
-    void read();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [initial, key, now?.meet_id]);
-
-  useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
@@ -275,17 +247,31 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
             <p className="liten">{t.noMeetHint}</p>
           </>
         )}
-        {full && (
-          <p className="knapprad">
-            <button id="dela-traffen" type="button" className="tm-knapp" onClick={() => setSheet("share")}>
-              {t.share}
-            </button>
+        {(full || now) && (
+          <p className="knapprad deltagare-val">
+            {now && (
+              <button id="visa-handelser" type="button" className="tm-knapp" onClick={() => {
+                const heading = document.getElementById("deltagare-handelser");
+                heading?.focus({ preventScroll: true });
+                heading?.scrollIntoView({ block: "center" });
+              }}>{t.jump}</button>
+            )}
+            {full && (
+              <>
+                <button id="dela-traffen" type="button" className="tm-knapp" onClick={() => setSheet("share")}>
+                  {t.share}
+                </button>
+                <button id="snabb-anslut" className="tm-knapp primar" type="button" aria-label={t.connect} onClick={() => setSheet("connect")}>
+                  TMBox
+                </button>
+              </>
+            )}
           </p>
         )}
       </section>
 
       {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} />}
-      {now && !pkg && key === failed && <p role="status">{t.noMap}</p>}
+      {now && !pkg && failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} />}
 
       <section className="kort deltagare-anslut">
@@ -345,14 +331,15 @@ function Line({ now, pkg, t, language }: { now: Now; pkg: Package; t: Text; lang
 function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text }) {
   const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
   const found = nextHappenings(now, names, 8, t.words);
+  const [expanded, setExpanded] = useState(false);
   const time = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   return (
     <section className="kort deltagare-handelser" aria-labelledby="deltagare-handelser">
-      <h2 id="deltagare-handelser">
+      <h2 id="deltagare-handelser" tabIndex={-1}>
         {t.happenings} <span className="liten">· {t.wholeLine}</span>
       </h2>
       {found.length ? (
-        <ol className="handelser">
+        <ol id="nasta-handelser" className="handelser" data-all={expanded}>
           {found.map((item) => (
             <li key={`${item.leg.leg}:${item.text}`}>
               <span className="tm-mono">{time(item.minute)}</span>
@@ -364,6 +351,12 @@ function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text })
         </ol>
       ) : (
         <p className="liten">{t.nothing}</p>
+      )}
+      {found.length > 2 && (
+        <button id="fler-handelser" className="tm-knapp" type="button" aria-controls="nasta-handelser"
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? t.showTwo : t.showAll(found.length)}
+        </button>
       )}
     </section>
   );

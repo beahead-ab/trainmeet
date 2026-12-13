@@ -38,7 +38,7 @@ hub.now = () => respond("now", {
   clock: { time: "14:30", seconds: 52200, speed: 4, running: false, game_day: 1 },
   switch: waiting ? { version: 2, waits_for: trains() } : null,
 });
-api.package = api.automation = async () => null;
+api.automation = async () => null;
 api.versions = meet => {
   const versions = held.versions === true ? [1, 2, 3] : [1, 2];
   return respond("versions", versions.map(n => ({ meet, number: n })));

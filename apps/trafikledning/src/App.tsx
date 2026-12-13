@@ -1,7 +1,8 @@
 import { DRIFT_TABS, hub, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useState } from "react";
-import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type Package } from "./api";
+import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay } from "./api";
 import type { DriftChange } from "./changes";
+import { usePackage } from "./usePackage";
 import { useMeetSettings } from "./useMeetSettings";
 import { SettingsPage } from "./Installningar";
 import { KlienterPage, type ClientAction } from "./Klienter";
@@ -71,23 +72,7 @@ export function App() {
 
   // The package Drift goes by, for Ny driftändring and Logg's words: read again when a change
   // is made or let go (TRAFIK-02).
-  const [loaded, setLoaded] = useState<{ key: string; pkg: Package } | null>(null);
-  const changeCount = now?.changes?.length ?? 0;
-  const changeState = (now?.changes ?? []).map((change) => change.status).join();
-  // Never draw the previous line while the new version is still in flight (SKARM-21).
-  const packageKey = admin && now && (page === "nu" || page === "logg")
-    ? JSON.stringify([settings.scope, now.switch_revision, changeCount, changeState])
-    : null;
-  const pkg = loaded && loaded.key === packageKey ? loaded.pkg : null;
-  useEffect(() => {
-    if (!packageKey) return setLoaded(null);
-    let active = true;
-    void api.package().then(
-      (value) => { if (active) setLoaded({ key: packageKey, pkg: value }); },
-      () => { if (active) setLoaded(null); },
-    );
-    return () => { active = false; };
-  }, [packageKey]);
+  const { pkg } = usePackage(admin && (page === "nu" || page === "logg") ? now : null, settings.scope);
 
   // Egen AI (H58) under Den här hubben: read under the gear, by the administrator only.
   const [ai, setAi] = useState<AiService | null | undefined>(undefined);
