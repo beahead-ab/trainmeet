@@ -22,6 +22,7 @@ import pytest
 
 from contracts import drift as events
 from contracts import station
+from contracts.common import Weekday
 from contracts.meet import DriverLevel, Duty, MeetPackage
 from contracts.reasons import Reason
 from drift import drivers
@@ -415,6 +416,83 @@ def test_a_change_during_the_game_is_marked_for_ten_game_minutes(drift: Drift) -
     assert drivers.korplan(drift, service, at(11), 1).rows[1].departure == "06:15"
     assert marked(at(10 + 149))["t101-asn"], "9 game minutes 56 seconds later"
     assert not marked(at(10 + 151))["t101-asn"], "10 game minutes 4 seconds later"
+
+
+def test_restoring_a_track_is_a_new_change_only_for_that_call(drift: Drift) -> None:
+    drift.control_clock(events.ClockControl(action=events.ClockAction.START), at(0))
+    drivers.claim(drift, D1, "anna", at(1))
+
+    def marked(second: float) -> set[str]:
+        service = drivers.find(drift, D1)
+        assert service is not None
+        plan = drivers.korplan(drift, service, at(second), len(drift.history))
+        return {r.call for r in plan.rows if r.changed}
+
+    def new_track(call: str, second: int) -> None:
+        command = events.MakeChange(change=events.ChangeTrack(call=call, track="2"))
+        drift.make_change(command, at(second), call)
+
+    new_track("t101-asn", 5)
+    assert marked(5) == {"t101-asn"}
+    new_track("t101-mla", 100)
+    assert marked(154) == {"t101-asn", "t101-mla"}
+    assert marked(156) == {"t101-mla"}
+    drift.drop_change("t101-asn", at(170))
+    assert marked(171) == {"t101-asn", "t101-mla"}
+    assert marked(250) == {"t101-asn"}
+    assert marked(320) == set()
+
+
+def test_each_new_time_and_track_has_its_own_previous_value_and_deadline(drift: Drift) -> None:
+    drift.control_clock(events.ClockControl(action=events.ClockAction.START), at(0))
+    drivers.claim(drift, D1, "anna", at(1))
+    call = "t101-asn"
+
+    def changes(engine: Drift, second: int) -> dict[str, tuple[int, str | None]]:
+        service = drivers.find(engine, D1)
+        assert service is not None
+        plan = drivers.korplan(engine, service, at(second), len(engine.history))
+        row = next(r for r in plan.rows if r.call == call)
+        assert row.changed == bool(row.changes)
+        return {c.field: (c.seconds, c.previous) for c in row.changes}
+
+    times = events.ChangeTimes(train="t101", calls=[events.CallTime(call=call, departure="06:12")])
+    drift.make_change(events.MakeChange(change=times), at(10), "later")
+    send(drift, "asn", Action.TRAIN_TRACK_CHANGE, at(20), call=call, track="2")
+    assert changes(drift, 21) == {"departure": (21640, "06:10"), "track": (21680, "1")}
+    send(drift, "asn", Action.TRAIN_TRACK_CHANGE, at(130), call=call, track="3")
+    send(drift, "asn", Action.TRAIN_TRACK_CHANGE, at(140), call=call, track="3")
+    assert changes(drift, 160) == {"track": (22120, "2")}
+    # A planned track is hidden by the station's assignment.
+    drift.make_change(
+        events.MakeChange(change=events.ChangeTrack(call=call, track="2")), at(165), "plan"
+    )
+    drift.drop_change("later", at(170))
+    expected = {"departure": (22280, "06:12"), "track": (22120, "2")}
+    assert changes(drift, 171) == expected
+    replay = Drift(provbanan(), list(drift.history), now=at(173))
+    assert changes(replay, 173) == expected
+    assert changes(replay, 280) == {"departure": (22280, "06:12")}
+    assert changes(replay, 320) == {}
+
+
+def test_stopped_clock_holds_the_change_but_a_new_day_does_not() -> None:
+    package = provbanan()
+    both = [
+        train.model_copy(update={"days": [Weekday.MON, Weekday.TUE]}) for train in package.trains
+    ]
+    drift = started(package.model_copy(update={"trains": both}))
+    change = events.MakeChange(change=events.ChangeTrack(call="t101-asn", track="2"))
+    drift.make_change(change, at(1), "track")
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(900), len(drift.history))
+    assert plan.rows[1].changed
+    drift.new_day(events.NewDay(time="06:00"), at(901))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(902), len(drift.history))
+    assert not plan.rows[1].changed and not plan.rows[1].changes
 
 
 def test_the_clock_is_always_drifts(drift: Drift) -> None:
