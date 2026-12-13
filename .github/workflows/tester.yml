@@ -229,13 +229,14 @@ jobs:
           path: ${{ runner.temp }}/paminnelser
           if-no-files-found: ignore
 
-      - name: Anslut, Förare, Inställningar och Logg vid träffbyte
+      - name: Anslut, Deltagarna, Förare, Inställningar och Logg vid träffbyte
         timeout-minutes: 3
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/forare
         run: |
           node apps/trafikledning/e2e/anslut.mjs
+          node apps/trafikledning/e2e/deltagare.mjs
           node apps/trafikledning/e2e/forare.mjs
           node apps/trafikledning/e2e/installningar.mjs
           node apps/trafikledning/e2e/versionsbyte.mjs

@@ -201,7 +201,7 @@ export function App() {
             now={now}
             elapsedMs={hubState.elapsedMs}
             message={hubState.message}
-            accessKey={info?.logged_in ?? false}
+            accessKey={JSON.stringify([info?.logged_in, info?.person, info?.meet_role])}
             onLogIn={(pin) => void act(() => hub.logIn(pin)).then((done) => (done ? readInfo() : undefined))}
             onLogInWithCode={(code) => void act(() => hub.logInWithCode(code)).then((done) => (done ? readInfo() : undefined))}
             idLogin={info?.id_login ?? false}

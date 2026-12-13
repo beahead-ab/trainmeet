@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const plan = JSON.parse(readFileSync("contracts/examples/provbanan.meet.json", "utf8"));
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+const inside = { full: true, logged_in: true, wifi: { name: "Provnät", open: false, password: "provkod-fiktiv" }, link: null };
+const outside = { full: false, logged_in: false, wifi: null, link: null };
+const shots = process.env.PROV_BILDER;
+if (shots) mkdirSync(shots, { recursive: true });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [390, 320, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const shot = async (name) => {
+      if (shots) await page.screenshot({ path: join(shots, name + "-" + width + ".png"), fullPage: true });
+    };
+    let participant = inside, current = "grimslov";
+    let block, delay, missing = false, firstPlace = "Slättby";
+    const writes = [];
+    await page.route("**/api/**", async route => {
+      const req = route.request();
+      if (req.method() !== "GET") writes.push(req.method());
+      const path = new URL(req.url()).pathname;
+      if (path === "/api/deltagare") {
+        const answer = participant;
+        if (block) await block.promise;
+        return answer ? route.fulfill({ json: answer }) : route.fulfill({ status: 503, json: { detail: "Offline" } });
+      }
+      if (path === "/api/drift/1/package") {
+        const meet = current;
+        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Mellby"] : [firstPlace, "Nystad", "Furö"];
+        if (missing) return route.fulfill({ status: 503, json: { detail: "Offline" } });
+        if (delay) await delay.promise;
+        return route.fulfill({ json: { ...plan, meet: { ...plan.meet, id: meet }, places: plan.places.map((p, i) => ({ ...p, name: names[i] ?? p.name })) } });
+      }
+      if (path.endsWith(".svg")) return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><text x="30" y="90">PROV</text></svg>' });
+      errors.push(path);
+      return route.abort();
+    });
+    const text = () => page.locator("body").innerText();
+    const sheet = page.locator("dialog[open]");
+    const connect = page.locator("#anslut-box");
+    const share = page.locator("#dela-traffen");
+    const publicOnly = page.locator("#bara-trafiken");
+    await page.clock.install();
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/deltagare.html");
+    await page.locator(".deltagare-bana").waitFor();
+    await connect.waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await shot("deltagare");
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    assert.ok(await fits());
+    await share.focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor();
+    assert.equal(await sheet.locator("img").count(), 2);
+    await shot("dela");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    assert.ok(await share.evaluate(b => b === document.activeElement));
+    await connect.press("Enter");
+    await sheet.waitFor();
+    assert.match(await text(), /provkod-fiktiv/);
+    assert.equal(await sheet.locator("ol > li").count(), 3);
+    assert.equal(await sheet.locator("a").getAttribute("href"), "/box");
+    await sheet.getByRole("button", { name: "Stäng" }).click();
+    await sheet.waitFor({ state: "detached" });
+    assert.ok(await connect.evaluate(b => b === document.activeElement));
+    await connect.click();
+    await sheet.waitFor();
+    await shot("anslut");
+    // A changed login must hide the previous network even if the answer is delayed.
+    block = Promise.withResolvers();
+    participant = outside;
+    const started = page.waitForRequest("**/api/deltagare");
+    await page.evaluate(() => window.visa("grimslov", false));
+    await started;
+    await shot("utloggad");
+    assert.ok(!(await text()).includes("provkod-fiktiv"), "Förra nätets uppgifter visas efter utloggning.");
+    block.resolve();
+    block = null;
+    await publicOnly.waitFor();
+    assert.equal(await sheet.count(), 0, "Anslut ligger kvar över den publika vyn.");
+    assert.equal(await share.count(), 0);
+    assert.match(await text(), /Östby/);
+    // Both permission loss and timeout must close the open sheet, without
+    // reopening it after the next successful poll on the meet network.
+    participant = { ...inside, logged_in: false };
+    await page.clock.fastForward(31000);
+    await share.click();
+    await sheet.waitFor();
+    participant = outside;
+    await page.clock.fastForward(31000);
+    await publicOnly.waitFor();
+    assert.equal(await page.locator("dialog, .qr-par img").count(), 0);
+    participant = { ...inside, logged_in: false };
+    await page.clock.fastForward(31000);
+    await connect.click();
+    await sheet.waitFor();
+    participant = null;
+    await page.clock.fastForward(31000);
+    await publicOnly.waitFor();
+    assert.equal(await sheet.count(), 0);
+    participant = inside;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await share.click();
+    await sheet.waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await publicOnly.waitFor();
+    assert.equal(await sheet.count(), 0);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await share.click();
+    await sheet.waitFor();
+
+    // Same station identifiers in another meet, followed by two revisions.
+    current = "var";
+    participant = outside;
+    delay = Promise.withResolvers();
+    const fetching = page.waitForRequest("**/api/drift/1/package");
+    await page.evaluate(() => window.visa("var", false));
+    await fetching;
+    assert.ok(!(await text()).includes("Östby"), "Gamla orter under nya träffen.");
+    assert.equal(await sheet.count(), 0);
+    assert.equal(await page.locator(".deltagare-bana").count(), 0);
+    const previous = delay;
+    delay = null;
+    firstPlace = "Gårdsjö";
+    await page.evaluate(() => window.visa("var", false, "en", 2));
+    await page.locator(".handelser").getByText(/Gårdsjö/).waitFor();
+    const arrived = page.waitForResponse("**/api/drift/1/package");
+    previous.resolve();
+    await (await arrived).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.doesNotMatch(await text(), /Slättby|Östby/);
+    assert.match(await page.locator(".deltagare-bana").innerText(), /Gårdsjö/);
+    assert.match(await text(), /You see the traffic/);
+    await shot("internet");
+    missing = true;
+    await page.evaluate(() => window.visa("var", false, "sv", 3));
+    await page.getByText(/gick inte att hämta banan/).waitFor();
+    assert.doesNotMatch(await text(), /Gårdsjö/);
+    assert.match(await text(), /14:32/);
+    missing = false;
+    firstPlace = "Särö";
+    await page.clock.fastForward(11000);
+    await page.locator(".handelser").getByText(/Särö/).waitFor();
+    await page.evaluate(() => window.visa(null, false));
+    await page.locator("#deltagare-ingen").waitFor();
+    assert.equal(await page.locator(".deltagare-bana, .handelser").count(), 0);
+    assert.ok(await fits());
+    assert.deepEqual(errors, []);
+    assert.deepEqual(writes, []);
+    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy OK");
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}
