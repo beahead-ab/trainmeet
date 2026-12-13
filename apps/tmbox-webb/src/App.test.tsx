@@ -61,11 +61,25 @@ describe("TMBox web (BOXWEB-01, BOXWEB-10)", () => {
     expect(second.current()).toBe(false);
   });
 
-  it("accepts a lower revision only when the entry context changed, as the firmware does", () => {
+  it("uses the entry context for legacy pictures without a box identity", () => {
     const visit = new SessionFrames().begin();
     expect(visit.accept(frameAt("e:nby", 12, 2, "NORRBY"))).toBe(true);
     expect(visit.accept(frameAt("e:nby", 11, 9, "GAMMAL"))).toBe(false);
     expect(visit.accept(frameAt("e:asn", 1, 0, "ÅSEN"))).toBe(true);
+  });
+
+  it("drops delayed answers after a place change but accepts a new run", () => {
+    const visit = new SessionFrames().begin();
+    const place = (id: string, rev: number, view: number, epoch = "a") => ({
+      ...frameAt(epoch + ":" + id, rev, view, id), device_id: "box1",
+      attention: { ...frame.attention, epoch },
+    });
+    expect(visit.accept(place("nby", 10, 1))).toBe(true);
+    expect(visit.accept(place("asn", 11, 3))).toBe(true);
+    expect(visit.accept(place("nby", 10, 2))).toBe(false);
+    expect(visit.accept(place("nby", 11, 2))).toBe(false);
+    expect(visit.accept(place("nby", 11, 4))).toBe(true);
+    expect(visit.accept(place("asn", 0, 0, "b"))).toBe(true);
   });
 
   it("is built as the old web box: tmbox-case > lcd-frame > lcd, and 16 keys with A–D as function keys", () => {
