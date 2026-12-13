@@ -130,26 +130,42 @@ export function onLineByPlan(moments: Moment[], now: number): boolean {
   return before.kind !== "arrival" && next.kind !== "departure";
 }
 
-/** Ändrat stays for ten game minutes (LOK-41): from when the hub first said it, on the meet
- * clock. The hub's next answer has the last word. */
+type RowChange = NonNullable<KorplanRow["changes"]>[number];
+
+/** Ändrat stays for ten game minutes (LOK-41). A new hub timestamps the actual edit.
+ * Only an older hub needs a local record of the first observation. */
 export class ChangedMarks {
-  private seen = new Map<string, number>();
+  private seen = new Map<string, { since: number; value: string }>();
 
   clear(): void {
     this.seen.clear();
   }
 
   note(rows: KorplanRow[], now: number): void {
+    const active = new Set<string>();
     for (const row of rows) {
-      if (row.changed && !this.seen.has(row.call)) this.seen.set(row.call, now);
-      if (!row.changed) this.seen.delete(row.call);
+      if (!row.changed || row.changes?.length) continue;
+      active.add(row.call);
+      const value = JSON.stringify([row.train, row.place, row.arrival, row.departure, row.track, row.stops, row.note]);
+      if (this.seen.get(row.call)?.value !== value) this.seen.set(row.call, { since: now, value });
     }
+    for (const call of this.seen.keys()) if (!active.has(call)) this.seen.delete(call);
+  }
+
+  details(row: KorplanRow, now: number): RowChange[] {
+    if (!row.changed) return [];
+    return (row.changes ?? []).filter(change => this.recent(change.seconds, now));
+  }
+
+  private recent(since: number, now: number): boolean {
+    const elapsed = now - onAxis(since, now);
+    return elapsed >= 0 && elapsed < CHANGED_MINUTES * 60;
   }
 
   shows(row: KorplanRow, now: number): boolean {
     if (!row.changed) return false;
-    const since = this.seen.get(row.call) ?? now;
-    return now - since < CHANGED_MINUTES * 60;
+    if (row.changes?.length) return this.details(row, now).length > 0;
+    return this.recent(this.seen.get(row.call)?.since ?? now, now);
   }
 }
 
