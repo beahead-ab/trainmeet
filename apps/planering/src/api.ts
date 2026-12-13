@@ -15,6 +15,9 @@ export type ImportPreview = Schemas["trainmeet.planning-1.import-preview"];
 export type AiPages = Schemas["trainmeet.planning-1.ai-pages"] & {
   quote?: string;
   format?: "lists" | "picture" | "graph";
+  pageCount?: number;
+  rewrite?: number[];
+  expired?: number[];
 };
 export type Changes = Schemas["trainmeet.planning-1.changes"];
 export type TrackPicture = Schemas["trainmeet.planning-1.track-picture"];
@@ -123,9 +126,10 @@ export const planning = {
   /** Lägg till underlag: the file's own bytes, its name in the address; nothing is put in yet. */
   /** The file read and what it would change; or, for a scanned file, the pages its own AI has
    * to write down first (202). Sent again with transcribe, the AI writes them down. */
-  read: async (id: string, file: File, transcribe?: "lists" | "picture" | "graph", ai: "own" | "trainmeet" = "own", quoteFor?: AiPages["format"], quote?: string): Promise<{ preview: ImportPreview } | { pages: AiPages }> => {
+  read: async (id: string, file: File, transcribe?: "lists" | "picture" | "graph", ai: "own" | "trainmeet" = "own", quoteFor?: AiPages["format"], quote?: string, rewrite?: number[]): Promise<{ preview: ImportPreview } | { pages: AiPages }> => {
     const asked = transcribe ? `&transcribe=${transcribe}&ai=${ai}` : quoteFor ? `&quote_for=${quoteFor}` : "";
-    const response = await fetch(`${meet(id)}/sources?name=${encodeURIComponent(file.name)}${asked}`, {
+    const again = (rewrite ?? []).map(n => "&rewrite=" + n).join("");
+    const response = await fetch(`${meet(id)}/sources?name=${encodeURIComponent(file.name)}${asked}${again}`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream", ...(quote ? { "X-TrainMeet-Quote": quote } : {}) },
       body: file,
@@ -143,7 +147,9 @@ export const planning = {
       if (!marker || response.headers.get("X-TrainMeet-Quote-For") !== format) {
         throw new Problem("Hubben behöver uppdateras för att kunna bekräfta priset. Ingen avskrift beställdes.", 409);
       }
-      return { pages: { ...(answer as AiPages), format, quote: marker } };
+      const pageCount = Number(response.headers.get("X-TrainMeet-Page-Count")) || undefined;
+      const expired = response.headers.get("X-TrainMeet-Expired")?.split(",").map(Number);
+      return { pages: { ...(answer as AiPages), format, quote: marker, pageCount, expired, rewrite } };
     }
     return { preview: answer as ImportPreview };
   },

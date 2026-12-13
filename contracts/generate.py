@@ -1182,6 +1182,47 @@ def openapi() -> str:
     upload["parameters"].append(
         {"name": "name", "in": "query", "required": True, "schema": {"type": "string"}}
     )
+    for action in ("transcribe", "quote_for"):
+        upload["parameters"].append(
+            {
+                "name": action,
+                "in": "query",
+                "schema": {"type": "string", "enum": ["lists", "picture", "graph"]},
+            }
+        )
+    upload["parameters"].extend(
+        [
+            {
+                "name": "ai",
+                "in": "query",
+                "schema": {"type": "string", "enum": ["own", "trainmeet"]},
+            },
+            {
+                "name": "rewrite",
+                "in": "query",
+                "description": "Sidor att skriva av på nytt, räknat från 1.",
+                "schema": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+            },
+            {"name": "X-TrainMeet-Quote", "in": "header", "schema": {"type": "string"}},
+        ]
+    )
+    upload["responses"]["202"] = {
+        "description": "Förhandsbesked före avskrift. Ingen ny avskrift har beställts.",
+        "headers": {
+            name: {"schema": {"type": "string"}}
+            for name in (
+                "X-TrainMeet-Quote",
+                "X-TrainMeet-Quote-For",
+                "X-TrainMeet-Page-Count",
+                "X-TrainMeet-Expired",
+            )
+        },
+        "content": {
+            "application/json": {
+                "schema": {"$ref": "#/components/schemas/trainmeet.planning-1.ai-pages"}
+            }
+        },
+    }
     return (
         json.dumps(
             {
@@ -2167,6 +2208,14 @@ def id_openapi() -> str:
         "meter-answer",
         "meter-read",
         problems=(401, 404, 409, 422, 502, 503),
+        app=True,
+    )
+    route(
+        "get",
+        a + "/apps/meter/{reservation}/answer",
+        "appPaidAnswer",
+        "meter-answer",
+        problems=(401, 404, 409, 410),
         app=True,
     )
     # Webbsökningen (TOKEN-30, C40): Claude's web search at Anthropic, only for Catalog (403).
