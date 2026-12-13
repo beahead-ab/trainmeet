@@ -72,6 +72,40 @@ try {
     }
     console.log(width, height, "analog, digital, pause, lost contact, resume OK");
   }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  for (const view of ["tracks", "overview", "graph"]) {
+    await page.evaluate((v) => window.showTraffic(v), view);
+    await page.locator("#" + view + "-view").waitFor();
+    await capture(view);
+    assert.match(await page.locator("body").innerText(), /14:32/);
+    if (view === "graph") continue;
+    for (const place of ["Fy Norr", "Västby", "Mellby", "Östby", "Fy Syd", "Sjöhagen"]) {
+      assert.ok((await page.locator(".banoversikt").textContent()).includes(place), place);
+    }
+    for (const number of ["8042", "116", "41", "6131"]) assert.ok((await page.locator(".banoversikt").textContent()).includes(number));
+  }
+  const ran = await page.locator("text.tagnr.kort").allTextContents();
+  assert.equal(await page.locator("text.tagnr").count(), 8, "all main-line trains should have a number");
+  const collisions = await page.locator("text.tagnr").evaluateAll((texts) => {
+    const hits = [];
+    for (let i = 0; i < texts.length; i++) {
+      const a = texts[i].getBoundingClientRect();
+      for (const other of texts.slice(i + 1)) {
+        const b = other.getBoundingClientRect();
+        const dx = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const dy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (dx > 0 && dy > 0) hits.push([texts[i].textContent, other.textContent, dx, dy]);
+      }
+    }
+    return hits;
+  });
+  await page.evaluate(() => window.showTraffic("graph", 9000));
+  assert.deepEqual(ran.sort(), ["6131", "8042"]);
+  assert.deepEqual(collisions, []);
+  assert.equal(await page.locator(".nu-text").textContent(), "14:32", "14:32:56 is still 14:32");
+  await page.evaluate(() => window.showTraffic("graph", 10000));
+  assert.equal(await page.locator(".nu-text").textContent(), "14:33");
+  console.log("Four views, Grimslöv 14:32, 8 train numbers, 2 started, no overlap, 14:33 OK");
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();
