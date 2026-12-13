@@ -11639,7 +11639,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.catalog-1.batch-ask"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
