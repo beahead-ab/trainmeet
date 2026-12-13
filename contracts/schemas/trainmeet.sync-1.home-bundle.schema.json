@@ -1292,6 +1292,9 @@
                 "$ref": "#/$defs/YardChange"
               },
               {
+                "$ref": "#/$defs/DutyVehicleChange"
+              },
+              {
                 "$ref": "#/$defs/InstructionsChange"
               },
               {
@@ -1434,6 +1437,46 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
           "title": "To Call",
           "type": "string"
+        },
+        "locomotive": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Locomotive"
+        },
+        "dcc_address": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dcc Address"
+        },
+        "consist": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Consist"
         }
       },
       "required": [
@@ -1442,6 +1485,65 @@
         "to_call"
       ],
       "title": "DutyLeg",
+      "type": "object"
+    },
+    "DutyVehicleChange": {
+      "additionalProperties": true,
+      "description": "En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.",
+      "properties": {
+        "duty": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Duty",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "from_call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "From Call",
+          "type": "string"
+        },
+        "to_call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "To Call",
+          "type": "string"
+        },
+        "vehicle_field": {
+          "enum": [
+            "locomotive",
+            "dcc_address",
+            "consist"
+          ],
+          "title": "Vehicle Field",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "duty",
+        "train",
+        "from_call",
+        "to_call",
+        "vehicle_field",
+        "value"
+      ],
+      "title": "DutyVehicleChange",
       "type": "object"
     },
     "Exit": {

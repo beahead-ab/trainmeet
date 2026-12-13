@@ -591,6 +591,46 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
           "title": "To Call",
           "type": "string"
+        },
+        "locomotive": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Locomotive"
+        },
+        "dcc_address": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dcc Address"
+        },
+        "consist": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Consist"
         }
       },
       "required": [

@@ -26,7 +26,8 @@ const pkg = {
     ]},
   ],
   duties:[{id:"d1",name:"20",legs:[
-    {train:"t1",from_call:"a",to_call:"e"},{train:"t2",from_call:"f",to_call:"g"},
+    {train:"t1",from_call:"a",to_call:"e",locomotive:"Rc 1",dcc_address:"0031",consist:"Två B7"},
+    {train:"t2",from_call:"f",to_call:"g",locomotive:"Du 2",dcc_address:"78"},
   ]}],
 };
 const server=await createServer({configFile:false,server:{host:"127.0.0.1",port:0}});
@@ -79,10 +80,15 @@ try {
     assert.doesNotMatch(await page.locator("body").innerText(),/Söndag|Utanför tjänsten/);
     assert.ok(await page.getByRole("button",{name:"Ta tjänsten"}).isVisible());
     assert.match(await page.locator("#topologi svg").getAttribute("aria-label"),/Särö.*Gårdsjö.*Charlottendal.*Träkvista/);
+    const equipment = page.locator(".lok-dragfordon");
+    assert.equal(await equipment.count(),1);
+    assert.deepEqual(await equipment.locator("dd").allTextContents(),["Rc 1","0031","Två B7"]);
+    assert.doesNotMatch(await page.locator(".lok-fordon").innerText(),/Du 2/);
     for(const lang of ["da","nb","en","de","sv"]) {
       await page.evaluate(l=>window.lok.setLanguage(l),lang);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
-        [...document.querySelectorAll(".lok-tidtabell, .lok-tidtabell td, .lok-tidtabell th")].every(e=>e.scrollWidth<=e.clientWidth+1)),lang);
+        [...document.querySelectorAll(".lok-tidtabell, .lok-tidtabell td, .lok-tidtabell th, .lok-dragfordon, .lok-dragfordon dt, .lok-dragfordon dd")].every(e=>e.scrollWidth<=e.clientWidth+1)),lang);
+      assert.equal(await equipment.locator(".lok-adress").innerText(),"0031");
       assert.equal(await table.locator("time").count(),7);
     }
     const map=page.locator(".lok-topologi-ram");
@@ -103,12 +109,14 @@ try {
     }
     // When the line is wider than the phone it must start on the right, at Särö.
     plan=structuredClone(pkg);
+    Object.assign(plan.duties[0].legs[0],{locomotive:"X".repeat(120),dcc_address:"01234567",consist:"W".repeat(120)});
     for (const stop of plan.places) if (["p1","p3"].includes(stop.id)) stop.name+="s södra godsbangård";
     await page.goto(url);
     await show();
     await map.waitFor();
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
     assert.ok(await map.evaluate(box=>box.scrollWidth>box.clientWidth));
+    assert.ok(await equipment.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.ok(await visible("Särö"));
     await map.focus();
     await page.keyboard.press("Home");
