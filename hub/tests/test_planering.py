@@ -440,6 +440,42 @@ def test_yard_destinations_reach_the_running_version_without_tkl(hub: TestClient
     assert next(p for p in earlier.places if p.id == "p1").tracks[0].destinations == ["p2", "p5"]
 
 
+def test_duty_vehicles_are_public_only_on_the_chosen_legs_and_version(planned: TestClient) -> None:
+    """LOK-26, LF25. Only data entered by the planner, no link to the vehicle owner's data."""
+    meet = f"{API}/meets/{MEET}"
+    public = TestClient(planned.app)
+    original = public.get(meet).json()["package"]
+    duty = next(d for d in original["duties"] if len(d["legs"]) == 2)
+    out, back = duty["legs"]
+    assert set(out) == {"train", "from_call", "to_call"}
+    first = {"duty": duty["id"], **out, "vehicle_field": "locomotive", "value": "Rc 1"}
+    address = {**first, "vehicle_field": "dcc_address", "value": "0031"}
+    cars = {**first, "vehicle_field": "consist", "value": "Två B7"}
+    second = {**first, **back, "value": "Du 2"}
+    assert save(public, first).status_code == 401
+    before = revision(planned)
+    assert save(planned, first, {**second, "to_call": "missing"}).status_code == 409
+    assert revision(planned) == before
+    saved = save(planned, first, address, cars, second)
+    assert saved.status_code == 200, saved.text
+    assert save(planned, {**address, "value": "31a"}).status_code == 422
+    assert save(planned, {**cars, "value": " "}).status_code == 422
+    assert save(planned, {**address, "value": "32"}, at=before).status_code == 412
+    for version in [1, 2]:
+        if version == 2:
+            assert save(planned, {**address, "value": None}).status_code == 200
+        published = planned.post(f"{meet}/versions")
+        assert published.status_code == 201
+        data = public.get(f"{meet}/versions/{version}").json()
+        assert checksum(data) == published.json()["checksum"]
+        legs = next(d for d in data["duties"] if d["id"] == duty["id"])["legs"]
+        assert legs[1] == {**back, "locomotive": "Du 2"}
+        expected = {**out, "locomotive": "Rc 1", "consist": "Två B7"}
+        assert legs[0] == ({**expected, "dcc_address": "0031"} if version == 1 else expected)
+    first_version = public.get(f"{meet}/versions/1").json()
+    assert sum("dcc_address" in leg for d in first_version["duties"] for leg in d["legs"]) == 1
+
+
 def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:
     saved = save(
         planned,

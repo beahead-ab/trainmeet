@@ -2581,6 +2581,12 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -20071,6 +20077,12 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -21131,7 +21143,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -21842,6 +21854,35 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DutyVehicleChange
+         * @description En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.
+         */
+        "trainmeet.planning-1.draft.DutyVehicleChange": {
+            /** Duty */
+            duty: string;
+            /** Train */
+            train: string;
+            /** From Call */
+            from_call: string;
+            /** To Call */
+            to_call: string;
+            /**
+             * Vehicle Field
+             * @enum {string}
+             */
+            vehicle_field: "locomotive" | "dcc_address" | "consist";
+            /** Value */
+            value: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -23496,7 +23537,7 @@ export interface components {
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -23595,6 +23636,29 @@ export interface components {
              * @description Faktumets ref, till exempel section:s-gdo-r.
              */
             confirm: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DutyVehicleChange
+         * @description En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.
+         */
+        "trainmeet.planning-1.changes.DutyVehicleChange": {
+            /** Duty */
+            duty: string;
+            /** Train */
+            train: string;
+            /** From Call */
+            from_call: string;
+            /** To Call */
+            to_call: string;
+            /**
+             * Vehicle Field
+             * @enum {string}
+             */
+            vehicle_field: "locomotive" | "dcc_address" | "consist";
+            /** Value */
+            value: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -26246,7 +26310,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -26318,6 +26382,35 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DutyVehicleChange
+         * @description En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.
+         */
+        "trainmeet.sync-1.home-bundle.DutyVehicleChange": {
+            /** Duty */
+            duty: string;
+            /** Train */
+            train: string;
+            /** From Call */
+            from_call: string;
+            /** To Call */
+            to_call: string;
+            /**
+             * Vehicle Field
+             * @enum {string}
+             */
+            vehicle_field: "locomotive" | "dcc_address" | "consist";
+            /** Value */
+            value: string | null;
         } & {
             [key: string]: unknown;
         };

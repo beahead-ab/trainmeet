@@ -730,6 +730,17 @@ section > .lok-lista {
 }
 .lok-uppgifter .lok-rangeringsmal { flex-basis: 100%; overflow-wrap: anywhere; }
 .lok-uppgifter .lok-anslutningar { flex-basis: 100%; color: var(--tm-mute); overflow-wrap: anywhere; }
+.lok-dragfordon { overflow-wrap: anywhere; }
+.lok-dragfordon dl {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 8px 0;
+  align-items: baseline;
+}
+.lok-dragfordon dt { color: var(--tm-mute); font-size: 15px; }
+.lok-dragfordon dd { margin: 0; font-weight: 600; }
+.lok-dragfordon .lok-adress { font-size: 21px; font-variant-numeric: tabular-nums; }
 .lok-fordon h3,
 .lok-bangardar h3 {
   margin: 12px 0 0;
