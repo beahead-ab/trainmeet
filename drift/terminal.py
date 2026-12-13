@@ -1054,6 +1054,35 @@ class Boxes:
             )
         return status
 
+    def _web_details(self, box: Box) -> dict[str, Any]:
+        """Only for the web page around the LCD. Use the same assignment, side and
+        remaining calls as the terminal's timetable. A waiting box gets no details."""
+        upcoming = []
+        for key in self._candidates(box)[:2]:
+            leg = self.legs[key]
+            schedule = self._schedule(box, leg)
+            call = leg.departure if self._own(box, leg) else leg.arrival
+            upcoming.append(
+                {
+                    "kind": schedule["kind"],
+                    "time": schedule["time"],
+                    "number": leg.train.number,
+                    "other": self.places[schedule["other"]].name,
+                    "track": call.track,
+                }
+            )
+        clock = self.drift.clock
+        seconds = int(clock.at(self.now))
+        return {
+            "web_time": f"{model_time(seconds)}:{seconds % 60:02d}",
+            "web": {
+                "side": box.side,
+                "running": clock.running,
+                "speed": clock.speed,
+                "upcoming": upcoming,
+            },
+        }
+
     def _picture(
         self,
         box: Box,
@@ -1134,6 +1163,7 @@ class Boxes:
                 "position": active_position if box.screen == "active" else 0,
             },
             "status": status,
+            **(self._web_details(box) if box.kind == "tmbox_web" else {}),
         }
 
     def _footer(self, box: Box, hint: str, clock: str) -> str:
