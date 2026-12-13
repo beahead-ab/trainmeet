@@ -81,6 +81,26 @@ describe("the körplan's moments (LOK-03)", () => {
     expect(nextStop(moments, at("06:40"))).toBeNull();
   });
 
+  it("follows the same visit for Nästa and Framme when a train runs a loop twice", () => {
+    const passed = {passed:true, here:false, departed:"06:00", arrived:null, late_oncoming:[], delay:null};
+    const moments = momentsOf([
+      row("t101-nby", null, "06:00", {real:passed}),
+      row("t101-asn", "06:08", "06:09", {real:passed}),
+      row("t101-nby-2", "06:18", "06:20", {real:passed}),
+      row("t101-lvh", null, "06:24", {stops:false}),
+      row("t101-asn-2", "06:28", null, {last:true}),
+      row("t104-asn", null, "06:30", {first_of_train:true}),
+      row("t104-sjv", "06:40", null, {last:true}),
+    ]);
+    const train = { train:"t101", train_number:"101", state:"on_the_way" as const, from_place:"nby", to_place:"asn", place:null, delay:10, section:"s", paper:false };
+    const now = at("06:32");
+    expect(nextStop(moments, now)?.moment.row.train).toBe("t104");
+    const next = nextStop(moments, now, train);
+    expect(next?.moment.row.call).toBe("t101-asn-2");
+    expect(next?.passes.map(m => m.row.call)).toEqual(["t101-lvh"]);
+    expect(frammeRow(moments, now, train)?.call).toBe("t101-asn-2");
+  });
+
   it("knows by the plan when the train is out on the line", () => {
     const moments = momentsOf(rows());
     expect(onLineByPlan(moments, at("06:04"))).toBe(true);
