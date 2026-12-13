@@ -61,6 +61,38 @@ try {
     await connect.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await shot("deltagare");
+    const shortcut = page.locator("#snabb-anslut");
+    const events = page.locator("#visa-handelser");
+    const extra = page.locator("#fler-handelser");
+    const rows = page.locator(".handelser li:visible");
+    await page.evaluate(() => window.events(8, "sv"));
+    await page.locator(".handelser").getByText("123", { exact: true }).waitFor({ state: "attached" });
+    if (width <= 390) {
+      assert.ok(await shortcut.isVisible() && await events.isVisible(), "Genvägar saknas i telefonen");
+      for (const action of [shortcut, events, share]) {
+        assert.ok(await action.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+      }
+      await shortcut.press("Enter");
+      await sheet.waitFor();
+      await page.keyboard.press("Escape");
+      assert.ok(await shortcut.evaluate(el => el === document.activeElement));
+      await events.click();
+      assert.ok(await page.locator("#deltagare-handelser").evaluate(el =>
+        el === document.activeElement && el.getBoundingClientRect().top > 0 && el.getBoundingClientRect().bottom < innerHeight));
+      assert.equal(await rows.count(), 2);
+      await extra.click();
+      assert.equal(await rows.count(), 8);
+      await extra.press("Enter");
+      assert.equal(await rows.count(), 2);
+      await page.evaluate(() => window.events(8, "en"));
+      await page.getByText("Show all 8", { exact: true }).waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    } else {
+      assert.equal(await rows.count(), 8);
+      assert.ok(!await extra.isVisible() && !await shortcut.isVisible());
+    }
+    await page.evaluate(() => window.visa());
+    await extra.waitFor({ state: "detached" });
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
     const pan = page.locator(".bana-svep");
@@ -149,6 +181,7 @@ try {
     await publicOnly.waitFor();
     assert.equal(await sheet.count(), 0, "Anslut ligger kvar över den publika vyn.");
     assert.equal(await share.count(), 0);
+    assert.equal(await shortcut.count(), 0);
     assert.match(await text(), /Östby/);
     // Both permission loss and timeout must close the open sheet, without
     // reopening it after the next successful poll on the meet network.
