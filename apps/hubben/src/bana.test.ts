@@ -34,6 +34,45 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(new Set([grid.get("c")?.[1], grid.get("d")?.[1]])).toEqual(new Set([0, 1]));
   });
 
+  it("fits each number and halt only where needed, also in reverse and after a line break", () => {
+    const [first, middle, last] = pkg.sections!;
+    const three = { ...middle!, place_a: "mla", place_b: "asn",
+      parts: ["mla", "lvh", "extra"].map((from_place, i) => ({
+        id: "p" + i, from_place, to_place: ["lvh", "extra", "asn"][i]!,
+      })) };
+    const longer = { ...pkg, sections: [first!, three, last!] };
+    const gaps = (line: Package) => {
+      const { boxes } = drawing(line);
+      return [["nby", "asn"], ["asn", "mla"], ["mla", "sjv"]].map(([a, b]) =>
+        boxes.get(b!)!.x - boxes.get(a!)!.x - boxes.get(a!)!.w);
+    };
+    expect(gaps(pkg)).toEqual([120, 196, 120]);
+    expect(gaps(longer)).toEqual([120, 294, 120]);
+    const folded = drawing(longer, 2).boxes;
+    expect(folded.get("mla")!.x).toEqual(folded.get("nby")!.x);
+    expect(folded.get("sjv")!.x).toEqual(folded.get("asn")!.x);
+  });
+
+  it("makes room for three fields down a branch without moving a custom map", () => {
+    const [first, middle, last] = pkg.sections!;
+    const branch = { ...middle!, place_a: "asn", place_b: "end",
+      parts: ["asn", "lvh", "extra"].map((from_place, i) => ({
+        id: "g" + i, from_place, to_place: ["lvh", "extra", "end"][i]!,
+      })) };
+    const plan = { ...pkg, places: [...pkg.places, { ...pkg.places[0]!, id: "end" }],
+      sections: [first!, { ...middle!, parts: [], id: "direct" }, last!, branch] };
+    const { boxes } = drawing(plan);
+    const parent = boxes.get("asn")!;
+    const child = boxes.get("end")!;
+    expect(child.x).toEqual(parent.x);
+    expect(child.y - parent.y - parent.h).toBeGreaterThanOrEqual(114);
+    const manual = drawing({ ...plan, display: { reference_layout: {
+      nby: { x: 0, y: 0 }, asn: { x: 290, y: 0 }, mla: { x: 580, y: 0 },
+      sjv: { x: 870, y: 0 }, end: { x: 290, y: 230 },
+    } } } as Package);
+    expect(manual.boxes.get("end")).toMatchObject({ x: 290, y: 230 });
+  });
+
   it("puts each train where the buttons say: start track, section, destination track", () => {
     const traffic = trafficOf(
       pkg,
