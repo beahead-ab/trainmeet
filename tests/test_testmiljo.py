@@ -594,12 +594,20 @@ def test_the_hub_has_a_secret_of_its_own_in_id() -> None:
     made = testmiljo.generate_id_hub_secrets()
     assert testmiljo.IdHubSecrets.from_json(made.to_json()) == made
     assert len(made.hub_secret) == 64
-    assert made.env_file() == f"ID_HUB_SECRET={made.hub_secret}\n"
+    values = dict(line.split("=", 1) for line in made.env_file().splitlines())
+    assert values["ID_HUB_SECRET"] == made.hub_secret
+    callback = values["ID_HUB_ACCOUNT_KEY"]
+    assert len(callback) == 64 and callback != made.hub_secret
+    assert testmiljo.IdHubSecrets.from_json(made.to_json()).env_file() == made.env_file()
     names = {testmiljo.ID_SECRET_NAME, testmiljo.ID_API_SECRET_NAME, testmiljo.ID_HUB_SECRET_NAME}
     assert len(names) == 3
     compose = (ROOT / "deploy" / "testmiljo" / "compose.yaml").read_text()
     assert "TRAINMEET_ID_SECRET: ${ID_HUB_SECRET}" in compose
     assert "ID_HUB_SECRET: ${ID_HUB_SECRET:?ID_HUB_SECRET saknas}" in compose
+    key = "${ID_HUB_ACCOUNT_KEY:?ID_HUB_ACCOUNT_KEY saknas}"
+    assert f"TRAINMEET_ACCOUNT_KEY: {key}" in compose.split("\n  pi:\n")[0]
+    assert '{"http://hub:8080":"' + key + '"}' in compose.split("\n  id-api:\n")[1]
+    assert compose.count(key) == 2
 
 
 def test_cad_secrets_survive_secret_manager_and_stay_private(

@@ -2752,6 +2752,64 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * RemovedSession
+         * @description The account is gone. Any Hub still to acknowledge is retried by ID.
+         */
+        "trainmeet.id-1.removed-session": {
+            /** @default null */
+            account: components["schemas"]["trainmeet.id-1.removed-session.Account"] | null;
+            /**
+             * Logout Url
+             * @description Only in the answer to logging out: where the browser goes next.
+             * @default null
+             */
+            logout_url: string | null;
+            /**
+             * Apps
+             * @description The app switcher's apps for the person (ID11).
+             */
+            apps?: components["schemas"]["trainmeet.id-1.removed-session.AppKey"][];
+            /**
+             * Owner
+             * @description TrainMeets ägare: ser ägarsidan för tokens (TOKEN-05).
+             * @default false
+             */
+            owner: boolean;
+            /** Hub Removal Pending */
+            hub_removal_pending: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Account
+         * @description The person who is logged in, as ID knows them.
+         */
+        "trainmeet.id-1.removed-session.Account": {
+            /**
+             * Id
+             * Format: uuid
+             * @description The account's id, the same in every app (the token's sub).
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Initials */
+            initials: string;
+            /**
+             * Email
+             * @description Verified by the code to it (KONTO-10).
+             */
+            email: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AppKey
+         * @description The TrainMeet apps, in the app switcher (KONTO-38) and in Hjälp och fel (KONTO-06).
+         * @enum {string}
+         */
+        "trainmeet.id-1.removed-session.AppKey": "hub" | "tkl" | "cad" | "catalog" | "driver" | "id";
+        /**
          * RemoveAccount
          * @description The person has typed the word that confirms (TA BORT).
          */
@@ -2767,7 +2825,7 @@ export interface components {
         /**
          * AccountExport
          * @description Everything TrainMeet holds for the person, as one file before the account is removed
-         *     (KONTO-31, ID7): ID's own, and Catalog's.
+         *     (KONTO-31, ID7): ID, Catalog and linked driver profiles on connected Hubs.
          */
         "trainmeet.id-1.account-export": {
             /**
@@ -2784,6 +2842,8 @@ export interface components {
             invitations: components["schemas"]["trainmeet.id-1.account-export.Invitation"][];
             /** Meets */
             meets: components["schemas"]["trainmeet.id-1.account-export.Meet"][];
+            /** Hubs */
+            hubs?: components["schemas"]["trainmeet.id-1.account-export.HubExport"][];
             /**
              * @description Catalog's data, where Catalog runs beside ID.
              * @default null
@@ -3007,6 +3067,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** HubExport */
+        "trainmeet.id-1.account-export.HubExport": {
+            /** Hub */
+            hub: string;
+            /** Drivers */
+            drivers: components["schemas"]["trainmeet.id-1.account-export.LinkedDriver"][];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * Invitation
          * @description An invitation to a club (KONTO-35) or to a shared fleet (KONTO-29). Gives nothing
@@ -3062,6 +3131,38 @@ export interface components {
              * @default null
              */
             until: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinkedDriver
+         * @description The driver's own profile, with the icon but no login key or session.
+         */
+        "trainmeet.id-1.account-export.LinkedDriver": {
+            /** Name */
+            name: string;
+            /** Level */
+            level: string;
+            /**
+             * State
+             * @default null
+             */
+            state: string | null;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+            /**
+             * Photo Type
+             * @default null
+             */
+            photo_type: string | null;
+            /**
+             * Photo Base64
+             * @default null
+             */
+            photo_base64: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -4670,7 +4771,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["trainmeet.id-1.session"];
+                    "application/json": components["schemas"]["trainmeet.id-1.removed-session"];
                 };
             };
             /** @description ID säger nej */

@@ -286,6 +286,8 @@ class LocalLogin:
         self.path = path
         self.default_name = default_name
         self._lock = Lock()
+        self.identity_guard = Lock()
+        self.identity_revision = 0
         # Ready before any thread uses the file (core/sqlite.py).
         prepare(path, _SCHEMA)
         # A hub from before #78 has sessions without a role: they are the local administrator's.
@@ -852,6 +854,14 @@ class LocalLogin:
         with self._reading() as db:
             row = db.execute("SELECT jwks FROM id_keys WHERE id=1").fetchone()
         return str(row[0]) if row is not None else None
+
+    def remove_person(self, person: str) -> None:
+        """Under identity_guard. Also invalidate ID logins still exchanging their code."""
+        self.identity_revision += 1
+        with self._transaction() as db:
+            db.execute("DELETE FROM session WHERE person=?", (person,))
+            db.execute("DELETE FROM ticket_seen WHERE person=?", (person,))
+            db.execute("DELETE FROM paper_reading WHERE person=?", (person,))
 
     def log_in_with_id(self, person: Person, id_token: str, access: IdAccess | None = None) -> str:
         """A session for someone ID vouched for. The hub keeps ID's token only to log out of ID

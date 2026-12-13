@@ -331,6 +331,7 @@ def router(
         """Back from ID: the hub's session starts, as an HttpOnly cookie."""
         if with_id is None:
             raise HTTPException(404, "Hubben har ingen inloggning med TrainMeet ID.")
+        before = login.identity_revision
         try:
             done = with_id.finish(attempt, state, code, error)
         except id_login.LoginFailed as failed:
@@ -343,7 +344,10 @@ def router(
                 response.delete_cookie(id_login.COOKIE, path=id_login.COOKIE_PATH)
                 return response
             response = RedirectResponse(done.next_path, status_code=303)
-            session = login.log_in_with_id(done.person, done.id_token, done.access)
+            with login.identity_guard:
+                if before != login.identity_revision:
+                    raise HTTPException(409, "Konton har ändrats. Logga in igen.")
+                session = login.log_in_with_id(done.person, done.id_token, done.access)
             _set_cookie(request, response, session)
         response.delete_cookie(id_login.COOKIE, path=id_login.COOKIE_PATH)
         return response

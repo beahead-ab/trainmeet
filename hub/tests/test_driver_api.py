@@ -183,7 +183,7 @@ def test_names_and_photos_only_on_the_meets_network_or_logged_in(
     assert (shown.status_code, shown.content, shown.headers["cache-control"]) == (
         200,
         PNG,
-        "private, max-age=300",
+        "no-store",
     )
     assert looker.post("/api/hub/login", json={"pin": PIN}).status_code == 200
     assert names(looker) == ["Anna Ek"]
