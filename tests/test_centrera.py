@@ -72,9 +72,9 @@ def test_each_part_is_built_alone_with_its_own_dependencies(service: str) -> Non
     assert '--port "${PORT:-8080}"' in start and "--no-access-log" in start
     variables = deploy["variables"]
     assert variables[f"{service.upper()}_WEB_DIR"] == f"/app/{app}/dist"
-    # Only /tmp can be written on Centrera, and the database is migrated at the start.
+    # Catalog may initialize an empty schema, but needs a verified copy for upgrades.
     assert variables["HOME"] == "/tmp"
-    assert variables[f"{service.upper()}_MIGRATE"] == "auto"
+    assert variables[f"{service.upper()}_MIGRATE"] == ("init" if service == "catalog" else "auto")
 
 
 @pytest.mark.parametrize("service", sorted(paketera.SERVICES))
