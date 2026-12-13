@@ -466,6 +466,7 @@ jobs:
           done
           npm ci --no-audit --no-fund
           node apps/tkl/e2e/ljud.mjs
+          node apps/tkl/e2e/uppdatering.mjs
           node apps/tkl/e2e/stallverk.mjs
 
       # Fjärrstyrning (#36): tre TKL ur bilden mot samma hubb med Provbanan: stationen Åsen med
@@ -1144,6 +1145,19 @@ jobs:
           /tmp/pi/bin/python -c "import synk.network_host, synk.push, hub.pin"
           /tmp/pi/bin/python -c "import tkl.hemma, tkl.app"
           test -f package/web/tkl/index.html
+          # Start the installed wheel through the same local TKL supervisor as the Pi.
+          TKL_DATA_DIR=/tmp/pi-data/tkl TKL_WEB_DIR="$PWD/package/web/tkl" \
+            /tmp/pi/bin/python -I -m tkl.launcher -m uvicorn tkl.app:from_environment \
+            --factory --host 127.0.0.1 --port 8098 > /tmp/pi-tkl.log 2>&1 &
+          TKL_PID=$!
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8098/healthz >/dev/null 2>&1 && break
+            sleep 1
+          done
+          /tmp/pi/bin/python -I -c 'from tkl.launcher import answers; import os; assert answers(8098, os.environ["TRAINMEET_COMMIT"])'
+          curl -sS http://127.0.0.1:8098/api/tkl/1/program -o /dev/null -w '%{http_code}' | grep -q 401
+          kill "$TKL_PID"
+          wait "$TKL_PID"
           sh -n package/pi/install.sh
           sh -n package/pi/stallverk.sh
           sh -n package/pi/fjarr.sh
@@ -1153,7 +1167,7 @@ jobs:
 
       - name: Visa loggen om något gick fel
         if: failure()
-        run: cat /tmp/pi.log || true
+        run: cat /tmp/pi.log /tmp/pi-tkl.log || true
 
       - name: Lägg ut paketet i pi-senaste
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'

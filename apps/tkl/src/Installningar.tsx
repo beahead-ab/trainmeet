@@ -8,17 +8,20 @@ import { api, type Connection, type FoundHub, type IdState, type Meet, type Meet
 import { SOUND_NAMES, type Sounds } from "./ljud";
 import { SIDE } from "./niva0";
 import { ProvChip } from "./Provmarkering";
+import { Uppdatering, type ProgramInfo } from "./Uppdatering";
 
-export type Part = "anslutning" | "molnet" | "ljud" | "pin";
+export type Part = "anslutning" | "molnet" | "ljud" | "pin" | "uppdatering";
 const PARTS: [Part, string][] = [
   ["anslutning", "Anslutning"],
   ["molnet", "TrainMeet ID och molnet"],
   ["ljud", "Skärmar och ljud"],
   ["pin", "PIN"],
+  ["uppdatering", "Uppdatering"],
 ];
 const STATUS: Record<string, string> = { waiting: "Väntar", approved: "Godkänd", refused: "Nekad", revoked: "Återkallad" };
 
 type Props = {
+  program: ProgramInfo;
   screen: number;
   part: Part;
   state: State;
@@ -42,7 +45,7 @@ export function Installningar(props: Props) {
   return (
     <div className="installningar">
       <nav className="sidomeny" aria-label="Inställningar">
-        {PARTS.filter(([key]) => !(state.login && key === "pin")).map(([key, label]) => (
+        {PARTS.filter(([key]) => !(state.login && key === "pin") && !(state.mode === "cloud" && key === "uppdatering")).map(([key, label]) => (
           <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => onPart(key)}>
             {label}
             {key === "anslutning" && waiting ? <span className="liten"> (väntar)</span> : null}
@@ -57,6 +60,7 @@ export function Installningar(props: Props) {
         {part === "molnet" ? <Molnet /> : null}
         {part === "ljud" ? <Ljud screen={props.screen} sounds={props.sounds} onSounds={props.onSounds} /> : null}
         {part === "pin" ? <Pin onPin={props.onPin} /> : null}
+        {part === "uppdatering" && state.mode === "local" ? <Uppdatering info={props.program} connected={!!connection?.connected} /> : null}
       </div>
     </div>
   );

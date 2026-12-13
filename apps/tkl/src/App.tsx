@@ -16,6 +16,7 @@ import { fjarrApi } from "./fjarrapi";
 import { Locked } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
 import { Installningar, type Part } from "./Installningar";
+import { newer, useProgram } from "./Uppdatering";
 import { DinaStationer, Inloggning, Kontorad, STATIONER } from "./Konto";
 import { KopplaIn } from "./KopplaIn.tsx";
 import { Rita } from "./Rita.tsx";
@@ -162,7 +163,7 @@ function PartScreen({ state, part }: { state: State; part: string }) {
   );
 }
 
-function Frame({ state, page, navigate, connection, clock, onLock, remote = false, children }: { state: State; page: Page; navigate: (href: string) => void; connection?: Connection | null; clock?: string; onLock?: () => void; remote?: boolean; children: React.ReactNode }) {
+function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, remote = false, children }: { state: State; page: Page; navigate: (href: string) => void; connection?: Connection | null; clock?: string; onLock?: () => void; onUpdate?: () => void; remote?: boolean; children: React.ReactNode }) {
   const open = state.set_up && state.unlocked;
   const tabs: NavItem[] = open
     ? [
@@ -177,6 +178,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, remote = fals
   return (
     <>
       <Header product="TKL" productLabel="TKL" place={state.station?.name ?? "Ny station"} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
+        {onUpdate ? <button type="button" className="tm-chip gul" onClick={onUpdate}>Ny version finns</button> : null}
         {connection?.connected ? (
           <span className={`tm-chip ${approved ? "gron" : "gul"}`}>
             {connection.hub_name ?? "Hubben"} · {approved ? "godkänd" : connection.status === "waiting" ? "väntar" : "inte godkänd"}
@@ -206,7 +208,12 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
   const key = soundKey(state.station?.station_id ?? "", screen);
   const [sounds, setSounds] = useState<Sounds>(() => readSounds(key));
   useEffect(() => saveSounds(key, sounds), [key, sounds]);
-  const [part, setPart] = useState<Part>("anslutning");
+  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : "anslutning");
+  const program = useProgram(state.mode === "local", !!connection?.connected, page === "installningar" && part === "uppdatering");
+  useEffect(() => {
+    if (path === "/installningar/uppdatering") setPart("uppdatering");
+    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" ? "anslutning" : previous);
+  }, [path]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [, tick] = useState(0);
@@ -413,6 +420,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
   } else if (page === "installningar") {
     body = (
       <Installningar
+        program={program}
         screen={screen}
         part={part}
         state={state}
@@ -421,7 +429,11 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         questions={snapshot?.questions ?? []}
         sounds={sounds}
         version={studio?.versions?.[0]?.number ?? null}
-        onPart={setPart}
+        onPart={(next) => {
+          setPart(next);
+          if (next === "uppdatering") navigate("/installningar/uppdatering");
+          else if (part === "uppdatering") navigate(PAGES.installningar);
+        }}
         onFind={() => {
           setHubs(null);
           api.hubs().then(setHubs).catch(() => setHubs([]));
@@ -483,7 +495,8 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     body = <p className="tom">Hämtar {place} från hubben …</p>;
   }
   return (
-    <Frame state={state} page={page} navigate={navigate} connection={connection} clock={clock} onLock={() => void api.lock().then(onLocked)} remote={remoteTab(snapshot)}>
+    <Frame state={state} page={page} navigate={navigate} connection={connection} clock={clock} onLock={() => void api.lock().then(onLocked)} remote={remoteTab(snapshot)}
+      onUpdate={newer(program.status) ? () => navigate("/installningar/uppdatering") : undefined}>
       {state.login && state.account ? <Kontorad state={state} onState={onLocked} onOpened={onOpened} onStations={() => navigate(STATIONER)} /> : null}
       {notice ? (
         <p className="notis" role="alert">
