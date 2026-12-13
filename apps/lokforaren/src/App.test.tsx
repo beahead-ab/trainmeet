@@ -454,7 +454,7 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
     expect(html).toContain("tjänst 2 · tåg 102");
     expect(html).toContain("Namnen visas på träffens nät eller för den som är inloggad.");
     expect(html).not.toContain("<img class=\"lok-ikon");
-    expect(html).toContain("Lediga tjänster · nästa börjar 06:00");
+    expect(html).toContain("Lediga tjänster · nästa börjar 06:05");
     expect(html).toContain("Checka in · station eller Paus");
   });
 

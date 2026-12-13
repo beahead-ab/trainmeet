@@ -64,6 +64,18 @@ try {
     assert.match(await away.innerText(), /Paus/);
     assert.match(await online.innerText(), /Anna/);
     assert.doesNotMatch(await online.innerText(), /Jon/);
+    const freeLink = page.locator(".lok-lankar");
+    assert.match(await freeLink.innerText(), /nästa börjar 05:42/);
+    const move = seconds => page.evaluate(seconds => {
+      window.lok.clock.seconds = () => seconds;
+      window.lok.setLanguage("sv");
+    }, seconds);
+    await move(5 * 3600 + 42 * 60 + 1);
+    await freeLink.getByText(/nästa börjar 05:51/).waitFor();
+    await move(6 * 3600);
+    await freeLink.getByText("Lediga tjänster", { exact:true }).waitFor();
+    await move(19600);
+    await freeLink.getByText(/nästa börjar 05:42/).waitFor();
     assert.equal(await page.locator(".lok-forare-pill").count(), 2);
     const changeMode = async state => page.evaluate(state => {
       const { lok } = window;

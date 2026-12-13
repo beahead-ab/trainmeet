@@ -1,5 +1,5 @@
 import { rowsOf, UNKNOWN_PLACE, type Presence } from "./api";
-import { timeSeconds } from "./clock";
+import { serviceSeconds, serviceTime } from "./clock";
 import type { Lok, LokState } from "./store";
 import { type Text } from "./text";
 import { driverText } from "./trainText";
@@ -50,7 +50,7 @@ function DriverRow({ presence, text, paper }: { presence: Presence; text: Text; 
   );
 }
 
-export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
+export function ForareTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
   const list = state.presenceServices;
   const text = driverText(state, list?.kind);
   const presence = state.presence ?? [];
@@ -71,7 +71,15 @@ export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
     else resting.push(p);
   }
   const free = (list?.services ?? []).filter((offer) => !offer.taken && !offer.done);
-  const nextFree = free.map((offer) => offer.start.time).filter((time): time is string => Boolean(time)).sort((a, b) => (timeSeconds(a) ?? 0) - (timeSeconds(b) ?? 0))[0];
+  let nextFree: string | null = null;
+  let earliest = Infinity;
+  for (const { start } of free) {
+    const at = serviceSeconds(start);
+    if (now !== null && at !== null && at >= now && at < earliest) {
+      earliest = at;
+      nextFree = serviceTime(start);
+    }
+  }
   const hidden = presence.some((p) => !p.me && p.driver.name === null);
   return (
     <main className="lok-sida" id="innehall">
@@ -123,7 +131,7 @@ export function ForareTab({ lok, state }: { lok: Lok; state: LokState }) {
       {list && <ul className="lok-lankar">
         <li>
           <button type="button" onClick={() => lok.showAvailable()}>
-            <span>{free.length ? text.freeServices(nextFree ?? null) : text.noFree}</span>
+            <span>{free.length ? text.freeServices(nextFree) : text.noFree}</span>
             {Icon.chevron}
           </button>
         </li>

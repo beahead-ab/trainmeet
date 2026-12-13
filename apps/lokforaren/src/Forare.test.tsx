@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { Screen } from "./App";
+import { groupServices, minutesTo } from "./Tag";
 import { type Lok } from "./store";
 import { CLOCK, lokWith, me, offer, presence, services } from "./testdata";
 
@@ -11,6 +12,65 @@ function page(lok: Lok) {
 }
 
 const available = services([offer("2", { start: { time: "07:20", place: "nby", place_name: "Norrby" } })]);
+
+function atTime(number: string, time: string | null, day_offset = 0) {
+  return offer(number, { start: { time, day_offset, place: "nby", place_name: "Norrby" } });
+}
+
+it("keeps a late service available without announcing a past, taken, finished or unknown start", () => {
+  const late = services([atTime("3", "06:03"), atTime("4", null),
+    { ...atTime("5", "06:10"), taken: true }, { ...atTime("6", "06:07"), done: true }]);
+  const lok = lokWith({ me: me(), route: "forare", presenceServices: late });
+  lok.clock.accept({ ...CLOCK, running: false });
+  expect(page(lok)).toContain("Lediga tjänster · nästa börjar 06:03");
+  lok.clock.accept({ ...CLOCK, seconds: CLOCK.seconds + 1, running: false });
+  expect(page(lok)).toContain(">Lediga tjänster<");
+  lok.state.presenceServices = services([]);
+  expect(page(lok)).toContain("Inga lediga tjänster just nu.");
+});
+
+it("never promises a departure without a current clock for the same game day", () => {
+  const lok = lokWith({ me: me(), route: "forare", presenceServices: available });
+  expect(page(lok)).toContain(">Lediga tjänster<");
+  lok.clock.accept({ ...CLOCK, game_day: 2 });
+  expect(page(lok)).toContain(">Lediga tjänster<");
+  lok.clock.accept({ ...CLOCK, running: false });
+  expect(page(lok)).toContain("nästa börjar 07:20");
+  vi.spyOn(lok.clock, "mode").mockReturnValue("lost");
+  expect(page(lok)).toContain(">Lediga tjänster<");
+});
+
+it.each([
+  ["sv", "Lediga tåg · nästa avgår"],
+  ["da", "Ledige tog · næste afgang"],
+  ["nb", "Ledige tog · neste avgang"],
+  ["en", "Available trains · next departure"],
+  ["de", "Freie Züge · nächste Abfahrt"],
+] as const)("gives the next departure after midnight without a duty in %s", (language, message) => {
+  const trains = [atTime("1", "00:07"), atTime("2", "00:07", 1), atTime("3", "00:26", 1)];
+  const lok = lokWith({ language, me: me({ service: null, start: null }), route: "forare",
+    presenceServices: { ...services(trains), kind: "train" } });
+  lok.clock.accept({ ...CLOCK, seconds: 23 * 3600, running: false });
+  expect(page(lok)).toContain(message + " 00:07 +1");
+  lok.clock.accept({ ...CLOCK, seconds: 86400 + 8 * 60, running: false });
+  expect(page(lok)).toContain(message + " 00:26 +1");
+});
+
+it("orders and filters services by their actual start, even with repeated times", () => {
+  const first = atTime("1", "00:07");
+  const next = atTime("2", "00:07", 1);
+  const list = [next, atTime("3", "23:55"), first];
+  expect(groupServices(list).rest.map(g => g.start)).toEqual(["00:07", "23:55", "00:07 +1"]);
+  expect(minutesTo(first.start, 23 * 3600)).toEqual(0);
+  expect(minutesTo(next.start, 23 * 3600)).toEqual(67);
+  const lok = lokWith({ me: me({ service: null, start: null }), route: "tag",
+    services: services(list), serviceFilters: { from: "00:07 +1" } });
+  lok.clock.accept({ ...CLOCK, seconds: 23 * 3600, running: false });
+  const html = page(lok);
+  expect(html).toContain('value="00:07 +1" selected=""');
+  expect(html.indexOf('value="23:55"')).toBeLessThan(html.indexOf('value="00:07 +1"'));
+  expect(html.match(/class="lok-nummer tm-mono">[^<]+/g)).toEqual(['class="lok-nummer tm-mono">2']);
+});
 
 it("reads all departures on Förare without replacing the search in Tåg", async () => {
   const match = services([offer("1", { taken: true })]);
@@ -77,6 +137,7 @@ it("discards a delayed old list even when the game day changes with the same pla
 
 it("clears previous names if the new list is refused", async () => {
   const lok = lokWith({ me: me(), route: "forare", presence: [presence("Jon")], presenceServices: available });
+  lok.clock.accept(CLOCK);
   vi.stubGlobal("fetch", async (url: string) => url.endsWith("/list")
     ? Response.json({detail: "Nekad"}, {status: 403}) : Response.json(available));
   await lok.loadPresence();
