@@ -19570,6 +19570,31 @@
             "title": "Name",
             "type": "string"
           },
+          "contact_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verkliga sekunder sedan kontakt. Saknas tills klienten hörts efter omstart.",
+            "title": "Contact Seconds"
+          },
+          "in_contact": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kontakt inom Driftens närvarogräns. Skilt från godkännande och bemanning.",
+            "title": "In Contact"
+          },
           "kind": {
             "enum": [
               "tkl",
@@ -29308,6 +29333,18 @@
             "title": "Places",
             "type": "array"
           },
+          "halts": {
+            "description": "Hållplatser utan egen klarering, id till namn.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "title": "Halts",
+            "type": "object"
+          },
           "trains": {
             "description": "Tåg som automatiken väntar med, och varför.",
             "items": {
@@ -30133,6 +30170,31 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "contact_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verkliga sekunder sedan kontakt. Saknas tills klienten hörts efter omstart.",
+            "title": "Contact Seconds"
+          },
+          "in_contact": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kontakt inom Driftens närvarogräns. Skilt från godkännande och bemanning.",
+            "title": "In Contact"
           },
           "kind": {
             "enum": [

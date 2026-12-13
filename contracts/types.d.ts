@@ -9555,6 +9555,16 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Contact Seconds
+             * @description Verkliga sekunder sedan kontakt. Saknas tills klienten hörts efter omstart.
+             */
+            contact_seconds?: number | null;
+            /**
+             * In Contact
+             * @description Kontakt inom Driftens närvarogräns. Skilt från godkännande och bemanning.
+             */
+            in_contact?: boolean | null;
+            /**
              * Kind
              * @enum {string}
              */
@@ -14221,6 +14231,13 @@ export interface components {
             /** Places */
             places?: components["schemas"]["trainmeet.drift-1.automation.AutomationPlaceStatus"][];
             /**
+             * Halts
+             * @description Hållplatser utan egen klarering, id till namn.
+             */
+            halts?: {
+                [key: string]: string;
+            };
+            /**
              * Trains
              * @description Tåg som automatiken väntar med, och varför.
              */
@@ -14600,6 +14617,16 @@ export interface components {
             client_id: string;
             /** Name */
             name: string;
+            /**
+             * Contact Seconds
+             * @description Verkliga sekunder sedan kontakt. Saknas tills klienten hörts efter omstart.
+             */
+            contact_seconds?: number | null;
+            /**
+             * In Contact
+             * @description Kontakt inom Driftens närvarogräns. Skilt från godkännande och bemanning.
+             */
+            in_contact?: boolean | null;
             /**
              * Kind
              * @enum {string}

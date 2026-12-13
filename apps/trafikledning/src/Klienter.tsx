@@ -1,7 +1,7 @@
 import { useOneTimeCode } from "./useOneTimeCode";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hub, type Automation, type Client, type LetIn, type Now } from "./api";
-import { CLIENT_GROUPS, LANGUAGES, SIDES, VIEWS, clientDetails, modeText, waits, wantedRows, type ClientGroup } from "./drift";
+import { APPROVAL, CLIENT_GROUPS, KINDS, LANGUAGES, SIDES, VIEWS, clientDetails, contactAge, lostContact, modeText, placeName, waits, wantedRows, type ClientGroup } from "./drift";
 import { Chip, Chips, LoginFirst, Select } from "./ui";
 
 // Klienter (S3, TRAFIK-04): boxes, TKL and screens, with the new ones under Väntar. Godkänn a
@@ -57,7 +57,7 @@ export type KlienterProps = {
   group?: ClientGroup;
   automation?: Automation | null;
   navigate: (href: string) => void;
-  onChange?: (change: ClientAction) => void;
+  onChange?: (change: ClientAction) => void | Promise<void>;
   /** What the hub said no to, said on the page. */
   onMessage?: (text: string) => void;
   /** Given in tests; the page reads it from the hub itself. */
@@ -66,6 +66,20 @@ export type KlienterProps = {
 
 export function KlienterPage({ admin, now, clients, automation, group: initial = "all", navigate, onChange, onMessage, letIn }: KlienterProps) {
   const [group, setGroup] = useState<ClientGroup>(initial);
+  const pending = useRef(new Set<string>());
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const send = async (change: ClientAction) => {
+    const id = change.client_id;
+    if (pending.current.has(id)) return;
+    pending.current.add(id);
+    setBusy(new Set(pending.current));
+    try {
+      await onChange?.(change);
+    } finally {
+      pending.current.delete(id);
+      setBusy(new Set(pending.current));
+    }
+  };
   if (!admin) {
     return (
       <>
@@ -78,13 +92,30 @@ export function KlienterPage({ admin, now, clients, automation, group: initial =
   const other = clients.filter((client) => !waits(client));
   const test = CLIENT_GROUPS.find(([key]) => key === group)?.[2] ?? (() => true);
   const shown = other.filter(test);
-  const row = (client: Client) => <ClientRow key={client.client_id} client={client} now={now} onChange={onChange} />;
+  // Keep the open selection across status updates. A changed assignment resets the editor.
+  const row = (client: Client) => (
+    <ClientRow
+      key={JSON.stringify([client.client_id, client.places, client.side, client.language, client.view])}
+      client={client} now={now} busy={busy.has(client.client_id)} onChange={send}
+    />
+  );
+  const jump = (id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const header = document.querySelector(".hubbhuvud")?.getBoundingClientRect().bottom ?? 0;
+    window.scrollBy(0, target.getBoundingClientRect().top - Math.max(0, header) - 12);
+  };
   return (
     <>
       <div className="sidrubrik">
         <h1>Klienter</h1>
         <span className="liten">Allt som är anslutet till träffen</span>
       </div>
+      {now && <nav className="klientgenvagar" aria-label="På sidan">
+        <button type="button" onClick={() => jump("client-places-title")}>Driftplatser</button>
+        <button type="button" onClick={() => jump("slapp-in-rubrik")}>Släpp in</button>
+      </nav>}
       {waiting.length > 0 && (
         <section className="klientko" aria-labelledby="queue-title">
           <div className="ko-rubrik">
@@ -101,11 +132,18 @@ export function KlienterPage({ admin, now, clients, automation, group: initial =
               <Chip key={key} label={label} pressed={group === key} onClick={() => setGroup(key)} count={other.filter(matches).length} />
             ))}
           </Chips>
-          <ul id="clients" className="lista">
-            {shown.length ? shown.map(row) : (
-              <li className="tom">{group === "all" ? "Inga övriga klienter. Anslut finns i sidhuvudet." : "Inga klienter i den här gruppen."}</li>
-            )}
-          </ul>
+          <table id="clients" aria-label="Övriga klienter">
+            <thead>
+              <tr>
+                {["Klient", "Typ", "Kopplad till", "Status", "Senast", "Åtgärd"].map(label => <th scope="col" key={label}>{label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.length ? shown.map(row) : (
+                <tr><td className="tom" colSpan={6}>{group === "all" ? "Inga övriga klienter. Anslut finns i sidhuvudet." : "Inga klienter i den här gruppen."}</td></tr>
+              )}
+            </tbody>
+          </table>
         </section>
         {now && <Places now={now} clients={clients} automation={automation} />}
       </div>
@@ -117,21 +155,28 @@ export function KlienterPage({ admin, now, clients, automation, group: initial =
 /** Only Drift knows who actually operates a place. A granted key alone is not contact. */
 function Places({ now, clients, automation }: { now: Now; clients: Client[]; automation?: Automation | null }) {
   const name = (id: string) => clients.find((client) => client.client_id === id)?.name ?? "Okänd klient";
+  const halts = Object.values(automation?.halts ?? {});
   return (
     <aside className="klientplatser" aria-labelledby="client-places-title">
-      <h2 id="client-places-title">Driftplatser <span className="liten">{now.places.length} i planen</span></h2>
+      <h2 id="client-places-title" tabIndex={-1}>Driftplatser <span className="liten">{now.places.length + halts.length} i planen</span></h2>
       <ul>
         {now.places.map(({ place, name: title }) => {
           const status = automation?.places?.find((item) => item.place === place);
           const present = (status?.present ?? []).filter((id) => id !== status?.controller && id !== status?.operator);
+          const waiting = clients.filter(client => waits(client) && (
+            client.wanted?.length ? client.wanted.some(p => p.status === "waiting" && p.place === place)
+              : client.places?.includes(place)
+          ));
           return (
             <li key={place} className={status?.mode}>
               <b>{title}</b>
               <span className="liten">{status ? modeText(status, name) : "Status saknas"}</span>
               {present.length > 0 && <span className="liten">{present.map(name).join(", ")}</span>}
+              {waiting.map(c => <span className="liten" key={c.client_id}>{c.name} väntar</span>)}
             </li>
           );
         })}
+        {halts.length > 0 && <li><b>{halts.join(" · ")}</b><span className="liten">Hållplats eller industri, ingen klarering</span></li>}
       </ul>
     </aside>
   );
@@ -182,7 +227,7 @@ export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?:
 
   return (
     <section id="slapp-in" className="kort" aria-labelledby="slapp-in-rubrik">
-      <h2 id="slapp-in-rubrik">Släpp in en person</h2>
+      <h2 id="slapp-in-rubrik" tabIndex={-1}>Släpp in en person</h2>
       <p className="liten">Koden har sex siffror, gäller en gång i 15 minuter och ger rollen Trafikledare för hela träffen.</p>
       <details>
         <summary>Vilken behörighet får personen?</summary>
@@ -267,38 +312,39 @@ export function WantedPlaces({ client, now, onChange }: { client: Client; now: N
   );
 }
 
-function ClientRow({ client, now, onChange }: { client: Client; now: Now | null; onChange?: (change: ClientAction) => void }) {
+function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now | null; busy: boolean; onChange: (change: ClientAction) => void }) {
   const places: [string, string][] = (now?.places ?? []).map((place) => [place.place, place.name]);
   const at = client.places ?? [];
   const [place, setPlace] = useState(at[0] ?? places[0]?.[0] ?? "");
   const [side, setSide] = useState<Client["side"]>(client.side);
   const [language, setLanguage] = useState<string>(client.language ?? "sv");
   const [view, setView] = useState(client.view ?? "clock");
+  const [editing, setEditing] = useState(false);
   const id = client.client_id;
   let controls;
   if (client.kind === "screen") {
     controls = (
       <>
         <Select label={`Vy för ${client.name}`} options={Object.entries(VIEWS)} value={view} onChange={setView} />
-        <button type="button" onClick={() => onChange?.({ action: "view", client_id: id, view })}>
+        <button type="button" onClick={() => onChange({ action: "view", client_id: id, view })}>
           {client.view ? "Byt vy" : "Visa"}
         </button>
       </>
     );
-  } else if (client.kind.startsWith("tmbox")) {
+  } else if (client.kind === "tmbox" || client.kind === "tmbox_web") {
     controls = (
       <>
         <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={setPlace} />
         <Select label={`Sida för ${client.name}`} options={Object.entries(SIDES)} value={side} onChange={(value) => setSide(value as Client["side"])} />
         <Select label={`Språk för ${client.name}`} options={Object.entries(LANGUAGES)} value={language} onChange={setLanguage} />
-        <button type="button" onClick={() => onChange?.({ action: "assign", client_id: id, places: [place], side, language })}>
+        <button type="button" disabled={!place} onClick={() => onChange({ action: "assign", client_id: id, places: [place], side, language })}>
           {at.length ? "Ändra" : "Tilldela"}
         </button>
       </>
     );
   } else if (client.status === "approved") {
     controls = (
-      <button type="button" className="fara" onClick={() => onChange?.({ action: "revoke", client_id: id })}>
+      <button type="button" className="fara" onClick={() => onChange({ action: "revoke", client_id: id })}>
         Återkalla
       </button>
     );
@@ -309,24 +355,71 @@ function ClientRow({ client, now, onChange }: { client: Client; now: Now | null;
     controls = (
       <>
         <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={setPlace} />
-        <button type="button" onClick={() => onChange?.({ action: "approve", client_id: id, places: [place] })}>
+        <button type="button" disabled={!place} onClick={() => onChange({ action: "approve", client_id: id, places: [place] })}>
           Godkänn
         </button>
       </>
     );
   }
-  return (
-    <li className={waits(client) ? "vantar" : undefined}>
+  const extra = (
+    <>
+      <WantedPlaces client={client} now={now} onChange={onChange} />
+      {client.kind === "remote" && (
+        <p className="liten">Fjärrställverket godkänns för driftplatserna i sitt fjärrområde. Det ger bara rätt att ta emot dem. Varje station lämnar över själv, och i Nu kan trafikledningen ta över och lämna tillbaka.</p>
+      )}
+      <ExitQuestions client={client} onAnswer={(section, exit) => onChange({ action: "exit", client_id: id, section, exit })} />
+    </>
+  );
+  if (waits(client)) return (
+    <li className="vantar" inert={busy}>
       <div className="vem">
         <b>{client.name}</b>
         <span className="liten">{clientDetails(client, now)}</span>
       </div>
       <div className="kontroller">{controls}</div>
-      <WantedPlaces client={client} now={now} onChange={onChange} />
-      {client.kind === "remote" && (
-        <p className="liten">Fjärrställverket godkänns för driftplatserna i sitt fjärrområde. Det ger bara rätt att ta emot dem: varje station lämnar över själv, och i Nu kan trafikledningen ta över och lämna tillbaka.</p>
-      )}
-      <ExitQuestions client={client} onAnswer={(section, exit) => onChange?.({ action: "exit", client_id: id, section, exit })} />
+      {extra}
     </li>
+  );
+  const assigned = client.status === "approved";
+  const box = client.kind === "tmbox" || client.kind === "tmbox_web";
+  const editable = box || client.kind === "screen" || (!assigned && !client.wanted?.length);
+  const link = client.kind === "screen" ? (client.view && (VIEWS[client.view] ?? client.view))
+    : assigned ? at.map(key => placeName(now, key)).join(" + ") : "";
+  const remote = client.controls?.map(key => placeName(now, key)).join(", ");
+  const active = assigned && client.in_contact === true;
+  const status = lostContact(client) ? "Kontakt saknas"
+    : active && client.kind === "screen" ? "Visar"
+    : active && (box || client.kind === "tmbox_app") ? "Ansluten" : APPROVAL[client.status];
+  const more = client.kind === "remote" || Boolean(client.questions?.length || client.wanted?.some(p => p.status !== "approved" || p.part_of));
+  return (
+    <>
+      <tr className="klientrad" inert={busy}>
+        <th scope="row">
+          <b>{client.name}</b>
+          {client.display && <span className="liten">{client.display.cols}×{client.display.rows}</span>}
+        </th>
+        <td>{KINDS[client.kind]}</td>
+        <td>
+          {link || "–"}
+          {box && <span className="liten">{[SIDES[client.side], client.language && LANGUAGES[client.language]].filter(Boolean).join(" · ")}</span>}
+          {remote && <span className="liten">Fjärrstyr {remote}</span>}
+        </td>
+        <td><span className={"klientstatus" + (lostContact(client) ? " tappad" : active ? " ansluten" : "")}>{status}</span></td>
+        <td className="liten"><span className="smal">Senast </span>{contactAge(client)}</td>
+        <td>{client.kind === "screen" && !client.view ? <div className="kontroller">{controls}</div> : editable ? (
+          <button type="button" aria-expanded={editing} aria-label={`${editing ? "Stäng" : "Ändra"} för ${client.name}`} onClick={() => setEditing(!editing)}>
+            {editing ? "Stäng" : "Ändra"}
+          </button>
+        ) : assigned ? controls : null}</td>
+      </tr>
+      {(editing || more) && (
+        <tr className="klientval" inert={busy}>
+          <td colSpan={6}>
+            {editing && <div className="kontroller">{controls}</div>}
+            {extra}
+          </td>
+        </tr>
+      )}
+    </>
   );
 }

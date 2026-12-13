@@ -953,7 +953,13 @@ class PreviewStore:
             }
             for box in boxes
         ]
-        return sorted(listed + others, key=lambda item: not _waits(item))
+        clients = sorted(listed + others, key=lambda item: not _waits(item))
+        activity = self.automatik(run_id)
+        for item in clients:
+            contact = activity.last_contact(item["client_id"])
+            if contact is not None:
+                item["contact_seconds"], item["in_contact"] = contact
+        return clients
 
     def assign(self, run_id: str, assignment: events.Assign) -> list[dict[str, Any]]:
         with self._transaction() as db:
@@ -2746,14 +2752,17 @@ class PreviewStore:
         """The screen's name, view, state and internal run id from the same read."""
         with self._transaction() as db:
             row = db.execute(
-                "SELECT s.name, s.view, s.run_id FROM screen s JOIN preview_run r ON r.id=s.run_id "
+                "SELECT s.name, s.view, s.run_id, s.client_id FROM screen s "
+                "JOIN preview_run r ON r.id=s.run_id "
                 "WHERE s.key_hash=? AND r.expires>?",
                 (_key_hash(key), now_utc().timestamp()),
             ).fetchone()
             if row is None:
                 raise UnknownClient()
             run_id = str(row[2])
-            return str(row[0]), row[1], self._load(db, run_id, now_utc()), run_id
+            state = self._load(db, run_id, now_utc())
+            self.automatik(run_id).touch(str(row[3]))  # A screen never operates a place.
+            return str(row[0]), row[1], state, run_id
 
 
 def _mirrored(db: sqlite3.Connection, run_id: str) -> bool:
