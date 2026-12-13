@@ -11,15 +11,20 @@ mot en egen PostgreSQL och en S3-lagring, vid varje PR.
 ## När ID-tillägget byggs
 
 Docker och Railpack kör `sh build.sh prepare` följt av `sh build.sh package` i
-`id/email-code`. Docker återanvänder beroendelagret så länge byggskriptet och
-`pom.xml` är oförändrade. Railpack kan återanvända lagret med Maven-beroenden på
-samma byggmaskin. Bara en byggprocess i taget får skriva till cachen.
-En ny byggmaskin ska kunna börja med tom cache.
+`id/email-code`. Java 21 kompilerar tillägget mot biblioteken i samma Keycloak-bild
+som ska köra det. Det går också att bygga lokalt med Maven och `pom.xml`.
 
-Vid HTTP 429 eller 503 väntar skriptet 30, 60, 120 och 240 sekunder mellan försöken.
-Om även det femte försöket misslyckas avbryts bygget. Kontrollera vilket Maven-steg
-och vilken adress som anges i loggen. Kontrollsummefel, testfel och saknade versioner
-behöver utredas direkt. Kör bara om den senaste versionen av `main`.
+Med tom cache hämtar skriptet en enda fil för att köra Java-proven,
+[JUnit Platform Console Standalone](https://docs.junit.org/5.11.4/user-guide/#running-tests-console-launcher).
+Det kontrollerar SHA-256 mot det låsta värdet i skriptet även när filen finns i
+cachen. Vid uppgradering jämför vi originalfilen på Maven Central med
+[Googles spegel](https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror)
+och uppdaterar version och kontrollsumma tillsammans. Railpack låser cachen medan den används.
+
+Vid HTTP 429 eller 503 från Maven Central prövas spegeln. Om båda svarar så
+väntar skriptet 10 och sedan 30 sekunder före två nya försök med båda källorna.
+Kvarstående fel stoppar bygget. Fel version, fel vid kontroll av filen, uteblivna
+prov och underkända prov stoppar bygget direkt. Kör bara om senaste `main`.
 
 ## Tjänsterna
 
