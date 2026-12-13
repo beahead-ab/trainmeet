@@ -829,6 +829,10 @@ def claim(
     if by == "driver":
         if held is not None:
             raise Refused(Reason.SERVICE_TAKEN)
+        # A match shown earlier may have finished while the driver was
+        # comparing the paper. Check before giving up a pending paper.
+        if key_of(ref) in drift.drivers.done:
+            raise Refused(Reason.SERVICE_DONE)
         mine = drift.drivers.service_of(driver)
         paper = mine.service.kind == events.ServiceKind.PAPER if mine is not None else False
         waiting = drift.drivers.papers.get(mine.service.id) if mine and paper else None

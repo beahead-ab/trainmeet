@@ -285,6 +285,15 @@ describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
     expect(html).toContain("Stämmer inte · leta på starttiden");
   });
 
+  it("keeps the paper pending if the comparison shows a service that is already complete", () => {
+    const waiting = me({service:offer("24", {paper:"waiting"})});
+    const { html } = draw({ me:waiting, route:"tjanst", selected:offer("1", {done:true}), paper:"24" });
+    expect(html).toContain(">Klar<");
+    expect(html).toContain("Väntar på trafikledningen");
+    expect(html).not.toContain("Pappret släpps");
+    expect(html).not.toContain("Ta tjänsten i stället");
+  });
+
   it("puts a service released on the line first, to take over (LOK-25)", () => {
     const list = services([offer("4", { released_on_line: true, level: "easy" }), offer("1")]);
     const { html } = draw({ me: me({ service: null }), services: list, route: "tag" });

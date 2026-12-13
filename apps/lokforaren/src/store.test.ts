@@ -172,6 +172,21 @@ describe("the list and the search (LOK-17, LOK-18, LOK-32)", () => {
 });
 
 describe("the first one gets the service (LOK-40)", () => {
+  it("refreshes the open service card after a late claim from the paper comparison", async () => {
+    const waiting = me({ service:offer("24", {paper:"waiting"}) });
+    const selected = offer("1");
+    const lok = lokWith({ me:waiting, route:"tjanst", selected, paper:"24" });
+    hub({
+      "POST /api/drift/1/drivers/claim": { status:409, reason:"service_done", body:{ detail:"Tjänsten är redan avslutad i dag." } },
+      "GET /api/drift/1/drivers/services": { body:services([offer("1", {done:true})]) },
+    });
+    expect(await lok.claim(selected, "24")).toBe(false);
+    expect(lok.state.selected?.done).toBe(true);
+    expect(lok.state.problem).toBe("Tjänsten är redan avslutad i dag.");
+    expect(lok.state.me?.service?.paper).toBe("waiting");
+    expect(lok.state.paper).toBe("24");
+  });
+
   it("says it is taken when someone else was first, and reads the list again", async () => {
     const lok = lokWith({ me: me({ service: null }) });
     const { calls } = hub({

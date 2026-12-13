@@ -295,6 +295,7 @@ export const da: Text = {
   reasons: {
     unknown_service: "Tjenesten er ikke med i dagens træf.",
     service_taken: "Tjenesten er taget. En anden kom først.",
+    service_done: "Tjenesten er allerede afsluttet for i dag.",
     one_service: "Du har allerede en tjeneste. Frigiv den først.",
     no_service: "Du har ingen tjeneste.",
     unknown_driver: "Føreren deltager ikke i træffet.",

@@ -295,6 +295,7 @@ export const nb: Text = {
   reasons: {
     unknown_service: "Tjenesten er ikke med på dagens treff.",
     service_taken: "Tjenesten er tatt. En annen kom først.",
+    service_done: "Tjenesten er allerede avsluttet for i dag.",
     one_service: "Du har allerede en tjeneste. Gi den fra deg først.",
     no_service: "Du har ingen tjeneste.",
     unknown_driver: "Føreren er ikke med på treffet.",

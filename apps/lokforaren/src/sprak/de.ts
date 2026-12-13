@@ -295,6 +295,7 @@ export const de: Text = {
   reasons: {
     unknown_service: "Der Dienst gehört nicht zum heutigen Treffen.",
     service_taken: "Der Dienst ist vergeben. Jemand war schneller.",
+    service_done: "Der Dienst ist für heute bereits beendet.",
     one_service: "Du hast schon einen Dienst. Gib ihn zuerst ab.",
     no_service: "Du hast keinen Dienst.",
     unknown_driver: "Der Fahrer nimmt nicht am Treffen teil.",

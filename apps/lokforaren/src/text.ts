@@ -626,6 +626,7 @@ const en: Text = {
   reasons: {
     unknown_service: "The service is not in today's meet.",
     service_taken: "The service is taken. Someone else was first.",
+    service_done: "The service has already ended for today.",
     one_service: "You already have a service. Release it first.",
     no_service: "You have no service.",
     unknown_driver: "The driver is not in the meet.",

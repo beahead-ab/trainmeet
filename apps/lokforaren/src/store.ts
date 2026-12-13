@@ -413,7 +413,13 @@ export class Lok {
     try {
       const services = await api.services(query);
       if (session === this.session && query === this.state.query && services.planRevision === this.state.me?.planRevision) {
-        this.set({ services });
+        // A driver may still be comparing the selected card with a photo
+        // when a claim is refused. Refresh that card as well as the list.
+        const selected = this.state.selected;
+        const updated = selected && this.state.route === "tjanst"
+          ? services.services?.find(o => refKey(o.service) === refKey(selected.service))
+          : null;
+        this.set({ services, selected: updated ?? selected });
       }
     } catch (error) {
       if (session === this.session && query === this.state.query) this.set({ problem: this.say(error) });

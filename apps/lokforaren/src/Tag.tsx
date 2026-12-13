@@ -36,7 +36,7 @@ export type Groups = { fits: ServiceOffer[]; released: ServiceOffer[]; rest: { s
  * ones on the driver's level (LOK-32), then all the others in start order under their start
  * time, as the paper's front would be found (LOK-19). */
 export function groupServices(offers: ServiceOffer[]): Groups {
-  const released = offers.filter((o) => o.released_on_line && !o.taken);
+  const released = offers.filter((o) => o.released_on_line && !o.taken && !o.done);
   const fits = offers.filter((o) => o.matches_level && !o.taken && !o.done && !released.includes(o));
   const others = offers.filter((o) => !released.includes(o) && !fits.includes(o));
   const startOf = (o: ServiceOffer) => timeSeconds(o.start.time) ?? Number.MAX_SAFE_INTEGER;
@@ -248,6 +248,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       {searching && exact && (
         <section aria-label={text.hitOnNumber(query.trim())}>
           <h2 className="lok-avsnitt">{text.hitOnNumber(query.trim())}</h2>
+          {exact.done && <p className="lok-upplysning" role="status">{text.done}</p>}
           <Front offer={exact} text={text} paper={null} now={now} />
           <p className="lok-varning">
             {Icon.warning}
@@ -257,9 +258,11 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           </p>
           <Problem text={state.problem} />
           <div className="lok-knappar staplade">
-            <button type="button" className="lok-knapp primar stor" disabled={state.busy || exact.taken || blocked} onClick={() => void lok.claim(exact)}>
-              {exact.taken ? (exact.driver_name ? text.drives(exact.driver_name) : text.someoneDrives) : text.thatsMine}
-            </button>
+            {!exact.done && (
+              <button type="button" className="lok-knapp primar stor" disabled={state.busy || exact.taken || blocked} onClick={() => void lok.claim(exact)}>
+                {exact.taken ? (exact.driver_name ? text.drives(exact.driver_name) : text.someoneDrives) : exact.released_on_line ? text.takeOver : text.thatsMine}
+              </button>
+            )}
             <button type="button" className="lok-knapp stor" onClick={lookByStart}>
               {text.notIt}
             </button>
@@ -368,10 +371,12 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
           <button type="button" className="lok-knapp primar stor" onClick={() => lok.navigate("korplan")}>
             {text.toKorplan}
           </button>
+        ) : offer.done ? (
+          <p className="lok-upplysning">{text.done}</p>
         ) : takenByOther ? (
           <p className="lok-upplysning">{offer.driver_name ? text.drives(offer.driver_name) : text.taken}</p>
         ) : (
-          <button type="button" className="lok-knapp primar stor" disabled={state.busy || offer.done || !lok.mayTake()} onClick={() => void lok.claim(offer, state.paper)}>
+          <button type="button" className="lok-knapp primar stor" disabled={state.busy || !lok.mayTake()} onClick={() => void lok.claim(offer, state.paper)}>
             {instead ? text.takeInstead : offer.released_on_line ? text.takeOver : trains ? text.takeTrain : text.takeIt}
           </button>
         )}
@@ -379,7 +384,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
           {text.back}
         </button>
       </div>
-      {instead && <p className="lok-not">{text.paperGoes}</p>}
+      {instead && <p className="lok-not">{offer.done || takenByOther ? text.paperStatus.waiting : text.paperGoes}</p>}
     </main>
   );
 }

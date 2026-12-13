@@ -173,6 +173,7 @@ jobs:
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Börja köra"
           npm ci --no-audit --no-fund
           node apps/lokforaren/e2e/andring.mjs
+          node apps/lokforaren/e2e/tjansteval.mjs
           node apps/lokforaren/e2e/trafiklage.mjs
           node apps/lokforaren/e2e/tva-forare.mjs
           node apps/lokforaren/e2e/banbyte.mjs

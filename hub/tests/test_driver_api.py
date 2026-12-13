@@ -169,6 +169,27 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
     assert bo.post(API + "/claim", json=D1).status_code == 200
 
 
+def test_a_finished_duty_cannot_be_taken_by_number_or_from_an_old_list(
+    made: Any, admin: TestClient
+) -> None:
+    anna, bo = phone(made, admin, "Anna"), phone(made, admin, "Bo")
+    driver = bo.get(API + "/me").json()["driver"]["id"]
+    before = bo.get(API + "/services?q=1").json()["services"][0]
+    assert before["exact"] and not before["done"]
+    assert anna.post(API + "/claim", json=D1).is_success
+    assert anna.post(API + "/framme", json={"call": "t104-nby"}).is_success
+    assert bo.get(API + "/services?q=1").json()["services"][0]["done"]
+    retry = bo.post(API + "/claim", json=before["service"])
+    assert retry.status_code == 409
+    assert retry.headers["X-Reason"] == "service_done"
+    assert bo.get(API + "/me").json()["service"] is None
+    assert bo.get(API + "/services?q=1").json()["services"][0]["done"]
+    # A dispatcher can still give the duty to a driver explicitly.
+    assert admin.post(API + "/hand-out", json={"driver": driver, "service": D1}).is_success
+    current = bo.get(API + "/me").json()["service"]
+    assert current["number"] == "1" and not current["done"]
+
+
 def test_framme_belongs_to_the_current_run_and_assignment(made: Any, admin: TestClient) -> None:
     anna = phone(made, admin, "Anna")
     assert anna.post(API + "/claim", json=D1).is_success
