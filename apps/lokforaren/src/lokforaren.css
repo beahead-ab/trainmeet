@@ -1306,13 +1306,25 @@ section > .lok-lista {
     grid-template-columns: 80px 36px minmax(0, 1fr);
   }
   .lok-tidsaxel:has(.lok-verklig) .lok-tid { padding-right: 6px; }
+  .lok-verklig { font-size: 13px; }
   .lok-innehall { padding: 4px 0 10px 6px; overflow-wrap: anywhere; }
   .lok-plats b { font-size: 18px; }
   .lok-anmarkning, .lok-vad, .lok-passage .lok-innehall { font-size: 15px; }
   .lok-andrat { font-size: 12px; padding: 2px 6px; }
   .lok-andrade-varden { font-size: 14px; }
   .lok-nu { height: 36px; }
-  .lok-nu-tid { font-size: 15px; }
+  .lok-nu-tid { font-size: 14px; padding: 2px 6px; border-radius: 6px; }
+  .lok-tidsaxel:has(.lok-verklig) .lok-nu::after {
+    content: "";
+    position: absolute;
+    left: 104px; /* 16px page edge - 10px row offset + 80px times + 18px half axis */
+    transform: translateX(-50%);
+    width: 10px;
+    height: 10px;
+    background: var(--tm-bg);
+    border: 2px solid var(--lok-yellow-line);
+    border-radius: 50%;
+  }
   .lok-nasta {
     padding: 10px 12px;
     border-radius: 16px;
@@ -1322,14 +1334,20 @@ section > .lok-lista {
   .lok-nasta-rad { font-size: 15px; }
   .lok-nasta-rad.stor { font-size: 19px; }
   .lok-nasta-rad .tm-mono { flex-shrink: 0; }
-  .lok-nasta .lok-chips { margin: 6px 0; }
-  .lok-nasta .lok-chip-liten { padding: 3px 9px; font-size: 15px; }
+  .lok-nasta .lok-chips { margin: 6px 0; gap: 5px; }
+  .lok-nasta .lok-chip-liten { padding: 3px 7px; font-size: 14px; }
   .lok-nasta-knappar { gap: 6px; margin-top: 6px; }
-  .lok-nasta-knappar .lok-knapp { min-width: 0; padding: 6px; font-size: 15px; gap: 6px; }
+  .lok-nasta-knappar .lok-knapp { min-width: 0; padding: 6px 4px; font-size: 14px; gap: 4px; }
   .lok-nasta-knappar .lok-knapp.ikon { width: 46px; }
   .lok-nasta-knappar .lok-tagmarke { width: 24px; height: 24px; }
-  .lok-nasta :is(.lok-klarering, .lok-incheckad, .lok-not) { font-size: 15px; line-height: 1.35; }
+  .lok-nasta :is(.lok-klarering, .lok-incheckad, .lok-not) { font-size: 14px; line-height: 1.35; }
   .lok-nasta .lok-incheckad { margin: 6px 0; }
+}
+@media (max-width: 360px) {
+  .lok-nasta { padding-inline: 8px; }
+  .lok-nasta-rad.stor { gap: 6px; font-size: 17px; }
+  .lok-nasta .lok-chip-liten { padding-inline: 5px; font-size: 13px; }
+  .lok-nasta .lok-klarering { gap: 6px; }
 }
 @media (max-height: 540px) {
   .lok .lok-nasta { position: static; }
@@ -1601,28 +1619,78 @@ section > .lok-lista {
 }
 
 /* Förare (forare.jpg). */
+.lok-forarsida .lok-sidhuvud {
+  margin-bottom: 12px;
+  padding-block: 10px;
+}
+.lok-forarsida .lok-rubrik h1 {
+  font-size: 23px;
+}
+.lok-forarsida .lok-kort {
+  margin-bottom: 10px;
+  padding: 11px 14px 8px;
+}
+.lok-forarsida .lok-avsnitt {
+  margin: 0 0 5px;
+  font-size: 12px;
+}
+.lok-forarsida .lok-lankar { margin: 10px 0; }
+.lok-forarsida .lok-lankar button, .lok-forarsida .lok-knapp.incheckning {
+  min-height: 50px;
+  padding: 8px 14px;
+  font-size: 16px;
+}
+.lok-forarsida .lok-knapp.incheckning .lok-tagmarke {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0f6b52;
+  color: #fff;
+}
+@media (max-width: 360px) {
+  .lok-forarsida .lok-kort { margin-bottom: 8px; padding-block: 8px 6px; }
+  .lok-forarsida .lok-lankar { margin-block: 8px; }
+}
 .lok-langs ol {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .lok-langs li {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  padding-block: 4px;
-  min-height: 52px;
+  gap: 0 8px;
+  padding: 3px 0 3px 26px;
+  min-height: 44px;
   overflow-wrap: anywhere;
 }
+.lok-langs li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: -12px;
+  left: 6px;
+  width: 2px;
+  background: var(--tm-mute);
+  opacity: 0.55;
+}
 .lok-langs li > .lok-ring {
-  flex: none;
+  position: absolute;
+  top: 15px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  margin: 0;
 }
 .lok-langs li > b {
-  max-width: calc(100% - 40px);
-}
-.lok-langs b {
-  font-size: 19px;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  min-width: 0;
+  font-size: 16px;
 }
 .lok-pills {
   display: flex;
@@ -1640,14 +1708,17 @@ section > .lok-lista {
   align-items: center;
   flex-wrap: wrap;
   max-width: 100%;
-  gap: 8px;
-  padding: 4px 14px 4px 4px;
+  gap: 4px 6px;
+  padding: 3px 10px 3px 3px;
+  font-size: 14px;
   border-radius: 21px;
   border: 1px solid var(--tm-line);
   background: var(--tm-panel-2);
 }
 .lok-forare-pill b {
-  font-size: 17px;
+  font-size: 15px;
+  min-width: 0;
+  text-wrap: balance;
 }
 .lok-forare-pill span:last-child {
   color: var(--tm-mute);
@@ -1655,9 +1726,12 @@ section > .lok-lista {
 .lok-forare-pill.tonar {
   opacity: 0.55;
 }
+.lok-forare-pill .lok-ikon,
 .lok-forare-pill .lok-tagmarke {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
+}
+.lok-forare-pill .lok-tagmarke {
   border-radius: 50%;
   background: #0f6b52;
   color: #ffffff;
@@ -1670,8 +1744,15 @@ section > .lok-lista {
 .lok-forare-rad {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 72px;
+  gap: 10px;
+  min-height: 53px;
+  padding-block: 4px;
+  font-size: 14px;
+}
+.lok-forare-rad .lok-ikon.stor {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
 }
 .lok-forare-rad + .lok-forare-rad {
   border-top: 1px solid var(--tm-line);
@@ -1682,7 +1763,7 @@ section > .lok-lista {
   overflow-wrap: anywhere;
 }
 .lok-forare-rad b {
-  font-size: 19px;
+  font-size: 16px;
 }
 .lok-forare-rad b .lok-du {
   margin-left: 8px;

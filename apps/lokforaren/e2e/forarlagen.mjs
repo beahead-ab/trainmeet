@@ -66,6 +66,13 @@ try {
     assert.doesNotMatch(await online.innerText(), /Jon/);
     const freeLink = page.locator(".lok-lankar");
     assert.match(await freeLink.innerText(), /nästa börjar 05:42/);
+    const checkIn = page.locator(".lok-knapp.incheckning");
+    const bottom = await page.locator(".tm-bottenmeny").evaluate(el => el.getBoundingClientRect().top);
+    assert.ok(await checkIn.evaluate((el, top) => el.getBoundingClientRect().bottom <= top, bottom),
+      "I provet med fem förare ska hela incheckningen synas ovanför menyn.");
+    await freeLink.getByRole("button").focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await checkIn.evaluate(el => el === document.activeElement));
     const move = seconds => page.evaluate(seconds => {
       window.lok.clock.seconds = () => seconds;
       window.lok.setLanguage("sv");

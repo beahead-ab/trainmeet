@@ -69,6 +69,16 @@ describe("TrainMeet ID's web app", () => {
     expect(html.match(/reserverade/g)?.length).toBe(1);
   });
 
+  it("keeps unavailable apps and missing balances off the account overview", () => {
+    const account = (session: Session) => render({ session, data: { clubs: [], tokens: [] } }).split("<main")[1]!.split("</main>")[0]!;
+    const onlyCatalog = account({ ...loggedIn, apps: ["catalog", "id"] });
+    expect(onlyCatalog).toContain("Den här webbläsaren");
+    expect(onlyCatalog).toContain('aria-label="TrainMeet Catalog"');
+    expect(onlyCatalog).not.toMatch(/TrainMeet Hub|TrainMeet CAD|id-saldo"|Köp |kommer snart/);
+    expect(account(loggedIn)).not.toContain("id-appar");
+    expect(account({ ...loggedIn, account: null })).not.toMatch(/Den här webbläsaren|id-appar|Visa tokens/);
+  });
+
   it("sells the packages in Stripe's test mode, for one's own balance and as the club's admin (TOKEN-02)", () => {
     const member = { id: "2f2e2d2c-3333-4444-8555-966677778888", name: "Grannklubben", role: "member" as const };
     const tokens: TokenBalance[] = [

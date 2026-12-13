@@ -168,6 +168,24 @@ def test_every_key_type_renders_at_every_size(size: tuple[int, int]) -> None:
     assert on != off, "a blinking key has its other colour every other half second"
 
 
+@pytest.mark.parametrize("size", [(s, s) for s in render.SIZES] + [(80, 120)])
+def test_place_keeps_name_above_train_and_bar(size: tuple[int, int]) -> None:
+    """Bild 09, SD19, SD66. Compare the three bands independently of font smoothing."""
+    w, h = size
+    place = faces()["place"].model_copy(update={"text": "V1", "chip": ""})
+    empty = render.key(place, w, h)
+    top = (0, 0, w, round(h * 0.38))
+    bottom = (0, round(h * 0.84), w, h)
+    bounds = empty.crop(top).getbbox()
+    assert bounds and bounds[0] < w * 0.15 and bounds[2] < w * 0.5
+    assert empty.crop(bottom).getbbox()
+    for change in ({"chip": "4501"}, {"under": "4501 väntas"}):
+        full = render.key(place.model_copy(update=change), w, h)
+        assert not ImageChops.difference(empty.crop(top), full.crop(top)).getbbox()
+        assert not ImageChops.difference(empty.crop(bottom), full.crop(bottom)).getbbox()
+        assert full.crop((0, top[3], w, bottom[1])).getbbox()
+
+
 SAMPLE = {
     "clock-72": ("clock", 72),
     "contact-80": ("contact", 80),
