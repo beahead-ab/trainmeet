@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PhotoPage, Sketch, UploadPage, type PhotoPageProps } from "./Foto";
+import { readQuote } from "./api";
+import { CloseupApproval, PhotoPage, Sketch, UploadPage, type PhotoPageProps } from "./Foto";
 import { ModulePage } from "./ModulePage";
 import { Ritningen } from "./Ritningen";
 import { photoPath, routeFor, UPLOAD_PATH } from "./routes";
@@ -266,5 +267,23 @@ describe("the Foto tab", () => {
   it("says the length came from the photo on the overview", () => {
     const html = renderToStaticMarkup(<ModulePage module={PHOTOGRAPHED} history={HISTORY} tab="oversikt" clubs={[]} />);
     expect(html).toContain("ur fotot");
+  });
+});
+
+describe("the terms before CAD sends a picture (TOKEN-31)", () => {
+  it("uses the same receipt as the server for exactly these corners and this job", async () => {
+    const ask = { ai: true, consent: true, kant1: 0, gable_a: 3, frame: null,
+      corners: [[0, 1.75], [1000, 0], [1000, 150], [0, 150]] as [number, number][] };
+    const quote = await readQuote("photo-test", JOB_ID, ask);
+    expect(quote).toBe("6a0b234e55a46f2c437ec02e71540a13e8182b716ebaa155620b0babc44bb6a5");
+    expect(await readQuote("photo-other", JOB_ID, ask)).not.toBe(quote);
+    expect(await readQuote("photo-test", JOB_ID, { ...ask, frame: 0 })).not.toBe(quote);
+  });
+
+  it("shows a separate choice for the extra image even after the first yes", () => {
+    const file = new File(["close-up"], "bron.jpg");
+    const html = renderToStaticMarkup(<CloseupApproval consent={{ ...CONSENT, given: true, payer: "Klubben" }}
+      file={file} onSend={() => {}} onCancel={() => {}} />);
+    for (const text of ["bron.jpg", "Anthropic, utanför EU", "Klubben · 12 tokens", "Skicka närbild", "Avbryt"]) expect(html).toContain(text);
   });
 });

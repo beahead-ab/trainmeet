@@ -153,7 +153,9 @@ def router(photos: Photos, who: Callable[..., Who], disk: DiskStore | None) -> A
     async def closeup(job: UUID, key: str, request: Request, asker: Asker) -> PhotoJob:
         body = await _body(request)
         ask, images = _form(parts(request.headers.get("content-type", ""), body), PhotoCloseup, 1)
-        return await run_in_threadpool(photos.closeup, asker, job, key, images[0], ask.consent)
+        return await run_in_threadpool(
+            photos.closeup, asker, job, key, images[0], ask.consent, ask.quote
+        )
 
     @routes.post("/photos/{job}/recompute")
     def recompute(job: UUID, asker: Asker) -> PhotoJob:
