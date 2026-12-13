@@ -27,7 +27,7 @@ from typing import Any, Final
 from uuid import UUID
 
 from cad import assembly as assembly_
-from cad import editor
+from cad import checks, editor
 from cad.anyrail import interpret, outputs, reader
 from cad.assemblies import Assemblies
 from cad.db import Database
@@ -42,6 +42,7 @@ from contracts.cad import (
     AnyRailMeasures,
     AnyRailSettings,
     AnyRailStart,
+    AnyRailSwitch,
     AssemblyChange,
     AssemblyPart,
     CheckAnswer,
@@ -75,6 +76,28 @@ def changed() -> Refused:
         ProblemCode.CHANGED,
         "Filen har lästs om med andra mått sedan du öppnade den. Öppna importen igen.",
     )
+
+
+def _confirmation(ident: UUID, revision: int, switch: AnyRailSwitch) -> str | None:
+    """The interpreter issues drawing-local check keys. Bind each to one import,
+    its reading, module and switch (including its local key and position) for AR3."""
+    if not switch.assumed or not switch.module or not switch.confirm:
+        return None
+    # Positions are reported to 0.01 mm. Use integers so a jsonb round trip
+    # (notably -0.0 becoming 0.0) cannot invalidate a switch seen on reload.
+    point = tuple(round(v * 100) for v in switch.at)
+    data = f"{ident}:{revision}:{switch.module}:{switch.confirm}:{switch.number}:{point}"
+    return checks.ANYRAIL_ASSUMED + hashlib.sha256(data.encode()).hexdigest()
+
+
+def _for_browser(found: AnyRailImport) -> AnyRailImport:
+    """Keep local keys in the shared interpretation cache and stored readings,
+    including files uploaded before scoped confirmations. Never mutate either."""
+    switches = [
+        sw.model_copy(update={"confirm": _confirmation(found.id, found.revision, sw)})
+        for sw in found.switches
+    ]
+    return found.model_copy(update={"switches": switches})
 
 
 @dataclass(frozen=True)
@@ -247,13 +270,13 @@ class AnyRailImports:
                 ),
             ).fetchone()
         assert stored is not None
-        return answer.model_copy(update={"created_at": stored["created_at"]})
+        return _for_browser(answer.model_copy(update={"created_at": stored["created_at"]}))
 
     def read(self, who: Who, ident: UUID) -> AnyRailImport:
         row = self._row(who, ident)
         found = AnyRailImport.model_validate(row["result"])
         created = AnyRailCreated.model_validate(row["created"]) if row.get("created") else None
-        return found.model_copy(update={"created": created})
+        return _for_browser(found.model_copy(update={"created": created}))
 
     def settings(self, who: Who, ident: UUID, change: AnyRailSettings) -> AnyRailImport:
         """Läs om: the same file with another scale or other measures, the next revision."""
@@ -287,7 +310,7 @@ class AnyRailImports:
                     ident,
                 ),
             )
-        return answer
+        return _for_browser(answer)
 
     def file(self, who: Who, ident: UUID, name: str) -> File:
         row = self._row(who, ident)
@@ -322,7 +345,21 @@ class AnyRailImports:
         unknown = [c.key for c in ask.modules if c.key not in by_key]
         if unknown:
             raise invalid(f"Importen har ingen modul {unknown[0]}.")
+        # Resolve only confirmations from this reading, before creating any draft.
+        # Several drawings can issue the same local id, e.g. v8.
+        offered = {
+            key: (sw.module, sw.confirm)
+            for sw in result.switches
+            if (key := _confirmation(ident, ask.base, sw)) is not None
+        }
         confirmed = set(ask.confirmed)
+        if confirmed - offered.keys():
+            raise Refused(
+                409,
+                ProblemCode.CHANGED,
+                "En växel hör inte till den här tolkningen. Öppna importen och bekräfta igen.",
+            )
+        answers = {offered[key] for key in confirmed}
         scale = Scale(row["scale"])
         made: dict[str, ModuleBrief] = {}
         for choice in ask.modules:
@@ -333,7 +370,8 @@ class AnyRailImports:
                     "source": DrawingSource.ANYRAIL,
                     "answers": [
                         CheckAnswer(key=k, answer="vaxel", by=who.name[:80] or None)
-                        for k in sorted(confirmed & keys)
+                        for k in sorted(keys)
+                        if (choice.key, k) in answers
                     ],
                 }
             )
