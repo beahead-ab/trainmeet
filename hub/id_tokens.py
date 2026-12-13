@@ -26,6 +26,7 @@ from contracts.tokens import (
     TokenOwner,
     TokenOwnerKind,
     TokenReservation,
+    TokenReservationState,
 )
 from hub.id_roles import IdRoles, unavailable
 from integrationer import ai
@@ -47,6 +48,10 @@ def refused(answer_status: int, body: object) -> HTTPException:
 
 class NewQuoteNeeded(Exception):
     """The recipient or price changed. Do not retry the operation automatically."""
+
+
+class PaidAnswerExpired(Exception):
+    """Only an explicit request for a new transcription may incur another charge."""
 
 
 class IdTokens:
@@ -74,6 +79,8 @@ class IdTokens:
         *,
         hold: bool = False,
         ai_revision: str | None = None,
+        request_key: str | None = None,
+        before_send: Callable[[UUID], None] | None = None,
     ) -> MeterAnswer:
         """One page through the meter, or up to four read together (a driver's paper, LOK-29):
         reserved, read and drawn, or given back by ID when the AI does not answer. With own AI
@@ -85,7 +92,7 @@ class IdTokens:
             "person": person,
             "owner": owner.model_dump(mode="json"),
             "amount": amount,
-            "key": f"hubben-{secrets.token_hex(12)}",
+            "key": request_key or f"hubben-{secrets.token_hex(12)}",
             "what": what[:120],
         }
         if ai_revision is not None:
@@ -103,6 +110,12 @@ class IdTokens:
         ):
             self.give_back(reservation.id)
             raise NewQuoteNeeded()
+        if before_send is not None:
+            before_send(reservation.id)
+            if reservation.state == TokenReservationState.RETURNED:
+                raise NewQuoteNeeded()
+            if reservation.state == TokenReservationState.DRAWN:
+                return self._paid(owner, reservation.id)
         asked = {
             "reservation": str(reservation.id),
             "prompt": prompt,
@@ -127,6 +140,32 @@ class IdTokens:
         # The header shows the balance after the reading, not a minute later.
         self.shown.forget(person)
         return MeterAnswer.model_validate(read.json())
+
+    def recover_page(self, owner: TokenOwner, reservation: UUID) -> MeterAnswer | None:
+        """Under the page lock after an interruption. ID either releases an unfinished
+        reservation or confirms it was drawn. Never assume a network failure means free."""
+        answer = self.roles.call("POST", f"tokens/reservations/{reservation}/return")
+        if answer.status_code == 200:
+            return None
+        if answer.status_code != 409:
+            raise unavailable()
+        return self._paid(owner, reservation)
+
+    def _paid(self, owner: TokenOwner, reservation: UUID) -> MeterAnswer:
+        found = self.roles.call("GET", f"meter/{reservation}/answer")
+        if found.status_code == 410:
+            raise PaidAnswerExpired()
+        if found.status_code != 200:
+            raise unavailable()
+        answer = MeterAnswer.model_validate(found.json())
+        paid = answer.reservation
+        if (
+            paid.id != reservation
+            or paid.owner != owner
+            or paid.state != TokenReservationState.DRAWN
+        ):
+            raise unavailable()
+        return answer
 
     def draw(self, person: str, reservation: UUID, amount: int) -> None:
         """Draw what a held reading cost, now that it is used. If ID does not answer, the

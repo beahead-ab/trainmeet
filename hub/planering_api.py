@@ -35,7 +35,7 @@ from core.clock_pack import MEDIA as CLOCK_MEDIA
 from hub.cad_access import NO_CAD, CadReach
 from hub.hubben import Authorization, SessionCookie, service_of, session_of
 from hub.id_roles import PLANS, publishes, roles_of, withdraws
-from hub.id_tokens import IdTokens, NewQuoteNeeded
+from hub.id_tokens import IdTokens, NewQuoteNeeded, PaidAnswerExpired
 from hub.local import PERSON, LocalLogin
 from hub.paper_reading import NoPayer, PaperReadings
 from hub.rights import NOT_LOGGED_IN, Rights
@@ -224,6 +224,7 @@ def router(
         name: str = Query(min_length=1, max_length=300),
         transcribe: Literal["lists", "picture", "graph"] | None = Query(default=None),
         quote_for: Literal["lists", "picture", "graph"] | None = Query(default=None),
+        rewrite: Annotated[list[int] | None, Query(max_length=scanned.MAX_PAGES)] = None,
         ai_by: Literal["own", "trainmeet"] = Query(default="own", alias="ai"),
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -260,6 +261,7 @@ def router(
                     quote_for,
                     request.headers.get("X-TrainMeet-Quote"),
                     response,
+                    rewrite,
                 )
             except NewQuoteNeeded:
                 # Already completed pages are saved. Quote only the remaining pages.
@@ -275,6 +277,7 @@ def router(
                     transcribe,
                     None,
                     response,
+                    rewrite,
                 )
             if isinstance(asked, planning.AiPages):
                 response.status_code = 202
@@ -382,7 +385,9 @@ def router(
         try:
             if scanned.needs_ai(body, source.filename):
                 pages = scanned.pages(body, source.filename)
-                saved = {p.digest: store.transcript(p.digest) for p in pages}
+                saved = {
+                    p.digest: store.source_transcript(meet, source.id, p.digest) for p in pages
+                }
                 if any(text is None for text in saved.values()):
                     return None
                 return scanned.lists(source.filename, pages, lambda p: saved[p.digest] or "")
@@ -412,7 +417,10 @@ def router(
             return None, None
         _, body = store.source_file(meet, graphed.id)
         try:
-            texts = [store.transcript(_graph_key(p)) for p in scanned.pages(body, graphed.filename)]
+            texts = [
+                store.source_transcript(meet, graphed.id, _graph_key(p))
+                for p in scanned.pages(body, graphed.filename)
+            ]
             if any(text is None for text in texts):
                 return None, None
             return [line for text in texts for line in graph_picture.lines(text or "")], graphed
@@ -429,6 +437,7 @@ def router(
         quote_for: Literal["lists", "picture", "graph"] | None = None,
         accepted: str | None = None,
         response: Response | None = None,
+        rewrite: list[int] | None = None,
     ) -> planning.AiPages | dict[str, Any]:
         """Skannade stationslistor (4c2): the pages to write down first, then, asked to, the
         hub's own AI writes down the pages not already written, and code reads the rows. Each
@@ -448,11 +457,77 @@ def router(
             pages = [scanned.Page(p.number, p.image, _photo(p)) for p in pages]
         elif kind == "graph":
             pages = [scanned.Page(p.number, p.image, _graph_key(p)) for p in pages]
-        saved = {p.digest: text for p in pages if (text := store.transcript(p.digest))}
+        # A digest already includes the purpose's transcription version. Scope it to the
+        # paying account, or to this local plan when no ID account is involved.
+        initial = _trainmeet_ai(meet, token, 0)
+        scope = f"{initial[2].kind}:{initial[2].id}" if initial else f"local:{meet}"
+        if any(not 1 <= n <= len(pages) for n in rewrite or []):
+            raise HTTPException(422, "Välj en sida som finns i underlaget.")
+        replace = {pages[n - 1].digest for n in rewrite or []}
+        links: dict[str, tuple[str, str]] = {}
+        saved: dict[str, str] = {}
+        expired: list[int] = []
+        digest = hashlib.sha256(data).hexdigest()
+        original_kind = {
+            "lists": planning.SourceKind.STATION_LISTS,
+            "graph": planning.SourceKind.GRAPH_PICTURE,
+            "picture": planning.SourceKind.TRACK_PICTURE,
+        }[kind]
+        legacy = any(
+            source.id == f"u-{digest[:12]}"
+            and source.sha256 == digest
+            and source.kind == original_kind
+            for source in current.sources
+        )
+
+        def resume(work: str) -> str | None:
+            kept = store.transcript(work)
+            if kept is not None:
+                return kept
+            if initial is None or tokens is None:
+                return None
+            reservation = store.page_reservation(work)
+            if reservation is None:
+                return None
+            answer = tokens.recover_page(initial[2], UUID(reservation))
+            if answer is not None:
+                return store.keep_transcript(work, answer.model, answer.text)
+            store.release_page(work)
+            return None
+
+        for number, page in enumerate(pages, 1):
+            if page.digest in links:
+                continue
+            basis = hashlib.sha256(f"{scope}|{kind}|{page.digest}".encode()).hexdigest()
+            work = store.chosen_transcript(basis)
+            # Pre-upgrade answers had no owner. Only reuse one when this exact source
+            # is already in this plan and the planner may read it.
+            if legacy and work == basis and store.transcript(work) is None:
+                old = store.transcript(page.digest)
+                if old is not None:
+                    with store.writing_page(work):
+                        if store.page_reservation(work) is None:
+                            store.keep_transcript(work, "tidigare avskrift", old)
+            if page.digest in replace:
+                if store.transcript(work) is None and store.page_reservation(work) is None:
+                    raise HTTPException(422, "Den här sidan har ingen tidigare avskrift.")
+                work = hashlib.sha256(f"rewrite|{work}".encode()).hexdigest()
+            links[page.digest] = (basis, work)
+            text = store.transcript(work)
+            if text is None and store.page_reservation(work):
+                with store.writing_page(work):
+                    try:
+                        text = resume(work)
+                    except PaidAnswerExpired:
+                        expired.append(number)
+            if text is not None:
+                saved[page.digest] = text
         setting = login.ai()
         pending = {p.digest: p for p in pages if p.digest not in saved}
         left = len(pending)
         offered = _trainmeet_ai(meet, token, left)
+        if (initial[1:] if initial else None) != (offered[1:] if offered else None):
+            raise HTTPException(409, "Kontot har ändrats. Öppna underlaget igen.")
         metered = ai_by == "trainmeet" and left > 0
         # The price, payer and recipient must still be the ones the planner saw.
         # The balance itself can change without changing the price. This is a
@@ -475,6 +550,8 @@ def router(
         terms = [
             meet,
             kind,
+            links,
+            rewrite,
             [p.digest for p in pages],
             list(pending),
             quote.model_dump(mode="json", exclude={"trainmeet_ai": {"available"}}),
@@ -482,11 +559,14 @@ def router(
             (setting.format, setting.address, str(setting.checked)) if setting else None,
         ]
         marker = hashlib.sha256(json.dumps(terms, sort_keys=True).encode()).hexdigest()
-        require_quote = metered or (left > 0 and setting is not None) or accepted is not None
-        if transcribe is None or (require_quote and accepted != marker):
+        require_quote = left > 0 and (metered or setting is not None or accepted is not None)
+        if transcribe is None or expired or (require_quote and accepted != marker):
             if response is not None:
                 response.headers["X-TrainMeet-Quote"] = marker
                 response.headers["X-TrainMeet-Quote-For"] = kind
+                response.headers["X-TrainMeet-Page-Count"] = str(len(pages))
+                if expired:
+                    response.headers["X-TrainMeet-Expired"] = ",".join(map(str, expired))
             return quote
         if metered and offered is None:
             raise HTTPException(
@@ -509,6 +589,19 @@ def router(
         def transcript(page: scanned.Page) -> str:
             if page.digest in saved:
                 return saved[page.digest]
+            work = links[page.digest][1]
+            with store.writing_page(work):
+                # Another request may have finished, or stopped after ID drew the price.
+                try:
+                    text = resume(work)
+                except PaidAnswerExpired:
+                    raise NewQuoteNeeded() from None
+                if text is None:
+                    text = write_page(page, work)
+                saved[page.digest] = text
+                return text
+
+        def write_page(page: scanned.Page, work: str) -> str:
             may.require_planner(token, id_meet_of(meet))
             if metered:
                 assert offered is not None and tokens is not None
@@ -523,28 +616,33 @@ def router(
                 if offered[3] is None:
                     raise HTTPException(503, "TrainMeet ID behöver uppdateras innan AI kan läsa.")
                 person, owner = offered[1], offered[2]
-                read = tokens.read(
-                    person,
-                    owner,
-                    prompt,
-                    page.image,
-                    f"En sida i importen: {name}",
-                    8192,
-                    amount=0 if offered[0].own_ai else TOKENS_PER_PAGE,
-                    ai_revision=offered[3],
-                )
-                store.keep_transcript(page.digest, read.model, read.text)
-                saved[page.digest] = read.text
-                return read.text
+                key = store.page_request(work)
+                try:
+                    read = tokens.read(
+                        person,
+                        owner,
+                        prompt,
+                        page.image,
+                        f"En sida i importen: {name}",
+                        8192,
+                        amount=0 if offered[0].own_ai else TOKENS_PER_PAGE,
+                        ai_revision=offered[3],
+                        request_key=key,
+                        before_send=lambda r: store.reserve_page(work, key, str(r)),
+                    )
+                except NewQuoteNeeded:
+                    if store.page_reservation(work) is None:
+                        store.release_page(work)
+                    raise
+                except PaidAnswerExpired:
+                    raise NewQuoteNeeded() from None
+                return store.keep_transcript(work, read.model, read.text)
             assert setting is not None
             if login.ai() != setting:
                 raise NewQuoteNeeded()
             text = ai.ask(service_of(setting), prompt, [page.image], max_tokens=8192)
-            store.keep_transcript(page.digest, setting.model, text)
-            saved[page.digest] = text
-            return text
+            return store.keep_transcript(work, setting.model, text)
 
-        digest = hashlib.sha256(data).hexdigest()
         if transcribe == "picture":
             try:
                 picture = track_picture.from_photo(
@@ -554,7 +652,7 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except (track_picture.PictureError, station_lists.ListError) as error:
                 raise HTTPException(422, str(error)) from error
-            return _picture(meet, name, data, current, digest, picture)
+            return _picture(meet, name, data, current, digest, picture, links)
         if transcribe == "graph":
             try:
                 found_lines = [
@@ -564,14 +662,14 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except graph_picture.GraphError as error:
                 raise HTTPException(422, str(error)) from error
-            return _graph(meet, name, data, current, digest, found_lines)
+            return _graph(meet, name, data, current, digest, found_lines, links)
         try:
             found = scanned.lists(name, pages, transcript)
         except ai.AiError as error:
             raise HTTPException(502, f"Avskriften stannade: {error}") from None
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
-        return _lists(meet, name, data, current, digest, found)
+        return _lists(meet, name, data, current, digest, found, links)
 
     def _trainmeet_ai(
         meet: str, token: str | None, pages: int
@@ -600,6 +698,14 @@ def router(
         )
         return offer, person.id, owner, balance.ai_revision
 
+    def _source_id(digest: str, links: dict[str, tuple[str, str]] | None) -> str:
+        if not links:
+            return f"u-{digest[:12]}"
+        # Two readings of the same bytes can yield different previews. Applying one
+        # must never accept another planner's newer reading of the same file.
+        key = json.dumps([digest, links], sort_keys=True).encode()
+        return "u-" + hashlib.sha256(key).hexdigest()[:24]
+
     def _lists(
         meet: str,
         name: str,
@@ -607,6 +713,7 @@ def router(
         current: planning.Draft,
         digest: str,
         given: station_lists.Lists | None = None,
+        links: dict[str, tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Stationslistorna (4c1): with the planning file in the draft, each list is judged
         against it, row by row (IMPORT-27). Without it, the lists build the draft: trains,
@@ -615,7 +722,7 @@ def router(
             s.kind == planning.SourceKind.PLANNING_JSON for s in current.sources
         )
         source = planning.Source(
-            id=f"u-{digest[:12]}",
+            id=_source_id(digest, links),
             kind=planning.SourceKind.STATION_LISTS,
             filename=name,
             size=len(data),
@@ -642,7 +749,7 @@ def router(
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         try:
-            return store.preview(meet, source, data, result).model_dump(mode="json")
+            return store.preview(meet, source, data, result, links).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -659,7 +766,7 @@ def router(
         try:
             if scanned.needs_ai(body, drawn.filename):
                 page = scanned.pages(body, drawn.filename)[0]
-                text = store.transcript(_photo(page))
+                text = store.source_transcript(meet, drawn.id, _photo(page))
                 if text is None:
                     return None, None
                 size = scanned.dimensions(page.image)
@@ -675,12 +782,13 @@ def router(
         current: planning.Draft,
         digest: str,
         given: track_picture.Picture | None = None,
+        links: dict[str, tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Banbilden (4c1, level 2): with the station lists and no planning file, the draft is
         derived again with the picture: the places in between, the sections it shows and
         double track, and the map in Bana. With the planning file it is kept as a source."""
         source = planning.Source(
-            id=f"u-{digest[:12]}",
+            id=_source_id(digest, links),
             kind=planning.SourceKind.TRACK_PICTURE,
             filename=name,
             size=len(data),
@@ -722,7 +830,7 @@ def router(
                 raise HTTPException(
                     422, "Lägg till stationslistorna först. Banbilden bygger vidare på dem."
                 )
-            return store.preview(meet, source, data, result).model_dump(mode="json")
+            return store.preview(meet, source, data, result, links).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:
@@ -735,12 +843,13 @@ def router(
         current: planning.Draft,
         digest: str,
         lines: list[graph_picture.Line],
+        links: dict[str, tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Grafen (4c2, level 3): with the station lists and no planning file, the draft is
         derived again with the graph's lines: the order along each line, the lines in Graf, and
         the sections it confirms. With the planning file it is kept as a source."""
         source = planning.Source(
-            id=f"u-{digest[:12]}",
+            id=_source_id(digest, links),
             kind=planning.SourceKind.GRAPH_PICTURE,
             filename=name,
             size=len(data),
@@ -778,7 +887,7 @@ def router(
                 raise HTTPException(
                     422, "Lägg till stationslistorna först. Grafen bygger vidare på dem."
                 )
-            return store.preview(meet, source, data, result).model_dump(mode="json")
+            return store.preview(meet, source, data, result, links).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:

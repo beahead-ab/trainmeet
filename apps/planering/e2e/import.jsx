@@ -4,9 +4,9 @@ import { planning } from "../src/api";
 
 planning.cadAssemblies = async () => ({ available: false, reason: "CAD är inte anslutet.", assemblies: [] });
 const pending = new Map();
-planning.read = (_, file, kind, by, quoteFor, quote) => new Promise((resolve, reject) => {
-  window.lastRequest = { kind, by, quoteFor, quote };
-  pending.set(file.name, { resolve, reject, kind, by, quoteFor });
+planning.read = (_, file, kind, by, quoteFor, quote, rewrite) => new Promise((resolve, reject) => {
+  window.lastRequest = { kind, by, quoteFor, quote, rewrite };
+  pending.set(file.name, { resolve, reject, kind, by, quoteFor, rewrite });
 });
 planning.apply = (_, id) => new Promise((_, reject) => {
   window.applied = id;
@@ -21,10 +21,12 @@ window.finish = (name, action) => {
     const own = action === "account";
     const format = request.kind ?? request.quoteFor ?? "lists";
     const pages = format === "picture" ? 1 : 12;
+    const saved = action === "saved" ? pages : request.rewrite ? pages - request.rewrite.length : 0;
     return request.resolve({ pages: {
-      filename: name, pages, format, quote: format+"-"+action, saved: action === "saved" ? pages : 0,
+      filename: name, pages, format, quote: format+"-"+action, saved,
+      pageCount: pages, expired: action === "expired" ? [2, 4] : undefined, rewrite: request.rewrite,
       model: action === "local" ? "lokal" : null,
-      trainmeet_ai: { available: 1380, price: own ? 0 : pages * 12, payer: "Klubben",
+      trainmeet_ai: { available: 1380, price: own ? 0 : (pages - saved) * 12, payer: "Klubben",
         where: "Claude hos Anthropic, utanför EU", own_ai: own ? "kontomodell" : null },
     } });
   }
