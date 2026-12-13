@@ -9686,6 +9686,11 @@ export interface components {
             /** Model Time */
             model_time: string;
             /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
+            /**
              * Wall Time
              * Format: date-time
              */
@@ -12839,6 +12844,11 @@ export interface components {
             wall_time: string;
             /** Model Time */
             model_time: string;
+            /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
             /** Client Id */
             client_id: string;
             /**
@@ -23837,6 +23847,11 @@ export interface components {
             /** Model Time */
             model_time: string;
             /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
+            /**
              * Wall Time
              * Format: date-time
              */
@@ -23953,6 +23968,11 @@ export interface components {
             game_day: number;
             /** Model Time */
             model_time: string;
+            /**
+             * Model Second
+             * @description Sekund i spelminuten. Saknas i äldre loggposter.
+             */
+            model_second?: number | null;
             /**
              * Wall Time
              * Format: date-time

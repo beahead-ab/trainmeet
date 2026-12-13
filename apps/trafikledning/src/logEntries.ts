@@ -1,5 +1,5 @@
 import { api, Problem, type Client, type DriftEvent, type Now, type Package, type Refusal } from "./api";
-import { actorName, csv, describe, eventRows, logLocation, placeName, refusalRows, shown } from "./drift";
+import { actorName, csv, describe, eventRows, logLocation, logTime, placeName, refusalRows, shown } from "./drift";
 
 export const groups = {
   all: "Allt",
@@ -94,7 +94,7 @@ export function selectEntries(rows: LogEntry[], search: string, group: Group) {
   const counts: Record<Group, number> = { all: 0, clearance: 0, train: 0, change: 0, clock: 0, client: 0, version: 0, refused: 0 };
   const selected = rows.filter((row) => {
     if (words.length) {
-      const text = [row.train, row.place, row.label, row.detail, row.who, row.wall, (row.event ?? row.refusal).model_time, row.refusal?.reason]
+      const text = [row.train, row.place, row.label, row.detail, row.who, row.wall, logTime(row.event ?? row.refusal), row.refusal?.reason]
         .join(" ").toLocaleLowerCase("sv");
       if (!words.every((word) => text.includes(word))) return false;
     }
@@ -121,7 +121,7 @@ export function exportText(rows: LogEntry[], format: "csv" | "json", now: Now | 
     ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag", "Avvisat", "Skäl"],
     ...oldest.map((r) => {
       const raw = r.event ?? r.refusal;
-      return [String(r.event?.seq ?? ""), String(r.event?.game_day ?? ""), raw.model_time, r.event ? r.detail : "",
+      return [String(r.event?.seq ?? ""), String(r.event?.game_day ?? ""), logTime(raw), r.event ? r.detail : "",
         r.train, r.place, r.who, raw.wall_time, r.refusal?.what ?? "", r.refusal?.message ?? ""];
     }),
   ]);

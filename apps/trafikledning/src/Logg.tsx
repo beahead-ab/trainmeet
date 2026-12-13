@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { hub, Problem, type Client, type ClockControl, type DriftEvent, type Now, type Package, type Refusal, type TellurianLogEntry } from "./api";
-import { logFile } from "./drift";
+import { logFile, logTime } from "./drift";
 import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 import { canUndo, entries, exportText, groups, readLog, selectEntries, type Group, type Journal, type LogEntry } from "./logEntries";
 import { Chip, Chips, LoginFirst } from "./ui";
@@ -262,7 +262,7 @@ function EventRow({ row, undo }: { row: LogEntry; undo?: LoggProps["onClock"] })
   const raw = event ?? refusal;
   return (
     <tr>
-      <td>{raw.model_time}</td>
+      <td>{logTime(raw)}</td>
       <td><time dateTime={raw.wall_time} title={raw.wall_time}>{wall}</time></td>
       <td>{place || "–"}</td>
       <td>{train || "–"}</td>
