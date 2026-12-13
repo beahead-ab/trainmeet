@@ -99,6 +99,8 @@ def test_a_box_announces_its_size_and_the_dispatcher_picks_side_and_language(
     frame = tall.frame()
     Frame.model_validate(frame)
     assert frame["language"] == "en"
+    assert frame["web"]["side"] == "left"
+    assert {row["other"] for row in frame["web"]["upcoming"]} == {"Norrby"}
     assert frame["lines"][3].startswith("No# A:Q")
     for wrong in ({"side": "middle"}, {"language": "xx"}):
         body = {"client_id": small.client_id, "places": ["nby"], **wrong}
@@ -174,6 +176,7 @@ def test_two_tabs_run_train_101_from_request_to_arrival(hub: TestClient) -> None
     waiting = hub.get("/api/provbanan/clients").json()["clients"]
     assert [c["status"] for c in waiting] == ["waiting", "waiting"]
     assert norrby.frame()["waiting"] is True
+    assert "web" not in norrby.frame() and "web_time" not in norrby.frame()
 
     # 1. The dispatcher gives one box Norrby and the other Åsen.
     assign(hub, norrby, "nby")
@@ -182,7 +185,15 @@ def test_two_tabs_run_train_101_from_request_to_arrival(hub: TestClient) -> None
         norrby.client_id: ["nby"],
         asen.client_id: ["asn"],
     }
-    Frame.model_validate(norrby.frame())
+    first = norrby.frame()
+    Frame.model_validate(first)
+    assert first["web_time"] == "06:00:00"
+    assert first["web"]["side"] == "both" and not first["web"]["running"]
+    assert first["web"]["upcoming"] == [
+        {"kind": "departure", "time": "06:00", "number": "101", "other": "Åsen", "track": "1"},
+        {"kind": "arrival", "time": "06:34", "number": "102", "other": "Åsen", "track": "2"},
+    ]
+    assert tmbox_web._changed(first, {**first, "web_time": "06:00:01"})
     assert norrby.frame()["lines"][0].strip() == "Norrby"
     assert asen.frame()["lines"][0].strip() == "Åsen"
 
@@ -196,6 +207,8 @@ def test_two_tabs_run_train_101_from_request_to_arrival(hub: TestClient) -> None
     assert "101>Ån" in norrby.frame()["lines"][0]
     norrby.press("#")
     assert "Nby▶101" in asen.frame()["lines"][0]
+    assert norrby.frame()["web"]["upcoming"][0]["number"] == "102"
+    assert asen.frame()["web"]["upcoming"][0]["kind"] == "arrival"
 
     # 4. Åsen reports the arrival: both boxes say the case is over, and the section is free.
     asen.press("#")

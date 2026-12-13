@@ -1,7 +1,7 @@
-import { Header } from "@trainmeet/design";
+import { Header, ProductName, Skylt } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchFrame, follow, logIn, readSession, sendKeys, writeSession, type BoxSession, type Frame, type Key } from "./api";
-import { columnsOf, extras, guardNewView, KEYS, keyFor, labels, press, shownLines, type SendKey } from "./box";
+import { columnsOf, extras, guardNewView, KEYS, keyFor, labels, press, shownLines, webDetails, type SendKey } from "./box";
 
 // TMBox web (BOXWEB-01–BOXWEB-14): one box per tab. Drift draws the picture (16×2 or 20×4);
 // this page shows it, keeps the typed train number until #, and sends the keys.
@@ -76,12 +76,13 @@ export type BoxPageProps = {
 /** Everything on the page, from the state. No fetching here, so it can be rendered in tests. */
 export function BoxPage(props: BoxPageProps) {
   const { provbanan, hubName, session } = props;
+  if (session) return <main className="tmbox ansluten"><Box {...props} session={session} /></main>;
   return (
     <>
       <Header product="HUB" productLabel="TrainMeet Hub" place={hubName} home="/" navLabel="Huvudmeny" tabs={[]} />
       <main className="tmbox">
         {provbanan ? <a href="/provbanan">← Provbanan</a> : <a href="/">← Hubben</a>}
-        {session ? <Box {...props} session={session} /> : <LoginCard {...props} />}
+        <LoginCard {...props} />
       </main>
     </>
   );
@@ -125,19 +126,33 @@ function LoginCard({ provbanan, loginError, code, onLogIn }: BoxPageProps) {
   );
 }
 
-function Box({ session, frame, entry, message, onPress, onLeave }: BoxPageProps & { session: BoxSession }) {
+function Box({ provbanan, session, frame, entry, message, onPress, onLeave }: BoxPageProps & { session: BoxSession }) {
   const shown = labels(frame, entry);
   const extra = extras(frame);
   const lines = shownLines(frame, entry);
   const columns = columnsOf(lines);
+  const web = webDetails(frame);
+  const time = web && typeof frame?.web_time === "string" ? frame.web_time : null;
+  const home = provbanan ? "/provbanan" : "/";
+  const side = web && { both: "båda sidor", left: "vänster sida", right: "höger sida" }[web.side];
   return (
-    <section id="box" className="kort">
-      <div className="boxhuvud">
-        <h1 id="box-name">{session.name + (frame && !extra.waiting ? ` · ${frame.station}` : "")}</h1>
-        <button id="logout" type="button" className="lank" onClick={onLeave}>
-          Koppla från
-        </button>
-      </div>
+    <section id="box" aria-labelledby="box-name">
+      <header className="boxhuvud">
+        <a href={home} className="tm-marke" aria-label={provbanan ? "Till Provbanan" : "Till Hubben"}>
+          <Skylt />
+          <ProductName name="TMBOX" label="TMBox" />
+        </a>
+        {time && <time className="boxtid">{time}</time>}
+        {web && frame ? (
+          <>
+            <h1 id="box-name">{frame.station} <span>{frame.station_code}</span></h1>
+            <span className={web.running ? "boxfart gar" : "boxfart"}>{web.running ? `Går · ×${web.speed.toLocaleString("sv-SE")}` : "Paus"}</span>
+            <div className="boxnamn">TMBox web · {side} · {session.name}</div>
+          </>
+        ) : (
+          <h1 id="box-name" className="boxnamn">{session.name + (frame && !extra.waiting ? ` · ${frame.station}` : "")}</h1>
+        )}
+      </header>
       <p id="status" className="boxstatus">
         {entry !== null ? "Skriv tågnumret och tryck #. B suddar, * avbryter." : extra.status}
       </p>
@@ -179,7 +194,27 @@ function Box({ session, frame, entry, message, onPress, onLeave }: BoxPageProps 
       <p id="message" className="fel" role="status">
         {message}
       </p>
-      <p className="ingress tips">Tangentbordet fungerar också: siffror, A–D, * och #. Enter är #, Backsteg är B och Esc är *.</p>
+      {web && frame && web.upcoming.length > 0 && (
+        <section className="boxtabell" aria-labelledby="tidtabell">
+          <h2 id="tidtabell">Tidtabell · {frame.station}</h2>
+          <ul>
+            {web.upcoming.map((call, index) => (
+              <li key={index}>
+                <time>{call.time}</time>
+                <span>{call.kind === "departure" ? "Avg" : "Ank"}</span>
+                <b>{call.number}</b>
+                <span>{call.kind === "departure" ? "mot" : "från"} {call.other}</span>
+                <span>{call.track ? `spår ${call.track}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <footer className="boxfot">
+        <a href={home}>{provbanan ? "Provbanan" : "Hubben"}</a>
+        <button id="logout" type="button" className="lank" onClick={onLeave}>Koppla från</button>
+      </footer>
+      <p className="ingress tips">Använd siffror, A–D, * och # på tangentbordet. Backsteg är B och Esc är *. Enter aktiverar en markerad knapp eller länk och är annars #.</p>
     </section>
   );
 }
@@ -365,6 +400,8 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!frameRef.current || event.target instanceof HTMLInputElement || event.metaKey || event.ctrlKey) return;
+      // Enter on a focused control must activate it, never send a second key to Drift.
+      if (event.key === "Enter" && event.target instanceof Element && event.target.closest("button, a")) return;
       const key = keyFor(event.key);
       if (key) {
         event.preventDefault();

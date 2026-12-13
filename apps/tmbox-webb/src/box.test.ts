@@ -31,8 +31,9 @@ describe("the box's keys (BOXWEB-03)", () => {
     expect(guardNewView(null, first)).toBe(true);
     expect(guardNewView(first, later)).toBe(false);
     expect(guardNewView(later, first)).toBe(true);
+    expect(guardNewView({ ...first, web_time: "05:33:20" }, { ...later, web_time: "05:33:21" })).toBe(false);
     for (const change of [
-      { view_revision: 2 }, { device_id: "other" }, { language: "de" },
+      { web: { side: "left" } }, { requests: { count: 1 } }, { view_revision: 2 }, { device_id: "other" }, { language: "de" },
       { lines: ["Tåg 201"] }, { keys: {} }, { status: "Tåg på väg" },
       { entry: { ...later.entry, context:"new" } },
       { attention: { ...later.attention, seq: 2 } }, { attention: { ...later.attention, epoch:"e2" } },
