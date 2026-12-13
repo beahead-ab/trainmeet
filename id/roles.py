@@ -764,7 +764,9 @@ class Roles:
         sent = [self._invitation(row, show=True) for row in invitations]
         return clubs, grants, sent, meets
 
-    def remove_person(self, person: UUID, email: str, clubs: list[UUID]) -> None:
+    def remove_person(
+        self, person: UUID, email: str, clubs: list[UUID], targets: tuple[str, ...] = ()
+    ) -> None:
         """The person and what is theirs in ID, and the clubs that go with the account: their
         meets and every role on them, their fleets' sharing and their invitations."""
         club_ids = [str(club) for club in clubs]
@@ -787,6 +789,12 @@ class Roles:
                 (email, [*club_ids, *fleets, *meets]),
             )
             conn.execute("DELETE FROM club WHERE id::text = ANY(%s)", (club_ids,))
+            for target in targets:
+                conn.execute(
+                    "INSERT INTO hub_removal (person, target) VALUES (%s, %s) "
+                    "ON CONFLICT DO NOTHING",
+                    (person, target),
+                )
             conn.execute("DELETE FROM person WHERE id = %s", (person,))
 
     # --- What the apps ask (KONTO-34) ---------------------------------------------------------

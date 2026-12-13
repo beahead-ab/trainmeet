@@ -354,6 +354,28 @@
       "title": "Grant",
       "type": "object"
     },
+    "HubExport": {
+      "additionalProperties": true,
+      "properties": {
+        "hub": {
+          "title": "Hub",
+          "type": "string"
+        },
+        "drivers": {
+          "items": {
+            "$ref": "#/$defs/LinkedDriver"
+          },
+          "title": "Drivers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "hub",
+        "drivers"
+      ],
+      "title": "HubExport",
+      "type": "object"
+    },
     "Invitation": {
       "additionalProperties": true,
       "description": "An invitation to a club (KONTO-35) or to a shared fleet (KONTO-29). Gives nothing\nuntil the person it was sent to has said yes.",
@@ -449,6 +471,68 @@
         "since"
       ],
       "title": "Lending",
+      "type": "object"
+    },
+    "LinkedDriver": {
+      "additionalProperties": true,
+      "description": "The driver's own profile, with the icon but no login key or session.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "joined_at": {
+          "format": "date-time",
+          "title": "Joined At",
+          "type": "string"
+        },
+        "photo_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Type"
+        },
+        "photo_base64": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Base64"
+        }
+      },
+      "required": [
+        "name",
+        "level",
+        "joined_at"
+      ],
+      "title": "LinkedDriver",
       "type": "object"
     },
     "Meet": {
@@ -1655,7 +1739,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "Everything TrainMeet holds for the person, as one file before the account is removed\n(KONTO-31, ID7): ID's own, and Catalog's.",
+  "description": "Everything TrainMeet holds for the person, as one file before the account is removed\n(KONTO-31, ID7): ID, Catalog and linked driver profiles on connected Hubs.",
   "properties": {
     "made_at": {
       "format": "date-time",
@@ -1691,6 +1775,13 @@
         "$ref": "#/$defs/Meet"
       },
       "title": "Meets",
+      "type": "array"
+    },
+    "hubs": {
+      "items": {
+        "$ref": "#/$defs/HubExport"
+      },
+      "title": "Hubs",
       "type": "array"
     },
     "catalog": {

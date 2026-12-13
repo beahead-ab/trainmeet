@@ -15,17 +15,20 @@ ID_SMTP_FROM          The mail server, the same as Keycloak's (#66).
 ID_SMTP_PASSWORD_FILE The mail server's password, a file in ID's vault. Read, never logged.
 ID_API_CATALOG        Where ID's API reaches Catalog, for the person's file and to say that an
                       account is removed (KONTO-31, CAT-193), e.g. http://catalog:8080.
+ID_API_HUBS           JSON object of configured Hub origins and their individual account keys.
 ID_SUPPORT_ADDRESS    Where Hjälp och fel goes (KONTO-06, ID9, ID12). A setting, never in the code;
                       without it the help form says it cannot send here.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_WEB_DIR = REPO / "apps" / "id" / "dist"
@@ -66,6 +69,7 @@ class Settings:
     smtp: Smtp | None = None
     support: str | None = None
     catalog: str | None = None
+    hubs: dict[str, str] = field(default_factory=dict, repr=False)
 
     @property
     def redirect_uri(self) -> str:
@@ -82,6 +86,44 @@ def _address(source: Mapping[str, str], name: str, *, internal: bool = False) ->
     if value.startswith("http://") and (internal or host in ("localhost", "127.0.0.1")):
         return value
     raise SettingsError(f"{name} ska vara en https-adress.")
+
+
+def _hubs(value: str) -> dict[str, str]:
+    """Only deployment settings can select a destination. Private compose uses http://hub."""
+    try:
+        hosts = json.loads(value)
+        if not isinstance(hosts, dict):
+            raise ValueError
+        checked: dict[str, str] = {}
+        for url, secret in hosts.items():
+            parsed = urlsplit(url)
+            if (
+                not parsed.hostname
+                or parsed.port == 0
+                or any(c.isspace() for c in url)
+                or "\\" in url
+                or parsed.username is not None
+                or parsed.query
+                or parsed.fragment
+                or parsed.path not in ("", "/")
+                or not (
+                    parsed.scheme == "https"
+                    or (
+                        parsed.scheme == "http"
+                        and parsed.hostname in ("hub", "localhost", "127.0.0.1")
+                    )
+                )
+                or not isinstance(secret, str)
+                or secret != secret.strip()
+                or len(secret.strip()) < 32
+                or secret in checked.values()
+                or url.rstrip("/") in checked
+            ):
+                raise ValueError
+            checked[url.rstrip("/")] = secret
+        return checked
+    except ValueError:
+        raise SettingsError("Kontrollera adresser och separata nycklar i ID_API_HUBS.") from None
 
 
 def _on(source: Mapping[str, str], name: str, default: bool) -> bool:
@@ -135,6 +177,7 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
         web_dir=Path(web_dir) if web_dir else DEFAULT_WEB_DIR,
         smtp=smtp,
         support=source.get("ID_SUPPORT_ADDRESS", "").strip() or None,
+        hubs=_hubs(source.get("ID_API_HUBS", "{}")),
         catalog=_address(source, "ID_API_CATALOG", internal=True)
         if source.get("ID_API_CATALOG", "").strip()
         else None,
