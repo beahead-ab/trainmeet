@@ -43,6 +43,7 @@ from uuid import uuid4
 
 from contracts import drift as events
 from contracts import station
+from contracts.meet import PlaceKind
 from contracts.reasons import TEXT_SV
 from drift.engine import AUTOMATION, Drift, Leg, Refused, leg_times
 
@@ -128,6 +129,14 @@ class Automatik:
 
     def client_heard(self, client: str) -> bool:
         return self.client_silent(client) <= events.PRESENCE_SECONDS
+
+    def last_contact(self, client: str) -> tuple[int, bool] | None:
+        """Only observed contact in Klienter. The grace period after restart is not a sighting."""
+        at = self.contact.get(client)
+        if at is None:
+            return None
+        seconds = max(0.0, self.now() - at)
+        return int(seconds), seconds <= events.PRESENCE_SECONDS
 
     def station_heard(self, place: str) -> bool:
         """The station's own box or TKL has been heard at the place within 45 seconds."""
@@ -455,4 +464,7 @@ class Automatik:
             for key, reason in sorted(self.blocked.items())
             if key in drift.legs
         ]
-        return events.AutomationStatus(settings=drift.automation, places=places, trains=trains)
+        halts = {p.id: p.name for p in drift.package.places if p.kind == PlaceKind.HALT}
+        return events.AutomationStatus(
+            settings=drift.automation, places=places, halts=halts, trains=trains
+        )
