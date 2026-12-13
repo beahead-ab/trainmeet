@@ -491,6 +491,60 @@
       "title": "DriverState",
       "type": "string"
     },
+    "Handover": {
+      "additionalProperties": true,
+      "description": "Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.",
+      "properties": {
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "from_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "From Name",
+          "type": "string"
+        },
+        "to_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "To Name",
+          "type": "string"
+        },
+        "released_at": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Released At"
+        },
+        "next_stops": {
+          "description": "Nästa uppehåll enligt planen.",
+          "items": {
+            "$ref": "#/$defs/ServiceEnd"
+          },
+          "maxItems": 2,
+          "title": "Next Stops",
+          "type": "array"
+        }
+      },
+      "required": [
+        "train_number",
+        "from_name",
+        "to_name",
+        "next_stops"
+      ],
+      "title": "Handover",
+      "type": "object"
+    },
     "PaperEnd": {
       "additionalProperties": true,
       "description": "Där tjänsten startar eller slutar, som det står på papprets framsida.",
@@ -913,6 +967,19 @@
           },
           "title": "Services",
           "type": "array"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
         }
       },
       "required": [
@@ -1015,6 +1082,18 @@
           "description": "Släppt på linjen: står först i listan (LOK-40).",
           "title": "Released On Line",
           "type": "boolean"
+        },
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handover"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25)."
         },
         "matches_level": {
           "default": false,
