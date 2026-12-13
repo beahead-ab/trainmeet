@@ -16,6 +16,23 @@ export function extras(frame: Frame | null): { waiting: boolean; status: string;
   };
 }
 
+type Upcoming = { kind: "arrival" | "departure"; time: string; number: string; other: string; track: string | null };
+type WebDetails = { side: "left" | "right" | "both"; speed: number; running: boolean; upcoming: Upcoming[] };
+
+/** Optional context for this tab, never inferred from the LCD or a previous assignment. */
+export function webDetails(frame: Frame | null): WebDetails | null {
+  if (!frame || frame.waiting || !frame.web || typeof frame.web !== "object") return null;
+  const web = frame.web as Partial<WebDetails>;
+  if (web.side !== "left" && web.side !== "right" && web.side !== "both") return null;
+  if (typeof web.running !== "boolean" || typeof web.speed !== "number" || !Number.isFinite(web.speed)) return null;
+  if (!Array.isArray(web.upcoming) || !web.upcoming.every(row =>
+    row && (row.kind === "arrival" || row.kind === "departure") &&
+    typeof row.time === "string" && typeof row.number === "string" && typeof row.other === "string" &&
+    (row.track === null || typeof row.track === "string")
+  )) return null;
+  return { side: web.side, running: web.running, speed: web.speed, upcoming: web.upcoming.slice(0, 2) };
+}
+
 /** The display's lines, with the typed digits written into the entry's place. */
 export function shownLines(frame: Frame | null, entry: string | null): string[] {
   if (!frame) return ["", ""];
@@ -50,9 +67,9 @@ export function guardNewView(before: Frame | null, next: Frame): boolean {
   if (next.view_token === before.view_token) return false;
   if (!before.device_id || !before.attention?.epoch || !Number.isInteger(before.view_revision)
     || !(next.revision > before.revision)) return true;
-  // Keep the entire display, controls and any extra fields sent by the hub.
-  // If two encodings differ, err on the side of requiring the guard.
-  const picture = ({ view_token: _token, revision: _revision, ...rest }: Frame) => JSON.stringify(rest);
+  // The separate seconds readout ticks independently of the controls. Keep the
+  // entire LCD, key assignments, queue, timetable and all other fields in the guard.
+  const picture = ({ view_token: _token, revision: _revision, web_time: _time, ...rest }: Frame) => JSON.stringify(rest);
   return picture(next) !== picture(before);
 }
 
