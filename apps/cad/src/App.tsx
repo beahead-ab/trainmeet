@@ -34,6 +34,7 @@ import { Assemblies } from "./Anlaggningar";
 import { AnyRailPage } from "./AnyRail";
 import { push, redo, startEditor, undo, type Editor } from "./editor";
 import { ExportPage } from "./Export";
+import { samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
 import { PhotoPage, SketchPage, UploadPage } from "./Foto";
 import type { Point } from "./geometry";
 import { LasMatt } from "./LasMatt";
@@ -117,7 +118,7 @@ export type ShellProps = {
   onOrientation?: (kant1: number, gableA: number) => void;
   onAnswer?: (key: string, answer: string) => void;
   onCloseup?: (key: string, file: File) => void;
-  onUseMeasure?: (measure: { gable?: "A" | "B"; track?: number; length?: number; width?: number }) => void;
+  onUseMeasure?: (measure: MeasureChoice) => void;
   onApprovePhotoPlan?: () => void;
   onPhotoSettings?: (change: { keep_original?: boolean; training?: boolean }) => void;
   onRecompute?: (job: string) => void;
@@ -909,28 +910,22 @@ function LibraryApp() {
       }, photoFailed);
     },
     onUseMeasure: (measure) => {
-      if (!module || module.shape.kind === "curve") return;
-      const shape = { ...module.shape };
-      if (measure.length != null) shape.length = Math.round(measure.length * 2) / 2;
-      if (measure.width != null) {
-        if (shape.kind === "straight") shape.width = measure.width;
-        else shape.width_a = measure.width;
+      if (!module || !photoJob || busy || !samePhoto(module, photoJob)) return;
+      const change = withMeasurement(module, measure);
+      if (!change) {
+        setError("Kontrollera måttet, spårens ordning och att du är på den senaste versionen.");
+        return;
       }
-      const gables = module.gables.map((g) => {
-        const value = measure.gable === g.end && measure.track ? (photoJob?.measures ?? []).find((m) => m.gable === g.end && m.track === measure.track)?.photo : undefined;
-        const tracks = g.tracks.map((t, i) => (value != null && i === (measure.track ?? 0) - 1 ? Math.round(value * 2) / 2 : t));
-        // A gable whose track is moved is no longer the profile's.
-        return { end: g.end, norm: g.norm ?? null, profile: value != null ? null : (g.profile ?? null), tracks };
-      });
       setBusy(true);
-      api.save(module.id, { base: module.latest, name: module.name, scale: module.scale, shape, gables }).then((saved) => {
+      setError(null);
+      api.save(module.id, change).then((saved) => {
         setBusy(false);
         setModule(saved);
         api.history(saved.id).then(setHistory, () => undefined);
       }, photoFailed);
     },
     onApprovePhotoPlan: () => {
-      if (!module) return;
+      if (!module || !photoJob || busy || !module.may_edit || module.version !== module.latest || !samePhoto(module, photoJob)) return;
       setBusy(true);
       api.approvePlan(module.id, { base: module.latest, operations: [] }).then((saved) => {
         setBusy(false);

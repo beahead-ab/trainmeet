@@ -2180,6 +2180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planering/1/meets/{meet}/duties/{duty}/original.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["draftDutyOriginal"];
+        put?: never;
+        post: operations["setDutyOriginal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drift/1/drivers/original.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["driverOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/planering/1/meets/{meet}/clock-faces/check": {
         parameters: {
             query?: never;
@@ -2566,6 +2598,11 @@ export interface components {
             /** Legs */
             legs?: components["schemas"]["trainmeet.meet-1.DutyLeg"][];
             /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
+            /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
              */
@@ -2581,6 +2618,12 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -15377,6 +15420,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -15608,6 +15656,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -16963,6 +17016,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -17436,6 +17494,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -17673,6 +17736,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -20299,6 +20367,11 @@ export interface components {
             /** Legs */
             legs?: components["schemas"]["trainmeet.planning-1.import.DutyLeg"][];
             /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
+            /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
              */
@@ -20314,6 +20387,12 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -21374,7 +21453,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -22070,6 +22149,11 @@ export interface components {
             /** Legs */
             legs?: components["schemas"]["trainmeet.planning-1.draft.DutyLeg"][];
             /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
+            /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
              */
@@ -22085,6 +22169,35 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DutyVehicleChange
+         * @description En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.
+         */
+        "trainmeet.planning-1.draft.DutyVehicleChange": {
+            /** Duty */
+            duty: string;
+            /** Train */
+            train: string;
+            /** From Call */
+            from_call: string;
+            /** To Call */
+            to_call: string;
+            /**
+             * Vehicle Field
+             * @enum {string}
+             */
+            vehicle_field: "locomotive" | "dcc_address" | "consist";
+            /** Value */
+            value: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -23739,7 +23852,7 @@ export interface components {
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -23838,6 +23951,29 @@ export interface components {
              * @description Faktumets ref, till exempel section:s-gdo-r.
              */
             confirm: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DutyVehicleChange
+         * @description En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.
+         */
+        "trainmeet.planning-1.changes.DutyVehicleChange": {
+            /** Duty */
+            duty: string;
+            /** Train */
+            train: string;
+            /** From Call */
+            from_call: string;
+            /** To Call */
+            to_call: string;
+            /**
+             * Vehicle Field
+             * @enum {string}
+             */
+            vehicle_field: "locomotive" | "dcc_address" | "consist";
+            /** Value */
+            value: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -25811,6 +25947,8 @@ export interface components {
             sources?: components["schemas"]["trainmeet.sync-1.home-bundle.SourceFile"][];
             /** Proposals */
             proposals?: components["schemas"]["trainmeet.sync-1.home-bundle.Proposal"][];
+            /** Originals */
+            originals?: components["schemas"]["trainmeet.sync-1.home-bundle.SourceFile"][];
         } & {
             [key: string]: unknown;
         };
@@ -26489,7 +26627,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -26546,6 +26684,11 @@ export interface components {
             /** Legs */
             legs?: components["schemas"]["trainmeet.sync-1.home-bundle.DutyLeg"][];
             /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
+            /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
              */
@@ -26561,6 +26704,35 @@ export interface components {
             from_call: string;
             /** To Call */
             to_call: string;
+            /** Locomotive */
+            locomotive?: string | null;
+            /** Dcc Address */
+            dcc_address?: string | null;
+            /** Consist */
+            consist?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DutyVehicleChange
+         * @description En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.
+         */
+        "trainmeet.sync-1.home-bundle.DutyVehicleChange": {
+            /** Duty */
+            duty: string;
+            /** Train */
+            train: string;
+            /** From Call */
+            from_call: string;
+            /** To Call */
+            to_call: string;
+            /**
+             * Vehicle Field
+             * @enum {string}
+             */
+            vehicle_field: "locomotive" | "dcc_address" | "consist";
+            /** Value */
+            value: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -28037,6 +28209,23 @@ export interface components {
              * @description Paketet som det publicerades, som JSON-text.
              */
             package: string;
+            /** Originals */
+            originals?: components["schemas"]["trainmeet.sync-1.sent-version.SourceFile"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SourceFile
+         * @description Ett underlag som det kom, med i flytten.
+         */
+        "trainmeet.sync-1.sent-version.SourceFile": {
+            /** Id */
+            id: string;
+            /**
+             * Data
+             * @description Filen i base64.
+             */
+            data: string;
         } & {
             [key: string]: unknown;
         };
@@ -35383,6 +35572,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
+                };
+            };
+        };
+    };
+    draftDutyOriginal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+                duty: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Köruppdragets original */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    setDutyOriginal: {
+        parameters: {
+            query: {
+                revision: number;
+                remove?: boolean;
+            };
+            header?: never;
+            path: {
+                meet: string;
+                duty: string;
+            };
+            cookie?: never;
+        };
+        /** @description Tjänstens egna sidor som PDF. Utelämna filen vid borttagning. */
+        requestBody?: {
+            content: {
+                "application/pdf": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.draft"];
+                };
+            };
+        };
+    };
+    driverOriginal: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Köruppdragets original */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };

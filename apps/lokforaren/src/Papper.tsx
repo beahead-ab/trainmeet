@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { candidatesOf, idLoginAddress, PAPER_PAGES, photosOf, refKey, type PaperComparison, type PaperEnd, type PaperService } from "./api";
 import type { Lok, LokState } from "./store";
+import { serviceTime } from "./clock";
 import { Row } from "./Tag";
 import { TEXT, type Text } from "./text";
 import { Icon, PageHead, Problem, Sheet } from "./ui";
@@ -330,8 +331,8 @@ function Comparison({ lok, state, front }: { lok: Lok; state: LokState; front: P
             <p className="lok-overrubrik">{text.inPlan} · {offer.done ? text.done : offer.taken ? text.someoneDrives : train ? text.freeTrain : text.free}</p>
             <h2>{title}{label(match.number)}</h2>
             {!train && <p className="lok-mute">{[offer.trains?.length && text.trainNumber(offer.trains.join(", ")), offer.level && text.levels[offer.level]].filter(Boolean).join(" · ")}</p>}
-            <p>{text.frontLine(text.starts, offer.start.time ?? "–", offer.start.place_name)}{label(match.start)}</p>
-            <p>{text.frontLine(text.ends, offer.end.time ?? "–", offer.end.place_name)}{label(match.end)}</p>
+            <p>{text.frontLine(text.starts, serviceTime(offer.start) ?? "–", offer.start.place_name)}{label(match.start)}</p>
+            <p>{text.frontLine(text.ends, serviceTime(offer.end) ?? "–", offer.end.place_name)}{label(match.end)}</p>
             <p>{offer.operator ?? `${text.operatorLabel} · –`}{label(match.operator)}</p>
             {!offer.done && !offer.taken && (solo ? (
               <button type="button" className="lok-knapp primar" disabled={state.busy || !lok.mayTake()}

@@ -4673,6 +4673,149 @@
         }
       }
     },
+    "/api/planering/1/meets/{meet}/duties/{duty}/original.pdf": {
+      "post": {
+        "operationId": "setDutyOriginal",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duty",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "remove",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Tjänstens egna sidor som PDF. Utelämna filen vid borttagning.",
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "draftDutyOriginal",
+        "responses": {
+          "200": {
+            "description": "Köruppdragets original",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duty",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/drift/1/drivers/original.pdf": {
+      "get": {
+        "operationId": "driverOriginal",
+        "responses": {
+          "200": {
+            "description": "Köruppdragets original",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "driverKey": []
+          },
+          {
+            "driverCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/planering/1/meets/{meet}/clock-faces/check": {
       "post": {
         "operationId": "checkClockFaces",
@@ -5534,6 +5677,19 @@
             "title": "Legs",
             "type": "array"
           },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
+          },
           "level": {
             "anyOf": [
               {
@@ -5571,6 +5727,46 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "To Call",
             "type": "string"
+          },
+          "locomotive": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locomotive"
+          },
+          "dcc_address": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dcc Address"
+          },
+          "consist": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consist"
           }
         },
         "required": [
@@ -31666,6 +31862,13 @@
             "default": null,
             "title": "Time"
           },
+          "day_offset": {
+            "description": "Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+            "maximum": 8,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
           "place": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Place",
@@ -32103,6 +32306,13 @@
             ],
             "default": null,
             "title": "Time"
+          },
+          "day_offset": {
+            "description": "Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+            "maximum": 8,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
           },
           "place": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -34767,6 +34977,13 @@
             "default": null,
             "title": "Time"
           },
+          "day_offset": {
+            "description": "Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+            "maximum": 8,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
           "place": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Place",
@@ -35709,6 +35926,13 @@
             "default": null,
             "title": "Time"
           },
+          "day_offset": {
+            "description": "Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+            "maximum": 8,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
           "place": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Place",
@@ -36175,6 +36399,13 @@
             ],
             "default": null,
             "title": "Time"
+          },
+          "day_offset": {
+            "description": "Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+            "maximum": 8,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
           },
           "place": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -41130,6 +41361,19 @@
             "title": "Legs",
             "type": "array"
           },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
+          },
           "level": {
             "anyOf": [
               {
@@ -41167,6 +41411,46 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "To Call",
             "type": "string"
+          },
+          "locomotive": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locomotive"
+          },
+          "dcc_address": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dcc Address"
+          },
+          "consist": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consist"
           }
         },
         "required": [
@@ -43217,6 +43501,9 @@
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.YardChange"
                 },
                 {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft.DutyVehicleChange"
+                },
+                {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.InstructionsChange"
                 },
                 {
@@ -44509,6 +44796,19 @@
             "title": "Legs",
             "type": "array"
           },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
+          },
           "level": {
             "anyOf": [
               {
@@ -44546,6 +44846,46 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "To Call",
             "type": "string"
+          },
+          "locomotive": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locomotive"
+          },
+          "dcc_address": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dcc Address"
+          },
+          "consist": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consist"
           }
         },
         "required": [
@@ -44554,6 +44894,65 @@
           "to_call"
         ],
         "title": "DutyLeg",
+        "type": "object"
+      },
+      "trainmeet.planning-1.draft.DutyVehicleChange": {
+        "additionalProperties": true,
+        "description": "En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.",
+        "properties": {
+          "duty": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Duty",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "from_call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "From Call",
+            "type": "string"
+          },
+          "to_call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Call",
+            "type": "string"
+          },
+          "vehicle_field": {
+            "enum": [
+              "locomotive",
+              "dcc_address",
+              "consist"
+            ],
+            "title": "Vehicle Field",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "duty",
+          "train",
+          "from_call",
+          "to_call",
+          "vehicle_field",
+          "value"
+        ],
+        "title": "DutyVehicleChange",
         "type": "object"
       },
       "trainmeet.planning-1.draft.Exit": {
@@ -47706,6 +48105,9 @@
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.YardChange"
                 },
                 {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.changes.DutyVehicleChange"
+                },
+                {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.InstructionsChange"
                 },
                 {
@@ -47907,6 +48309,65 @@
           "confirm"
         ],
         "title": "ConfirmChange",
+        "type": "object"
+      },
+      "trainmeet.planning-1.changes.DutyVehicleChange": {
+        "additionalProperties": true,
+        "description": "En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.",
+        "properties": {
+          "duty": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Duty",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "from_call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "From Call",
+            "type": "string"
+          },
+          "to_call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Call",
+            "type": "string"
+          },
+          "vehicle_field": {
+            "enum": [
+              "locomotive",
+              "dcc_address",
+              "consist"
+            ],
+            "title": "Vehicle Field",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "duty",
+          "train",
+          "from_call",
+          "to_call",
+          "vehicle_field",
+          "value"
+        ],
+        "title": "DutyVehicleChange",
         "type": "object"
       },
       "trainmeet.planning-1.changes.InstructionsChange": {
@@ -51720,6 +52181,13 @@
             },
             "title": "Proposals",
             "type": "array"
+          },
+          "originals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.SourceFile"
+            },
+            "title": "Originals",
+            "type": "array"
           }
         },
         "required": [
@@ -53020,6 +53488,9 @@
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.YardChange"
                 },
                 {
+                  "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.DutyVehicleChange"
+                },
+                {
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.InstructionsChange"
                 },
                 {
@@ -53125,6 +53596,19 @@
             "title": "Legs",
             "type": "array"
           },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
+          },
           "level": {
             "anyOf": [
               {
@@ -53162,6 +53646,46 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "To Call",
             "type": "string"
+          },
+          "locomotive": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locomotive"
+          },
+          "dcc_address": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dcc Address"
+          },
+          "consist": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consist"
           }
         },
         "required": [
@@ -53170,6 +53694,65 @@
           "to_call"
         ],
         "title": "DutyLeg",
+        "type": "object"
+      },
+      "trainmeet.sync-1.home-bundle.DutyVehicleChange": {
+        "additionalProperties": true,
+        "description": "En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.",
+        "properties": {
+          "duty": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Duty",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "from_call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "From Call",
+            "type": "string"
+          },
+          "to_call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Call",
+            "type": "string"
+          },
+          "vehicle_field": {
+            "enum": [
+              "locomotive",
+              "dcc_address",
+              "consist"
+            ],
+            "title": "Vehicle Field",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "duty",
+          "train",
+          "from_call",
+          "to_call",
+          "vehicle_field",
+          "value"
+        ],
+        "title": "DutyVehicleChange",
         "type": "object"
       },
       "trainmeet.sync-1.home-bundle.Exit": {
@@ -56034,6 +56617,13 @@
             "description": "Paketet som det publicerades, som JSON-text.",
             "title": "Package",
             "type": "string"
+          },
+          "originals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.sent-version.SourceFile"
+            },
+            "title": "Originals",
+            "type": "array"
           }
         },
         "required": [
@@ -56042,6 +56632,28 @@
           "package"
         ],
         "title": "SentVersion",
+        "type": "object"
+      },
+      "trainmeet.sync-1.sent-version.SourceFile": {
+        "additionalProperties": true,
+        "description": "Ett underlag som det kom, med i flytten.",
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "data": {
+            "description": "Filen i base64.",
+            "title": "Data",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "data"
+        ],
+        "title": "SourceFile",
         "type": "object"
       },
       "trainmeet.sync-1.sent-version.Version": {

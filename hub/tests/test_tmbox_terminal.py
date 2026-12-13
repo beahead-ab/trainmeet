@@ -110,6 +110,14 @@ def test_initial_frame_names_the_place_and_follows_the_contract(lab: Lab) -> Non
     assert frame["keys"]["A"]["label"] == "Förfrågningskö (0 väntar)"
 
 
+def test_only_the_web_tab_gets_the_timetable_around_the_box(lab: Lab) -> None:
+    web = lab.frame("nby")
+    lab.boxes["nby"].kind = "tmbox"
+    physical = lab.frame("nby")
+    assert "web" in web and "web_time" in web
+    assert physical == {k: v for k, v in web.items() if k not in {"web", "web_time"}}
+
+
 def test_full_clearance_chain(lab: Lab) -> None:
     lab.lookup("101")
     assert "101?Ån" in lab.lines("nby")[0]

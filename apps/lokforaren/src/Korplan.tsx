@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
-import { clockText, timeSeconds } from "./clock";
+import { clockText, DAY, timeSeconds } from "./clock";
 import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
-import { speedText, TEXT, type Text } from "./text";
+import { speedText, type Text } from "./text";
+import { driverText } from "./trainText";
 import { Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
 
 // Körplan (LOK-03, LOK-12, LOK-20–LOK-24, LOK-38, LOK-39, LOK-41): before the start the
@@ -31,7 +32,18 @@ export function unreadableRows(korplan: Korplan | null): (index: number) => bool
 /** The körplan's moments, with the unknown times of a paper kept in their place. */
 export function momentsFor(state: LokState): Moment[] {
   const korplan = state.korplan;
-  return korplan ? momentsOf(rowsOf(korplan), unreadableRows(korplan)) : [];
+  if (!korplan) return [];
+  const moments = momentsOf(rowsOf(korplan), unreadableRows(korplan));
+  // A duty can begin on a train's second day. Its first arrival may be on
+  // the previous evening and is not part of this driver's running order.
+  const offset = state.me?.service?.start.day_offset ?? 0;
+  if (offset) for (const moment of moments) moment.t += offset * DAY;
+  return moments;
+}
+
+function planNow(state: LokState, moments: Moment[], seconds: number): number {
+  // Only an unanchored paper or older plan needs the nearest-day estimate.
+  return state.me?.start && !state.korplan?.paper ? seconds : axisNow(moments, seconds);
 }
 
 /** – oläslig: a time on the paper that could not be read (LOK-29). */
@@ -52,7 +64,8 @@ export function headLine(korplan: Korplan | null, text: Text): string {
   const last = rowsOf(korplan)[rowsOf(korplan).length - 1]!;
   const position = korplan.settings.reality ? korplan.position : null;
   if (position && position.delay) return `${position.train_number} → ${last.place_name} · ${text.late(position.delay)}`;
-  return `${trains} · ${first.place_name} → ${last.place_name}`;
+  const route = `${first.place_name} → ${last.place_name}`;
+  return korplan.service.kind === "train" ? route : `${trains} · ${route}`;
 }
 
 /** Where the blue train mark goes: before the moment at this index (LOK-38). */
@@ -286,7 +299,7 @@ export function clearanceFor(moments: Moment[], next: NextStop, position?: Train
 /** NÄSTA at the bottom (korplan-plan.jpg): the next stop, its track, what is passed on the way,
  * the clearance's word, check-in, Framme where it may be said, and the four messages. */
 export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const position = korplan.settings.reality ? korplan.position : null;
   const next = nextStop(moments, now, position);
   const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
@@ -394,26 +407,37 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
 /** Before the start (fore-start.jpg): the countdown on the meet clock and the real time beside
  * it, the reminders, and Inväntar start. */
 export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokState; now: number; moments: Moment[] }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const me = state.me!;
   const start = me.start!;
   const speed = lok.clock.speed();
-  const running = lok.clock.mode() === "running";
-  const left = countdown(start, now, speed, running);
+  const mode = lok.clock.mode();
+  const left = countdown(start, now, speed, mode === "running");
+  const train = me.service?.service.kind === "train";
+  const place = me.service?.start.place_name ?? "";
+  const day = Math.floor(start.seconds / DAY);
+  const begins = day ? `${start.time} +${day}` : start.time;
   const first = moments.find((moment) => moment.kind === "departure" && !moment.unknown) ?? moments.find((moment) => !moment.unknown);
   const toward = first ? moments.slice(moments.indexOf(first) + 1).find((m) => m.kind !== "pass") : undefined;
   const state_ = me.driver.state;
   const events: { time: number; title: string; note: string; kind?: string }[] = [];
-  if (left.game > 20 * 60) events.push({ time: start.seconds - 20 * 60, title: text.reminder, note: text.reminderNote(20) });
+  if (state.remindersOn && left.game > 20 * 60) events.push({ time: start.seconds - 20 * 60, title: text.reminder, note: text.reminderNote(20) });
   if (left.game > OPENS_BEFORE) events.push({ time: start.seconds - OPENS_BEFORE, title: text.opens, note: text.opensNote });
-  events.push({ time: start.seconds, title: text.serviceBegins, note: me.service?.start.place_name ?? "" });
-  if (first && first.t !== start.seconds) events.push({ time: first.t, title: text.departureAt(first.row.place_name), note: [first.row.track ? text.track(first.row.track) : null, toward ? text.towards(toward.row.place_name) : null].filter(Boolean).join(" · "), kind: "verklig" });
+  const startNote = first?.index === 0 && first.row.place === me.service?.start.place ? first.row.note : null;
+  const direction = [first?.row.track ? text.track(first.row.track) : null, toward ? text.towards(toward.row.place_name) : null].filter(Boolean).join(" · ");
+  if (train && first?.t === start.seconds) {
+    events.push({ time: start.seconds, title: text.departureAt(place), note: [direction, startNote].filter(Boolean).join(" · "), kind: "verklig" });
+  } else {
+    events.push({ time: start.seconds, title: train ? text.trainNumber(me.service!.number) : text.serviceBegins, note: startNote || place });
+    if (first && first.t !== start.seconds) events.push({ time: first.t, title: text.departureAt(first.row.place_name), note: direction, kind: "verklig" });
+  }
   return (
     <section className="lok-fore">
-      <p className="lok-fore-rubrik">{text.beginsAt(start.time, me.service?.start.place_name ?? "")}</p>
+      <p className="lok-fore-rubrik">{train ? text.trainDeparts(begins, place) : text.beginsAt(begins, place)}</p>
       <p className="lok-nedrakning">{text.minutesLeft(wholeMinutes(left.game))}</p>
       <p className="lok-fore-ord">{text.leftOnClock}</p>
-      <p className="lok-not">{left.real !== null ? text.realTime(wholeMinutes(left.real), speedText(speed)) : text.stoppedClock}</p>
+      {left.real !== null && <p className="lok-not">{text.realTime(wholeMinutes(left.real), speedText(speed))}</p>}
+      {mode === "stopped" && <p className="lok-not">{text.stoppedClock}</p>}
       <div className="lok-kort">
         <h2 className="lok-avsnitt">{text.whatHappens}</h2>
         <ol className="lok-handelser">
@@ -437,6 +461,14 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
           ))}
         </ol>
       </div>
+      <div className="lok-knappar">
+        <button type="button" className="lok-knapp mjuk stor" onClick={() => lok.seeKorplan()}>
+          {text.showKorplan}
+        </button>
+        <button type="button" className="lok-knapp stor" onClick={() => lok.open("release")}>
+          {text.release}
+        </button>
+      </div>
       {!state_ && (
         <button type="button" className="lok-knapp" disabled={state.busy} onClick={() => void lok.profile({ state: "waiting_start" })}>
           {text.standWaiting}
@@ -447,20 +479,12 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
           {Icon.bell} {text.allowNotifications}
         </button>
       )}
-      <div className="lok-knappar">
-        <button type="button" className="lok-knapp mjuk stor" onClick={() => lok.seeKorplan()}>
-          {text.showKorplan}
-        </button>
-        <button type="button" className="lok-knapp stor" onClick={() => lok.open("release")}>
-          {text.release}
-        </button>
-      </div>
     </section>
   );
 }
 
 export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const me = state.me;
   const korplan = state.korplan;
   if (!me?.service) {
@@ -479,7 +503,7 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
     );
   }
   const moments = momentsFor(state);
-  const at = now === null ? null : axisNow(moments, now);
+  const at = now === null ? null : planNow(state, moments, now);
   const trains = me.service.service.kind === "train";
   const paper = lok.paperOf(me.service);
   const afterPaper = Boolean(me.service.paper || korplan?.paper);
@@ -498,7 +522,7 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
           <span>{stamps.length ? text.changedAt(hhmm(Math.max(...stamps))) : text.changedBanner}</span>
         </p>
       )}
-      {korplan && at !== null && foreStart && <ForeStart lok={lok} state={state} now={at} moments={moments} />}
+      {korplan && now !== null && foreStart && <ForeStart lok={lok} state={state} now={now} moments={moments} />}
       {korplan && at !== null && !foreStart && (
         <>
           <Moments lok={lok} state={state} korplan={korplan} moments={moments} now={at} text={text} />
@@ -532,7 +556,7 @@ function chooseWithArrow(event: KeyboardEvent<HTMLDivElement>) {
 
 /** Säg till trafikledningen (LOK-23, meddela.jpg): four ready messages, one tap and Skicka. */
 export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const [kind, setKind] = useState<MessageKind>("delayed");
   const service = state.me?.service;
   const sub = service ? [service.service.kind === "train" ? text.trainNumber(service.number) : text.serviceNumber(service.number), trainsOf(service).length && service.service.kind !== "train" ? text.trains(trainsOf(service).join(", ")) : null].filter(Boolean).join(" · ") : null;
@@ -559,13 +583,13 @@ export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
 /** Släpp tjänsten (LOK-25, LOK-35, slapp.jpg): released on the line, the train stands and the
  * dispatcher gets the alarm at once; the driver says what comes next. */
 export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const [then, setThen] = useState<Then>("pause");
   const korplan = state.korplan;
   const service = state.me?.service;
   const position = korplan?.settings.reality ? korplan.position : null;
   const moments = momentsFor(state);
-  const byPlan = now !== null && moments.length > 0 && onLineByPlan(moments, axisNow(moments, now));
+  const byPlan = now !== null && moments.length > 0 && onLineByPlan(moments, planNow(state, moments, now));
   const name = (place: string | null | undefined) => rowsOf(korplan).find((row) => row.place === place)?.place_name ?? place ?? "";
   let warning: ReactNode = null;
   if (position) {
@@ -624,7 +648,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
 
 /** Checka in (LOK-22): a place and a track if the driver likes, or Paus. It controls nothing. */
 export function CheckInSheet({ lok, state }: { lok: Lok; state: LokState }) {
-  const text = TEXT[state.language];
+  const text = driverText(state);
   const fromPlan = state.korplan ? [...new Map(rowsOf(state.korplan).filter((row) => row.stops && row.place !== UNKNOWN_PLACE).map((row) => [row.place, { place: row.place, name: row.place_name }])).values()] : [];
   const places = fromPlan.length ? fromPlan : state.places.map((p) => ({ place: p.place, name: p.name }));
   const [place, setPlace] = useState(places[0]?.place ?? "");

@@ -1,4 +1,5 @@
-import { Banoversikt, nextHappenings, numbers, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
+import { useSyncExternalStore } from "react";
+import { Banoversikt, BanaSvep, nextHappenings, numbers, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockText } from "./Klocka";
@@ -9,18 +10,28 @@ import { clockText } from "./Klocka";
 type Now = NonNullable<ScreenPicture["now"]>;
 const DAYS: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
 
+// SKARM-22: on the phone the same line and neighbours as in Nu and Deltagarna.
+const narrow = "(max-width: 900px), (max-aspect-ratio: 1/1)";
+function watchWidth(changed: () => void) {
+  const match = window.matchMedia(narrow);
+  match.addEventListener("change", changed);
+  return () => match.removeEventListener("change", changed);
+}
+
 export function OversiktView({ picture, pkg, fetchedAt, now }: { picture: ScreenPicture; pkg: Package | null; fetchedAt: number; now: number }) {
+  const swipe = useSyncExternalStore(watchWidth, () => window.matchMedia(narrow).matches, () => false);
   const seen = picture.now as Now | null | undefined;
   if (!seen || !pkg) return <p className="laddar">Hämtar träffen …</p>;
   const hub = pkg as unknown as HubPackage;
   const traffic = trafficOf(hub, seen);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
+  const happenings = nextHappenings(seen, names);
   const sections = new Map((pkg.sections ?? []).map((section) => [section.id, section]));
   const label = (leg: Leg) => (sections.get(leg.section)?.source_ids as Record<string, string> | undefined)?.["planning_json"] ?? leg.section;
   const days = (pkg.meet as { traffic_week?: { days?: number } | null }).traffic_week?.days ?? 1;
   return (
-    <section id="overview-view" className="oversikt-vy">
+    <section id="overview-view" className="oversikt-vy" aria-labelledby="meet" tabIndex={swipe ? 0 : undefined}>
       <div className="oversikt-topp">
         <article className="kort klock-kort">
           <p className="tid-stor">{clockText(picture, fetchedAt, now)}</p>
@@ -30,8 +41,8 @@ export function OversiktView({ picture, pkg, fetchedAt, now }: { picture: Screen
             <p>{`${DAYS[picture.traffic_day] ?? ""} · dag ${picture.clock.game_day} av ${days}`}</p>
           </div>
         </article>
-        {numbers(traffic).map(([count, text]) => (
-          <article key={text} className="kort tal-kort">
+        {numbers(traffic).map(([count, text], index) => (
+          <article key={text} className={index === 2 && count ? "kort tal-kort vantar-svar" : "kort tal-kort"}>
             <p className="tal">{count}</p>
             <p>{text}</p>
           </article>
@@ -39,10 +50,12 @@ export function OversiktView({ picture, pkg, fetchedAt, now }: { picture: Screen
       </div>
       <article className="kort oversikt-bana">
         <h2>
-          Banöversikt <span className="liten">{`${traffic.online.length} tåg på linjen`}</span>
+          Banöversikt <span className="liten">{`${pkg.places.length} driftplatser · ${sections.size} sträckor`}</span>
         </h2>
         <div className="oversikt-ritning">
-          <Banoversikt pkg={hub} now={seen} traffic={traffic} aspect={4.2} />
+          {swipe
+            ? <BanaSvep pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
+            : <Banoversikt pkg={hub} now={seen} traffic={traffic} aspect={4.2} />}
         </div>
       </article>
       <div className="oversikt-botten">
@@ -51,7 +64,7 @@ export function OversiktView({ picture, pkg, fetchedAt, now }: { picture: Screen
             Nästa händelser <span className="liten">de fyra närmaste</span>
           </h2>
           <ul id="next">
-            {nextHappenings(seen, names).map((item) => (
+            {happenings.map((item) => (
               <li key={`${item.leg.leg}-${item.text}`}>
                 <span className="tid-kol">{`${String(Math.floor(item.minute / 60) % 24).padStart(2, "0")}:${String(item.minute % 60).padStart(2, "0")}`}</span>
                 <b>{item.number}</b>
@@ -59,7 +72,7 @@ export function OversiktView({ picture, pkg, fetchedAt, now }: { picture: Screen
                 <span className={`not ${item.note === "väntar på svar" ? "gul" : ""}`}>{item.note}</span>
               </li>
             ))}
-            {!nextHappenings(seen, names).length && <li className="tom">Inget de närmaste timmarna.</li>}
+            {!happenings.length && <li className="tom">Inget de närmaste timmarna.</li>}
           </ul>
         </article>
         <article className="kort lista-kort">

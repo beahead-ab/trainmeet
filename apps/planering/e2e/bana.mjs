@@ -29,6 +29,19 @@ try {
     };
     await page.evaluate(()=>window.scrollTo(0,0));
     await shot("bana");
+    if (width === 1920) {
+      const map = await page.locator("svg.karta").boundingBox();
+      const choice = await page.locator("#choice").boundingBox();
+      assert.ok(map.width > 1200 && map.x + map.width < choice.x);
+    }
+    const c = page.getByRole("button", { name: /^Sträcka C Mellby – Östby/ });
+    assert.equal(await c.count(), 1);
+    const other = page.getByRole("button", { name: /^Sträcka A / });
+    await other.press("Enter");
+    assert.equal(await other.getAttribute("aria-pressed"), "true");
+    await c.press("Space");
+    assert.equal(await c.getAttribute("aria-pressed"), "true");
+    assert.equal(await other.getAttribute("aria-pressed"), "false");
     const exits = page.locator("#section-exits");
     assert.match(await exits.innerText(), /Mellby · höger · mot Östby/);
     assert.match(await exits.innerText(), /Östby · vänster · mot Mellby/);
@@ -41,6 +54,8 @@ try {
       await shot("bana-val");
     }
     await open("mixed");
+    assert.equal(await page.locator(".plats.osaker", { hasText: "Ekudden ?" }).count(), 1);
+    assert.equal(await page.locator(".lank.double.osaker").count(), 1);
     assert.match(await page.locator("#unsure b").innerText(), /3 uppgifter/);
     await page.locator("#unsure summary").click();
     assert.equal(await page.locator("#unsure li").count(), 3);

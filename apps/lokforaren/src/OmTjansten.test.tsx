@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Bangardar, consistsOf, Fordon, yardsOf } from "./OmTjansten";
 import { TjanstKort } from "./Tag";
-import { lokWith, offer } from "./testdata";
+import { lokWith, me, offer } from "./testdata";
 import { TEXT } from "./text";
 
 // Fordon, vagnsätt och bangårdar i tjänsten (LOK-28, LF15). The turn is the trains one set of
@@ -35,6 +35,26 @@ const PKG = {
 } as unknown as Package;
 
 describe("vehicles and yards in the service (LOK-28)", () => {
+  it("uses only the public equipment of the requested duty, part and day", () => {
+    const pkg = structuredClone(PKG);
+    const legs = pkg.duties![0]!.legs!;
+    Object.assign(legs[0]!, {locomotive:"Rc 1", dcc_address:"0031", consist:"Två B7"});
+    Object.assign(legs[1]!, {locomotive:"Du 2", dcc_address:"78"});
+    const render = (day?: "sun" | "mon") => {
+      const plan = { ...pkg, trafficDay: day };
+      return renderToStaticMarkup(<Fordon pkg={plan} offer={offer("1")} text={TEXT.sv} />);
+    };
+    expect(render("mon")).toMatch(/Norrby.*Åsen.*Rc 1.*0031.*Två B7.*Åsen.*Depå.*Du 2.*78/);
+    pkg.trains![2]!.days = ["sun"];
+    expect(render("mon")).toContain("0031");
+    expect(render("mon")).not.toContain("Du 2");
+    expect(render("sun")).not.toContain("0031");
+    expect(render("sun")).toContain("Du 2");
+    expect(render()).toBe("");
+    const train = {...offer("1"), service: {kind:"train" as const, id:"t101"}};
+    expect(renderToStaticMarkup(<Fordon pkg={pkg} offer={train} text={TEXT.sv} />)).not.toContain("0031");
+  });
+
   it("shows the turn the service's trains belong to, and a train with no turn", () => {
     const found = consistsOf(PKG, offer("1"));
     expect(found.turns.map((turn) => turn.name)).toEqual(["1"]);
@@ -89,6 +109,19 @@ describe("vehicles and yards in the service (LOK-28)", () => {
   it("says when the plan has no yard", () => {
     const bare = { ...PKG, places: PKG.places.filter((place) => place.kind !== "shadow_yard" && !place.part_of) } as unknown as Package;
     expect(renderToStaticMarkup(<Bangardar pkg={bare} text={TEXT.sv} />)).toContain("Inga bangårdar i planen.");
+  });
+
+  it("links only to the held duty's original with the current assignment", () => {
+    const pkg = structuredClone(PKG);
+    const render = (number: string, marker?: string) => {
+      const lok = lokWith({me:me({assignment:marker}), selected:offer(number)});
+      return renderToStaticMarkup(<TjanstKort lok={lok} state={lok.state} now={null} initialPackage={pkg} />);
+    };
+    expect(render("1","test")).not.toContain("original.pdf");
+    pkg.duties![0]!.original_sha256 = "a".repeat(64);
+    expect(render("1")).not.toContain("original.pdf");
+    expect(render("2","test")).not.toContain("original.pdf");
+    expect(render("1","test")).toContain("/api/drift/1/drivers/original.pdf?assignment=test");
   });
 
   it("stands on the service card, after the front and with the line", () => {

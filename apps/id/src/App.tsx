@@ -1,4 +1,4 @@
-import { AccountMenu, AppSwitcher, hostedLinks, BottomNav, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
+import { AccountMenu, AppList, AppSwitcher, hostedLinks, BottomNav, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   api,
@@ -259,19 +259,39 @@ function LoginCard({ t, language, route, search, path }: { t: T; language: Langu
 function Content(props: ShellProps & { t: T }) {
   const { route, t, data = {}, actions = {}, navigate, language } = props;
   switch (route.page) {
-    case "account":
+    case "account": {
+      const apps = props.session?.apps;
+      const others = apps?.length ? switcherApps(t, props.host, apps).filter(app => app.product !== "ID") : [];
       return (
-        <div className="id-raster">
+        <div className="id-raster id-konto">
           <div className="id-kolumn">
             <AccountCard {...props} />
             <InvitationsCard t={t} invitations={data.invitations} answer={actions.answer} />
-            <ClubsCard t={t} clubs={data.clubs} navigate={navigate} />
+            <AccountRoles t={t} data={data} navigate={navigate} />
+            <section className="tm-kort" aria-labelledby="inloggningar">
+              <h2 id="inloggningar">{t("logins")}</h2>
+              <div className="id-session">
+                <span className="id-symbol"><AccountIcon /></span>
+                <div>
+                  <strong>{t("product")}</strong>
+                  <p className="id-detalj">{t("thisBrowser")}</p>
+                </div>
+                <button type="button" className="tm-knapp" onClick={props.onLogOut}>{t("logOut")}</button>
+              </div>
+            </section>
           </div>
           <div className="id-kolumn">
-            <TokensCard t={t} tokens={data.tokens} language={language} />
+            <TokensCard t={t} tokens={data.tokens} language={language} navigate={navigate} />
+            {others.length > 0 && (
+              <section className="tm-kort id-appar" aria-labelledby="appar">
+                <h2 id="appar">{t("switcher")}</h2>
+                <AppList apps={others} current="ID" comingLabel={t("coming")} />
+              </section>
+            )}
           </div>
         </div>
       );
+    }
     case "invitations":
       return (
         <div className="id-kolumn">
@@ -365,10 +385,8 @@ function AccountCard({ session, t }: ShellProps & { t: T }) {
             {account.email} · {t("verified")}
           </p>
         </div>
+        <a className="id-kontolank" href={PATHS.remove}>{t("removeAccount")}</a>
       </div>
-      <p>
-        <a href={PATHS.remove}>{t("removeAccount")}</a>
-      </p>
     </section>
   );
 }
@@ -378,6 +396,44 @@ const ROLE_TEXTS = ["admin", "member", "viewer", "editor", "organizer", "publish
 function RoleChip({ t, role }: { t: T; role: string }) {
   const key = (ROLE_TEXTS.includes(role) ? role : "member") as TextKey;
   return <span className={`id-chip id-chip-${role}`}>{t(key)}</span>;
+}
+
+/** Only roles returned for this person, not every meet in a club's calendar. */
+function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navigate }) {
+  const { clubs, meets } = data;
+  const assigned = meets?.filter(meet => meet.roles.length > 0) ?? [];
+  if (!clubs && !meets) return null;
+  return (
+    <section className="tm-kort id-roller" aria-labelledby="mina-roller">
+      <h2 id="mina-roller">{t("myRoles")}</h2>
+      {clubs?.length === 0 && assigned.length === 0 ? <p className="id-detalj">{t("noClubs")}</p> : (
+        <ul className="id-lista">
+          {clubs?.map(club => (
+            <li key={club.id}>
+              <span className="id-symbol"><ClubsIcon /></span>
+              <div>
+                <a href={clubPath(club.id)} onClick={linkClick(navigate, clubPath(club.id))}>{club.name}</a>
+                <p className="id-detalj">{t("club")}</p>
+              </div>
+              <RoleChip t={t} role={club.role} />
+            </li>
+          ))}
+          {assigned.map(meet => (
+            <li key={meet.id}>
+              <span className="id-symbol"><MeetsIcon /></span>
+              <div>
+                <a href={meetPath(meet.id)} onClick={linkClick(navigate, meetPath(meet.id))}>{meet.name}</a>
+                <p className="id-detalj">{t("meetIn", { club: meet.club_name })}</p>
+              </div>
+              <div className="id-knappar">
+                {meet.roles.map(role => <RoleChip key={role} t={t} role={role} />)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 /** Meets, a club's or the person's clubs', with the person's own roles at each (ID10). */
@@ -820,6 +876,7 @@ function InvitationsCard({ t, invitations, answer, heading = 2 }: { t: T; invita
  * not saved, and the bought tokens, which never run out. */
 function TokensCard({
   t,
+  navigate,
   heading = 2,
   tokens,
   language,
@@ -842,6 +899,7 @@ function TokensCard({
   connect?: Actions["connectOwnAi"];
   remove?: Actions["removeOwnAi"];
   owner?: boolean;
+  navigate?: Navigate;
 }) {
   const number = new Intl.NumberFormat(language === "sv" ? "sv-SE" : "en-GB");
   const [busy, problem, run] = useAction();
@@ -849,20 +907,30 @@ function TokensCard({
   // A person buys for their own balance, and for a club's as its admin.
   const mayBuy = (balance: TokenBalance) => balance.owner.kind === "person" || admin.includes(balance.owner.id);
   return (
-    <section className="tm-kort">
-      <Heading level={heading}>{t("tokensTitle")}</Heading>
-      <p className="id-detalj">{t("tokensIntro")}</p>
+    <section className="tm-kort id-tokens">
+      {heading === 2 ? (
+        <div className="id-tokensrubrik">
+          <h2>{t("tokensTitle")}</h2>
+          <a className="tm-knapp" href={PATHS.tokens} onClick={linkClick(navigate, PATHS.tokens)}>{t("showTokens")}</a>
+        </div>
+      ) : (
+        <>
+          <h1>{t("tokensTitle")}</h1>
+          <p className="id-detalj">{t("tokensIntro")}</p>
+        </>
+      )}
       {tokens === undefined ? null : (
         <ul className="id-lista id-saldon">
           {tokens.map((balance) => (
             <li key={`${balance.owner.kind}:${balance.owner.id}`}>
               <div>
+                {heading === 2 && <span className="id-saldo"><b>{number.format(balance.available)}</b> {t("tokens").toLowerCase()} · </span>}
                 <strong>{balance.owner.kind === "person" ? t("tokensOwn") : t("tokensClub", { name: balance.title })}</strong>
                 <div className="id-detalj">{t("tokensFree", { left: number.format(balance.free_left), monthly: number.format(balance.free_monthly) })}</div>
                 <div className="id-detalj">{t("tokensBought", { n: number.format(balance.bought) })}</div>
                 {balance.reserved > 0 ? <div className="id-detalj">{t("tokensReserved", { n: number.format(balance.reserved) })}</div> : null}
               </div>
-              <span className="id-saldo">{t("tokensAvailable", { n: number.format(balance.available) })}</span>
+              {heading === 1 && <span className="id-saldo">{t("tokensAvailable", { n: number.format(balance.available) })}</span>}
               {open && buy && mayBuy(balance) ? (
                 <div className="id-knappar id-paket">
                   {shop.packages.map((pack) => (
@@ -884,7 +952,7 @@ function TokensCard({
         </ul>
       )}
       {bought === "klart" ? <p role="status">{t("tokensBought_done")}</p> : null}
-      {open ? <p className="id-detalj">{t("tokensTestMode")}</p> : <p className="id-detalj">{t("tokensBuyLater")}</p>}
+      <p className="id-detalj">{heading === 2 ? t("tokensIntro") : open ? t("tokensTestMode") : t("tokensBuyLater")}</p>
       {owner ? (
         <p>
           <a href={PATHS.owner}>{t("ownerLink")}</a>
@@ -1268,11 +1336,12 @@ function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; acti
 
 async function readPage(route: Route): Promise<Data> {
   switch (route.page) {
-    case "account":
-    case "invitations": {
-      const [clubs, invitations, tokens] = await Promise.all([api.clubs(), api.invitations(), api.tokens()]);
-      return { clubs, invitations, tokens };
+    case "account": {
+      const [clubs, meets, invitations, tokens] = await Promise.all([api.clubs(), api.meets(), api.invitations(), api.tokens()]);
+      return { clubs, meets, invitations, tokens };
     }
+    case "invitations":
+      return { invitations: await api.invitations() };
     case "owner": {
       const [owner, reviewers] = await Promise.all([api.owner(), api.reviewers()]);
       return { owner, reviewers };

@@ -321,7 +321,7 @@ export function Klarering({ snapshot, outside, busy, onSend }: { snapshot: Snaps
           ))}
           {block.free && !block.incoming.length && !block.clearedIn.length ? (
             <div className="rad fri">
-              <span>Linjen fri</span>
+              <span>{block.section.detected ? "Linjen belagd enligt detekteringen" : "Linjen fri"}</span>
               <span className="tm-fyll" />
               {block.canAsk ? (
                 <button

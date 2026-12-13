@@ -213,6 +213,38 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     expect(there).toContain("Checka in · Åsen");
   });
 
+  const before = () => me({ start: { time: "06:30", seconds: at("06:30"), in_game_seconds: 1440, in_real_seconds: 360 } });
+
+  it("does not promise a sound when reminders are off, but still opens the plan (LOK-41)", () => {
+    const state = { me: before(), korplan: korplan(), route: "korplan" as const, remindersOn: false };
+    const { html } = draw(state, "06:06");
+    expect(html).toContain("Körplanen öppnas");
+    expect(html).not.toContain("med ljud");
+    expect(html).not.toContain("Påminnelse");
+    expect(draw(state, "06:20").html).toContain('class="lok-nu"');
+  });
+
+  it("distinguishes a stopped clock from lost contact before the start (LOK-12)", () => {
+    const state = { me: before(), korplan: korplan(), route: "korplan" as const };
+    expect(draw(state, "06:06", { running: false }).html).toContain(TEXT.sv.stoppedClock);
+    const { lok } = draw(state, "06:06");
+    vi.advanceTimersByTime(31_000);
+    const html = renderToStaticMarkup(<Screen lok={lok} state={lok.state} now={lok.clock.seconds()} />);
+    expect(html).toContain(TEXT.sv.lostNote);
+    expect(html).not.toContain(TEXT.sv.stoppedClock);
+    expect(html).not.toContain("min i verklig tid");
+  });
+
+  it("shows a train departure on a meet without duties (LOK-02)", () => {
+    const service = { kind: "train" as const, id: "t101" };
+    const driver = { ...before(), service: offer("101", { service }) };
+    const rows = [row("t101-nby", null, "06:30", { first_of_train: true }), row("t101-asn", "06:38", null, { last: true })];
+    const { html } = draw({ me: driver, korplan: korplan({ service, rows }), route: "korplan" }, "06:06");
+    expect(html).toContain("Tåget avgår 06:30 från Norrby");
+    expect(html).toContain("spår 1 · mot Åsen");
+    expect(html).not.toContain("Tjänsten börjar");
+  });
+
   it("counts down before the start on the meet clock, with the real time beside it (LOK-41)", () => {
     const later = me({ start: { time: "06:30", seconds: at("06:30"), in_game_seconds: 0, in_real_seconds: null } });
     const plan = korplan({ rows: [row("t101-nby", null, "06:30", { first_of_train: true }), row("t101-asn", "06:38", null, { last: true })] });
@@ -228,6 +260,36 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     expect(waiting).toContain("Du står som Inväntar start");
     // Ten minutes before, the körplan opens by itself.
     expect(draw({ me: later, korplan: plan, route: "korplan" }, "06:21:00").html).toContain('class="lok-nu"');
+  });
+});
+
+describe("a timetable-only meet after the train has been taken (LOK-17, LOK-31)", () => {
+  const service = { kind: "train" as const, id: "t101" };
+  const held = offer("101", { service, taken: true, driver: "forare-a", trains: ["101"] });
+  const state = {
+    me: me({ service: held }), korplan: korplan({ service, number: "101" }),
+    services: { ...services([held]), kind: "train" as const },
+    presenceServices: { ...services([held]), kind: "train" as const },
+    presence: [presence("Anna", { service_number: "101", train_number: "101" })],
+  };
+  it.each(LANGUAGES)("uses train wording in the plan, handover, profile and driver list in %s", language => {
+    for (const route of ["korplan", "jag", "forare", "tag", "instruktioner"] as const) {
+      const { html } = draw({ ...state, route, language });
+      expect(html).not.toMatch(/tjänst|tjeneste|\bservices?\b|\bdienst/i);
+      expect(html).not.toContain("tåg 101 · tåg 101");
+    }
+    const { html } = draw({ ...state, route:"korplan", sheet:"release", language });
+    expect(html).not.toMatch(/tjänst|tjeneste|\bservices?\b|\bdienst/i);
+    if (language === "sv") {
+      expect(html).toContain("Släpp tåg 101");
+      expect(html).toContain("Tar ett annat tåg");
+      expect(html).toContain("Trafikledningen får");
+    }
+  });
+  it("explains what can be chosen even before the first train", () => {
+    const { html } = draw({ ...state, me: me({service:null}), korplan:null, route:"korplan" });
+    expect(html).toContain("Inget tåg valt");
+    expect(html).not.toMatch(/tjänst/i);
   });
 });
 
@@ -356,13 +418,35 @@ describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
 });
 
 describe("Förare and Jag (LOK-27, LOK-37)", () => {
+  it.each([["pause", "Paus"], ["waiting_start", "Inväntar start"]] as const)(
+    "keeps %s off the line with an assigned service and a previous check-in",
+    (mode, label) => {
+      const onLine = presence("Jon", {
+        service_number: "32",
+        checkin: { place: "asn", place_name: "Åsen", track: null, train: "t101", train_number: "101",
+          model_time: "05:09", age_seconds: 30, fading: false },
+      });
+      const show = (entry: typeof onLine) => draw({
+        me: me(), korplan: korplan(), route: "forare", presence: [entry, presence("Anna", { service_number: "21" })],
+      }).html;
+      const away = show({ ...onLine, driver: { ...onLine.driver, state: mode } });
+      const [active, resting] = away.split("Inte på banan");
+      expect(active).not.toContain("Jon");
+      expect(active).toContain("Anna");
+      expect(resting).toContain("Jon");
+      expect(resting).toContain(label + " · tjänst 32");
+      expect(resting).not.toContain("05:09");
+      expect(show(onLine)).toMatch(/lok-forare-pill[^<]*>.*Jon.*tj 32/);
+    },
+  );
+
   it("hides the names and photos when the API gives none, and never shows another's photo it did not give", () => {
     const list = [
       presence("Kim Ek", { me: true, service_number: "1", checkin: { place: "asn", place_name: "Åsen", track: null, train: "t101", train_number: "101", model_time: "06:09", age_seconds: 30, fading: false } }),
       presence(null, { service_number: "2", train_number: "102" }),
       presence(null, { driver: { ...presence(null).driver, id: "forare-c", state: "pause" } }),
     ];
-    const { html } = draw({ me: me(), korplan: korplan(), presence: list, services: services(), route: "forare" });
+    const { html } = draw({ me: me(), korplan: korplan(), presence: list, presenceServices: services(), route: "forare" });
     expect(html).toContain("3 förare på Provbanan");
     expect(html).toContain("På banan nu · längs din tjänst");
     expect(html).toContain("<b>Förare</b>");
@@ -370,7 +454,7 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
     expect(html).toContain("tjänst 2 · tåg 102");
     expect(html).toContain("Namnen visas på träffens nät eller för den som är inloggad.");
     expect(html).not.toContain("<img class=\"lok-ikon");
-    expect(html).toContain("Lediga tjänster · nästa börjar 06:00");
+    expect(html).toContain("Lediga tjänster · nästa börjar 06:05");
     expect(html).toContain("Checka in · station eller Paus");
   });
 

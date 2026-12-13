@@ -3,7 +3,8 @@ import { trainsOf, type ServiceOffer } from "./api";
 
 export type DayPlan = Package & { trafficDay?: Weekday };
 type Train = NonNullable<Package["trains"]>[number];
-type Part = { train: Train; calls: Train["calls"] };
+type Leg = NonNullable<NonNullable<Package["duties"]>[number]["legs"]>[number];
+type Part = { train: Train; calls: Train["calls"]; leg?: Leg };
 
 /** Same leg boundaries as drift/drivers.py. Match by id even when the number
  * runs twice. The service, vehicles and map share the same traffic day. */
@@ -20,7 +21,7 @@ export function partsOf(pkg: DayPlan, offer: ServiceOffer): Part[] {
       const to = train.calls.findIndex(call => call.id === leg.to_call);
       // A damaged reference must never expand to a whole train.
       if (from < 0 || to < from) return [];
-      return [{ train, calls: train.calls.slice(from, to + 1) }];
+      return [{ train, calls: train.calls.slice(from, to + 1), leg }];
     });
     // Older hubs do not report the traffic day with the package. A duty
     // whose legs have different calendars cannot be reconstructed safely.

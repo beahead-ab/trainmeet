@@ -210,6 +210,10 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
 .cat-urval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--tm-line);
   background: var(--tm-blue-soft);
@@ -241,6 +245,31 @@
 }
 .cat-tabell tr:last-child td {
   border-bottom: 0;
+}
+.cat-sida:has(.cat-vagnpark) { max-width: 1540px; }
+.cat-vagnpark .cat-taggcell { width: 15%; }
+.cat-vagnpark .cat-platscell { width: 23%; }
+.cat-vagnpark :is(.cat-platscell, .cat-fordonscell) { overflow-wrap: anywhere; }
+.cat-vagnpark .cat-fordon { flex-wrap: wrap; }
+.cat-vagnpark .cat-fordon b { min-width: 0; }
+.cat-vagnpark .cat-evn { width: 19%; }
+.cat-vagnpark .cat-var { gap: 4px 8px; }
+@media (min-width: 761px) {
+  .cat-sida:has(.cat-vagnpark) .cat-knappar { gap: 8px; }
+  .cat-sida:has(.cat-vagnpark) .cat-knappar .tm-knapp { padding-inline: 12px; }
+  .cat-vagnpark .cat-verktyg { gap: 10px; padding: 16px 20px; }
+  .cat-vagnpark .cat-segment { margin-left: auto; }
+  .cat-vagnpark .cat-chip { padding-inline: 11px; }
+  .cat-vagnpark .cat-tabell :is(th, td) { padding: 11px 12px; }
+  .cat-vagnpark .cat-tabell th { background: var(--tm-panel-2); }
+}
+@media (min-width: 761px) and (max-width: 1020px) {
+  .tm-sidhuvud :is(.tm-streck, .tm-plats) { display: none; }
+  .tm-flikar { margin-left: 0; gap: 4px; }
+  .tm-flikar a { padding-inline: 8px; }
+  .cat-vagnpark .cat-tabell :is(th, td) { padding-inline: 6px; }
+  .cat-vagnpark .cat-evn { font-size: 14px; }
+  .cat-vagnpark .cat-val { padding-left: 10px !important; width: 42px; }
 }
 .cat-val {
   width: 56px;
@@ -571,6 +600,21 @@
   .cat-tabell td {
     padding: 14px 16px;
   }
+  .cat-vagnpark .cat-tabell, .cat-vagnpark tbody { display: block; }
+  .cat-vagnpark tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--tm-line);
+  }
+  .cat-vagnpark tr:last-child { border-bottom: 0; }
+  .cat-vagnpark .cat-tabell td { width: auto; padding: 0; border: 0; }
+  .cat-vagnpark .cat-bildcell { grid-row: 1 / 4; }
+  .cat-vagnpark :is(.cat-fordonscell, .cat-platscell, .cat-taggcell) { grid-column: 2; }
+  .cat-vagnpark tr:not(:has(.cat-bildcell)) { grid-template-columns: minmax(0, 1fr); }
+  .cat-vagnpark tr:not(:has(.cat-bildcell)) td { grid-column: 1; }
+  .cat-vagnpark .cat-pill { white-space: normal; }
   /* The phone is for tapping and the trip (CAT-203): the kinds are filtered on the computer. */
   .cat-segment {
     display: none;

@@ -384,7 +384,38 @@ async function files(page) {
   const tags = (await fromCatalog(page, `/api/catalog/1/vehicles/${rps.id}`)).tags;
   check(tags.length === 1 && tags[0].kind === "qr", "Rps fick ingen QR-etikett.");
   await screenshot(page, "etiketterna");
+  await fleetWithTags(page);
   console.log("Utskrift och filer: två filer från Tellurian godkända, filen ut, kontoexporten och QR-etiketten.");
+}
+
+async function fleetWithTags(page) {
+  await page.goto(`${BASE}/fordon`);
+  const rows = page.locator(".cat-vagnpark tbody tr");
+  const rpsRow = rows.filter({ hasText: "Rps 31 76 393 3 013-1" });
+  await rpsRow.getByText("QR-etikett", { exact: true }).waitFor();
+  await rows.filter({ hasText: "Hbis 2253" }).getByText("Ingen tagg", { exact: true }).waitFor();
+  const size = page.viewportSize();
+  for (const width of [1440, 800, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    check(await page.locator(".cat-vagnpark").evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Fordonslistan klipps vid " + width);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Sidan för bred vid " + width);
+    if (width > 760) {
+      check(await rpsRow.evaluate(row => new Set([...row.cells].map(cell => cell.offsetTop)).size === 1), "Fordonsuppgifterna står på olika rader.");
+    }
+    await screenshot(page, "fordon-tagg-" + width);
+  }
+  await page.setViewportSize(size);
+  await rpsRow.getByRole("checkbox").check();
+  await rows.filter({ hasText: "Hbis 2253" }).getByRole("checkbox").check();
+  await page.getByRole("searchbox").fill("Rps");
+  await page.getByText("Ett valt fordon syns inte i listan.").waitFor();
+  await page.getByRole("button", { name: "Rensa urval" }).press("Enter");
+  check(!(await rpsRow.getByRole("checkbox").isChecked()), "Efter Rensa urval är Rps fortfarande vald.");
+  await page.getByRole("searchbox").fill("");
+  await rows.filter({ hasText: "Hbis 2253" }).waitFor();
+  check((await page.locator(".cat-vagnpark input:checked").count()) === 0, "Ett dolt val var kvar.");
+  console.log("Fordonslistan: QR-etikett, fordon utan tagg och dolt urval efter sökning.");
 }
 
 /** The person's balance, as Catalog's consent for the web search says it. */

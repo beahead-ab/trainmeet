@@ -170,6 +170,8 @@ jobs:
           SCRIPT=$(curl -fsS http://localhost:8080/lokforaren/ | grep -o '/lokforaren/assets/[^"]*\.js' | head -1)
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Börja köra"
           npm ci --no-audit --no-fund
+          node apps/lokforaren/e2e/forestart.mjs
+          node apps/lokforaren/e2e/forarlagen.mjs
           node apps/lokforaren/e2e/framsida.mjs
           node apps/lokforaren/e2e/andring.mjs
           node apps/lokforaren/e2e/tjansteval.mjs
@@ -256,6 +258,7 @@ jobs:
           node apps/trafikledning/e2e/forare.mjs
           node apps/trafikledning/e2e/installningar.mjs
           node apps/trafikledning/e2e/versionsbyte.mjs
+          node apps/trafikledning/e2e/loggbild.mjs
           node apps/trafikledning/e2e/logg.mjs
           node apps/tmbox-webb/e2e/platsbyte.mjs
 

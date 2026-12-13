@@ -2,7 +2,7 @@
 // speed and whether it runs; the phone counts on from there with its own monotonic time since
 // the answer, multiplied by Drift's speed. The phone's own time of day (Date) is never used.
 // Without contact the clock stands still where it was, as in the old Lokföraren.
-import type { Clock } from "./api";
+import type { Clock, ServiceOffer } from "./api";
 
 export const DAY = 86400;
 /** Without a word from the hub for this long, the clock is lost and stands still. */
@@ -80,4 +80,15 @@ export function clockText(seconds: number | null, withSeconds = true): string {
 export function timeSeconds(value: string | null | undefined): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value ?? "");
   return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 : null;
+}
+
+/** Service times use the same origin as Clock.seconds, including starts after midnight. */
+export function serviceSeconds(end: ServiceOffer["start"]): number | null {
+  const at = timeSeconds(end.time);
+  return at === null || at >= DAY ? null : at + DAY * (end.day_offset ?? 0);
+}
+
+export function serviceTime(end: ServiceOffer["start"]): string | null {
+  if (serviceSeconds(end) === null || !end.time) return null;
+  return end.day_offset ? `${end.time} +${end.day_offset}` : end.time;
 }

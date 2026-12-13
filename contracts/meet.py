@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 from datetime import date
 from enum import StrEnum
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 from uuid import UUID
 
 from pydantic import Field, model_validator
@@ -285,10 +285,25 @@ class Train(Contract):
     source_ids: dict[str, str] = Field(default_factory=dict)
 
 
+VehicleText = Annotated[Text, Field(max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")]
+DccAddress = Annotated[str, Field(pattern=r"^[0-9]{1,8}$")]
+
+
 class DutyLeg(Contract):
     train: Id
     from_call: Id
     to_call: Id
+    # Public running information from the duty (LF25). Keep the original checksum
+    # for packages without it. Leading zeros on the printed address matter.
+    locomotive: VehicleText | None = Field(
+        default_factory=lambda: None, exclude_if=lambda v: v is None
+    )
+    dcc_address: DccAddress | None = Field(
+        default_factory=lambda: None, exclude_if=lambda v: v is None
+    )
+    consist: VehicleText | None = Field(
+        default_factory=lambda: None, exclude_if=lambda v: v is None
+    )
 
 
 class Duty(Contract):
@@ -298,6 +313,12 @@ class Duty(Contract):
     id: Id
     name: Text
     legs: list[DutyLeg] = Field(default_factory=list)
+    original_sha256: str | None = Field(
+        default_factory=lambda: None,
+        exclude_if=lambda value: value is None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+    )
     level: DriverLevel | None = Field(
         default=None, description="Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32)."
     )

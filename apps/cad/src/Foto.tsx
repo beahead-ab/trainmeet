@@ -9,7 +9,9 @@ import type { Module, PhotoChoice, PhotoConsent, PhotoJob, PhotoLayer, PhotoMeas
 import { count, dayText } from "./common";
 import { f, kantOne, outline, pathOf, poly, segsOf } from "./Drawing";
 import { mmText, type Point } from "./geometry";
-import { drawingPath, modulePath, PATHS, photoPath, type PhotoView } from "./routes";
+import { dimensions, GableMarks } from "./FotomattBild";
+import { compared, samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
+import { drawingPath, editPath, modulePath, PATHS, photoPath, type PhotoView } from "./routes";
 
 export const MAX_PHOTOS = 4;
 const MB = 1024 * 1024;
@@ -570,11 +572,11 @@ function CornerEditor({
 /** The photo as taken in, with the AI's tracks over it when the job is read. */
 function PhotoWithTracks({ job, tracks }: { job: PhotoJob; tracks: boolean }) {
   const preview = job.preview;
-  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget. Mätbilden finns kvar under Ritningen.</p>;
+  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget.{job.measure && " Mätbilden finns kvar under Ritningen."}</p>;
   const unit = Math.max(preview.width, preview.height) / 100;
   const corners = (job.corners?.corners ?? []) as Point[];
   return (
-    <svg className="cad-fotobild" viewBox={`0 0 ${preview.width} ${preview.height}`} role="img" aria-label={job.profile === "skiss" ? (tracks ? "Skissen med spåren" : "Skissen") : tracks ? "Fotot med AI:ns spår" : "Fotot"}>
+    <svg className="cad-fotobild" viewBox={`0 0 ${preview.width} ${preview.height}`} role="img" aria-label={job.profile === "skiss" ? (tracks ? "Skissen med spåren" : "Skissen") : tracks ? (job.ai ? "Fotot med AI:ns spår" : "Fotot med spåren") : "Fotot"}>
       <image href={preview.url} width={preview.width} height={preview.height} />
       {tracks
         ? (job.tracks_on_photo ?? []).map((line, i) => (
@@ -608,42 +610,54 @@ export function PhotoImage({ layer, opacity = 1 }: { layer: PhotoLayer; opacity?
   return grid.matrix ? <g transform={`matrix(${grid.matrix.join(" ")})`}>{image}</g> : image;
 }
 
-/** Uträtad ritning: the measuring image with the track plan over it, in mm. */
-function Straightened({ module, job }: { module: Module; job: PhotoJob }) {
+/** The rectified drawing in module millimetres. Keep the image on its own
+ * layer so toggling it never changes the scale or the measurement markers. */
+function Straightened({ module, job, measures, under }: { module: Module; job: PhotoJob; measures: PhotoMeasure[]; under: boolean }) {
   const shape = module.shape;
-  const track1 = module.gables[0]?.tracks?.[0] ?? 0;
+  const track1 = module.gables.find(g => g.end === "A")?.tracks[0] ?? 0;
   const board = outline(shape, track1);
-  const xs = board.map((p) => p[0]);
-  const ys = board.map((p) => p[1]);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const w = Math.max(...xs) - minX;
-  const h = Math.max(...ys) - minY;
-  const pad = Math.max(w, h) * 0.08;
-  const unit = Math.max(w, h) / 100;
+  const xs = board.map(p => p[0]);
+  const ys = board.map(p => p[1]);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
+  const top = Math.min(...ys);
+  const bottom = Math.max(...ys);
+  const unit = Math.max(right - left, bottom - top) / 100;
+  const a = dimensions(module, measures, "A", unit);
+  const b = dimensions(module, measures, "B", unit);
+  const labels = [...a.labels, ...b.labels].flatMap(m => [m.at[1], m.y]);
+  const minY = Math.min(top, ...labels) - unit * 7;
+  const maxY = Math.max(bottom, ...labels) + unit * 6;
+  const view = [left - a.gutter, minY, right - left + a.gutter + b.gutter, maxY - minY].map(f).join(" ");
   const segs = segsOf(module.graph);
+  const marked = (module.graph.nodes ?? []).filter(n => n.type === "buffer_stop" || n.type === "switch");
   return (
-    <svg className="cad-ritning" viewBox={`${f(minX - pad)} ${f(minY - pad * 1.6)} ${f(w + 2 * pad)} ${f(h + pad * 3)}`} role="img" aria-label="Uträtad ritning">
-      {job.measure ? <PhotoImage layer={job.measure} opacity={0.55} /> : null}
-      <path className="cad-skiva genomskinlig" d={poly(board, (p) => p, true)} strokeWidth={unit * 0.25} />
-      <path className="cad-kant1" d={poly(kantOne(shape, track1), (p) => p, false)} strokeWidth={unit * 0.9} />
+    <svg className="cad-ritning cad-kontrollbild" viewBox={view} role="img" aria-label="Uträtad ritning">
+      <path className="cad-skiva" d={poly(board, p => p, true)} strokeWidth={unit * 0.25} />
+      {under && job.measure && <PhotoImage layer={job.measure} opacity={0.55} />}
+      <path className="cad-kant1" d={poly(kantOne(shape, track1), p => p, false)} strokeWidth={unit * 0.68} />
       {segs.map((seg, i) => (
         <g key={i}>
-          <path className="cad-spar" d={pathOf(seg, (p) => p)} strokeWidth={unit * 0.6} />
-          <path className="cad-aispar" d={pathOf(seg, (p) => p)} strokeWidth={unit * 0.3} strokeDasharray={`${unit * 1.2} ${unit * 0.8}`} />
+          <path className="cad-spar" d={pathOf(seg, p => p)} strokeWidth={unit * 1.45} />
+          <path className="cad-spar-mitt" d={pathOf(seg, p => p)} strokeWidth={unit * 1.03} />
+          <path className="cad-aispar" d={pathOf(seg, p => p)} strokeWidth={unit * 0.32} strokeDasharray={`${unit * 1.2} ${unit * 0.8}`} />
         </g>
       ))}
-      <g className="cad-texter" fontSize={unit * 2.4}>
-        <text x={minX} y={minY - unit * 2.2} className="cad-kant1-text">
-          KANT 1
-        </text>
-        <text x={minX} y={minY + h + pad * 0.9} className="cad-gavel-text">
-          GAVEL A
-        </text>
-        <text x={minX + w} y={minY + h + pad * 0.9} textAnchor="end" className="cad-gavel-text">
-          GAVEL B
-        </text>
+      <g className="cad-texter" fontSize={unit * 1.86}>
+        <text x={left} y={top - unit * 1.9} className="cad-kant1-text">KANT 1</text>
+        <text x={left} y={maxY - unit * 1.6} className="cad-gavel-text">GAVEL A</text>
+        <text x={right} y={maxY - unit * 1.6} textAnchor="end" className="cad-gavel-text">GAVEL B</text>
+        {marked.map(n => {
+          const label = n.type === "buffer_stop" ? "stickspår" : module.graph.switches?.find(s => s.node === n.id)?.number;
+          const [x, y] = n.at;
+          return <g key={n.id}>
+            {n.type === "buffer_stop" && <path className="cad-spar" d={`M${x} ${y - unit * 1.4}v${unit * 2.8}`} strokeWidth={unit * .6} />}
+            {label && <text className="cad-rit-ord" x={x} y={y + unit * 3.5} textAnchor="middle">{label}</text>}
+          </g>;
+        })}
       </g>
+      <GableMarks side={a} edge={left} unit={unit} />
+      <GableMarks side={b} edge={right} unit={unit} />
     </svg>
   );
 }
@@ -665,7 +679,7 @@ export type PhotoPageProps = {
   onAnswer?: (key: string, answer: string) => void;
   onCloseup?: (key: string, file: File) => void;
   /** Använd the photo's value for a gable's track, or the length: a new version of the measures. */
-  onUseMeasure?: (measure: { gable?: "A" | "B"; track?: number; length?: number; width?: number }) => void;
+  onUseMeasure?: (measure: MeasureChoice) => void;
   onApprovePlan?: () => void;
 };
 
@@ -862,8 +876,13 @@ function Progress({ job }: { job: PhotoJob }) {
   );
 }
 
-function MeasureRow({ measure, onUse }: { measure: PhotoMeasure; onUse?: PhotoPageProps["onUseMeasure"] }) {
+function MeasureRow({ measure, previous, module, busy, onUse, navigate }: {
+  previous?: PhotoMeasure;
+  measure: PhotoMeasure; module: Module; busy?: boolean; onUse?: PhotoPageProps["onUseMeasure"]; navigate?: Navigate;
+}) {
   const [kept, setKept] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [entry, setEntry] = useState("");
   const owner = measure.owner != null ? nr(measure.owner, measure.key === "proportion" ? 2 : 1) : "–";
   const photo = nr(measure.photo, measure.key === "proportion" ? 2 : 1);
   if (measure.agrees || kept) {
@@ -873,47 +892,71 @@ function MeasureRow({ measure, onUse }: { measure: PhotoMeasure; onUse?: PhotoPa
           {measure.agrees ? "✓" : "–"}
         </span>
         <span>{measure.label}</span>
-        <span className="cad-fyll" />
-        <span className="tm-mono">
-          {owner} · ≈ {photo}
-        </span>
+        <span className="tm-mono">{owner} · ≈ {photo}</span>
+        {kept && <button className="cad-andra-matt" type="button" onClick={() => setKept(false)}>Visa avvikelsen</button>}
       </li>
     );
   }
   const off = measure.owner != null ? Math.abs(measure.owner - measure.photo) : null;
-  const gable = measure.gable ?? undefined;
-  const track = measure.track ?? undefined;
+  const { gable, track, key } = measure;
+  const choice = (value: number): MeasureChoice | null => {
+    if (gable && track) return { gable, track, offset: value };
+    if (module.shape.kind === "curve") return null;
+    if (key === "langd") return { length: value };
+    if (key === "bredd") return { width: value };
+    return null;
+  };
+  const proposal = choice(measure.photo);
+  const typed = /^\d+(?:[,.]\d+)?$/.test(entry.trim()) ? choice(Number(entry.replace(",", "."))) : null;
+  const canSave = typed && withMeasurement(module, typed);
+  // Never subtract a distance measured on the board from a position in the photo.
+  const ownerBefore = previous?.owner;
+  const showSpacing = previous && ownerBefore != null && measure.owner != null &&
+    measure.photo > previous.photo && measure.owner > ownerBefore;
   return (
     <li className="cad-mattrad avviker">
       <div className="cad-mattrad-topp">
-        <span className="cad-varning" aria-hidden="true">
-          !
-        </span>
+        <span className="cad-varning" aria-hidden="true">!</span>
         <b>{measure.label}</b>
-        <span className="cad-fyll" />
-        <b className="tm-mono">
-          {owner} · ≈ {photo}
-        </b>
+        <b className="tm-mono">{owner} · ≈ {photo}</b>
       </div>
       <p>
-        {off != null ? `${nr(off)} mm ifrån, mer än fotots ± ${nr(measure.plus_minus)} mm.` : "Du har inget mått här."} Mät gärna om.
+        {off == null ? "Du har inget mått här." : key === "proportion" ? "Längden i förhållande till bredden skiljer sig från fotot."
+          : `${nr(off)} mm ifrån, mer än fotots ± ${nr(measure.plus_minus)} mm.`}
+        {showSpacing
+          ? ` Från spår ${previous.track} till ${track} är det cirka ${nr(measure.photo - previous.photo)} mm i fotot och ${nr(measure.owner! - ownerBefore)} mm enligt dina mått.`
+          : null}
       </p>
-      <div className="cad-knapprad">
-        {gable && track ? (
-          <button type="button" className="tm-knapp" onClick={() => onUse?.({ gable, track, length: undefined })}>
-            Använd {photo}
-          </button>
-        ) : measure.key === "langd" ? (
-          <button type="button" className="tm-knapp" onClick={() => onUse?.({ length: measure.photo })}>
-            Använd {photo}
-          </button>
-        ) : null}
-        {measure.owner != null ? (
-          <button type="button" className="tm-knapp" onClick={() => setKept(true)}>
-            Behåll {owner}
-          </button>
-        ) : null}
-      </div>
+      {module.may_edit && module.latest === module.version && (editing ? (
+        <form className="cad-mat-om" onSubmit={e => {
+          e.preventDefault();
+          if (!busy && canSave && typed) onUse?.(typed);
+        }}>
+          <label>
+            {gable ? "Från Kant 1 till spårmitt" : measure.label} (mm)
+            <input autoFocus inputMode="decimal" value={entry} onChange={e => setEntry(e.target.value)} />
+          </label>
+          {entry && !canSave && <span role="alert">{gable ? "Ange ett nytt mått innanför gaveln i spårens ordning." : "Ange ett nytt mått i millimeter."}</span>}
+          <div className="cad-knapprad">
+            <button type="submit" className="tm-knapp primar" disabled={busy || !canSave}>Spara måttet</button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setEditing(false)}>Avbryt</button>
+          </div>
+        </form>
+      ) : (
+        <div className="cad-knapprad">
+          {proposal ? (
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setEditing(true)}>Mät om</button>
+          ) : (
+            <a className="tm-knapp" href={editPath(module.id)} onClick={linkClick(navigate, editPath(module.id))}>Mät om</a>
+          )}
+          {proposal && withMeasurement(module, proposal) && (
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => onUse?.(proposal)}>Använd {photo}</button>
+          )}
+          {measure.owner != null && (
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setKept(true)}>Behåll {owner}</button>
+          )}
+        </div>
+      ))}
     </li>
   );
 }
@@ -952,8 +995,9 @@ function Orientation({ job, busy, onOrientation }: { job: PhotoJob; busy?: boole
 
 function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, onOrientation, busy }: PhotoPageProps & { job: PhotoJob }) {
   const [tracks, setTracks] = useState(true);
+  const [under, setUnder] = useState(false);
   const sketch = job.profile === "skiss";
-  const measures = job.measures ?? [];
+  const measures = compared(module, job);
   const agree = measures.filter((m) => m.agrees).length;
   const open = openQuestions(job);
   const topology = open.filter((q) => q.topology);
@@ -964,6 +1008,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
   const length = job.length;
   const shape = module.shape;
   const width = shape.kind === "trapezoid" ? shape.width_a : shape.kind === "straight" ? shape.width : 0;
+  const photoWidth = measures.find(m => m.key === "bredd")?.photo;
   const worstPm = Math.max(job.length_plus_minus ?? 0, ...measures.map((m) => m.plus_minus));
   return (
     <>
@@ -1004,7 +1049,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
             ))}
         </ul>
       ) : null}
-      <div className="cad-fotolayout">
+      <div className="cad-fotolayout cad-kontroll">
         <div className="cad-hoger">
           <div className="cad-kort cad-fotokort">
             <div className="cad-kortrubrik">
@@ -1014,16 +1059,22 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
                 {job.ai ? ` · läst av ${job.ai}` : " · läst utan AI"}
               </span>
               <span className="cad-fyll" />
-              <div className="cad-vaxel" role="group" aria-label="Visa">
+              {job.preview && <div className="cad-vaxel" role="group" aria-label="Visa">
                 <button type="button" aria-pressed={!tracks} onClick={() => setTracks(false)}>
                   {sketch ? "Bara skissen" : "Bara fotot"}
                 </button>
                 <button type="button" aria-pressed={tracks} onClick={() => setTracks(true)}>
-                  {sketch ? "Med spåren" : "Med AI-spåren"}
+                  {sketch || !job.ai ? "Med spåren" : "Med AI-spåren"}
                 </button>
-              </div>
+              </div>}
             </div>
-            <PhotoWithTracks job={job} tracks={tracks} />
+            <div className="cad-kontrollfoto">
+              <PhotoWithTracks job={job} tracks={tracks} />
+              {job.preview && <span className="cad-fotonyckel" aria-hidden="true">
+                {!!job.corners?.corners?.length && <span>hörn</span>}
+                {tracks && !!job.tracks_on_photo?.length && <span className="cad-fotosparet">{job.ai && !sketch ? "AI-spår" : "spår"}</span>}
+              </span>}
+            </div>
           </div>
           <div className="cad-kort">
             <div className="cad-kortrubrik">
@@ -1031,12 +1082,20 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               <span className="cad-dampad">fotot omräknat till millimeter</span>
               <span className="cad-fyll" />
               <span className="cad-legend">
-                <i className="streckad orange" /> {job.profile === "skiss" ? "Förslag ur skissen" : "AI-förslag"}
+                <i className="streckad orange" /> {sketch ? "Förslag ur skissen" : job.ai ? "AI-förslag" : "Spårförslag"}
               </span>
+              <span className="cad-legend">
+                <i className="egen" /> Dina mått
+              </span>
+              {job.measure && (
+                <button type="button" className="tm-knapp cad-under" aria-pressed={under} onClick={() => setUnder(!under)}>
+                  {sketch ? "Skissen under" : "Fotot under"}
+                </button>
+              )}
             </div>
-            <Straightened module={module} job={job} />
+            <Straightened module={module} job={job} measures={measures} under={under} />
             <p className="cad-dampad cad-centrerad">
-              {length != null ? `${nr(length, 0)} × ${nr(width, 0)} mm enligt fotot` : `Längden räknas inte ur fotot`}
+              {length != null ? `${nr(length, 0)}${photoWidth != null ? ` × ${nr(photoWidth, 0)}` : ""} mm enligt fotot` : "Längden räknas inte ur fotot"}
               {job.length_given && shape.kind !== "curve" ? ` · du angav ${nr(shape.length, 0)} × ${nr(width, 0)}` : ""}
             </p>
           </div>
@@ -1050,7 +1109,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
             </div>
             <ul className="cad-mattlista">
               {measures.map((m) => (
-                <MeasureRow key={m.key} measure={m} onUse={onUseMeasure} />
+                <MeasureRow key={JSON.stringify([job.id, module.version, m.key, m.owner, m.photo])}
+                  measure={m} module={module} busy={busy} navigate={navigate} onUse={onUseMeasure}
+                  previous={m.gable && m.track ? measures.find(p => p.gable === m.gable && p.track === m.track! - 1) : undefined} />
               ))}
             </ul>
             {!job.length_given && length != null ? (
@@ -1061,7 +1122,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               </p>
             ) : null}
           </div>
-          <Orientation job={job} busy={busy} onOrientation={onOrientation} />
+          {module.may_edit && module.latest === module.version && (
+            <Orientation job={job} busy={busy} onOrientation={onOrientation} />
+          )}
           {others.map((q) => (
             <div key={q.key} className="cad-kort cad-fraga">
               <h2>{q.title}</h2>
@@ -1090,7 +1153,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
           <div className="cad-kort">
             <div className="cad-kortrubrik">
               <h2>Spårplanen</h2>
-              <span className="cad-tagg forslag">{job.profile === "skiss" ? "Förslag ur skissen, ± 20 mm" : "AI-förslag"}</span>
+              <span className="cad-tagg forslag">{sketch ? "Förslag ur skissen, ± 20 mm" : job.ai ? "AI-förslag" : "Spårförslag"}</span>
             </div>
             {summary ? (
               <dl className="cad-fakta-lista">
@@ -1133,7 +1196,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               </p>
             ) : null}
             <div className="cad-knappstapel">
-              <button type="button" className="tm-knapp primar" disabled={busy || topology.length > 0 || module.version !== module.latest} onClick={() => onApprovePlan?.()}>
+              <button type="button" className="tm-knapp primar" disabled={busy || !module.may_edit || topology.length > 0 || module.version !== module.latest} onClick={() => onApprovePlan?.()}>
                 Godkänn spårplanen
               </button>
               <a className="tm-knapp" href={drawingPath(module.id)} onClick={linkClick(navigate, drawingPath(module.id))}>
@@ -1151,7 +1214,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
 function Kontroll(props: PhotoPageProps) {
   const { module, job, navigate } = props;
   const open = job ? openQuestions(job) : [];
-  const disagree = job ? (job.measures ?? []).filter((m) => !m.agrees).length : 0;
+  const disagree = job ? compared(module, job).filter((m) => !m.agrees).length : 0;
   const toCheck = disagree + open.length;
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
@@ -1173,7 +1236,7 @@ function Kontroll(props: PhotoPageProps) {
       {!job ? <p>Hämtar fotot …</p> : null}
       {job && (job.state === "corners" || job.state === "failed") ? <ConfirmCorners key={job.id} {...props} job={job} /> : null}
       {job && (job.state === "queued" || job.state === "running") ? <Progress job={job} /> : null}
-      {job && job.state === "done" ? <Result {...props} job={job} /> : null}
+      {job && job.state === "done" ? <Result key={job.id} {...props} job={job} /> : null}
     </section>
   );
 }
@@ -1580,6 +1643,15 @@ function Osakert(props: PhotoPageProps) {
 
 /** Foto och kontroll, Längden ur fotot or Osäkert parti, by the address. */
 export function PhotoPage(props: PhotoPageProps): ReactNode {
+  const { job, module, navigate } = props;
+  if (job && !samePhoto(module, job)) {
+    const current = modulePath(module.id, "foto");
+    return <section className="cad-sida">
+      <h1>Foto och kontroll</h1>
+      <p role="status">Fotot hör inte till den här versionen av modulen.</p>
+      <a className="tm-knapp" href={current} onClick={linkClick(navigate, current)}>Visa modulens foto</a>
+    </section>;
+  }
   if (props.view === "langd") return <Langd {...props} />;
   if (props.view === "osakert") return <Osakert key={props.question ?? ""} {...props} />;
   return <Kontroll {...props} />;

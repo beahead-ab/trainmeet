@@ -24,6 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
 from contracts import id as id_contract
+from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from contracts.sync import (
     HEADER,
@@ -59,6 +60,7 @@ from hub.push import Senders
 from hub.rights import Rights
 from hub.running import Running
 from planering.store import Planning, PlanningError
+from synk import originals
 from synk.follower import Follower
 from synk.home import HomeError, Homes
 from synk.link import LinkError, Links
@@ -123,6 +125,10 @@ def router(
     def bundle(meet: str, generation: int) -> HomeBundle:
         """What moves with the home: the draft, the sources and the proposals (H35)."""
         created, draft, files, proposals = plans.export(meet)
+        try:
+            papers = originals.pack(plans, meet, draft.package)
+        except SyncError as error:
+            _fail(error)
         return HomeBundle(
             meet=meet,
             generation=generation,
@@ -130,9 +136,16 @@ def router(
             draft=draft,
             sources=[SourceFile(id=s, data=base64.b64encode(b).decode()) for s, b in files],
             proposals=proposals,
+            originals=papers,
         )
 
     def adopt(given: HomeBundle) -> None:
+        if given.draft.meet.id != given.meet:
+            raise HTTPException(409, "Utkastet hör till en annan träff.")
+        try:
+            originals.receive(plans, given.meet, given.draft.package, given.originals)
+        except SyncError as error:
+            _fail(error)
         try:
             files = [(f.id, base64.b64decode(f.data, validate=True)) for f in given.sources]
         except (binascii.Error, ValueError) as error:
@@ -252,6 +265,27 @@ def router(
             data,
             media_type="application/json",
             headers={"Cache-Control": "no-store", "X-Checksum": kept.checksum},
+        )
+
+    @routes.get("/api/sync/1/meets/{meet}/versions/{number}/originals/{duty}")
+    def version_original(
+        meet: str,
+        number: int,
+        duty: str,
+        authorization: Authorization = None,
+        spoken: SyncHeader = None,
+    ) -> Response:
+        _protocol(spoken)
+        known(meet, _key(authorization))
+        try:
+            digest = originals.expected(meet, versions.package(meet, number)).get(duty)
+        except SyncError as error:
+            _fail(error)
+        body = plans.original(meet, duty, digest) if digest else None
+        if body is None:
+            raise HTTPException(404, "Köruppdragets original saknas i versionen.")
+        return Response(
+            body, media_type="application/octet-stream", headers={"Cache-Control": "no-store"}
         )
 
     @routes.get("/api/sync/1/meets/{meet}/files/{sha256}")
@@ -588,6 +622,8 @@ def router(
         now = home(meet)
         if now.hub_id != asking.hub_id or given.generation != now.generation:
             raise HTTPException(409, f"Träffens hem är {now.hub_name}.")
+        if given.meet != meet:
+            raise HTTPException(409, "Utkastet hör till en annan träff.")
         adopt(given)
         me = hello()
         homes.move(meet, me.hub_id, me.hub_name, now.generation + 1)
@@ -611,7 +647,11 @@ def router(
         if given.version.meet != meet:
             raise HTTPException(409, "Versionen hör till en annan träff.")
         try:
+            package = MeetPackage.model_validate_json(given.package)
+            originals.receive(plans, meet, package, given.originals)
             versions.receive(given.version, given.package.encode())
+        except ValidationError as error:
+            raise HTTPException(422, "Versionen går inte att läsa.") from error
         except SyncError as error:
             _fail(error)
         return given.version.model_dump(mode="json")
@@ -701,6 +741,8 @@ def router(
         if status != 200:
             raise HTTPException(409, _said(answer) or "Molnhubben lämnade inte över träffen.")
         given = HomeBundle.model_validate_json(answer)
+        if given.meet != meet:
+            raise HTTPException(409, "Utkastet hör till en annan träff.")
         adopt(given)
         me = hello()
         homes.move(meet, me.hub_id, me.hub_name, given.generation)
