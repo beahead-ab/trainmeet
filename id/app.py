@@ -547,6 +547,11 @@ def create_app(
         """TrainMeets AI through the meter (TOKEN-28): the transcription and what it cost."""
         return meter.read(app_name, body)
 
+    @app.get(API + "/apps/meter/{reservation}/answer")
+    def paid_answer(reservation: UUID, app_name: App, response: Response) -> MeterAnswer:
+        response.headers["Cache-Control"] = "no-store"
+        return meter.paid_answer(app_name, reservation)
+
     @app.get(API + "/apps/meter/search")
     def search_state(_: App) -> MeterSearchState:
         """Is the web search connected here, and what does it cost (CAT-219)?"""

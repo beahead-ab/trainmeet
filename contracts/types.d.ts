@@ -33030,8 +33030,15 @@ export interface operations {
         parameters: {
             query: {
                 name: string;
+                transcribe?: "lists" | "picture" | "graph";
+                quote_for?: "lists" | "picture" | "graph";
+                ai?: "own" | "trainmeet";
+                /** @description Sidor att skriva av på nytt, räknat från 1. */
+                rewrite?: number[];
             };
-            header?: never;
+            header?: {
+                "X-TrainMeet-Quote"?: string;
+            };
             path: {
                 meet: string;
             };
@@ -33050,6 +33057,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.import-preview"];
+                };
+            };
+            /** @description Förhandsbesked före avskrift. Ingen ny avskrift har beställts. */
+            202: {
+                headers: {
+                    "X-TrainMeet-Quote"?: string;
+                    "X-TrainMeet-Quote-For"?: string;
+                    "X-TrainMeet-Page-Count"?: string;
+                    "X-TrainMeet-Expired"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.ai-pages"];
                 };
             };
         };

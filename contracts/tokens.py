@@ -20,6 +20,7 @@ För apparna, med en token från Keycloaks client credentials (KONTO-34):
     POST   /api/id/1/apps/tokens/reservations/{id}/return TokenReservation
     POST   /api/id/1/apps/tokens/reservations/{id}/refund TokenReservation (CAT-172)
     POST   /api/id/1/apps/meter                           MeterRead -> MeterAnswer (TOKEN-28)
+    GET    /api/id/1/apps/meter/{reservation}/answer       MeterAnswer (betald, högst ett dygn)
     GET    /api/id/1/apps/meter/search                    MeterSearchState (TOKEN-30)
     POST   /api/id/1/apps/meter/search                    MeterSearch -> MeterSearchAnswer
 

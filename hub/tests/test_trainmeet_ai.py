@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from threading import Barrier
 from typing import Any
 from unittest.mock import patch
 
 import httpx
+import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -42,6 +45,7 @@ from hub.tests.test_planering import varnamo_plan
 from integrationer import ai, scanned
 from integrationer.ai import drawn
 from integrationer.tests.test_scanned import transcript
+from planering.store import Planning
 
 CLUB = uuid.UUID(int=1)
 
@@ -60,6 +64,9 @@ class PretendIdMeter(PretendIdApi):
     revision: str = "egen-a"
     change_before: str = ""
     returned: list[str] = field(default_factory=list)
+    paid: dict[str, dict[str, Any]] = field(default_factory=dict)
+    lost: bool = False
+    expired: bool = False
 
     def balance(self, owner: TokenOwner) -> TokenBalance:
         key = f"{owner.kind}:{owner.id}"
@@ -87,12 +94,18 @@ class PretendIdMeter(PretendIdApi):
         ):
             return super().handle(request)
         assert request.headers["authorization"] == "Bearer app-token"
+        if path.endswith("/answer"):
+            if self.expired:
+                return httpx.Response(410, json={})
+            return httpx.Response(200, json=self.paid[path.split("/")[-2]])
         if request.method == "GET":
             kind, _, ident = request.url.params["owner"].partition(":")
             owner = TokenOwner.model_validate({"kind": kind, "id": ident})
             return httpx.Response(200, json=self.balance(owner).model_dump(mode="json"))
         if path.endswith("/return"):
             ident = path.split("/")[-2]
+            if ident in self.paid:
+                return httpx.Response(409, json={})
             if ident not in self.returned:
                 self.returned.append(ident)
                 order = self.reserved[-1]
@@ -121,12 +134,18 @@ class PretendIdMeter(PretendIdApi):
                     },
                 )
             owner = TokenOwner.model_validate(self.reserved[-1]["owner"])
+            amount = self.reserved[-1]["amount"]
+            drawn = self.reservation(owner, amount)
+            drawn.update(id=asked["reservation"], state="drawn", drawn=amount)
             answer = MeterAnswer(
                 text=self.text,
-                cost=12,
+                cost=amount,
                 model="anthropic.claude-sonnet-5-5",
-                reservation=TokenReservation.model_validate(self.reservation(owner, 12)),
+                reservation=TokenReservation.model_validate(drawn),
             )
+            self.paid[asked["reservation"]] = answer.model_dump(mode="json")
+            if self.lost:
+                raise httpx.ReadTimeout("Tappat svar.")
             return httpx.Response(200, json=answer.model_dump(mode="json"))
         return httpx.Response(
             200, json=self.reservation(TokenOwner(kind=TokenOwnerKind.CLUB, id=CLUB), 12)
@@ -146,7 +165,9 @@ class PretendIdMeter(PretendIdApi):
         ).model_dump(mode="json")
 
 
-def hub_with(pretend: PretendIdMeter, tmp_path: Any) -> tuple[TestClient, TestClient]:
+def hub_with(
+    pretend: PretendIdMeter, tmp_path: Any, *, restart: bool = False
+) -> tuple[TestClient, TestClient]:
     from hub.app import create_app
     from hub.build_info import BuildInfo
     from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
@@ -158,7 +179,8 @@ def hub_with(pretend: PretendIdMeter, tmp_path: Any) -> tuple[TestClient, TestCl
         id_http=httpx.Client(transport=httpx.MockTransport(pretend.handle)),
     )
     owner = TestClient(made, base_url=PUBLIC, follow_redirects=False)
-    assert owner.post("/api/hub/setup", json={"name": "Molnet", "pin": PIN}).status_code == 201
+    if not restart:
+        assert owner.post("/api/hub/setup", json={"name": "Molnet", "pin": PIN}).status_code == 201
     person = TestClient(made, base_url=PUBLIC, follow_redirects=False)
     assert back(person, to_id(person, pretend)).status_code == 303
     return owner, person
@@ -174,13 +196,16 @@ def send(
     *,
     kind: str = "lists",
     quote: str | None = None,
+    rewrite: int | None = None,
 ) -> httpx.Response:
     params = {"name": "Lekby.png"}
+    if rewrite:
+        params["rewrite"] = str(rewrite)
     headers = {"Content-Type": "application/octet-stream"}
     if ai:
         params |= {"transcribe": kind, "ai": ai}
         if quote is None:
-            quote = send(client, meet, kind=kind).headers["X-TrainMeet-Quote"]
+            quote = send(client, meet, kind=kind, rewrite=rewrite).headers["X-TrainMeet-Quote"]
         if quote:
             headers["X-TrainMeet-Quote"] = quote
     elif kind != "lists":
@@ -192,6 +217,92 @@ def send(
         headers=headers,
     )
     return answer
+
+
+def test_parallel_imports_and_duplicate_pages_share_one_answer(tmp_path: Any) -> None:
+    pretend = PretendIdMeter(text=transcript(varnamo_plan(), "Lek", "Lek Lekby"))
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, first = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(first).json()).meet.id
+    _, second = hub_with(pretend, tmp_path, restart=True)
+    page = scanned.pages(PHOTO, "bild.png")[0]
+    ready = Barrier(2, timeout=10)
+    locking = Planning.writing_page
+
+    def together(store: Planning, work: str) -> Any:
+        ready.wait()
+        return locking(store, work)
+
+    with patch.object(scanned, "pages", return_value=[page, page]):
+        quote = send(first, meet).headers["X-TrainMeet-Quote"]
+        with patch.object(Planning, "writing_page", together), ThreadPoolExecutor(2) as pool:
+            tasks = [
+                pool.submit(send, client, meet, "trainmeet", quote=quote)
+                for client in (first, second)
+            ]
+            a, b = [task.result() for task in tasks]
+    assert a.status_code == b.status_code == 201, (a.text[:160], b.text[:160])
+    assert a.json()["report"] == b.json()["report"]
+    assert len(pretend.reserved) == len(pretend.reads) == len(pretend.paid) == 1
+    assert pretend.available[f"club:{CLUB}"] == 288
+
+
+@pytest.mark.parametrize("cut", ["response", "commit", "expired"])
+def test_paid_page_survives_restart_before_local_save(tmp_path: Any, cut: str) -> None:
+    pretend = PretendIdMeter(text=transcript(varnamo_plan(), "Lek", "Lek Lekby"))
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    pretend.available[f"club:{CLUB}"] = 12
+    _, first = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(first).json()).meet.id
+    if cut == "response":
+        pretend.lost = True
+        assert send(first, meet, "trainmeet").status_code == 503
+        pretend.lost = False
+    else:
+        with (
+            patch.object(Planning, "keep_transcript", side_effect=OSError("avbrott")),
+            pytest.raises(OSError),
+        ):
+            send(first, meet, "trainmeet")
+    assert pretend.available[f"club:{CLUB}"] == 0
+    _, again = hub_with(pretend, tmp_path, restart=True)
+    pretend.expired = cut == "expired"
+    quote = send(again, meet)
+    assert quote.status_code == 202
+    if pretend.expired:
+        assert quote.headers["X-TrainMeet-Expired"] == "1"
+        assert send(again, meet, "trainmeet").status_code == 202
+        assert send(again, meet, rewrite=1).json()["trainmeet_ai"]["price"] == 12
+    else:
+        assert quote.json()["saved"] == 1 and quote.json()["trainmeet_ai"]["price"] == 0
+        assert send(again, meet, "trainmeet").status_code == 201
+    assert len(pretend.reserved) == len(pretend.reads) == len(pretend.paid) == 1
+
+
+def test_only_an_explicit_new_read_has_a_new_charge_and_preview(tmp_path: Any) -> None:
+    pretend = PretendIdMeter(text=transcript(varnamo_plan(), "Lek", "Lek Lekby"))
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, client = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(client).json()).meet.id
+    original = send(client, meet, "trainmeet").json()["source"]["id"]
+    assert send(client, meet).json()["saved"] == 1
+    other = pretend.meet
+    with patch.object(
+        pretend, "meet", side_effect=lambda m: {**other(m), "club": str(uuid.UUID(int=2))}
+    ):
+        assert send(client, meet).json()["saved"] == 0
+    assert send(client, meet, kind="graph").json()["saved"] == 0
+    old_quote = send(client, meet).headers["X-TrainMeet-Quote"]
+    new_quote = send(client, meet, "trainmeet", rewrite=1, quote=old_quote)
+    assert new_quote.status_code == 202 and new_quote.json()["trainmeet_ai"]["price"] == 12
+    assert len(pretend.reads) == 1
+    fresh = send(client, meet, "trainmeet", rewrite=1).json()["source"]["id"]
+    assert fresh != original and len({o["key"] for o in pretend.reserved}) == 2
+    assert send(client, meet, "trainmeet", rewrite=1).json()["source"]["id"] == fresh
+    assert client.post(f"{API}/meets/{meet}/sources/{original}/apply").status_code != 200
+    assert client.post(f"{API}/meets/{meet}/sources/{fresh}/apply").status_code == 200
+    assert send(client, meet, "trainmeet").json()["source"]["id"] == fresh
+    assert len(pretend.reads) == len(pretend.paid) == 2
 
 
 def test_quote_counts_only_the_distinct_pages_that_the_format_reads(tmp_path: Any) -> None:
