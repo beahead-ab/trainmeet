@@ -42,6 +42,20 @@ export function labels(frame: Frame | null, entry: string | null): Record<string
 export type SendKey = { key: Key; train_number?: string; entry_context?: string };
 export type Pressed = { entry: string | null; send?: SendKey };
 
+/** A new token alone need not mean a new screen. The hub also changes
+ * it for unrelated events elsewhere in the meet. Only skip the new guard
+ * when we know it is the very same view with a later history revision. */
+export function guardNewView(before: Frame | null, next: Frame): boolean {
+  if (!before) return true;
+  if (next.view_token === before.view_token) return false;
+  if (!before.device_id || !before.attention?.epoch || !Number.isInteger(before.view_revision)
+    || !(next.revision > before.revision)) return true;
+  // Keep the entire display, controls and any extra fields sent by the hub.
+  // If two encodings differ, err on the side of requiring the guard.
+  const picture = ({ view_token: _token, revision: _revision, ...rest }: Frame) => JSON.stringify(rest);
+  return picture(next) !== picture(before);
+}
+
 /**
  * One key: digits go into the train number, B erases, * cancels, A sends and # sends the
  * number. Otherwise the key goes to Drift if it does something now; a key that changes the
