@@ -34,6 +34,24 @@ def decision(hub: TestClient) -> dict[str, Any]:
     return {key: preview[key] for key in ("revision", "version", "waits_for")}
 
 
+@pytest.mark.parametrize("partial", [False, True])
+def test_log_archived_immediately_after_version_change(hub: TestClient, partial: bool) -> None:
+    switch = hub.post(DRIFT + "/switch", json=decision(hub)).json()
+    assert switch["kind"] == "version.switched"
+    if partial:
+        # A follower has received the version change but not transition.done yet.
+        running: Running = hub.app.state.running  # type: ignore[attr-defined]
+        store = running.store
+        run = store.current()
+        with store._transaction() as db:
+            db.execute("DELETE FROM preview_event WHERE run_id=? AND seq>?", (run, switch["seq"]))
+    assert hub.post(DRIFT + "/start", json={"version": 1}).status_code == 201
+    (item,) = hub.get(DRIFT + "/archives").json()
+    log = hub.get(DRIFT + "/archives/" + item["key"]).json()
+    assert switch in log["events"]
+    assert item["version"] == log["context"]["version"] == 2
+
+
 def pending(hub: TestClient) -> dict[str, Any]:
     now = hub.get(DRIFT + "/now").json()
     return {"revision": now["switch_revision"], **now["switch"]}
