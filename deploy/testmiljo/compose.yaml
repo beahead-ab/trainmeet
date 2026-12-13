@@ -17,6 +17,7 @@ services:
       TRAINMEET_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
       TRAINMEET_ID_INTERNAL: http://id:8080/realms/trainmeet
       TRAINMEET_ID_SECRET: ${ID_HUB_SECRET}
+      TRAINMEET_ACCOUNT_KEY: ${ID_HUB_ACCOUNT_KEY:?ID_HUB_ACCOUNT_KEY saknas}
       TRAINMEET_ID_API: http://id-api:8080
       # Anläggning från CAD i importen (#89 del d3, CAD-11): TrainMeet CAD beside it on
       # compose's network, asked with the planner's own access token from ID (the client hub).
@@ -295,6 +296,8 @@ services:
       ID_SUPPORT_ADDRESS: ${ID_SUPPORT_ADDRESS:-support@trainmeet.se}
       # The person's file and the removal of an account reach Catalog here (KONTO-31, CAT-193).
       ID_API_CATALOG: http://catalog:8080
+      ID_API_HUBS: >-
+        {"http://hub:8080":"${ID_HUB_ACCOUNT_KEY:?ID_HUB_ACCOUNT_KEY saknas}"}
       ID_SMTP_PASSWORD_FILE: /vault/trainmeet_smtp-password
       # Mätaren (#79, TOKEN-28, TOKEN-20): TrainMeets AI through Claude in Anthropic's own API,
       # outside the EU: Sonnet 5.5 reads, Fable 5.2 answers CAD's hard questions (CAD18). The

@@ -22,6 +22,7 @@ from contracts.screen import ScreenShare
 from contracts.sync import Hello
 from drift.store import MissingRun, PreviewStore
 from hub import (
+    account,
     build_info,
     cad_access,
     clock_source,
@@ -268,6 +269,10 @@ def create_app(
     if id_settings is not None:
         id_client = id_http if id_http is not None else httpx.Client(timeout=10.0)
         with_id = id_login.IdLogin(login, id_settings, http=id_client)
+        if key := os.environ.get("TRAINMEET_ACCOUNT_KEY", "").strip():
+            if len(key) < 32:
+                raise ValueError("TRAINMEET_ACCOUNT_KEY är för kort.")
+            app.include_router(account.router(login, running, preview, key))
         # Stationspaketen (SYNK-30, TKL18): the owner is the one TKL's token from ID names.
         owners = IdOwners(with_id)
         app.state.owners = owners
