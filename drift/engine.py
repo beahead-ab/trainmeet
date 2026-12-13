@@ -936,6 +936,10 @@ class Drift:
             case events.EventKind.DAY_CHANGED:
                 changed = events.DayChanged.model_validate(event.data)
                 self.drivers.changed.clear()
+                # The same duty can run again. Keep assignments and unacknowledged
+                # alarms, but do not carry yesterday's list labels into the new day.
+                self.drivers.done.clear()
+                self.drivers.on_line.clear()
                 self._close_cases()
                 self._set_traffic_day(changed.traffic_day)
                 self.game_day = changed.game_day
@@ -2328,6 +2332,10 @@ class Drift:
         settings and the clock's speed and running stay as they are. Every revision goes up,
         so that no client acts on what it saw in between."""
         # The driftändringar are Trafikledningen's, like its settings: they stay.
+        if self.game_day != before.game_day:
+            # Undo the day, not the driver's new assignment (LOK-40).
+            self.drivers.done = before.drivers.done.difference(self.drivers.holders)
+            self.drivers.on_line = before.drivers.on_line.difference(self.drivers.holders)
         self.traffic_day = before.traffic_day
         self.game_day = before.game_day
         self.cases = {

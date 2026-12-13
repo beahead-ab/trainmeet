@@ -440,6 +440,52 @@ def test_framme_and_remote_reserve_record_only_one_arrival(
     assert drift.tracks["t101-nby"] == "1"
 
 
+@pytest.mark.parametrize("done", [True, False])
+def test_daily_service_status_only_belongs_to_that_day(drift: Drift, done: bool) -> None:
+    """LOK-25, LOK-40. Same train and call ids next Monday, but a new run."""
+    drivers.claim(drift, D1, "anna", at(1))
+    drivers.claim(drift, D2, "bo", at(2))
+    if done:
+        drivers.framme(drift, "anna", "t104-nby", at(3))
+    else:
+        out_on_the_line(drift, at(3))
+        drivers.release(drift, "anna", at(4))
+        send(drift, "asn", Action.TRAIN_ARRIVED, at(5), call="t101-asn")
+    alarms = drivers.alarms(drift)
+    assert len(alarms) == (0 if done else 1)
+
+    def status(engine: Drift) -> tuple[bool, bool, bool]:
+        one = next(o for o in drivers.service_list(engine).services if o.number == "1")
+        return one.taken, one.done, one.released_on_line
+
+    drift.new_day(events.NewDay(time="05:59"), at(6))
+    drift.control_clock(events.ClockControl(action=events.ClockAction.UNDO_JUMP), at(7))
+    assert status(drift) == (False, done, not done)
+    for day in range(7):
+        drift.new_day(events.NewDay(time="05:59"), at(10 + day))
+    assert drift.game_day == 8
+    replay = Drift(provbanan(), list(drift.history), now=at(19))
+    for engine in (drift, replay):
+        assert status(engine) == (False, False, False)
+        assert drivers.alarms(engine) == alarms
+        assert engine.drivers.service_of("bo") is not None
+        drivers.claim(engine, D1, "cleo", at(20))
+        assert status(engine) == (True, False, False)
+
+
+def test_undo_day_keeps_the_new_driver_of_a_finished_duty() -> None:
+    package = provbanan()
+    both = [t.model_copy(update={"days": [Weekday.MON, Weekday.TUE]}) for t in package.trains]
+    drift = started(package.model_copy(update={"trains": both}))
+    drivers.claim(drift, D1, "anna", at(1))
+    drivers.framme(drift, "anna", "t104-nby", at(2))
+    drift.new_day(events.NewDay(time="05:59"), at(3))
+    drivers.claim(drift, D1, "bo", at(4))
+    drift.control_clock(events.ClockControl(action=events.ClockAction.UNDO_JUMP), at(5))
+    one = next(o for o in drivers.service_list(drift).services if o.number == "1")
+    assert (one.driver, one.done, one.released_on_line) == ("bo", False, False)
+
+
 def test_framme_at_the_last_call_ends_the_service(drift: Drift) -> None:
     drivers.claim(drift, D1, "anna", at(1))
     drivers.framme(drift, "anna", "t104-nby", at(2))
