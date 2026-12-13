@@ -1306,13 +1306,25 @@ section > .lok-lista {
     grid-template-columns: 80px 36px minmax(0, 1fr);
   }
   .lok-tidsaxel:has(.lok-verklig) .lok-tid { padding-right: 6px; }
+  .lok-verklig { font-size: 13px; }
   .lok-innehall { padding: 4px 0 10px 6px; overflow-wrap: anywhere; }
   .lok-plats b { font-size: 18px; }
   .lok-anmarkning, .lok-vad, .lok-passage .lok-innehall { font-size: 15px; }
   .lok-andrat { font-size: 12px; padding: 2px 6px; }
   .lok-andrade-varden { font-size: 14px; }
   .lok-nu { height: 36px; }
-  .lok-nu-tid { font-size: 15px; }
+  .lok-nu-tid { font-size: 14px; padding: 2px 6px; border-radius: 6px; }
+  .lok-tidsaxel:has(.lok-verklig) .lok-nu::after {
+    content: "";
+    position: absolute;
+    left: 104px; /* 16px page edge - 10px row offset + 80px times + 18px half axis */
+    transform: translateX(-50%);
+    width: 10px;
+    height: 10px;
+    background: var(--tm-bg);
+    border: 2px solid var(--lok-yellow-line);
+    border-radius: 50%;
+  }
   .lok-nasta {
     padding: 10px 12px;
     border-radius: 16px;
@@ -1322,14 +1334,20 @@ section > .lok-lista {
   .lok-nasta-rad { font-size: 15px; }
   .lok-nasta-rad.stor { font-size: 19px; }
   .lok-nasta-rad .tm-mono { flex-shrink: 0; }
-  .lok-nasta .lok-chips { margin: 6px 0; }
-  .lok-nasta .lok-chip-liten { padding: 3px 9px; font-size: 15px; }
+  .lok-nasta .lok-chips { margin: 6px 0; gap: 5px; }
+  .lok-nasta .lok-chip-liten { padding: 3px 7px; font-size: 14px; }
   .lok-nasta-knappar { gap: 6px; margin-top: 6px; }
-  .lok-nasta-knappar .lok-knapp { min-width: 0; padding: 6px; font-size: 15px; gap: 6px; }
+  .lok-nasta-knappar .lok-knapp { min-width: 0; padding: 6px 4px; font-size: 14px; gap: 4px; }
   .lok-nasta-knappar .lok-knapp.ikon { width: 46px; }
   .lok-nasta-knappar .lok-tagmarke { width: 24px; height: 24px; }
-  .lok-nasta :is(.lok-klarering, .lok-incheckad, .lok-not) { font-size: 15px; line-height: 1.35; }
+  .lok-nasta :is(.lok-klarering, .lok-incheckad, .lok-not) { font-size: 14px; line-height: 1.35; }
   .lok-nasta .lok-incheckad { margin: 6px 0; }
+}
+@media (max-width: 360px) {
+  .lok-nasta { padding-inline: 8px; }
+  .lok-nasta-rad.stor { gap: 6px; font-size: 17px; }
+  .lok-nasta .lok-chip-liten { padding-inline: 5px; font-size: 13px; }
+  .lok-nasta .lok-klarering { gap: 6px; }
 }
 @media (max-height: 540px) {
   .lok .lok-nasta { position: static; }
