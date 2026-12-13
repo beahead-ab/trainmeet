@@ -849,6 +849,7 @@ section > .lok-lista {
 }
 .lok-tid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   justify-items: end;
   padding: 6px 8px 0 0;
@@ -857,9 +858,12 @@ section > .lok-lista {
 }
 .lok-verklig {
   color: var(--lok-amber);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  white-space: nowrap;
+  white-space: normal;
+  max-width: 100%;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .lok-axel {
   position: relative;
@@ -1151,6 +1155,11 @@ section > .lok-lista {
   .lok-andrat-banner { padding-block: 8px; font-size: 15px; }
   .lok-moment { grid-template-columns: 58px 28px minmax(0, 1fr); min-height: 48px; }
   .lok-tid { padding-right: 4px; font-size: 16px; }
+  .lok-tidsaxel:has(.lok-verklig) .lok-moment {
+    margin-left: -10px;
+    grid-template-columns: 80px 36px minmax(0, 1fr);
+  }
+  .lok-tidsaxel:has(.lok-verklig) .lok-tid { padding-right: 6px; }
   .lok-innehall { padding: 4px 0 10px 6px; overflow-wrap: anywhere; }
   .lok-plats b { font-size: 18px; }
   .lok-anmarkning, .lok-vad, .lok-passage .lok-innehall { font-size: 15px; }
@@ -1173,6 +1182,8 @@ section > .lok-lista {
   .lok-nasta-knappar .lok-knapp { min-width: 0; padding: 6px; font-size: 15px; gap: 6px; }
   .lok-nasta-knappar .lok-knapp.ikon { width: 46px; }
   .lok-nasta-knappar .lok-tagmarke { width: 24px; height: 24px; }
+  .lok-nasta :is(.lok-klarering, .lok-incheckad, .lok-not) { font-size: 15px; line-height: 1.35; }
+  .lok-nasta .lok-incheckad { margin: 6px 0; }
 }
 @media (max-height: 540px) {
   .lok .lok-nasta { position: static; }
