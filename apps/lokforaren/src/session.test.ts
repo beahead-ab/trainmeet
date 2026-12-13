@@ -16,6 +16,27 @@ const second = () => me({ driver: { ...me().driver, id: "forare-b", name: "Bo" }
 afterEach(() => vi.restoreAllMocks());
 
 describe("one participation at a time (LOK-25, LOK-40)", () => {
+  it("drops the old service and late results after a plan change with reused ids", async () => {
+    const old = { ...services(), planRevision: "old" };
+    const lok = lokWith({
+      me: me({ planRevision: "old", service: null }), services: old, selected: offer("1"), route: "tjanst",
+    });
+    const delayed = pending<typeof old>();
+    vi.spyOn(api, "services").mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(old);
+    vi.spyOn(api, "list").mockResolvedValue([]);
+    vi.spyOn(api, "me").mockResolvedValue(me({ planRevision: "new", service: null }));
+    const reading = lok.loadServices();
+    await lok.refresh();
+    delayed.resolve(old);
+    await reading;
+    await lok.loadPresence();
+    expect(lok.state).toMatchObject({ services: null, selected: null });
+    const fresh = { ...services([offer("2")]), planRevision: "new" };
+    vi.mocked(api.services).mockResolvedValueOnce(fresh);
+    await lok.loadServices();
+    expect(lok.state.services).toEqual(fresh);
+  });
+
   it("keeps the unfinished form mounted when the tab returns, unless the meet ended", async () => {
     const lok = lokWith({ phase: "join", needsCode: true, problem: "Kod behövs", sessionLost: true });
     const phases: string[] = [];

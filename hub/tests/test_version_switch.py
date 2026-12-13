@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from contracts import station
 from drift.tests.test_version import VERSIONS, Action
 from hub.running import Running
+from hub.tests.test_driver_api import phone
 from hub.tests.test_planering import DRIFT, MEET, PIN, new_hub
 
 
@@ -36,6 +37,7 @@ def decision(hub: TestClient) -> dict[str, Any]:
 
 def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> None:
     visitor = TestClient(hub.app, client=("192.0.2.1", 1024))
+    driver = phone(hub.app, hub, "Bo")
 
     def read() -> str:
         current = visitor.get(DRIFT + "/now").json()
@@ -43,6 +45,10 @@ def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> 
         assert package.headers["cache-control"] == "no-store"
         assert package.json()["meet"]["id"] == current["meet_id"] == MEET
         assert package.headers.get("X-TrainMeet-Revision") == current["switch_revision"]
+        for path in ("/drivers/me", "/drivers/services"):
+            result = driver.get(DRIFT + path)
+            assert result.status_code == 200
+            assert result.headers.get("X-TrainMeet-Revision") == current["switch_revision"]
         return str(current["switch_revision"])
 
     first = read()
@@ -51,6 +57,7 @@ def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> 
     second = read()
     assert first != second
     assert hub.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    driver = phone(hub.app, hub, "Kim")
     assert read() not in {first, second}
 
 
