@@ -2538,6 +2538,7 @@ class PreviewStore:
         state: str | None = None,
         clear_state: bool = False,
         person: str | None = None,
+        check: Callable[[Drift], None] | None = None,
     ) -> DriverRecord:
         """The driver's own name, level and Paus or Inväntar start (LOK-27), and the person in
         TrainMeet ID once the driver has logged in there (LOK-16)."""
@@ -2545,6 +2546,8 @@ class PreviewStore:
             found = self._driver(db, run_id, driver_id)
             if found.person and person and found.person != person:
                 raise UnknownDriver()
+            if check is not None:
+                check(self._load(db, run_id, now_utc(), restart=False))
             db.execute(
                 "UPDATE driver SET name=?, level=?, state=?, person=? WHERE driver_id=?",
                 (
@@ -2601,11 +2604,20 @@ class PreviewStore:
                     self._save(db, run_id, drift.history[size:])
             db.execute("DELETE FROM driver WHERE person=?", (person,))
 
-    def remove_driver(self, run_id: str, driver_id: str) -> None:
-        """The driver leaves the meet: the name, the photo and the key's hash go. What the
-        driver did stays in Drift's events, by the driver's id only."""
+    def remove_driver(self, run_id: str, driver_id: str, check: Callable[[Drift], None]) -> None:
+        """Check the assignment, release and remove the phone in one transaction. No one
+        can give the driver a new duty in the gap between release and removal."""
         with self._transaction() as db:
             self._driver(db, run_id, driver_id)
+            now = now_utc()
+            drift = self._load(db, run_id, now)
+            check(drift)
+            if drift.drivers.service_of(driver_id) is not None:
+                size = len(drift.history)
+                if size >= self.max_actions:
+                    raise RunLimit()
+                release(drift, driver_id, now)
+                self._save(db, run_id, drift.history[size:])
             db.execute("DELETE FROM driver WHERE driver_id=? AND run_id=?", (driver_id, run_id))
 
     def driver_photo(self, run_id: str, driver_id: str) -> tuple[bytes, str] | None:
@@ -2651,10 +2663,14 @@ class PreviewStore:
             ).fetchone()
         return None if row is None else (bytes(row[0]), str(row[1]))
 
-    def drive(self, run_id: str, action: Callable[[Drift, datetime], T]) -> tuple[Drift, T]:
+    def drive(
+        self, run_id: str, action: Callable[[Drift, datetime], T], *, driver_id: str | None = None
+    ) -> tuple[Drift, T]:
         """Something a driver, Trafikledningen or the lokledare does about the drivers: the
         action gets Drift and the time, and its events are written before the answer."""
         with self._transaction() as db:
+            if driver_id is not None:
+                self._driver(db, run_id, driver_id)
             now = now_utc()
             drift = self._load(db, run_id, now)
             size = len(drift.history)
