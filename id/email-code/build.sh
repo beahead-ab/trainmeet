@@ -28,6 +28,7 @@ verify() {
 
 fetch_runner() {
     for delay in 10 30 0; do
+        retry=no
         for repo in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
             code=$(curl -sS --proto '=https' --connect-timeout 10 --max-time 45 \
                 -w '%{http_code}' -o "$scratch/download" "$repo/$artifact")
@@ -36,10 +37,16 @@ fetch_runner() {
                     verify "$scratch/download"
                     mv "$scratch/download" "$junit"
                     return 0 ;;
-                429|503) echo "TrainMeet ID: HTTP $code för $file från $repo." >&2 ;;
+                # One host can miss an existing release. Only wait if a host
+                # reported a transient error. A bad digest is always fatal.
+                404) echo "TrainMeet ID: HTTP $code för $file från $repo." >&2 ;;
+                429|503)
+                    echo "TrainMeet ID: HTTP $code för $file från $repo." >&2
+                    retry=yes ;;
                 *) echo "TrainMeet ID: HTTP $code för $file. Bygget stoppas." >&2; exit 1 ;;
             esac
         done
+        if [ "$retry" = no ]; then break; fi
         if [ "$delay" != 0 ]; then sleep "$delay"; fi
     done
     echo "TrainMeet ID: JUnit kunde inte hämtas från någon av källorna. Bygget stoppas." >&2
