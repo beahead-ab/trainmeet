@@ -24,6 +24,20 @@ try {
     await page.evaluate(() => window.showRequests(2));
     await button(42).click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-asn-mla");
+    const pan = page.locator(".nu-bana .bana-svep");
+    if (width === 390) {
+      assert.ok(await pan.evaluate(el => el.scrollWidth > el.clientWidth && el.scrollLeft > 0),
+        "Visa sträcka ska rulla fram den andra sträckan i det läsbara utsnittet");
+      const field = page.locator("#nu-section-s-asn-mla .pratbubbla");
+      assert.ok(await field.evaluate(node => {
+        const area = node.closest(".bana-svep").getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        return box.width >= 210 && box.left >= area.left && box.right <= area.right;
+      }));
+      const left = page.locator(".nu-bana .bana-vanster button").first();
+      await left.press("Enter");
+      assert.ok(await pan.evaluate(el => el === document.activeElement));
+    }
     await button(41).press("Enter");
     assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-nby-asn");
     await page.evaluate(() => window.showRequests(1, false));
@@ -46,6 +60,10 @@ try {
       await bubbles.nth(1).waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => true));
       const list = page.locator(screen ? '[aria-label="Väntar på svar"] li' : ".paminnelse");
+      if (!screen) {
+        assert.ok(await bubbles.first().evaluate(item => item.getBoundingClientRect().width >= 210));
+        assert.ok(await page.locator(".nu-bana").evaluate(el => el.scrollWidth <= el.clientWidth));
+      }
       assert.equal(await page.locator(".driftplats title").first().textContent(), "Mellbygodsbangårdens södra infart");
       assert.ok(await page.locator(".driftplats").evaluateAll(places => places.every(place => {
         const name = place.querySelector(".plats-namn").getBoundingClientRect();
