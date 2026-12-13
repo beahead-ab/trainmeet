@@ -3,6 +3,17 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.hand-out.schema.json",
   "title": "trainmeet.driver-1.hand-out",
   "$defs": {
+    "PaperStatus": {
+      "description": "Var en tjänst efter pappret står.",
+      "enum": [
+        "waiting",
+        "approved",
+        "rejected",
+        "withdrawn"
+      ],
+      "title": "PaperStatus",
+      "type": "string"
+    },
     "ServiceKind": {
       "enum": [
         "duty",
@@ -43,6 +54,29 @@
     },
     "service": {
       "$ref": "#/$defs/ServiceRef"
+    },
+    "expected_service": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ServiceRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Om angiven måste tjänsten vara ledig och förarens uppdrag oförändrat. Null betyder att föraren var ledig. Utelämna vid uttrycklig omfördelning."
+    },
+    "expected_paper_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PaperStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

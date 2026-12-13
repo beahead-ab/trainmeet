@@ -7,10 +7,13 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const events = Array.from({ length: 30 }, (_, i) => ({
-  seq: 30 - i, meet_id: "test", version: 1, game_day: 1, model_time: "14:32",
+  seq: 30 - i, meet_id: "test", version: i ? 1 : 2, game_day: 1, model_time: "14:32",
   wall_time: new Date(Date.UTC(2026, 11, 12, 16, 42, 59 - i)).toISOString(),
   place: i ? "mb" : "ob", train: i ? "a" : "b", kind: "clearance.reminded",
-  data: { count: 1 }, actor: { kind: "system" },
+  data: i ? { count: 1, interval_seconds: 195, leg_at_event: {
+    train_number: "41", departure: "Västby", from_place: "vb", arrival: "Mellby", to_place: "mb",
+    section: "s1", label: "B", ends_here: false,
+  } } : { count: 1 }, actor: { kind: "system" },
 }));
 const refusal = { place: "mb", what: "Avgång", message: "Klarering saknas.", client_id: "box",
   model_time: "14:31", wall_time: "2026-12-12T16:41:00Z" };
@@ -34,8 +37,8 @@ try {
       const url = new URL(route.request().url());
       const denied = url.pathname.endsWith("/refusals");
       if (deny && denied) return route.fulfill({ status: 403, json: { detail: "Åtkomst nekad." } });
-      const train = url.searchParams.get("train");
-      const json = denied ? [refusal] : empty ? [] : events.filter((e) => !train || e.train === train);
+      const number = url.searchParams.get("number");
+      const json = denied ? [refusal] : empty ? [] : events.filter((e) => !number || (e.data.leg_at_event?.train_number ?? "116") === number);
       const headers = { "X-TrainMeet-Run": denied ? refusalRun : run };
       if (denied && revokeAfterRead) deny = true;
       await route.fulfill({ json, headers });
@@ -51,11 +54,20 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html");
     await live();
     await page.getByText("Visar 13 av 31").waitFor();
+    const filter = page.getByRole("combobox", { name: "Tåg" });
+    const stations = page.getByRole("combobox", { name: "Driftplats" });
+    assert.deepEqual(await filter.locator("option").allTextContents(), ["Alla", "41", "116"]);
+    assert.ok((await stations.locator("option").allTextContents()).includes("Västby"));
+    assert.match(await page.locator("#log").innerText(), /3 min 15 s utan svar/);
     await page.evaluate(() => document.fonts.ready.then(() => true));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "logg-" + width + ".png"), fullPage: true });
     await button("Visa fler").click();
     await page.getByText("Visar 26 av 31").waitFor();
+    await filter.selectOption({ label: "116" });
+    await page.getByText("Visar 1 av 1").waitFor();
+    await filter.selectOption("");
+    await page.getByText("Visar 13 av 31").waitFor();
     await summary("PDF per driftplats");
     assert.ok(await button("Hämta PDF").isDisabled());
     await page.getByRole("combobox", { name: "Driftplats" }).selectOption("mb");

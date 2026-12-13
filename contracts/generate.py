@@ -503,6 +503,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.cad-1.landscape-make": cad.LandscapeMake,
     "trainmeet.cad-1.module-export": cad.ModuleExport,
     "trainmeet.cad-1.module-record": cad.ModuleRecord,
+    "trainmeet.cad-1.portable-module": cad.PortableModule,
     # Mätbilden i TKL:s Foto (#89 del d4): CAD's measuring images to Studio, kept with the
     # station in TKL, and the station's choice to draw them under the tracks.
     "trainmeet.cad-1.studio-images": cad.StudioImages,
@@ -703,7 +704,11 @@ def openapi() -> str:
         if path.endswith("/log"):
             params.extend(
                 {"name": name, "in": "query", "schema": {"type": "string"}}
-                for name in ("place", "train")
+                for name in (
+                    ("place", "train", "number")
+                    if path == "/api/drift/1/log"
+                    else ("place", "train")
+                )
             )
         if params:
             entry["parameters"] = params
@@ -2930,12 +2935,41 @@ def cad_openapi() -> str:
         query=(("rails", {"type": "boolean"}), ("landscape", {"type": "boolean"})),
         problems=read,
     )
+    route(
+        "post",
+        a + "/module-files",
+        "cadImportModule",
+        "module",
+        created=True,
+        query=(
+            ("kind", {"type": "string", "enum": ["trainmeet", "dxf"]}),
+            ("scale", {"type": "string", "enum": [s.value for s in cad.Scale]}),
+            ("name", {"type": "string", "maxLength": 80}),
+        ),
+        problems=(*write, 413),
+    )
+    upload = paths[a + "/module-files"]["post"]
+    upload["parameters"][0]["required"] = True
+    upload["requestBody"] = {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {"file": {"type": "string", "format": "binary"}},
+                }
+            }
+        },
+    }
     paths[a + "/modules/{module}/export/{version}/{file}"]["get"]["responses"]["200"] = {
         "description": "The file: " + ", ".join(cad.EXPORT_FILES),
         "content": {
             media.split(";")[0]: (
                 {"schema": openapi_ref(c + "module-record")}
                 if media == "application/json"
+                else {"schema": openapi_ref(c + "portable-module")}
+                if media == "application/vnd.trainmeet.module+json"
                 else {"schema": {"type": "string"}}
             )
             for _, media in cad.EXPORT_FILES.values()

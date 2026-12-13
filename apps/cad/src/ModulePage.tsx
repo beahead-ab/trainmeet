@@ -300,7 +300,8 @@ export function ModulePage(props: Props) {
           <div className="cad-kortrubrik">
             <h2>Ritningen</h2>
             <span className="cad-dampad">
-              {module.graph.complete ? "Spårgrafen ur måtten" : "Spåren mellan gavlarna är okända tills modulen är fotad"} ·{" "}
+              {module.drawing?.source === "file" ? "Importerad ritning" :
+                module.graph.complete ? "Spårgrafen ur måtten" : "Spåren mellan gavlarna är okända tills modulen är fotad"} ·{" "}
               {(module.graph.pieces ?? []).length} spårbitar · {(module.graph.nodes ?? []).length} noder
             </span>
           </div>
