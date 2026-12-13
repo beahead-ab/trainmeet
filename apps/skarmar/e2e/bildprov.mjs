@@ -1,0 +1,79 @@
+// From the repository root, with CHROME_PATH set. No network access outside Vite.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  const page = await browser.newPage();
+  const base = server.resolvedUrls.local[0];
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith(base + "api/deltagare/")) return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="52" text-anchor="middle">PROV</text></svg>',
+    });
+    return url.startsWith(base) ? route.continue() : route.abort();
+  });
+  const show = (options) => page.evaluate((o) => window.showClock(o), options);
+  await page.goto(base + "apps/skarmar/e2e/bildprov.html");
+  await page.locator("#clock-view").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const capture = async (label) => {
+    if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, label + ".png") });
+  };
+  const state = page.getByRole("status");
+  const why = state.locator(".stopporsak");
+  for (const [width, height] of [[1920, 1080], [1366, 768], [1024, 768], [768, 768], [768, 1024], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    const check = async () => {
+      const bad = await page.evaluate(() => {
+        const qr = document.querySelector("#qr-koder").getBoundingClientRect();
+        const results = [];
+        for (const el of document.querySelectorAll("#state span, #qr-koder")) {
+          const r = el.getBoundingClientRect();
+          if (r.x < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
+              (el.closest("#state") && r.bottom > qr.y && r.right > qr.x) ||
+              (el.closest(".stopp") && r.top < innerHeight / 2)) results.push([el.className, r.toJSON(), qr.toJSON()]);
+        }
+        return results;
+      });
+      assert.deepEqual(bad, [], "Text or QR overlap at " + width + " " + JSON.stringify(bad));
+    };
+    for (const view of ["clock", "clock_digital"]) {
+      const theme = view === "clock" ? "morkt" : "ljust";
+      await show({ view, theme });
+      await check();
+      assert.equal(await page.locator("#qr-koder img").count(), 2);
+      assert.equal(await page.locator("#day").textContent(), "Lördag · dag 2 · ×4");
+      if (view === "clock") assert.equal(await page.locator(".urtavla").getAttribute("aria-label"), "Klockan är 14 och 32");
+      else assert.equal(await page.locator("#time").textContent(), "14:32");
+      if (width === 1920) await capture(view);
+      for (const reason of [undefined, "Lunch", "W".repeat(160), "Väntar på FastClock"]) {
+        await show({ view, theme, running: false, reason });
+        await check();
+        assert.match(await state.textContent(), /Klockan står still/);
+        if (!reason) assert.equal(await why.count(), 0);
+        else assert.equal(await why.textContent(), reason);
+        if (width === 1920 || width === 390) {
+          if (reason === "Lunch" || reason?.length === 160) await capture(view + "-" + width + "-" + reason.length);
+        }
+      }
+      await show({ view, theme, running: true, reason: "Lunch", wifi: false });
+      await check();
+      assert.equal(await state.textContent(), "Klockan går i 4×");
+      assert.equal(await page.locator("#qr-koder img").count(), 1);
+    }
+    console.log(width, height, "analog, digital, pause, lost contact, resume OK");
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await server.close();
+}

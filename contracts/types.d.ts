@@ -17537,6 +17537,11 @@ export interface components {
             traffic_day: components["schemas"]["trainmeet.screen-1.picture.Weekday"];
             clock: components["schemas"]["trainmeet.screen-1.picture.Clock"];
             /**
+             * Stop Reason
+             * @description Paus eller avbrott på den tilldelade klockan, om orsaken är känd.
+             */
+            stop_reason?: string | null;
+            /**
              * @description Träffen som den går, för vyerna som ritar banan (SKARM-09). Inte för klockan.
              * @default null
              */
