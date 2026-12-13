@@ -29,7 +29,7 @@ describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () =
     const html = page(onSite);
     expect(html).toContain('<h1 id="deltagare-traff">Provbanan</h1>');
     expect(html).toContain(">06:00<");
-    expect(html).toContain("Går · ×4 · Lördag · dag 2");
+    expect(html).toContain('data-running="true">Går · ×4</span> Lördag · dag 2');
     expect(html).toContain('class="banoversikt"');
     expect(html).toContain("tåg på linjen");
     expect(html).toContain("avgår Norrby mot Åsen");
@@ -108,7 +108,7 @@ describe("Swedish and English first (DELT-14)", () => {
     expect(languageOf(["en-GB", "sv"])).toBe("sv");
     expect(languageOf(["de-DE"])).toBe("en");
     const html = page(outside, "en");
-    expect(html).toContain("Running · ×4 · Saturday · day 2");
+    expect(html).toContain('data-running="true">Running · ×4</span> Saturday · day 2');
     expect(html).toContain("You see the traffic.");
     expect(html).toContain("leaves Norrby for Åsen");
     expect(html).toContain("4 stations and 3 sections");
