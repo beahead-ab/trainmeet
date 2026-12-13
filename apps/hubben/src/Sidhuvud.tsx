@@ -58,6 +58,8 @@ export type HeaderProps = {
   tokens?: number | null;
   tokensUrl?: string | null;
   now: Now | null;
+  nowStatus?: "loading" | "ready" | "stale";
+  clockMessages?: { loading: string; reconnecting: string };
   /** Milliseconds since Nu came from the hub, for the clock between its answers. */
   elapsedMs: number;
   waiting: number;
@@ -100,6 +102,9 @@ export function Sidhuvud(props: HeaderProps) {
   const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
   const lockOutput = useOutputLock(props.leave ?? goTo);
+  const stale = props.nowStatus === "stale";
+  const progress = stale ? props.clockMessages?.reconnecting ?? "Återansluter"
+    : props.nowStatus === "loading" ? props.clockMessages?.loading ?? "Hämtar träffen" : null;
   // A delayed meet list must not revive an earlier restart confirmation when
   // the running version disappears from the choices and then returns.
   const currentAvailable = props.choices.some((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
@@ -144,11 +149,11 @@ export function Sidhuvud(props: HeaderProps) {
         </nav>
         <span className="tm-fyll" />
         <div className="tm-hoger">
-          {!props.archive && <span id="clock" className={"klocka" + (now?.clock.running ? " gar" : "")} title="Träffklockan">
+          {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? "Träffklockan"}>
             <span className="lampa" aria-hidden="true" />
             <b>{clockText(now, elapsedMs)}</b>
-            {now && <span className="not">{clockNote(now)}</span>}
-            <span className="osynlig">{now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad."}</span>
+            {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now)}</span>}
+            <span className="osynlig">{progress ?? (now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad.")}</span>
           </span>}
           {lockOutput && (
             <button id="lock-output" type="button" className="hknapp" title="Pi:ns skärm visar sin vy igen, och tangentbordet och musen låses." onClick={lockOutput}>
