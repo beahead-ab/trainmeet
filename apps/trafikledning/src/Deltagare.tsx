@@ -38,6 +38,9 @@ export const TEXT = {
     right: "Till höger",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
+    jump: "Händelser",
+    showAll: (total: number) => `Visa alla ${total}`,
+    showTwo: "Visa bara de två närmaste",
     wholeLine: "hela banan",
     nothing: "Inget händer de närmaste tre timmarna.",
     connect: "Anslut din TMBox",
@@ -91,6 +94,9 @@ export const TEXT = {
     right: "To the right",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
+    jump: "Events",
+    showAll: (total: number) => `Show all ${total}`,
+    showTwo: "Show only the next two",
     wholeLine: "the whole line",
     nothing: "Nothing happens in the next three hours.",
     connect: "Connect your TMBox",
@@ -279,11 +285,25 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
             <p className="liten">{t.noMeetHint}</p>
           </>
         )}
-        {full && (
-          <p className="knapprad">
-            <button id="dela-traffen" type="button" className="tm-knapp" onClick={() => setSheet("share")}>
-              {t.share}
-            </button>
+        {(full || now) && (
+          <p className="knapprad deltagare-val">
+            {now && (
+              <button id="visa-handelser" type="button" className="tm-knapp" onClick={() => {
+                const heading = document.getElementById("deltagare-handelser");
+                heading?.focus({ preventScroll: true });
+                heading?.scrollIntoView({ block: "center" });
+              }}>{t.jump}</button>
+            )}
+            {full && (
+              <>
+                <button id="dela-traffen" type="button" className="tm-knapp" onClick={() => setSheet("share")}>
+                  {t.share}
+                </button>
+                <button id="snabb-anslut" className="tm-knapp primar" type="button" aria-label={t.connect} onClick={() => setSheet("connect")}>
+                  TMBox
+                </button>
+              </>
+            )}
           </p>
         )}
       </section>
@@ -396,14 +416,15 @@ function Edges({ strip, scroll, t }: { strip: ReturnType<typeof lineStrip>; scro
 function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text }) {
   const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
   const found = nextHappenings(now, names, 8, t.words);
+  const [expanded, setExpanded] = useState(false);
   const time = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   return (
     <section className="kort deltagare-handelser" aria-labelledby="deltagare-handelser">
-      <h2 id="deltagare-handelser">
+      <h2 id="deltagare-handelser" tabIndex={-1}>
         {t.happenings} <span className="liten">· {t.wholeLine}</span>
       </h2>
       {found.length ? (
-        <ol className="handelser">
+        <ol id="nasta-handelser" className="handelser" data-all={expanded}>
           {found.map((item) => (
             <li key={`${item.leg.leg}:${item.text}`}>
               <span className="tm-mono">{time(item.minute)}</span>
@@ -415,6 +436,12 @@ function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text })
         </ol>
       ) : (
         <p className="liten">{t.nothing}</p>
+      )}
+      {found.length > 2 && (
+        <button id="fler-handelser" className="tm-knapp" type="button" aria-controls="nasta-handelser"
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? t.showTwo : t.showAll(found.length)}
+        </button>
       )}
     </section>
   );
