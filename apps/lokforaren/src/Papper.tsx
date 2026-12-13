@@ -1,5 +1,5 @@
-import { useState, type ChangeEvent } from "react";
-import { candidatesOf, idLoginAddress, PAPER_PAGES, photosOf, refKey, type PaperEnd, type PaperService } from "./api";
+import { useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
+import { candidatesOf, idLoginAddress, PAPER_PAGES, photosOf, refKey, type PaperComparison, type PaperEnd, type PaperService } from "./api";
 import type { Lok, LokState } from "./store";
 import { Row } from "./Tag";
 import { TEXT, type Text } from "./text";
@@ -193,9 +193,11 @@ function PhotoStep({ lok, state }: { lok: Lok; state: LokState }) {
     );
   }
   const price = state.price;
+  const canRead = price?.ready && pages.length > 0 && (!price.terms || price.pages === pages.length);
+  const canCompare = canRead && pages.length === 1 && price.terms;
   return (
     <>
-      <p className="lok-not">{text.paperIntro}</p>
+      <p className="lok-not">{canCompare ? text.compareIntro : text.paperIntro}</p>
       <ul className="lok-sidor" aria-label={text.paperTitle}>
         {pages.map((page, index) => (
           <li key={page.preview + index}>
@@ -224,12 +226,20 @@ function PhotoStep({ lok, state }: { lok: Lok; state: LokState }) {
           {text.readingNow}
         </p>
       )}
-      {price?.ready && pages.length > 0 && (
-        <button type="button" className="lok-knapp primar stor" disabled={busy} onClick={() => void lok.readPaper()}>
-          {Icon.camera} {text.readPaper(price.price)}
-        </button>
+      {canRead && (
+        <div className="lok-knappar staplade">
+          {canCompare && (
+            <button type="button" className="lok-knapp primar stor" disabled={busy} onClick={() => void lok.readPaper(true)}>
+              {text.compareFront}{price.price > 0 && ` · ${text.tokens(price.price)}`}
+            </button>
+          )}
+          {canCompare && <p className="lok-not">{text.readNote}</p>}
+          <button type="button" className={`lok-knapp stor${canCompare ? "" : " primar"}`} disabled={busy} onClick={() => void lok.readPaper()}>
+            {Icon.camera} {text.readPaper(price.price)}
+          </button>
+        </div>
       )}
-      <p className="lok-not">{text.readNote}</p>
+      {canRead && !canCompare && <p className="lok-not">{text.readNote}</p>}
     </>
   );
 }
@@ -283,6 +293,69 @@ function PaperResult({ lok, state, paper, now }: { lok: Lok; state: LokState; pa
   );
 }
 
+/** LF4, foto-traff.jpg. Reading the front alone never takes a service. */
+function Comparison({ lok, state, front }: { lok: Lok; state: LokState; front: PaperComparison }) {
+  const text = TEXT[state.language];
+  const first = state.pages[0];
+  const firstMatch = front.matches[0];
+  const strong = (m: NonNullable<typeof firstMatch>) => m.start === "same" && m.end === "same" && m.operator !== "different";
+  const solo = firstMatch && strong(firstMatch) && !front.matches.slice(1).some(strong);
+  const result = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    result.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, []);
+  return (
+    <div className="lok-jamfor" ref={result} tabIndex={-1} role="region" aria-label={text.paperResult}>
+      <Problem text={state.problem} />
+      <section className="lok-kort lok-pa-pappret" aria-label={text.onThePaper}>
+        {first && <span className="lok-ditt-foto"><img src={first.preview} alt={text.page(1)} /></span>}
+        <div>
+          <p className="lok-overrubrik">{text.onThePaper}</p>
+          <b className="lok-pa-pappret-nummer">{front.number ? text.serviceNumber(front.number) : text.numberUnread}</b>
+          <EndLine word={text.starts} end={front.start} text={text} />
+          <EndLine word={text.ends} end={front.end} text={text} />
+          <p className="lok-mute">{[front.operator, front.train_number && text.trainNumber(front.train_number)].filter(Boolean).join(" · ")}</p>
+        </div>
+      </section>
+      {!front.matches.length && <p className="lok-upplysning">{text.noSuggestion}</p>}
+      {(solo ? [firstMatch] : front.matches).map(match => {
+        const { offer } = match;
+        const train = offer.service.kind === "train";
+        const title = train ? text.trainNumber(offer.number) : text.serviceNumber(offer.number);
+        const same = match.start === "same" && match.end === "same" && match.operator === "same";
+        const label = (field: typeof match.start) => <span className={`lok-svar ${field}`}>{text[field]}</span>;
+        return (
+          <section className={`lok-kort lok-forslag${same ? " stammer" : ""}`} key={refKey(offer.service)}>
+            <p className="lok-overrubrik">{text.inPlan} · {offer.done ? text.done : offer.taken ? text.someoneDrives : train ? text.freeTrain : text.free}</p>
+            <h2>{title}{label(match.number)}</h2>
+            {!train && <p className="lok-mute">{[offer.trains?.length && text.trainNumber(offer.trains.join(", ")), offer.level && text.levels[offer.level]].filter(Boolean).join(" · ")}</p>}
+            <p>{text.frontLine(text.starts, offer.start.time ?? "–", offer.start.place_name)}{label(match.start)}</p>
+            <p>{text.frontLine(text.ends, offer.end.time ?? "–", offer.end.place_name)}{label(match.end)}</p>
+            <p>{offer.operator ?? `${text.operatorLabel} · –`}{label(match.operator)}</p>
+            {!offer.done && !offer.taken && (solo ? (
+              <button type="button" className="lok-knapp primar" disabled={state.busy || !lok.mayTake()}
+                onClick={() => void lok.claim(offer, train ? front.train_number : front.number)}>
+                {train ? text.takeTrain : text.takeIt} · {offer.number}
+              </button>
+            ) : (
+              <button type="button" className="lok-knapp" disabled={state.busy} onClick={() => {
+                lok.paperHint((train ? front.train_number : front.number) ?? null);
+                lok.select(offer);
+              }}>{text.reviewOffer} · {offer.number}</button>
+            ))}
+          </section>
+        );
+      })}
+      <div className="lok-knappar staplade">
+        <button type="button" className="lok-knapp stor" disabled={state.busy} onClick={() => lok.closeComparison(true)}>{text.showList}</button>
+        <button type="button" className="lok-knapp stor" disabled={state.busy} onClick={() => lok.closeComparison(false)}>{text.captureTimetable}</button>
+      </div>
+      <p className="lok-not">{text.compareNext}</p>
+    </div>
+  );
+}
+
 /** The page /lokforaren/papper: the photos and the price before reading, and after it the
  * paper beside the plan. */
 export function PapperSida({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
@@ -290,9 +363,11 @@ export function PapperSida({ lok, state, now }: { lok: Lok; state: LokState; now
   const paper = runningPaper(state);
   return (
     <main className="lok-sida" id="innehall">
-      <PageHead title={paper ? text.paperResult : text.paperTitle} sub={state.meetName ?? ""} back onBack={() => lok.navigate(paper ? "korplan" : "tag")} backLabel={text.back} />
+      <PageHead title={paper || state.comparison ? text.paperResult : text.paperTitle} sub={state.meetName ?? ""} back onBack={() => state.comparison ? lok.closeComparison(true) : lok.navigate(paper ? "korplan" : "tag")} backLabel={text.back} />
       {paper ? (
         <PaperResult lok={lok} state={state} paper={paper} now={now} />
+      ) : state.comparison ? (
+        <Comparison lok={lok} state={state} front={state.comparison} />
       ) : (
         <>
           <RejectedCard lok={lok} state={state} />
