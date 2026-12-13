@@ -1501,24 +1501,61 @@ section > .lok-lista {
 .lok-lamna .lok-knapp {
   width: 100%;
 }
+.lok-anvisningar {
+  overflow-wrap: anywhere;
+}
+.lok-anvisningar .lok-sidhuvud {
+  padding-block: 4px 8px;
+  margin-bottom: 12px;
+}
+.lok-anvisningar .lok-rubrik h1 {
+  font-size: 22px;
+  gap: 4px;
+}
+.lok-anvisningar .lok-rubrik p {
+  margin-top: 0;
+  font-size: 14px;
+}
+.lok-anvisningar .lok-not {
+  font-size: 14px;
+}
+.lok-anvisningar .lok-lankar :is(a, button) {
+  min-height: 48px;
+  padding: 10px 14px;
+  gap: 10px;
+  font-size: 16px;
+}
+.lok-anvisningar .lok-lankar span {
+  min-width: 0;
+}
 .lok-instruktioner {
   padding: 0;
 }
 .lok-instruktioner > div {
-  padding: 18px;
+  padding: 12px 14px;
 }
 .lok-instruktioner > div + div {
   border-top: 1px solid var(--tm-line);
 }
 .lok-instruktioner h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
+  margin: 0 0 4px;
+  font-size: 16px;
 }
 .lok-instruktioner p {
   margin: 0;
   white-space: pre-line;
   color: var(--tm-mute);
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+@media (max-width: 360px) {
+  .lok-anvisningar .lok-sidhuvud { margin-bottom: 8px; }
+  .lok-anvisningar .lok-not { margin-block: 8px; }
+  .lok-anvisningar .lok-lankar { margin-block: 8px; }
+  .lok-anvisningar .lok-lankar :is(a, button) { padding: 8px 10px; gap: 6px; }
+  .lok-anvisningar > .lok-knapp.stor { min-height: 48px; }
+  .lok-instruktioner > div { padding: 8px 12px; }
+  .lok-instruktioner p { line-height: 1.35; }
 }
 
 /* A word to the driver: the reminders when notifications are not allowed (LOK-41). */
