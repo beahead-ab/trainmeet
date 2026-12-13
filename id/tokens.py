@@ -29,6 +29,7 @@ from psycopg.rows import DictRow
 
 from contracts.id import ProblemCode
 from contracts.tokens import (
+    TRAINMEET_AI_REVISION,
     TokenBalance,
     TokenDraw,
     TokenOwner,
@@ -58,6 +59,14 @@ def owner_from(text: str) -> TokenOwner:
         return TokenOwner(kind=TokenOwnerKind(kind), id=UUID(ident))
     except ValueError as error:
         raise Refused(422, ProblemCode.INVALID, "owner är person:<id> eller club:<id>.") from error
+
+
+def terms_changed() -> Refused:
+    return Refused(
+        409,
+        ProblemCode.CONFLICT,
+        "Mottagaren eller priset har ändrats. Kontrollera det nya beskedet och godkänn igen.",
+    )
 
 
 def no_tokens(available: int, needed: int) -> Refused:
@@ -122,11 +131,18 @@ class Tokens:
                 (app, asked.key),
             ).fetchone()
             if same is not None:
+                if same["ai_revision"] != asked.ai_revision or same["person_id"] != asked.person:
+                    raise terms_changed()
                 if same["account_id"] != account["id"] or same["amount"] != asked.amount:
                     raise Refused(
                         409, ProblemCode.CONFLICT, "Nyckeln används redan för en annan reservation."
                     )
                 return self._out(conn, account, same)
+            if asked.ai_revision is not None and (
+                asked.person is None
+                or self._balance(conn, account).ai_revision != asked.ai_revision
+            ):
+                raise terms_changed()
             month = self._month(conn)
             free_left = self._free_monthly(account) - self._free_used(conn, account, month)
             available = free_left + account["bought"]
@@ -158,8 +174,8 @@ class Tokens:
             now = self.clock()
             row = conn.execute(
                 "INSERT INTO token_reservation (id, account_id, app, key, person_id, amount, "
-                "month, from_free, from_bought, what, at, expires) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
+                "month, from_free, from_bought, what, at, expires, ai_revision) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
                 (
                     uuid.uuid4(),
                     account["id"],
@@ -173,6 +189,7 @@ class Tokens:
                     asked.what,
                     now,
                     now + HOLD,
+                    asked.ai_revision,
                 ),
             ).fetchone()
             assert row is not None
@@ -458,12 +475,13 @@ class Tokens:
                 "SELECT name FROM club WHERE id = %s", (account["club_id"],)
             ).fetchone()
         own = conn.execute(
-            "SELECT model FROM own_ai WHERE account_id = %s", (account["id"],)
+            "SELECT model, revision FROM own_ai WHERE account_id = %s", (account["id"],)
         ).fetchone()
         return TokenBalance(
             owner=owner,
             title=str(named["name"]) if named else "Saldot",
             own_ai=str(own["model"]) if own else None,
+            ai_revision=str(own["revision"]) if own else TRAINMEET_AI_REVISION,
             free_left=free_left,
             free_monthly=monthly,
             bought=account["bought"],
@@ -477,6 +495,7 @@ class Tokens:
     ) -> TokenReservation:
         return TokenReservation(
             id=row["id"],
+            ai_revision=row["ai_revision"],
             owner=self._balance(conn, account).owner,
             amount=row["amount"],
             drawn=row["drawn"],

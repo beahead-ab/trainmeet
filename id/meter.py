@@ -65,6 +65,7 @@ from contracts.tokens import (
     SEARCH_APPS,
     TOKENS_PER_PAGE,
     TOKENS_PER_SEARCH,
+    TRAINMEET_AI_REVISION,
     MeterAnswer,
     MeterRead,
     MeterSearch,
@@ -89,7 +90,7 @@ from id.search import (
     SearchFailed,
     error_type,
 )
-from id.tokens import Tokens
+from id.tokens import Tokens, terms_changed
 
 LOGGER = logging.getLogger("id.meter")
 
@@ -334,6 +335,9 @@ class OwnAiLookup(Protocol):
 
 class OwnAiUse(Protocol):
     @property
+    def revision(self) -> str: ...
+
+    @property
     def model(self) -> str: ...
 
     def read(self, prompt: str, images: Sequence[tuple[str, str]], max_tokens: int) -> str: ...
@@ -385,6 +389,14 @@ class Meter:
         """Read with the owner's own AI, or with TrainMeets AI, and keep the answer with its
         price. If the AI does not answer, the reservation goes back and nothing is drawn."""
         own = self.own_ai(held.owner)
+        if held.ai_revision is not None:
+            # Compare against this exact immutable client, not a second balance read.
+            # A missing or unreadable key cannot silently switch the recipient.
+            revision = own.revision if own is not None else TRAINMEET_AI_REVISION
+            price = 0 if own is not None else TOKENS_PER_PAGE * len(asked.images)
+            if revision != held.ai_revision or price != held.amount:
+                self.tokens.give_back(app, asked.reservation)
+                raise terms_changed()
         if own is not None:
             return self._own(app, asked, own)
         if self.claude is None:

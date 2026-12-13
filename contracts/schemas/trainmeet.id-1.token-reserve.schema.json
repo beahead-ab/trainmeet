@@ -51,6 +51,20 @@
     "owner": {
       "$ref": "#/$defs/TokenOwner"
     },
+    "ai_revision": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "AI-villkoren som personen har godkänt för arbetet.",
+      "title": "Ai Revision"
+    },
     "amount": {
       "description": "Noll när kontot har egen AI: mätaren läser då med den och drar inget (TK4).",
       "maximum": 100000,
