@@ -153,6 +153,18 @@ describe("Graf (S6)", () => {
     expect(mark(["mon"], "00:01", "00:03")).toMatchObject({ days: [], minute: null });
   });
 
+  it("draws the line through midnight even if the old plan has no day offset", () => {
+    const late = pkg.trains![1]!;
+    const train: typeof late = { ...late, days: ["sun"], calls: [
+      { ...late.calls[0]!, departure: "23:52" },
+      { ...late.calls[1]!, arrival: "00:06", day_offset: 0 },
+    ] };
+    const rows = new Map([["a", 0], ["b", 1]]);
+    expect(runs(train, rows, "sun")[0]?.map(([t]) => t)).toEqual([1432, 1446]);
+    expect(runs(train, rows, "mon")[0]?.map(([t]) => t)).toEqual([-8, 6]);
+    expect(runs(train, rows, "tue")).toEqual([]);
+  });
+
   it("numbers the check's findings, on the line or not", () => {
     const marks = marksOf(pkg, [
       { severity: "observation", message: "Spår utan klarering", code: "no_section", refs: ["b", "e"] },
@@ -169,6 +181,39 @@ describe("Graf (S6)", () => {
     expect(html).toContain('<span class="pill conflict">Konflikt</span><p>Två tåg på spår 1</p>');
     expect(html).toContain('aria-pressed="true">Fredag</button>');
     expect(html).toContain('class="ring conflict"');
+  });
+
+  it("uses the supplied A and C intervals, preserving numbers and rejecting an unrelated branch", () => {
+    const [main] = lines(pkg);
+    const findings = ["single_track_conflict", "close_following"].map((code, index) => ({
+      code, severity: "conflict", message: "No local time in this text",
+      refs: ["a", "c", "t1", "t2", "s1"],
+      line_intervals: [{day: index === 0 ? "sat" : "fri", start: 892, end: 900}],
+    }));
+    const marks = marksOf(pkg, findings);
+    expect(marks.map((m) => [m.number, m.days])).toEqual([[1, ["sat"]], [2, ["fri"]]]);
+    for (const mark of marks) {
+      expect(onLine(mark, main!)).toBe(true);
+      expect(onLine(mark, { ...main!, places: ["c", "b", "a"] })).toBe(true);
+      expect(onLine(mark, { ...main!, places: ["c", "a"] })).toBe(true);
+      expect(onLine(mark, { ...main!, places: ["a", "e", "c"] })).toBe(false);
+    }
+    const draft = { meet: { name: "Graf" }, package: pkg } as unknown as Draft;
+    const html = renderToStaticMarkup(<GrafPage draft={draft} findings={findings as never} />);
+    expect(html).toContain('data-fynd="2"');
+    expect(html).not.toContain('data-fynd="1"');
+    expect(html).toContain("Inte den här dagen.");
+  });
+
+  it("does not paint an all-day band or guess dates from a legacy finding", () => {
+    const old = { id: "a1", code: "single_track_conflict", severity: "conflict",
+      message: "Äldre svar 14:52–15:00 (Fre).", refs: ["a", "c", "t1", "t2", "s1"] };
+    const draft = { meet: { name: "Graf" }, package: pkg } as unknown as Draft;
+    const html = renderToStaticMarkup(<GrafPage draft={draft} findings={[old, { ...old, refs: [] }] as never} />);
+    expect(html).toContain("Tid saknas i kontrollsvaret");
+    expect(html).toContain("Platsen i grafen är okänd");
+    expect(html).not.toContain("Inte på den här linjen.");
+    expect(html).not.toContain('class="band conflict"');
   });
 });
 

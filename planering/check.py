@@ -38,6 +38,7 @@ from contracts.common import Weekday
 from contracts.meet import (
     Call,
     Finding,
+    LineInterval,
     MeetPackage,
     PlaceKind,
     Section,
@@ -272,6 +273,7 @@ class _Found:
     text: str
     refs: list[str]
     days: set[int] = field(default_factory=set)
+    intervals: set[tuple[int, float, float]] = field(default_factory=set)
 
 
 @dataclass
@@ -410,11 +412,26 @@ def _line_conflicts(package: MeetPackage) -> _Lines:
             item = found.get(key)
             if item is None or on_day < item.day:
                 refs = [section.place_a, section.place_b, pair[0].id, pair[1].id, section_id]
-                gathered: set[int] = item.days if item else set()
                 item = found[key] = _Found(
-                    rule, section_id, (pair[0], pair[1]), on_day, start, end, text, refs, gathered
+                    rule,
+                    section_id,
+                    (pair[0], pair[1]),
+                    on_day,
+                    start,
+                    end,
+                    text,
+                    refs,
+                    days=item.days if item else set(),
+                    intervals=item.intervals if item else set(),
                 )
             item.days.add(on_day)
+            # One number can cover several visits. Keep every actual overlap, with Sunday
+            # rolling into Monday. Copies of the week above give no duplicate markers.
+            while start < end:
+                date = int(start // DAY)
+                until = min(end, (date + 1) * DAY)
+                item.intervals.add((date % 7, start - date * DAY, until - date * DAY))
+                start = until
     a_conflicts: dict[str, int] = defaultdict(int)
     findings = []
     for key, item in sorted(found.items(), key=lambda kv: (kv[1].rule, kv[1].start % DAY, kv[0])):
@@ -431,6 +448,10 @@ def _line_conflicts(package: MeetPackage) -> _Lines:
                 code="single_track_conflict" if item.rule == "A" else "close_following",
                 message=f"{item.text}, {when}" + (f" ({label})" if label else "") + ".",
                 refs=item.refs,
+                line_intervals=[
+                    LineInterval(day=WEEKDAYS[d], start=a, end=b)
+                    for d, a, b in sorted(item.intervals)
+                ],
             )
         )
     return _Lines(findings, dict(a_conflicts), dict(used))

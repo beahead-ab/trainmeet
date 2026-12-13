@@ -646,6 +646,13 @@
           },
           "title": "Refs",
           "type": "array"
+        },
+        "line_intervals": {
+          "items": {
+            "$ref": "#/$defs/LineInterval"
+          },
+          "title": "Line Intervals",
+          "type": "array"
         }
       },
       "required": [
@@ -744,6 +751,34 @@
       ],
       "title": "Language",
       "type": "string"
+    },
+    "LineInterval": {
+      "additionalProperties": true,
+      "description": "Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes.",
+      "properties": {
+        "day": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "start": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "exclusiveMinimum": 0,
+          "maximum": 1440,
+          "title": "End",
+          "type": "number"
+        }
+      },
+      "required": [
+        "day",
+        "start",
+        "end"
+      ],
+      "title": "LineInterval",
+      "type": "object"
     },
     "LinePlace": {
       "additionalProperties": true,
