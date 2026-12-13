@@ -204,6 +204,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = Event()
+        running.proposals.recover(data_dir / "drift")
+        proposals = Thread(
+            target=running.proposals.retry, args=(stop,), name="förslagen", daemon=True
+        )
+        proposals.start()
         chores: list[tuple[str, Callable[[], object]]] = []
         if usb:
             # A forgotten PIN, with a file on the USB stick (H46).
@@ -239,6 +244,7 @@ def create_app(
             thread.join(timeout=5)
             # At most one network request in flight. Never drain a backlog on shutdown.
             notices.join(timeout=1)
+            proposals.join(timeout=1)
 
     # The interactive API pages are off: they load scripts from another site. The contracts
     # get their own readable pages in step 1, part 2.

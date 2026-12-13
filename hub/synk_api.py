@@ -23,7 +23,6 @@ from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Resp
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
-from contracts import drift
 from contracts import id as id_contract
 from contracts.reasons import Reason
 from contracts.sync import (
@@ -306,18 +305,12 @@ def router(
             raise HTTPException(409, "Pi:n kör en annan version än den molnhubben har.")
         store = running.mirror(meet, sent.version)
         try:
-            ack, taken = store.receive(sent.run, pi.hub_name, sent.events)
+            ack, _ = store.receive(sent.run, pi.hub_name, sent.events)
         except Refused as error:
             if error.reason == Reason.ALREADY_LEADER:
                 # Ta över i molnet (H9): the Pi follows from here.
                 raise HTTPException(410, "Molnhubben har tagit över träffen.") from error
             raise HTTPException(409, "Molnhubben kör själv den körningen.") from error
-        for event in taken if home(meet).here else []:
-            if event.kind == drift.EventKind.CHANGE_MADE:
-                made = drift.ChangeMade.model_validate(event.data)
-                plans.propose(meet, sent.version, made.change_id, made.change, made.train_number)
-            elif event.kind == drift.EventKind.CHANGE_DROPPED:
-                plans.withdraw(meet, drift.ChangeRef.model_validate(event.data).change_id)
         if running.meet == meet:
             running.follow(meet, sent.version)
         return RunAck(run=sent.run, ack=ack, answers=plans.answers(meet)).model_dump(mode="json")
