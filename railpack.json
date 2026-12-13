@@ -160,7 +160,7 @@
       "ID_API_WEB_DIR": "/app/apps/id/dist",
       "ID_API_MIGRATE": "auto",
       "HOME": "/tmp",
-      "TRAINMEET_COMMIT": "970496b92c20"
+      "TRAINMEET_COMMIT": "d0407bd7e1d2"
     }
   },
   "caches": {
