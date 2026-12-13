@@ -1,6 +1,8 @@
-"""ID build (#364). Run the real retry loop with no network, sleep or publication."""
+"""Exercise the ID container build with no network, sleep or publication (#364)."""
 
+import hashlib
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -10,73 +12,113 @@ SCRIPT = Path(__file__).resolve().parents[1] / "id" / "email-code" / "build.sh"
 
 
 def run_build(
-    folder: Path, phase: str, message: str, *, failures: int
-) -> tuple[subprocess.CompletedProcess[str], list[list[str]], list[int]]:
-    mvn = folder / "mvn"
-    mvn.write_text("""#!/bin/sh
-echo "$*" >> calls
-if [ "$(wc -l < calls)" -le "$FAILURES" ]; then
-    echo "$MESSAGE" >&2
-    exit 7
-fi
-echo 'OK'
-""")
-    sleep = folder / "sleep"
-    sleep.write_text('#!/bin/sh\necho "$1" >> delays\n')
-    mvn.chmod(0o755)
-    sleep.chmod(0o755)
-    result = subprocess.run(
-        ["sh", str(SCRIPT), phase],
+    folder: Path,
+    phase: str,
+    *,
+    responses: str = "200",
+    content: str = "verified",
+    test_status: int = 0,
+) -> subprocess.CompletedProcess[str]:
+    # Stand in for a known-good JUnit artifact. Use the real sha256sum on every run.
+    source = SCRIPT.read_text()
+    script = folder / "build.sh"
+    digest = hashlib.sha256(b"verified").hexdigest()
+    script.write_text(re.sub(r"(?m)^digest=[a-f0-9]{64}$", "digest=" + digest, source))
+    for directory in (
+        "lib/lib/main",
+        "lib/lib/boot",
+        "src/main/java",
+        "src/test/java",
+        "src/main/resources",
+    ):
+        (folder / directory).mkdir(exist_ok=True, parents=True)
+    (folder / "responses").write_text(responses.replace(" ", "\n") + "\n")
+    for name, body in {
+        "curl": """echo "$*" >> calls
+n=$(wc -l < calls | tr -d ' ')
+while [ "$1" != -o ]; do shift; done
+printf '%s' "$CONTENT" > "$2"
+sed -n "${n}p" responses""",
+        "sleep": 'echo "$1" >> delays',
+        "javac": 'echo "javac $*" >> steps',
+        "java": 'echo "java $*" >> steps; exit "$TEST_STATUS"',
+        "jar": 'echo "jar $*" >> steps',
+    }.items():
+        tool = folder / name
+        tool.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+        tool.chmod(0o755)
+    return subprocess.run(
+        ["sh", str(script), phase],
         cwd=folder,
         capture_output=True,
         text=True,
         timeout=10,
         env={
-            "PATH": f"{folder}{os.pathsep}{os.defpath}",
-            "MESSAGE": message,
-            "FAILURES": str(failures),
+            "PATH": f"{folder}{os.pathsep}/sbin{os.pathsep}{os.defpath}",
+            "JUNIT_CACHE": str(folder / "cache"),
+            "KEYCLOAK_HOME": str(folder),
+            "CONTENT": content,
+            "TEST_STATUS": str(test_status),
         },
     )
-    calls = [line.split() for line in (folder / "calls").read_text().splitlines()]
-    delays = folder / "delays"
-    return result, calls, list(map(int, delays.read_text().split())) if delays.exists() else []
+
+
+def test_cold_and_warm_build_share_only_the_verified_runner(tmp_path: Path) -> None:
+    assert run_build(tmp_path, "prepare").returncode == 0
+    assert not (tmp_path / "steps").exists()
+    assert run_build(tmp_path, "package", responses="404").returncode == 0
+    assert len((tmp_path / "calls").read_text().splitlines()) == 1
+    main, tests, execute, jar = (tmp_path / "steps").read_text().splitlines()
+    for compile in (main, tests):
+        assert "javac --release 21" in compile
+        assert "/lib/lib/main/*" in compile and "/lib/lib/boot/*" in compile
+    assert "junit" not in main and "junit-platform-console-standalone" in tests
+    assert "ConsoleLauncher execute" in execute and "--fail-if-no-tests" in execute
+    assert "target/trainmeet-email-code.jar" in jar and "/tests" not in jar
 
 
 @pytest.mark.parametrize("phase", ["prepare", "package"])
 def test_rate_limit_then_success(tmp_path: Path, phase: str) -> None:
-    result, calls, delays = run_build(
-        tmp_path, phase, "status code: 429, reason phrase: Too Many Requests (429)", failures=2
-    )
-    assert result.returncode == 0 and result.stdout == "OK\n"
-    assert delays == [30, 60] and len(calls) == 3
-    assert "-U" not in calls[0]
-    for i, args in enumerate(calls):
-        assert args.count("-U") == int(i > 0)
-        assert args[-1].endswith(":go-offline") if phase == "prepare" else args[-1] == "package"
-        assert "-C" in args and not any("skip" in a.lower() for a in args)
-        assert "-Dmaven.artifact.threads=2" in args
-        for prefix in ("aether.connector.http", "aether.transport.http"):
-            assert f"-D{prefix}.retryHandler.count=2" in args
+    result = run_build(tmp_path, phase, responses="429 503 200")
+    assert result.returncode == 0
+    first, mirror, retry = (tmp_path / "calls").read_text().splitlines()
+    assert first == retry and "https://repo.maven.apache.org/" in first
+    assert "https://maven-central.storage-download.googleapis.com/" in mirror
+    assert first.split("/maven2/")[1] == mirror.split("/maven2/")[1]
+    assert (tmp_path / "delays").read_text().split() == ["10"]
 
 
-@pytest.mark.parametrize("status", [429, 503])
-def test_persistent_rate_limit_stops_build(tmp_path: Path, status: int) -> None:
-    result, calls, delays = run_build(tmp_path, "prepare", f"HTTP/1.1 {status}", failures=8)
-    assert result.returncode == 7 and len(calls) == 5
-    assert delays == [30, 60, 120, 240]
-    assert f"HTTP {status}" in result.stderr and "Bygget stoppas" in result.stderr
+@pytest.mark.parametrize("status", ["429", "503"])
+def test_persistent_rate_limit_stops_build(tmp_path: Path, status: str) -> None:
+    result = run_build(tmp_path, "package", responses=" ".join([status] * 6))
+    assert result.returncode != 0
+    assert "HTTP " + status in result.stderr and "Bygget stoppas" in result.stderr
+    assert (tmp_path / "delays").read_text().split() == ["10", "30"]
+    assert len((tmp_path / "calls").read_text().splitlines()) == 6
+    assert not (tmp_path / "steps").exists()
 
 
 @pytest.mark.parametrize(
-    "message",
-    [
-        "Plugin not found: status code: 404",
-        "Compilation failure at line 429",
-        "Checksum validation failed, HTTP 429",
-        "There are test failures. Test HTTP 429",
-    ],
+    "responses,content", [("404", "verified"), ("200", "corrupt"), ("429 200", "corrupt")]
 )
-def test_permanent_failure_is_returned_immediately(tmp_path: Path, message: str) -> None:
-    result, calls, delays = run_build(tmp_path, "package", message, failures=1)
-    assert result.returncode == 7 and message in result.stderr
-    assert len(calls) == 1 and not delays
+def test_bad_version_or_checksum_is_fatal(tmp_path: Path, responses: str, content: str) -> None:
+    result = run_build(tmp_path, "package", responses=responses, content=content)
+    assert result.returncode != 0 and "Bygget stoppas" in result.stderr
+    assert not (tmp_path / "delays").exists()
+    assert not (tmp_path / "steps").exists()
+
+
+def test_modified_cache_is_never_used(tmp_path: Path) -> None:
+    assert run_build(tmp_path, "prepare").returncode == 0
+    [runner] = (tmp_path / "cache").glob("*.jar")
+    runner.write_bytes(b"corrupt")
+    result = run_build(tmp_path, "package")
+    assert result.returncode != 0 and "SHA-256" in result.stderr
+    assert not (tmp_path / "steps").exists()
+
+
+def test_broken_tests_never_produce_a_package(tmp_path: Path) -> None:
+    result = run_build(tmp_path, "package", test_status=7)
+    assert result.returncode == 7
+    assert "jar --create" not in (tmp_path / "steps").read_text()
+    assert len((tmp_path / "calls").read_text().splitlines()) == 1
