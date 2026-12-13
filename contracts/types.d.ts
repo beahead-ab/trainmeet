@@ -15420,6 +15420,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -15651,6 +15656,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -17006,6 +17016,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -17479,6 +17494,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */
@@ -17716,6 +17736,11 @@ export interface components {
              * @default null
              */
             time: string | null;
+            /**
+             * Day Offset
+             * @description Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.
+             */
+            day_offset?: number;
             /** Place */
             place: string;
             /** Place Name */

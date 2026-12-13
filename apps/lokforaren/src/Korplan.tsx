@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
-import { clockText, timeSeconds } from "./clock";
+import { clockText, DAY, timeSeconds } from "./clock";
 import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
@@ -32,7 +32,18 @@ export function unreadableRows(korplan: Korplan | null): (index: number) => bool
 /** The körplan's moments, with the unknown times of a paper kept in their place. */
 export function momentsFor(state: LokState): Moment[] {
   const korplan = state.korplan;
-  return korplan ? momentsOf(rowsOf(korplan), unreadableRows(korplan)) : [];
+  if (!korplan) return [];
+  const moments = momentsOf(rowsOf(korplan), unreadableRows(korplan));
+  // A duty can begin on a train's second day. Its first arrival may be on
+  // the previous evening and is not part of this driver's running order.
+  const offset = state.me?.service?.start.day_offset ?? 0;
+  if (offset) for (const moment of moments) moment.t += offset * DAY;
+  return moments;
+}
+
+function planNow(state: LokState, moments: Moment[], seconds: number): number {
+  // Only an unanchored paper or older plan needs the nearest-day estimate.
+  return state.me?.start && !state.korplan?.paper ? seconds : axisNow(moments, seconds);
 }
 
 /** – oläslig: a time on the paper that could not be read (LOK-29). */
@@ -404,6 +415,8 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
   const left = countdown(start, now, speed, mode === "running");
   const train = me.service?.service.kind === "train";
   const place = me.service?.start.place_name ?? "";
+  const day = Math.floor(start.seconds / DAY);
+  const begins = day ? `${start.time} +${day}` : start.time;
   const first = moments.find((moment) => moment.kind === "departure" && !moment.unknown) ?? moments.find((moment) => !moment.unknown);
   const toward = first ? moments.slice(moments.indexOf(first) + 1).find((m) => m.kind !== "pass") : undefined;
   const state_ = me.driver.state;
@@ -420,7 +433,7 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
   }
   return (
     <section className="lok-fore">
-      <p className="lok-fore-rubrik">{train ? text.trainDeparts(start.time, place) : text.beginsAt(start.time, place)}</p>
+      <p className="lok-fore-rubrik">{train ? text.trainDeparts(begins, place) : text.beginsAt(begins, place)}</p>
       <p className="lok-nedrakning">{text.minutesLeft(wholeMinutes(left.game))}</p>
       <p className="lok-fore-ord">{text.leftOnClock}</p>
       {left.real !== null && <p className="lok-not">{text.realTime(wholeMinutes(left.real), speedText(speed))}</p>}
@@ -490,7 +503,7 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
     );
   }
   const moments = momentsFor(state);
-  const at = now === null ? null : axisNow(moments, now);
+  const at = now === null ? null : planNow(state, moments, now);
   const trains = me.service.service.kind === "train";
   const paper = lok.paperOf(me.service);
   const afterPaper = Boolean(me.service.paper || korplan?.paper);
@@ -509,7 +522,7 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
           <span>{stamps.length ? text.changedAt(hhmm(Math.max(...stamps))) : text.changedBanner}</span>
         </p>
       )}
-      {korplan && at !== null && foreStart && <ForeStart lok={lok} state={state} now={at} moments={moments} />}
+      {korplan && now !== null && foreStart && <ForeStart lok={lok} state={state} now={now} moments={moments} />}
       {korplan && at !== null && !foreStart && (
         <>
           <Moments lok={lok} state={state} korplan={korplan} moments={moments} now={at} text={text} />
@@ -576,7 +589,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
   const service = state.me?.service;
   const position = korplan?.settings.reality ? korplan.position : null;
   const moments = momentsFor(state);
-  const byPlan = now !== null && moments.length > 0 && onLineByPlan(moments, axisNow(moments, now));
+  const byPlan = now !== null && moments.length > 0 && onLineByPlan(moments, planNow(state, moments, now));
   const name = (place: string | null | undefined) => rowsOf(korplan).find((row) => row.place === place)?.place_name ?? place ?? "";
   let warning: ReactNode = null;
   if (position) {

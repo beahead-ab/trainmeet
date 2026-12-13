@@ -940,6 +940,10 @@ def router(
         found = store()
         run_id = current(found)
         drift = state(found, run_id)
+        # Match the plan and the event position of /services without changing
+        # the list body read by older clients. Neither header is a credential.
+        response.headers["X-TrainMeet-Revision"] = switch_revision(run_id, drift)
+        response.headers["X-TrainMeet-Driver-Revision"] = str(len(drift.history))
         own = None
         if header or cookie:
             try:

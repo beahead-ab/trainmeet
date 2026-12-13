@@ -125,7 +125,7 @@ export const api = {
   profile: (profile: Profile, assignment?: string) => versioned<DriverMe>(`${DRIVERS}/me`, json(profile, assignment)),
   photo: (picture: Blob) => versioned<DriverMe>(`${DRIVERS}/me/photo`, { raw: picture }),
   removePhoto: () => versioned<DriverMe>(`${DRIVERS}/me/photo/remove`, json({})),
-  services: (query = "") => versioned<ServiceList>(`${DRIVERS}/services${query.trim() ? `?${new URLSearchParams({ q: query.trim() })}` : ""}`),
+  services: (query = "", signal?: AbortSignal) => versioned<ServiceList>(`${DRIVERS}/services${query.trim() ? `?${new URLSearchParams({ q: query.trim() })}` : ""}`, { signal }),
   claim: (service: ServiceRef, assignment?: string) => versioned<DriverMe>(`${DRIVERS}/claim`, json(service, assignment)),
   release: (assignment?: string) => versioned<DriverMe>(`${DRIVERS}/release`, json({}, assignment)),
   korplan: () => versioned<Korplan>(`${DRIVERS}/korplan`),
@@ -134,7 +134,14 @@ export const api = {
   send: (kind: MessageKind, assignment?: string) => call<DriverMessage>(`${DRIVERS}/messages`, json({ kind }, assignment)),
   clock: () => call<DriverClock>(`${DRIVERS}/clock`),
   trains: () => call<TrainPosition[]>(`${DRIVERS}/trains`),
-  list: () => call<Presence[]>(`${DRIVERS}/list`),
+  list: async (signal?: AbortSignal) => {
+    const marks: { planRevision: string | null; revision: string | null } = { planRevision: null, revision: null };
+    const drivers = await call<Presence[]>(`${DRIVERS}/list`, { signal }, headers => {
+      marks.planRevision = headers.get("X-TrainMeet-Revision");
+      marks.revision = headers.get("X-TrainMeet-Driver-Revision");
+    });
+    return { drivers, ...marks };
+  },
   wait: (after: number, signal?: AbortSignal) => call<Wait>(`${DRIVERS}/wait?after=${after}`, { signal }),
   instructions: (signal?: AbortSignal) => versioned<Instructions>(`${DRIVERS}/instructions`, { signal }),
   /** The package Drift goes by, open to anyone as Nu is (H72): the line for Topologi (LOK-28). */

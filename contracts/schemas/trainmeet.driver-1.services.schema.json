@@ -95,6 +95,13 @@
           "default": null,
           "title": "Time"
         },
+        "day_offset": {
+          "description": "Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Day Offset",
+          "type": "integer"
+        },
         "place": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
           "title": "Place",
