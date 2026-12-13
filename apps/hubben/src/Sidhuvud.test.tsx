@@ -23,6 +23,14 @@ const header = (change: Partial<HeaderProps> = {}) =>
   );
 
 describe("the header (S2, TRAFIK-12)", () => {
+  it("does not claim that a disconnected clock is running or paused", () => {
+    const lost = header({ nowStatus: "stale" });
+    expect(lost).toContain("Återansluter");
+    expect(lost).toContain("<b>06:00</b>");
+    expect(lost).not.toContain("Klockan står");
+    expect(lost).not.toContain("Klockan går");
+  });
+
   it("shows everyone the meet and its clock, and only the administrator the buttons (S1)", () => {
     const looking = header();
     expect(looking).toContain('id="clock"');
