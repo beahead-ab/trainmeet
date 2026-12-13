@@ -67,6 +67,37 @@ try {
     assert.equal(sent[1].entry_context, second.entry.context);
     assert.equal(sent[1].train_number, "701");
     console.log(width, "Ny plats, sökning, gammal bild, nytt tågnummer OK");
+    // Same picture while two drivers exchange the duty. The stamp changes
+    // with the meet's history even if nothing on this box has changed.
+    const show = async next => {
+      current = next;
+      const event = await page.waitForResponse(r => r.url().endsWith("/events"));
+      await event.finished();
+      await page.waitForTimeout(70);
+    };
+    const incoming = {
+      ...second, revision: 12, view_token: "12", lines: lines("Nby>101", "#In B:Sp"),
+      keys: { "#": {label:"Rapportera ankomst", acts:true} },
+    };
+    const press = async () => {
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(100);
+    };
+    await show(incoming);
+    await press();
+    assert.equal(sent.length, 2, "Ny bild ska vara låst");
+    await show({...incoming, revision: 15, view_token: "15"});
+    await press();
+    assert.equal(sent.length, 3, "Byte av förare ska inte spärra en oförändrad bild");
+    assert.equal(sent[2].view_token, "15");
+    await show({...incoming, revision: 16, view_token:"16", lines:lines("Nby>201","#In B:Sp")});
+    await press();
+    assert.equal(sent.length, 3, "Ett nytt tåg ska alltid ha spärr");
+    await page.waitForTimeout(520);
+    await press();
+    assert.equal(sent.length, 4);
+    assert.equal(sent[3].view_token, "16");
+    console.log(width, "Oförändrad bild, nytt tåg och ny stämpel OK");
     await page.close();
   }
 } finally {
