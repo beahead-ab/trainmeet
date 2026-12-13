@@ -1327,3 +1327,131 @@ main.klientsida {
   #clients .klientrad td:nth-child(6) { grid-row: auto; grid-column: 1; }
   #clients .klientrad button { min-height: 44px; }
 }
+
+/* Nu, TRAFIK-01. The strip shows the plan. Only today's thumb is a control. */
+main:has(> #meet) { max-width: 1920px; padding-inline: clamp(12px, 1.65vw, 32px); }
+#meet .sidrubrik { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+#meet .sidrubrik p { position: absolute; clip-path: inset(50%); width:1px; height:1px; overflow:hidden; }
+.kort.klockkort { padding: 0; margin-bottom: 20px; border-radius: 16px; font-variant-numeric: tabular-nums; }
+.klockhuvud { display: flex; align-items: center; flex-wrap: wrap; gap: 12px clamp(14px,1.4vw,27px); padding: 18px 26px 8px; }
+.nutid-stor { font-size: clamp(42px,4vw,68px); font-weight: 720; line-height: 1.1; letter-spacing: -.025em; }
+.klockhuvud .liten { display: block; margin-top: 6px; }
+.klockhuvud :is(.gar,.stoppad,.kors,.nyversion) {
+  display: inline-flex; gap: 7px; align-items: center; padding: 6px 12px;
+  border-radius: 22px; background: color-mix(in srgb,var(--gron) 10%,var(--tm-bg)); color: var(--gron); font-weight: 600;
+}
+.klockhuvud :is(.gar,.stoppad,.kors,.nyversion)::before { content:""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.klockhuvud .stoppad { background: color-mix(in srgb,var(--gul) 10%,var(--tm-bg)); color: var(--gul-text); }
+.klockhuvud .nyversion { background: var(--tm-blue-soft); color: var(--tm-blue-text); margin-left: 6px; }
+.klockrubrik { display:block; font-size:13px; font-weight:650; color:var(--tm-mute); text-transform:uppercase; letter-spacing:.045em; margin-bottom:6px; }
+.klockdag { border-left: 1px solid var(--tm-line); padding-left: 26px; }
+.klockdag strong { display: inline-block; padding-block: 6px; font-weight: 550; font-size: 17px; }
+.klockhuvud .rad { margin: 0 0 0 auto; align-items: flex-start; }
+.klockhuvud summary, #clock-controls button { min-height:44px; }
+.klockhuvud summary { background:var(--tm-panel-2); border:1px solid var(--tm-line); border-radius:9px; padding:10px 14px; cursor:pointer; font-weight:600; }
+.klockfart .chips { max-width:320px; margin:10px 0; flex-wrap:wrap; }
+.klockbyte[open] { flex: 1 1 100%; }
+.klockbyte[open] summary { width:fit-content; color:var(--tm-blue-text); }
+#day-change h2 { margin:12px 0 6px; }
+#day-change .rad { justify-content:flex-start; margin-top:10px; }
+.dygnsrad { position:relative; display:flex; margin: 4px 26px 10px; overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--tm-mute) transparent; }
+.trafikdygn { position:relative; min-width:min(100%, 216px); flex: 1 0 0; padding: 2px 0 8px; }
+.trafikdygn + .trafikdygn { border-left:1px dashed var(--tm-line); }
+.dygnsnamn { font-weight:550; color:var(--tm-mute); padding-left:8px; margin-bottom:32px; }
+.trafikdygn[aria-current] .dygnsnamn { color:var(--tm-text); }
+.tidsstaplar { display:flex; height:50px; gap: 2px; padding:0 2px; align-items:flex-end; }
+.tidsstaplar i { flex:1; min-height:2px; background: color-mix(in srgb,var(--tm-mute) 67%,var(--tm-bg)); }
+.tidsstaplar i.passerad { background:var(--tm-mute); }
+.tidsstaplar i[data-antal="0"] { opacity:.4; }
+.valjdygn { display:none; margin:0 16px 10px; }
+.valjdygn.manga { display:block; }
+.valjdygn select { min-height:44px; }
+@media (max-width:760px) { .valjdygn { display:block; } }
+.dygnstimmar { display:grid; grid-template-columns:repeat(4,1fr); font-size:13px; color:var(--tm-mute); padding-top:5px; }
+.dygnstimmar span { padding-left:4px; }
+.nutid { position:absolute; width:2px; top:47px; height:60px; background:var(--gul); transform:translateX(-1px); }
+.nuetikett { position:absolute; top:26px; transform:translateX(-50%); background:var(--gul); color:var(--tm-bg); padding:1px 9px; line-height:22px; border-radius:5px; font-weight:750; white-space:nowrap; }
+#jump-slider { width:100%; position:absolute; top:80px; left:0; height:44px; margin:0; cursor:ew-resize; appearance:none; border-radius:4px; }
+#jump-slider:focus-visible { outline:2px solid var(--tm-focus); outline-offset:-2px; }
+#jump-slider::-webkit-slider-thumb { appearance:none; width:20px; height:32px; border:3px solid var(--gul); border-radius:7px; background:var(--tm-panel); }
+#jump-slider::-moz-range-thumb { width:14px; height:26px; border:3px solid var(--gul); border-radius:7px; background:var(--tm-panel); }
+.tidsval { border-top: 1px solid var(--tm-line); padding:12px 22px; }
+.tidsval .rad { margin:0; }
+.tidsval .liten { flex:1 1 320px; }
+.tidsval input, .tidsval button { min-height:44px; }
+.tidsval .klockprov, .tidsval #jump-undo { margin:10px 0 0; color:var(--tm-blue-text); }
+@media (max-width:1070px) {
+  .klockhuvud { padding:14px 16px 8px; }
+  .klockhuvud .rad { margin-left:0; }
+  .klockdag { border:0; padding:0; }
+  .dygnsrad { margin-inline:16px; }
+  .tidsval { padding:12px 16px; }
+}
+@media (max-width:600px) {
+  .klockhuvud { gap:10px 12px; }
+  .trafikdygn { min-width:100%; scroll-snap-align:center; }
+  .dygnsrad { scroll-snap-type:x proximity; }
+  .klockhuvud .liten { margin-top:4px; font-size:12px; }
+  .klockrubrik { font-size:11px; margin-bottom:2px; }
+  .klockdag strong { font-size:15px; }
+  .klockhuvud :is(.gar,.stoppad,.kors,.nyversion) { font-size:13px; padding:5px 8px; }
+  .klockhuvud .rad, .tidsval .rad { gap:8px; }
+  .klockhuvud summary, #clock-controls button { font-size:14px; padding:10px; }
+  .klockbyte, .klockfart[open] { flex:1 1 100%; }
+  .klockfart { min-width:0; }
+  .tidsval button { flex:auto; }
+  .tidsval input { flex:1 1 100px; min-width:0; }
+  .tidsval .rad > .liten { flex-basis:100%; }
+}
+
+/* Nu: trafiken först, med versionsbeslut och driftinställningar intill. */
+.nu-spalter {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+  gap: clamp(16px, 1.65vw, 32px);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.nu-spalter > * { min-width: 0; }
+.nu-spalter .chips { gap: 8px; }
+.nu-spalter .chip { font-size: 15px; min-height: 40px; border-radius: 22px; }
+.nu-spalter .chip[aria-pressed=true] { background: var(--tm-blue-soft); color: var(--tm-blue-text); }
+.nu-spalter .rad.mellan, #nu-sida h2 { margin-top: 0; }
+#nu-sida h2, #nu-sida summary { font-size: 18px; }
+#nu-sida .kort { padding: clamp(14px, 1.3vw, 24px); }
+#nu-sida .liten { font-size: 14px; }
+#nu-sida dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; }
+#nu-sida dt { color: var(--tm-mute); }
+#nu-sida dd { margin: 0; font-weight: 600; text-align: right; }
+#nu-sida .rad, #nu-sida button, .nu-spalter :is(label, select, input) { min-width: 0; max-width: 100%; }
+#nu-strackor { background: var(--tm-panel); border-radius: 12px; }
+#nu-strackor :is(td,th) { padding: 14px; vertical-align: middle; }
+#nu-strackor td { font-size: clamp(14px, 1vw, 17px); }
+#nu-strackor .pill { font-size: 14px; padding: 4px 10px; white-space: normal; }
+#nu-strackor .pill::before { flex-shrink: 0; }
+#nu-strackor .pill.requested { color: var(--gul-text); }
+#nu-strackor .pill.on_the_way { color: var(--rod); }
+#nu-strackor .pill.cleared { color: var(--gron); }
+#nu-strackor .pill:is(.cleared, .on_the_way)::before { background: currentColor; }
+#nu-strackor .strackkod {
+  display: inline-block; font-weight: 650; color: var(--tm-blue-text);
+  background: var(--tm-blue-soft); padding: 1px 7px; border-radius: 6px; margin-right: 8px;
+}
+.nu-genvagar { display: none; }
+.nu-spalter > * { scroll-margin-block-start: 100px; }
+.nu-spalter > *:focus { outline: 2px solid var(--tm-focus); outline-offset: 4px; }
+@media (max-width: 1120px) {
+  .nu-spalter { grid-template-columns: minmax(0,1fr); }
+  .nu-genvagar { display: flex; gap: 8px; margin-bottom: 16px; }
+  .nu-genvagar button { flex: 1 1 auto; font-size: 14px; padding: 6px; min-height: 44px; }
+}
+@media (max-width: 740px) {
+  #nu-strackor, #nu-strackor tbody { display: block; }
+  #nu-strackor thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  #nu-strackor tr { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 14px; border-bottom: 1px solid var(--tm-line); }
+  #nu-strackor td { padding: 0; border: 0; }
+  #nu-strackor td:nth-child(2) { color: var(--tm-mute); }
+  #nu-strackor td:nth-child(n+3) { grid-column: 1/-1; }
+  .nu-spalter .chip { min-height: 44px; font-size: 14px; padding-inline: 10px; }
+  #nu-sida dd { max-width: 8em; }
+}
