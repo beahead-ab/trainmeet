@@ -7,6 +7,7 @@ import "@trainmeet/hubben/hubben.css";
 import "@trainmeet/hubben/bana.css";
 import "../src/trafikledning.css";
 import { DeltagarePage } from "../src/Deltagare";
+import { grimslov } from "../../skarmar/e2e/grimslov";
 
 const root = createRoot(document.getElementById("root"));
 window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute) => {
@@ -26,6 +27,13 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
   root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
 };
 window.visa();
+
+// The same trains, time and input data as Översikt (images 11 and 12).
+window.bildprov = (participant) => {
+  const { now, pkg } = grimslov();
+  root.render(<DeltagarePage now={now} elapsedMs={0} message="" language="sv"
+    initial={{ participant, pkg }} onLogIn={() => {}} />);
+};
 
 window.events = (count, language) => {
   const now = {

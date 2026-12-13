@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lineStrip, type Package } from "@trainmeet/hubben";
+import { lineStrip } from "./Banoversikt";
+import type { Package } from "./andringar";
 import plan from "../../../contracts/examples/provbanan.meet.json";
 import { neighbours } from "./grannar";
 
