@@ -482,6 +482,20 @@ input.cell { width: 8em; }
 .bana-yta .vald > .liten { padding-top: 18px; }
 
 /* Graf: the train graph, the places fixed on the left and the day scrolling sideways. */
+main.planering:has(.graf-yta) { max-width: 1920px; }
+.graf-tid { font: 600 14px Inter, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.graf-rad .segment, .graf-rad .valj { max-width: 100%; }
+.graf-rad .segment { flex-wrap: wrap; }
+.graf-rad .valj select { min-width: 0; }
+.graf-rad .segment button:disabled { opacity: .45; }
+@media (max-width: 700px) {
+  .graf-rad .fyll { display: none; }
+  .graf-rad .valj { width: 100%; }
+  .graf-rad .graf-tid { margin-right: auto; }
+  .graf-vanster { width: 116px; overflow: hidden; }
+  .graf-vanster svg { margin-left: -52px; }
+  .graf-vanster text.plats { font-size: 12px; }
+}
 .segment { display: inline-flex; background: var(--tm-panel-2); border-radius: 10px; padding: 3px;
   gap: 2px; }
 main.planering .segment button { border: 0; background: none; padding: 6px 14px; border-radius: 8px;
@@ -537,6 +551,12 @@ text.plats.halt { font-weight: 400; fill: var(--tm-mute); }
 .fyndlager .band.observation { fill: rgb(161 98 7 / 7%); }
 .fyndlager .band.conflict { fill: rgb(180 35 24 / 8%); }
 .fyndlager .ring { fill: none; stroke-width: 2.4; }
+.fyndlager .intervall .ring { fill: var(--tm-panel); }
+.fyndlager .band { pointer-events: none; }
+.fyndlager .intervall .band { stroke-width: 1; }
+.fyndlager .intervall { print-color-adjust: exact; }
+.fyndlager .intervall .band.conflict { stroke: var(--rod); }
+.fyndlager .intervall .band.observation { stroke: var(--gul); stroke-dasharray: 4 2; }
 .fyndlager .ring.conflict { stroke: var(--rod); }
 .fyndlager .ring.observation { stroke: var(--gul); }
 .fyndlager .nummer { font: 700 12px Inter, sans-serif; text-anchor: middle; paint-order: stroke;

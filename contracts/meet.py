@@ -359,6 +359,20 @@ class About(Contract):
     program: str | None = Field(default=None, description="Träffens program, som fasta tider.")
 
 
+class LineInterval(Contract):
+    """Shared occupation of a section (PLAN-35 A/C), split at midnight, in minutes."""
+
+    day: Weekday
+    start: float = Field(ge=0, lt=1440)
+    end: float = Field(gt=0, le=1440)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> LineInterval:
+        if self.end <= self.start:
+            raise ValueError("Sträckans sluttid måste ligga efter starttiden.")
+        return self
+
+
 class Finding(Contract):
     """From the traffic check (Planering): shown, but does not stop publishing."""
 
@@ -367,6 +381,8 @@ class Finding(Contract):
     code: Text
     message: Text
     refs: list[Id] = Field(default_factory=list)
+    # Do not change the checksum when opening a previously published package.
+    line_intervals: list[LineInterval] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 # --- The package ---------------------------------------------------------------------------
