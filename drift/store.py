@@ -784,6 +784,12 @@ class PreviewStore:
         self.automatik(run_id).observe(client, place)
         drift.man(place, client, now)
 
+    def _heard_box(self, run_id: str, boxes: Boxes, box: Box) -> None:
+        if box.assigned:
+            self.automatik(run_id).observe_places(box.client_id, box.assigned)
+            for place in box.assigned:
+                boxes.drift.man(place, box.client_id, boxes.now)
+
     def _with_boxes(
         self,
         db: sqlite3.Connection,
@@ -800,7 +806,7 @@ class PreviewStore:
         )
         boxes.catch_up()
         if heard is not None and heard in boxes.boxes:
-            self._heard(run_id, drift, heard, boxes.boxes[heard].place, now)
+            self._heard_box(run_id, boxes, boxes.boxes[heard])
         result = operation(boxes)
         self._save(db, run_id, drift.history[size:])
         for client_id, place, key, message in boxes.refusals:
@@ -914,7 +920,7 @@ class PreviewStore:
             def frames(boxes: Boxes) -> dict[str, dict[str, Any]]:
                 for device in recent & known.keys():
                     box = boxes.boxes[known[device]]
-                    self._heard(run_id, boxes.drift, box.client_id, box.place, boxes.now)
+                    self._heard_box(run_id, boxes, box)
                 return {device: boxes.frame(boxes.boxes[cid]) for device, cid in known.items()}
 
             return self._with_boxes(db, run_id, frames) if known else {}
@@ -946,7 +952,7 @@ class PreviewStore:
                 "name": box.name,
                 "kind": box.kind,
                 "status": "approved" if box.place else "waiting",
-                "places": [box.place] if box.place else [],
+                "places": box.assigned,
                 "side": box.side,
                 "language": box.language,
                 "display": {"rows": box.rows, "cols": box.cols},
@@ -968,9 +974,10 @@ class PreviewStore:
                 box = boxes.boxes.get(assignment.client_id)
                 if box is None:
                     raise UnknownBox()
-                boxes.assign(box, assignment.places[0], assignment.side, assignment.language)
+                boxes.assign(box, assignment.places, assignment.side, assignment.language)
 
             self._with_boxes(db, run_id, give)
+            self.automatik(run_id).restrict(assignment.client_id, assignment.places)
         return self.clients(run_id)
 
     # --- The station protocol: TKL, the TMBox app and the dispatcher's views -------------
