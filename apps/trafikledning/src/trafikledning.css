@@ -756,6 +756,7 @@ dialog.blad header h2 {
 .steg li b,
 .steg li span {
   display: block;
+  overflow-wrap: anywhere;
 }
 ul.chips {
   list-style: none;
