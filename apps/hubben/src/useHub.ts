@@ -6,6 +6,7 @@ import { askedChoice, meetChoices, waitingCount, type MeetChoice } from "./traff
 // What the header needs, kept fresh the same way on every page: Den här hubben once and after
 // each login, Nu every other second, the clients every third (logged in), and the meets when
 // Byt träff opens. The clock runs on between the answers, redrawn every second.
+const SILENCE_MS = 8000; // four missed updates, also when a request never completes
 
 export type Hub = {
   info: HubInfo | null;
@@ -15,6 +16,7 @@ export type Hub = {
   owner: boolean;
   version: Version | null;
   now: Now | null;
+  nowStatus: "loading" | "ready" | "stale";
   /** Milliseconds since Nu came, for a clock that runs on between the answers. */
   elapsedMs: number;
   clients: Client[];
@@ -39,7 +41,7 @@ export function useHub(): Hub {
   const [info, setInfo] = useState<HubInfo | null>(null);
   const [version, setVersion] = useState<Version | null>(null);
   const [now, setNow] = useState<Now | null>(null);
-  const nowAt = useRef(0);
+  const [lastRead, setLastRead] = useState(() => ({ at: performance.now(), status: "loading" as Hub["nowStatus"] }));
   const infoRead = useRef(0);
   const nowRead = useRef(0);
   const nowApplied = useRef(0);
@@ -81,14 +83,20 @@ export function useHub(): Hub {
 
   const readNow = useCallback(async () => {
     const read = ++nowRead.current;
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => request.abort(), SILENCE_MS);
     try {
-      const next = await hub.now();
+      const next = await hub.now(request.signal);
       if (read < nowApplied.current) return;
       nowApplied.current = read;
-      nowAt.current = performance.now();
+      setLastRead({ at: performance.now(), status: "ready" });
       setNow(next);
     } catch {
-      // The next round tries again.
+      if (read < nowApplied.current) return;
+      nowApplied.current = read;
+      setLastRead({ at: performance.now(), status: "stale" });
+    } finally {
+      window.clearTimeout(timeout);
     }
   }, []);
 
@@ -203,13 +211,19 @@ export function useHub(): Hub {
     await readInfo();
   };
 
+  // A stopped clock is a valid response. A lost connection is not a stop:
+  // display the last confirmed time, never an extrapolated live time.
+  const age = performance.now() - lastRead.at;
+  const nowStatus = age >= SILENCE_MS ? "stale" : lastRead.status;
+  const elapsedMs = now && nowStatus === "ready" ? age : 0;
   return {
     info,
     admin,
     owner,
     version,
     now,
-    elapsedMs: now ? performance.now() - nowAt.current : 0,
+    elapsedMs,
+    nowStatus,
     clients,
     choices,
     asked,
@@ -234,7 +248,8 @@ export function useHub(): Hub {
       tokens: info?.tokens ?? null,
       tokensUrl: info?.tokens_url ?? null,
       now,
-      elapsedMs: now ? performance.now() - nowAt.current : 0,
+      elapsedMs,
+      nowStatus,
       waiting: waitingCount(clients),
       choices,
       asked,

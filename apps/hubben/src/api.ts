@@ -55,7 +55,7 @@ const detail = (answer: unknown, otherwise: string) => {
 };
 
 /** One call to the hub: GET without a body, POST with one; a no becomes a Problem. */
-export async function call<T>(path: string, body?: unknown, extra: Record<string, string> = {}, onHeaders?: (headers: Headers) => void): Promise<T> {
+export async function call<T>(path: string, body?: unknown, extra: Record<string, string> = {}, onHeaders?: (headers: Headers) => void, signal?: AbortSignal): Promise<T> {
   const sending = body !== undefined;
   const response = await fetch(path, {
     method: sending ? "POST" : "GET",
@@ -63,6 +63,7 @@ export async function call<T>(path: string, body?: unknown, extra: Record<string
     body: sending ? JSON.stringify(body) : undefined,
     credentials: "same-origin",
     cache: "no-store",
+    signal,
   }).catch(() => null);
   if (!response) throw new Problem("Kontakten med Hubben bröts. Försöker igen …", 0);
   const answer: unknown = await response.json().catch(() => ({}));
@@ -114,9 +115,15 @@ export const hub = {
   takeHome: (meet: string) => call<CloudLink[]>(`/api/hub/cloud/${encodeURIComponent(meet)}/take`, {}),
   handBack: (meet: string) => call<CloudLink[]>(`/api/hub/cloud/${encodeURIComponent(meet)}/back`, {}),
   /** Nu, open to everyone who looks; null when no meet is started. */
-  now: async (): Promise<Now | null> => {
+  now: async (signal?: AbortSignal): Promise<Now | null> => {
     try {
-      return await call<Now>(`${DRIFT}/now`);
+      const state = await call<Now>(`${DRIFT}/now`, undefined, {}, undefined, signal);
+      if (!state?.meet_id || !Number.isFinite(state.clock?.seconds) || !Number.isFinite(state.clock?.speed)
+        || typeof state.clock?.running !== "boolean" || !Array.isArray(state.legs)
+        || !Array.isArray(state.places) || !Array.isArray(state.clearances)) {
+        throw new Problem("Hubben skickade ett ofullständigt trafikläge.", 502);
+      }
+      return state;
     } catch (error) {
       if (error instanceof Problem && error.status === 404) return null;
       throw error;
