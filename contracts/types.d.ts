@@ -4688,7 +4688,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.station-1.command.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.station-1.command.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * RouteResponse
          * @description route.response: the station's interlocking has locked the route, or says no with a reason
@@ -5732,7 +5732,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.station-1.reply.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.station-1.reply.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
@@ -6822,7 +6822,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.station-1.snapshot.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.station-1.snapshot.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
@@ -7855,7 +7855,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.station-1.overview.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.station-1.overview.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
@@ -11431,7 +11431,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.drift-1.event.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.drift-1.event.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * RouteAnswered
          * @description The station's interlocking locked the route or said no. With no answer in ten seconds it
@@ -14598,7 +14598,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.drift-1.preview.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.drift-1.preview.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Weekday
          * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
@@ -17546,6 +17546,243 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PaperComparison
+         * @description LOK-19. Ett foto att jämföra med planen. Ingen tilldelning i Drift.
+         */
+        "trainmeet.driver-1.paper-comparison": {
+            /**
+             * Number
+             * @default null
+             */
+            number: string | null;
+            /**
+             * Train Number
+             * @default null
+             */
+            train_number: string | null;
+            /**
+             * Operator
+             * @default null
+             */
+            operator: string | null;
+            start: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperEnd"];
+            end: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperEnd"];
+            /** Matches */
+            matches: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperMatch"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverLevel
+         * @description Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).
+         * @enum {string}
+         */
+        "trainmeet.driver-1.paper-comparison.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * Handover
+         * @description Aktuell sträcka för nästa förare, utan uppgifter om den förra föraren.
+         */
+        "trainmeet.driver-1.paper-comparison.Handover": {
+            /** Train Number */
+            train_number: string;
+            /** From Name */
+            from_name: string;
+            /** To Name */
+            to_name: string;
+            /**
+             * Released At
+             * @default null
+             */
+            released_at: string | null;
+            /**
+             * Next Stops
+             * @description Nästa uppehåll enligt planen.
+             */
+            next_stops: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceEnd"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperEnd
+         * @description Där tjänsten startar eller slutar, som det står på papprets framsida.
+         */
+        "trainmeet.driver-1.paper-comparison.PaperEnd": {
+            /**
+             * Time
+             * @description Tom när den inte gick att läsa.
+             * @default null
+             */
+            time: string | null;
+            /**
+             * Place
+             * @description Driftplatsen i träffen; tom när namnet inte finns där.
+             * @default null
+             */
+            place: string | null;
+            /**
+             * Place Name
+             * @description Platsen som den står på pappret.
+             * @default null
+             */
+            place_name: string | null;
+            /**
+             * Unreadable
+             * @description Något stod där men gick inte att läsa.
+             * @default false
+             */
+            unreadable: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperMatch
+         * @description Framsidan jämförd med en planerad tjänst. Oläsligt är inte en träff.
+         */
+        "trainmeet.driver-1.paper-comparison.PaperMatch": {
+            offer: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceOffer"];
+            /**
+             * Number
+             * @enum {string}
+             */
+            number: "same" | "different" | "unknown";
+            /**
+             * Start
+             * @enum {string}
+             */
+            start: "same" | "different" | "unknown";
+            /**
+             * End
+             * @enum {string}
+             */
+            end: "same" | "different" | "unknown";
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "same" | "different" | "unknown";
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperStatus
+         * @description Var en tjänst efter pappret står.
+         * @enum {string}
+         */
+        "trainmeet.driver-1.paper-comparison.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
+        /**
+         * ServiceEnd
+         * @description Där tjänsten startar eller slutar, som på framsidan: tid och driftplats.
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceEnd": {
+            /**
+             * Time
+             * @default null
+             */
+            time: string | null;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ServiceKind
+         * @enum {string}
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceKind": "duty" | "train" | "paper";
+        /**
+         * ServiceOffer
+         * @description En tjänst som listan visar den, med samma uppgifter som papprets framsida: nummer, start,
+         *     slut, bolag och svårighet (LOK-19). Tagen visar att någon kör den.
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceOffer": {
+            service: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceRef"];
+            /**
+             * Number
+             * @description Papprets nummer, eller tågets nummer.
+             */
+            number: string;
+            start: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceEnd"];
+            end: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceEnd"];
+            /**
+             * Operator
+             * @default null
+             */
+            operator: string | null;
+            /** @default null */
+            level: components["schemas"]["trainmeet.driver-1.paper-comparison.DriverLevel"] | null;
+            /**
+             * Trains
+             * @description Tågnumren, i ordning.
+             */
+            trains?: string[];
+            /**
+             * Taken
+             * @default false
+             */
+            taken: boolean;
+            /**
+             * Driver
+             * @description Föraren som har tjänsten.
+             * @default null
+             */
+            driver: string | null;
+            /**
+             * Driver Name
+             * @description Bara där namn får visas.
+             * @default null
+             */
+            driver_name: string | null;
+            /**
+             * Released On Line
+             * @description Släppt på linjen: står först i listan (LOK-40).
+             * @default false
+             */
+            released_on_line: boolean;
+            /**
+             * @description Bara när träffen visar tågens verkliga läge (LOK-20, LOK-25).
+             * @default null
+             */
+            handover: components["schemas"]["trainmeet.driver-1.paper-comparison.Handover"] | null;
+            /**
+             * Matches Level
+             * @description Passar förarens nivå (LOK-32).
+             * @default false
+             */
+            matches_level: boolean;
+            /**
+             * Exact
+             * @description Numret är exakt det som söktes.
+             * @default false
+             */
+            exact: boolean;
+            /**
+             * Done
+             * @description Klar: Framme vid sista tågbesöket.
+             * @default false
+             */
+            done: boolean;
+            /**
+             * @description Efter pappret: tjänsten finns inte i planen (LOK-13).
+             * @default null
+             */
+            paper: components["schemas"]["trainmeet.driver-1.paper-comparison.PaperStatus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ServiceRef
+         * @description En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.
+         */
+        "trainmeet.driver-1.paper-comparison.ServiceRef": {
+            kind: components["schemas"]["trainmeet.driver-1.paper-comparison.ServiceKind"];
+            /** Id */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PaperPrice
          * @description Priset innan något läses (TOKEN-14): 12 tokens per sida, ur träffens saldo eller förarens
          *     eget som träffen valt (LOK-33), eller inget med hubbens egen AI. ready säger om det går.
@@ -17558,6 +17795,12 @@ export interface components {
              * @description Tokens för sidorna.
              */
             price: number;
+            /**
+             * Terms
+             * @description Skicka tillbaka som X-TrainMeet-Paper-Terms vid läsning av de här sidorna.
+             * @default null
+             */
+            terms: string | null;
             /** Per Page */
             per_page: number;
             /** @default null */
@@ -30318,7 +30561,7 @@ export interface components {
          * Reason
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-answer.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        "trainmeet.sync-1.relay-answer.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
         /**
          * Receiver
          * @description Someone a station can be handed to, or who controls it (FR3, TKL47).
