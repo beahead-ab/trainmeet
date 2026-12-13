@@ -566,9 +566,12 @@ button:disabled {
 .oversikt-vy {
   height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 1.6vh;
-  padding: 2vh 1.3vw;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(300px, 1fr) auto;
+  gap: 1.4vh;
+  padding: 1.8vh 1.4vw;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 .kort {
   background: var(--panel);
@@ -577,14 +580,14 @@ button:disabled {
 }
 .oversikt-topp {
   display: grid;
-  grid-template-columns: 2.6fr repeat(4, 1fr);
+  grid-template-columns: minmax(0, 2.8fr) repeat(4, minmax(0, 1fr));
   gap: 1vw;
 }
 .klock-kort {
   display: flex;
   align-items: center;
   gap: 1.5vw;
-  padding: 1.6vh 1.4vw;
+  padding: 1.2vh 1.4vw;
 }
 .klock-kort .tid-stor {
   margin: 0;
@@ -596,7 +599,7 @@ button:disabled {
 }
 .klock-kort h1 {
   margin: 0;
-  font-size: 3vh;
+  font-size: min(2.8vh, 1.55vw);
 }
 .klock-kort p {
   margin: 0.3vh 0 0;
@@ -614,11 +617,13 @@ button:disabled {
 }
 .tal-kort .tal {
   margin: 0;
-  font-size: 7vh;
+  font-size: 6vh;
+  color: var(--text);
   font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
+.vantar-svar .tal { color: var(--yellow); }
 .tal-kort p {
   margin: 0.4vh 0 0;
   color: var(--mute);
@@ -646,7 +651,7 @@ button:disabled {
 }
 .oversikt-botten {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: 1.25fr 1fr;
   gap: 1vw;
 }
 .lista-kort {
@@ -674,10 +679,13 @@ button:disabled {
   min-width: 5vw;
 }
 .lista-kort .vad {
+  min-width: 0;
   flex: 1;
 }
 .lista-kort .not {
   color: var(--mute);
+  max-width: 35%;
+  text-align: right;
 }
 .lista-kort .not.gul {
   color: var(--yellow);
@@ -685,6 +693,60 @@ button:disabled {
 .lista-kort .tom {
   color: var(--mute);
   font-size: 1.9vh;
+}
+
+.oversikt-ritning .banoversikt { display: block; }
+/* SKARM-22: the line is at its natural scale on narrow screens. */
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  .oversikt-vy {
+    grid-template-rows: auto auto auto;
+    align-content: start;
+    gap: 12px;
+    padding: 12px;
+  }
+  .oversikt-topp { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .oversikt-vy .klock-kort { grid-column: 1 / -1; padding: 12px; gap: 16px; }
+  .klock-kort .tid-stor { font-size: clamp(32px, 10vw, 72px); }
+  .klock-kort h1 { font-size: clamp(18px, 3vw, 26px); }
+  .klock-kort p, .tal-kort p, .oversikt-bana .liten, .lista-kort .liten { font-size: 14px; }
+  .tal-kort { padding: 8px 12px; }
+  .tal-kort .tal { font-size: 28px; }
+  .oversikt-bana, .lista-kort { min-width: 0; padding: 10px; }
+  .oversikt-bana { display: block; min-height: auto; }
+  .oversikt-bana h2, .lista-kort h2 { font-size: 18px; }
+  .oversikt-bana .liten, .lista-kort .liten { display: block; }
+  .oversikt-ritning { min-width: 0; }
+  .oversikt-ritning .bana-svep { overflow-x: auto; }
+  .oversikt-ritning .banoversikt { height: auto; }
+  .oversikt-ritning .bana-grannar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .oversikt-ritning .bana-grannar button {
+    display: block;
+    margin-top: 4px;
+    width: 100%;
+    min-height: 48px;
+    text-align: left;
+    background: var(--bg);
+    color: var(--blue);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: 600 15px/1.3 Inter, sans-serif;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .oversikt-ritning .bana-hoger button { text-align: right; }
+  .oversikt-ritning button span { display: block; color: var(--mute); font-size: 13px; }
+  .oversikt-botten { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .lista-kort li { font-size: 16px; padding-block: 8px; gap: 10px; }
+  .lista-kort li.tom { font-size: 15px; }
+  .lista-kort .tid-kol { min-width: 46px; }
+  .lista-kort b { min-width: 44px; }
+  .lista-kort .not { font-size: 14px; }
+}
+@media (max-width: 540px) {
+  .oversikt-topp { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lista-kort li:not(.tom) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; }
+  .lista-kort .vad { grid-row: 2; grid-column: 1 / -1; }
+  .lista-kort .not { grid-column: 3; grid-row: 1; max-width: 40vw; }
 }
 
 /* QR-koderna i klockans hörn (SKARM-18). */

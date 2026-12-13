@@ -100,6 +100,55 @@ try {
     console.log(width, "Oförändrad bild, nytt tåg och ny stämpel OK");
     await page.close();
   }
+  // Bild 10. Simulated web session, including the terminal's own button assignments.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: "dark", locale: "sv-SE" });
+  await page.addInitScript(() => sessionStorage.setItem("trainmeet-tmbox", JSON.stringify({
+    client_id: "box1", session_key: "test", name: "TMBOX-W4P9",
+  })));
+  const waiting = {
+    device_id: "box1", station: "Charlottendal", station_code: "Cda", revision: 3, view_revision: 3, view_token: "v3",
+    lines: ["Klarering väntar", "#Ja B:Nej  05:33"], status: "Gårdsjö begär för 2238",
+    attention: { epoch: "e", seq: 1, kind: null }, entry: { context: "e:box1:cda", lines: [], labels: {} },
+    requests: { count: 1, label: "A · Förfrågningskö (1 väntar)" },
+    keys: { "#": { label: "Ge klart", acts: true }, B: { label: "Neka", acts: true }, "*": { label: "Tillbaka", acts: false } },
+    web_time: "05:33:20", web: { side: "both", running: true, speed: 4, upcoming: [
+      { kind: "departure", time: "05:34", number: "2231", other: "Träkvista", track: "3" },
+      { kind: "departure", time: "05:43", number: "4451", other: "Träkvista", track: "52" },
+    ] },
+  };
+  await page.route("**/api/**", route => {
+    if (route.request().url().endsWith("/frame")) return route.fulfill({ json: waiting });
+    if (route.request().url().endsWith("/events")) return route.fulfill({
+      contentType: "text/event-stream", body: "event: frame\ndata: " + JSON.stringify(waiting) + "\n\n",
+    });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.locator("#queue").filter({ hasText: /1 väntar/ }).waitFor();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const layout = await page.evaluate(() => {
+      const area = selector => document.querySelector(selector).getBoundingClientRect();
+      return {
+        fits: document.documentElement.scrollWidth <= innerWidth,
+        ordered: area("#queue").bottom <= area("#lcd").top && area("#lcd").bottom <= area("#keypad").top &&
+          area("#keypad").bottom <= area("#hints").top && area("#hints").bottom <= area(".boxtabell").top,
+        timetableBottom: area(".boxtabell").bottom,
+      };
+    });
+    console.log(width, layout);
+    assert.ok(layout.fits && layout.ordered && layout.timetableBottom <= 844);
+    assert.equal(await page.locator(".boxtid").innerText(), "05:33:20");
+    assert.equal(await page.locator(".key").count(), 16);
+    assert.deepEqual(await page.locator(".boxtabell b").allTextContents(), ["2231", "4451"]);
+    assert.equal(await page.locator('button[data-key="#"]').getAttribute("aria-label"), "# · Ge klart");
+    if (process.env.PROV_BILDER) await page.screenshot({path: process.env.PROV_BILDER + "/box-" + width + ".png", fullPage: true});
+  }
+  await page.locator("#logout").press("Enter");
+  await page.locator("#login").waitFor();
+  assert.equal(await page.locator(".boxtabell").count(), 0);
+  await page.close();
 } finally {
   await browser?.close();
   await server.close();

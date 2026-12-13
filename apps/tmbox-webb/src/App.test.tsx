@@ -82,6 +82,21 @@ describe("TMBox web (BOXWEB-01, BOXWEB-10)", () => {
     expect(visit.accept(place("asn", 0, 0, "b"))).toBe(true);
   });
 
+  it("never carries timetable data into a waiting tab or infers missing data on older hubs", () => {
+    const web = { side: "right", running: false, speed: 4, upcoming: [
+      { kind: "arrival", time: "07:45", number: "4525", other: "Väster", track: null },
+    ] };
+    const assigned = { ...frame, web_time: "07:44:00", web };
+    const html = render({ session, frame: assigned });
+    expect(html).toContain("höger sida");
+    expect(html).toContain("från Väster");
+    expect(html).toContain("Paus");
+    expect(html).not.toContain("spår null");
+    for (const hidden of [frame, { ...assigned, waiting: true }, { ...assigned, web: { ...web, upcoming: [null] } }]) {
+      expect(render({ session, frame: hidden })).not.toMatch(/4525|07:44:00|boxtabell/);
+    }
+  });
+
   it("is built as the old web box: tmbox-case > lcd-frame > lcd, and 16 keys with A–D as function keys", () => {
     const html = render({ session, frame });
     expect(html).toContain('<div class="tmbox-case"><div class="lcd-frame"><div id="lcd" class="lcd" role="img"');

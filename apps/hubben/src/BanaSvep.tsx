@@ -1,9 +1,9 @@
-import { Banoversikt, lineStrip, type BanoversiktProps } from "@trainmeet/hubben";
+import { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { neighbours, type Neighbour } from "./grannar";
 
 // H49. The line scrolls at its natural size. The buttons use the same coordinates
-// as the track fields, whether viewed in Nu or on the participant page.
+// as the track fields, in Nu, Deltagarna and the narrow overview.
 export function BanaSvep(props: Omit<BanoversiktProps, "strip" | "aspect">) {
   const { pkg, language, label } = props;
   const strip = useMemo(() => lineStrip(pkg), [pkg]);
