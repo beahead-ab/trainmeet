@@ -89,15 +89,81 @@ async function drawTrack(page, from, to) {
 async function signal(page, column, row, facing, name) {
   await tool(page, "Signal");
   await page.getByRole("button", { name: facing === "east" ? "→ österut" : "← västerut" }).click();
+  const signals = grid(page).locator("g[data-signal]");
+  const count = await signals.count();
   await click(page, column, row);
-  const field = page.getByLabel("Namn", { exact: true });
-  await field.waitFor();
-  await field.fill(name);
-  await field.press("Enter");
-  await page.locator(`g[data-signal="${name}"]`).waitFor();
+  try {
+    // The inspector of the preceding signal also has a visible Namn field.
+    const placed = signals.nth(count);
+    await placed.waitFor();
+    const field = page.getByLabel("Namn", { exact: true });
+    await page.waitForFunction((initial) => document.querySelector('.rita-inspektor input[aria-label="Namn"]')?.value === initial, await placed.getAttribute("data-signal"));
+    await field.fill(name);
+    await field.press("Enter");
+    await grid(page).locator(`g[data-signal="${name}"]`).waitFor();
+  } catch (error) {
+    console.error(`Signal ${name} i ruta ${column},${row}. Antal före ${count}, efter ${await signals.count()}.`);
+    await screenshot(page, "signal-fel");
+    throw error;
+  }
 }
 
 const loose = (page) => grid(page).locator('circle[data-loose="ja"]').count();
+
+/** Hold the first PUT before the server. An old drawing must never overwrite
+ * the two exits, even when the next debounce interval has passed (#543). */
+async function delayedSave(page) {
+  const url = TKL + "/api/tkl/1/studio/rita";
+  const discard = page.getByRole("button", { name: "Släng utkastet" });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let writes = 0;
+  await page.route(url, async (route) => {
+    if (route.request().method() === "PUT" && ++writes === 1) await gate;
+    await route.continue();
+  });
+  try {
+    const sent = page.waitForRequest((req) => req.url() === url && req.method() === "PUT");
+    await drawTrack(page, [2, 4], [30, 4]);
+    await sent;
+    await tool(page, "Linjeutfart");
+    await click(page, 2, 4);
+    await click(page, 30, 4);
+    await page.clock.fastForward(1000);
+    check((await loose(page)) === 0, "De nya utfarterna saknas före sparningen.");
+    check(writes === 1 && await discard.isDisabled(), "En andra skrivning eller Släng passerade den första sparningen.");
+  } finally {
+    release();
+  }
+  await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+  check(writes === 2, "Den senaste ritningen sparades inte efter den första.");
+  await page.unroute(url);
+  await page.reload();
+  await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+  check((await loose(page)) === 0 && (await grid(page).locator("g.utfart").count()) === 2, "Utfarterna tappades vid omladdning.");
+  await discard.click();
+  await page.getByText("Ny ritning", { exact: true }).waitFor();
+}
+
+/** A valid draft is already on the station. A failed edit must not use that older draft. */
+async function failedSave(page) {
+  const url = TKL + "/api/tkl/1/studio/rita";
+  const use = page.getByRole("button", { name: "Använd ritningen" });
+  check(await use.isEnabled(), "Den färdiga ritningen kan inte användas.");
+  await page.route(url, (route) => route.fulfill({ status: 503, json: { detail: "Tillfälligt avbrott" } }), { times: 1 });
+  await page.getByRole("button", { name: "Ångra", exact: true }).click();
+  await page.getByText("Ej sparat", { exact: true }).waitFor();
+  check(await use.isDisabled(), "Använd tillät en äldre bild efter sparfel.");
+  check(await page.getByRole("alert").filter({ hasText: "Ritningen sparades inte" }).isVisible(), "Sparfelet visades inte.");
+  await page.getByRole("button", { name: "Spara igen" }).click();
+  await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+  const saved = await (await page.request.get(url)).json();
+  check(saved.drawing.model.station_tracks.length === 1, "Nytt försök tappade ångringen på stationen.");
+  await page.getByRole("button", { name: "Gör om", exact: true }).click();
+  await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+  check(await use.isEnabled(), "Använd är fortfarande låst efter nytt försök.");
+  console.log("Båda utfarterna finns kvar efter långsam sparning och omladdning. Använd väntade vid 503 och Spara igen sparade den senaste ritningen.");
+}
 
 /** Studio › Dela stationen: a part on track 2, its border switch, a street, the checks and
  * Använd, which waits while the train route is set; then the part's own screen lays the street. */
@@ -162,6 +228,7 @@ try {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const context = await browser.newContext({ locale: "sv-SE", viewport: { width: 1600, height: 1100 } });
   const page = await context.newPage();
+  await page.clock.install();
   page.on("pageerror", (error) => errors.push(String(error)));
 
   // 1. Första start, och Studio › Rita med de fyra vägarna in (STUDIO-01). Utan TrainMeet CAD är
@@ -172,6 +239,8 @@ try {
   check(await page.getByRole("button", { name: "Ladda upp ritning", exact: true }).isDisabled(), "Ladda upp ritning går att välja utan CAD.");
   await page.locator("p.ladda-gra").waitFor();
   await page.getByText("Ny ritning", { exact: true }).waitFor();
+
+  await delayedSave(page);
 
   // 2. Linjen från A till B: två röda punkter, en i var ände, tills utfarterna sätts (RS7).
   await drawTrack(page, [2, 4], [30, 4]);
@@ -226,6 +295,7 @@ try {
   await page.getByText("Inga problem: ritningen kan användas.").waitFor();
   await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
   await screenshot(page, "ritad-station");
+  await failedSave(page);
 
   // 4. Använd ritningen: den blir stationens modell, och Ställverket kör den.
   await page.getByRole("button", { name: "Använd ritningen" }).click();
