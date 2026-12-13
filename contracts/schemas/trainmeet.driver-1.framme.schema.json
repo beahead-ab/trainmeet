@@ -3,12 +3,27 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.framme.schema.json",
   "title": "trainmeet.driver-1.framme",
   "additionalProperties": true,
-  "description": "Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten\nklar. Det räknas som ankomst bara när trafikspelet valt det och platsen är obemannad.",
+  "description": "Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten\nklar. Beskedet kan räknas som ankomst enligt LOK-39 och FR52.",
   "properties": {
     "call": {
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
       "title": "Call",
       "type": "string"
+    },
+    "context": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Från körplanens arrivals. Äldre telefoner skickar enbart tågbesöket.",
+      "title": "Context"
     }
   },
   "required": [

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
 import { clockText, timeSeconds } from "./clock";
-import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, wholeMinutes, type Moment, type NextStop } from "./korplan";
+import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
@@ -174,6 +174,7 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
 
 function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay, checkedHere, text }: { lok: Lok; state: LokState; korplan: Korplan; moment: Moment; firstOfRow: boolean; passed: boolean; now: number; delay: number; checkedHere: boolean; text: Text }) {
   const row = moment.row;
+  const arrived = moment.kind === "arrival" && reported(korplan, state.framme, row.call);
   const real = row.real;
   const changed = lok.marks.shows(row, now);
   const planned = moment.unknown ? null : moment.kind === "arrival" ? row.arrival ?? row.departure : row.departure ?? row.arrival;
@@ -219,7 +220,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
           <span className="lok-plats">
             <b>{row.place_name}</b>
             {row.place === UNKNOWN_PLACE && <span className="lok-bricka">{text.notInMeet}</span>}
-            {korplan.settings.arrival && row.unmanned && moment.kind === "arrival" && <span className="lok-bricka">{text.unmanned}</span>}
+            {korplan.settings.arrival && row.unmanned && moment.kind === "arrival" && !arrived && <span className="lok-bricka">{text.unmanned}</span>}
             {checkin && <span className="lok-du">{text.you(checkin.model_time)}</span>}
           </span>
         )}
@@ -237,7 +238,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
             </span>
           ))}
         {moment.kind === "arrival" && row.last && <span className="lok-anmarkning">{text.serviceEnds}</span>}
-        {state.framme.includes(row.call) && moment.kind === "arrival" && <span className="lok-du">{text.framme(row.place_name)}</span>}
+        {arrived && <span className="lok-du">{text.framme(row.place_name)}</span>}
       </span>
     </li>
   );
@@ -291,7 +292,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
   const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
   const delay = next && position?.train === next.moment.row.train ? (position.delay ?? 0) : 0;
   const framme = frammeRow(moments, now, position);
-  const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !state.framme.includes(framme.call);
+  const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !reported(korplan, state.framme, framme.call);
   const lastRow = rowsOf(korplan)[rowsOf(korplan).length - 1];
   const inProgress = position?.state === "on_the_way" || position?.state === "at";
   const finishing = !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);

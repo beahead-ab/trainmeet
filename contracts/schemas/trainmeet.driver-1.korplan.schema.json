@@ -3,6 +3,30 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.korplan.schema.json",
   "title": "trainmeet.driver-1.korplan",
   "$defs": {
+    "ArrivalReports": {
+      "additionalProperties": true,
+      "description": "Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades.",
+      "properties": {
+        "context": {
+          "title": "Context",
+          "type": "string"
+        },
+        "counted": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Counted",
+          "type": "array"
+        }
+      },
+      "required": [
+        "context",
+        "counted"
+      ],
+      "title": "ArrivalReports",
+      "type": "object"
+    },
     "CheckedIn": {
       "additionalProperties": true,
       "description": "Förarens senaste incheckning, så länge den syns: 10 spelminuter och sedan 5 till medan\nden tonar ut (A8).",
@@ -664,6 +688,17 @@
       },
       "title": "Rows",
       "type": "array"
+    },
+    "arrivals": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArrivalReports"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "clock": {
       "$ref": "#/$defs/Clock"
