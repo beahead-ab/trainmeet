@@ -200,7 +200,9 @@ main.planering button:disabled {
   }
   .biblioteket .hubbhuvud .tm-hoger { min-width: 0; flex-wrap: wrap; flex-shrink: 1; }
 }
+html { scroll-padding-top: var(--planering-header, 0px); }
 @media (max-height: 520px) {
+  html { scroll-padding-top: 0; }
   .biblioteket .hubbhuvud { position: relative; }
 }
 
