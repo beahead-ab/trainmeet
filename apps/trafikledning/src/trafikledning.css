@@ -1274,6 +1274,19 @@ main.klientsida {
 #clients .smal { display: none; }
 #clients .klientval td { background: var(--tm-panel-2); }
 #clients .klientval .kontroller { justify-content: flex-start; }
+.klientsida .boxplatser { min-width: 0; max-width: 100%; }
+.klientsida .boxplatser summary {
+  color: var(--tm-blue-text);
+  cursor: pointer;
+  min-height: 44px;
+  padding: 11px 8px;
+  font-weight: 600;
+}
+.klientsida .boxplatser[open] { flex-basis: 100%; }
+.boxplatser [role="group"] { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.boxplatser p { flex-basis: 100%; margin: 0; }
+.boxplatser label { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; }
+.boxplatser input[type="checkbox"] { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--tm-blue); }
 .klientstatus {
   display: inline-flex;
   align-items: center;
