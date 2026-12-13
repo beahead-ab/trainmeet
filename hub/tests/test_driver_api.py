@@ -266,6 +266,18 @@ def test_trafikledningen_sees_hands_out_and_chooses_what_the_drivers_see(
     assert (seen.may_hand_out, seen.may_set) == (True, True)
     anna_id, bo_id = (row.driver.id for row in seen.drivers)
     anna.post(API + "/claim", json=D1)
+    # The dispatcher last saw two free drivers and two free duties. The first
+    # driver's claim must survive clicks from that stale list in either direction.
+    d2 = {"kind": "duty", "id": "d2"}
+    for driver, target in ((bo_id, D1), (anna_id, d2)):
+        stale = {"driver": driver, "service": target, "expected_service": None}
+        assert admin.post(API + "/hand-out", json=stale).status_code == 409
+    recall = {"driver": anna_id, "expected_service": d2}
+    assert admin.post(API + "/take-back", json=recall).status_code == 409
+    assert anna.get(API + "/me").json()["service"]["service"] == D1
+    vacant = {"driver": bo_id, "service": d2, "expected_service": None}
+    assert admin.post(API + "/hand-out", json=vacant).status_code == 200
+    assert admin.post(API + "/take-back", json={**recall, "driver": bo_id}).status_code == 200
     handed = admin.post(API + "/hand-out", json={"driver": bo_id, "service": D1})
     assert handed.status_code == 200, handed.text
     rows = {r.driver.name: r for r in contract.DriverOverview.model_validate(handed.json()).drivers}

@@ -31603,6 +31603,29 @@
           },
           "service": {
             "$ref": "#/components/schemas/trainmeet.driver-1.hand-out.ServiceRef"
+          },
+          "expected_service": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.hand-out.ServiceRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Om angiven måste tjänsten vara ledig och förarens uppdrag oförändrat. Null betyder att föraren var ledig. Utelämna vid uttrycklig omfördelning."
+          },
+          "expected_paper_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.hand-out.PaperStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -31611,6 +31634,17 @@
         ],
         "title": "HandOut",
         "type": "object"
+      },
+      "trainmeet.driver-1.hand-out.PaperStatus": {
+        "description": "Var en tjänst efter pappret står.",
+        "enum": [
+          "waiting",
+          "approved",
+          "rejected",
+          "withdrawn"
+        ],
+        "title": "PaperStatus",
+        "type": "string"
       },
       "trainmeet.driver-1.hand-out.ServiceKind": {
         "enum": [
@@ -31649,12 +31683,74 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Driver",
             "type": "string"
+          },
+          "expected_service": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.take-back.ServiceRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "expected_paper_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.take-back.PaperStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
           "driver"
         ],
         "title": "TakeBack",
+        "type": "object"
+      },
+      "trainmeet.driver-1.take-back.PaperStatus": {
+        "description": "Var en tjänst efter pappret står.",
+        "enum": [
+          "waiting",
+          "approved",
+          "rejected",
+          "withdrawn"
+        ],
+        "title": "PaperStatus",
+        "type": "string"
+      },
+      "trainmeet.driver-1.take-back.ServiceKind": {
+        "enum": [
+          "duty",
+          "train",
+          "paper"
+        ],
+        "title": "ServiceKind",
+        "type": "string"
+      },
+      "trainmeet.driver-1.take-back.ServiceRef": {
+        "additionalProperties": true,
+        "description": "En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.take-back.ServiceKind"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ServiceRef",
         "type": "object"
       },
       "trainmeet.driver-1.paper": {
