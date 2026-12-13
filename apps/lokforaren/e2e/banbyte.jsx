@@ -10,7 +10,7 @@ const clock = {time:"06:00",seconds:21600,speed:4,running:true,game_day:1};
 const service = {kind:"duty",id:"d1"};
 const lok = new Lok();
 lok.setLanguage("sv");
-api.korplan = async () => ({service,clock,rows:[],settings:{reality:false}});
+api.korplan = async () => ({service,clock,rows:[],settings:{reality:false,clearances:false,arrival:false}});
 api.hub = async () => ({});
 api.now = async () => ({clock,name:"Prov",places:[]});
 function Card() {
