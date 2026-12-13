@@ -5,6 +5,16 @@ export type Language = "sv" | "en";
 export const LANGUAGES: Language[] = ["sv", "en"];
 
 const T = {
+  sectionList: { sv: "Linjer", en: "Lines" },
+  singleLine: { sv: "Enkelspår", en: "Single track" },
+  doubleLine: { sv: "Dubbelspår", en: "Double track" },
+  lineComing: { sv: "Tåg {n} på väg hit", en: "Train {n} approaching" },
+  lineLeft: { sv: "Tåg {n} har lämnat", en: "Train {n} departed" },
+  lineAsked: { sv: "Begäran för tåg {n}", en: "Request for train {n}" },
+  lineCleared: { sv: "Klart för tåg {n}", en: "Train {n} cleared" },
+  sectionOccupied: { sv: "Linjen belagd", en: "Line occupied" },
+  sectionFree: { sv: "Linjen fri", en: "Line free" },
+  keyAndHelp: { sv: "Teckenförklaring och hjälp", en: "Legend and help" },
   level: { sv: "Nivå {n}", en: "Level {n}" },
   levelText: {
     sv: "Ställverket på nivå 1–2: klicka på startsignalen och målet. Tågnumret följer knapparna.",
