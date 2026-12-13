@@ -70,6 +70,22 @@ describe("vehicles and yards in the service (LOK-28)", () => {
     expect(html).toContain("Spår 51, 52");
   });
 
+  it("shows assigned destinations by track even without a coupled station", () => {
+    const pkg = {
+      ...PKG,
+      places: PKG.places.map(place => place.id === "nby"
+        ? { ...place, tracks: [
+          { name: "51", sort_order: 0, destinations: ["dep", "asn"] },
+          { name: "52", sort_order: 1, destinations: ["asn"] },
+        ] } : place),
+    };
+    const html = renderToStaticMarkup(<Bangardar pkg={pkg} text={TEXT.sv} />);
+    expect(html).toContain("Spår 51 till Depå, Åsen");
+    expect(html).toContain("Spår 52 till Åsen");
+    expect(html).not.toContain("Spår 1 till");
+    expect(html).not.toContain("Spår 52 till Depå");
+  });
+
   it("says when the plan has no yard", () => {
     const bare = { ...PKG, places: PKG.places.filter((place) => place.kind !== "shadow_yard" && !place.part_of) } as unknown as Package;
     expect(renderToStaticMarkup(<Bangardar pkg={bare} text={TEXT.sv} />)).toContain("Inga bangårdar i planen.");

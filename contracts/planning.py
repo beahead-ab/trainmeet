@@ -265,6 +265,14 @@ class PlaceChange(Contract):
     phone: Text | None = None
 
 
+class YardChange(Contract):
+    """Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41)."""
+
+    place: Id
+    track: Text
+    destinations: list[Id]
+
+
 class StationChange(Contract):
     """Koppla en station till driftplatsen i förväg (PLAN-05): its outside is pinned in the
     next version (PLAN-11). Empty station: koppla bort."""
@@ -495,6 +503,7 @@ def _change_kind(value: Any) -> str:
             ("instructions", "instructions"),
             ("confirm", "confirm"),
             ("station", "station"),
+            ("destinations", "destinations"),
             ("call", "call"),
             ("days", "days"),
             ("train", "train"),
@@ -510,6 +519,7 @@ def _change_kind(value: Any) -> str:
         (InstructionsChange, "instructions"),
         (ConfirmChange, "confirm"),
         (StationChange, "station"),
+        (YardChange, "destinations"),
         (CallChange, "call"),
         (TrainDaysChange, "days"),
         (TrainChange, "train"),
@@ -531,6 +541,7 @@ Change = Annotated[
     | Annotated[TrainDaysChange, Tag("days")]
     | Annotated[ConfirmChange, Tag("confirm")]
     | Annotated[StationChange, Tag("station")]
+    | Annotated[YardChange, Tag("destinations")]
     | Annotated[InstructionsChange, Tag("instructions")]
     | Annotated[RemoteAreaChange, Tag("remote_area")],
     Discriminator(_change_kind),

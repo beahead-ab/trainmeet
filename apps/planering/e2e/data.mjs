@@ -140,21 +140,43 @@ try {
     const tracks = page.locator("#blocks button").filter({hasText:"27 Spår"});
     await tracks.click();
     const pick = async (name, track) => {
-      const row = page.locator('[aria-labelledby="block-tracks"] tr').filter({hasText:name})
+      const row = page.locator('[aria-labelledby="block-tracks"] tr').filter({has:page.locator("td:first-child").filter({hasText:name})})
         .filter({has:page.locator("td:nth-child(2)").getByText(track, {exact:true})});
       await row.click();
       assert.equal(await page.locator("#detail h2").innerText(), name + " · spår " + track);
       assert.equal(await page.locator("tr.vald-rad").count(), 1);
     };
     await pick("Västby", "1");
+    const yard = page.getByRole("group", {name:"Rangeringsmål"});
+    const goal = name => yard.getByRole("checkbox", { name, exact:true });
+    await goal("Mellby").check();
+    assert.equal(await goal("Västby").count(),0);
     await pick("Mellby", "1");
+    assert.equal(await goal("Fy Syd").isChecked(),false);
+    await goal("Fy Syd").check();
+    await goal("Västby").check();
+    await page.locator("#undo").click();
+    assert.ok(!await goal("Västby").isChecked() && await goal("Fy Syd").isChecked());
+    await page.locator("#redo").click();
+    assert.ok(await goal("Västby").isChecked());
+    assert.ok(await yard.evaluate(el=>{
+      const rects=[...el.querySelectorAll("label")].map(node=>node.getBoundingClientRect());
+      return el.scrollWidth<=el.clientWidth+1 && rects.every((r,i)=>r.height>=44 && (!i || r.top>=rects[i-1].bottom));
+    }),"Varje mål behöver en egen läsbar rad");
+    if (process.env.PROV_BILDER) {
+      await yard.evaluate(el => {el.scrollTop=0;el.scrollIntoView({block:"center"});});
+      await page.screenshot({path:join(process.env.PROV_BILDER,"mal-"+width+".png")});
+    }
     await pick("Mellby", "5b");
+    assert.equal(await goal("Fy Syd").isChecked(),false);
     assert.ok((await page.locator("#detail").innerText()).includes("8572"));
     if (process.env.PROV_BILDER) {
       await page.locator("#detail h2").evaluate(el => el.scrollIntoView({block:"center"}));
       await page.screenshot({path:join(process.env.PROV_BILDER,"spar-"+width+".png")});
     }
     await save.click();
+    const goals = await page.evaluate(()=>window.sent.at(-1).changes.filter(c=>"destinations" in c));
+    assert.deepEqual(goals.at(-1),{place:"Mly",track:"1",destinations:["FyS","Vby"]});
     await page.evaluate(() => window.reply(412));
     await page.locator("#detail").waitFor({state:"detached"});
     assert.equal(await page.evaluate(() => window.sent.length), 3);
@@ -162,6 +184,8 @@ try {
     const conflict = page.locator("#missing-edits");
     await conflict.waitFor();
     assert.ok(await save.isDisabled());
+    assert.equal(await conflict.locator("li").filter({hasText:"Rangeringsmål"}).count(),3);
+    for(let i=0;i<3;i++) await page.locator("#undo").click();
     await page.locator("#undo").click(); // Västby
     await page.locator("#undo").click(); // Mellby
     await conflict.waitFor({state:"detached"});
@@ -170,12 +194,14 @@ try {
     await page.locator("tr").filter({hasText:"Mly"}).first().waitFor();
     await page.locator("#redo").click();
     await page.locator("#redo").click();
+    for(let i=0;i<3;i++) await page.locator("#redo").click();
     await conflict.waitFor();
     assert.ok(await save.isDisabled());
     await page.locator("tr").filter({hasText:"Mly"}).first().click();
     assert.equal(await phone.inputValue(), "201"); // reused ID, no implicit replay
     await conflict.getByRole("button").click();
     await pick("Mellby", "5b");
+    assert.ok(!await goal("Fy Syd").isChecked());
     await save.click();
     assert.deepEqual(await page.evaluate(() => window.sent.at(-1)), {
       revision: 7, changes: [{ place: "Vby", phone: "207" }],
@@ -183,6 +209,16 @@ try {
     await page.evaluate(() => window.reply(200));
     await page.locator("#undo:disabled").waitFor();
     assert.equal(await page.locator("#detail h2").innerText(), "Mellby · spår 5b");
+    await goal("Västby").check();
+    await goal("Fy Syd").check();
+    await save.click();
+    await page.evaluate(() => window.reply(200));
+    await page.locator("#undo:disabled").waitFor();
+    assert.ok(await goal("Västby").isChecked() && await goal("Fy Syd").isChecked());
+    await pick("Mellby","1");
+    assert.ok(!await goal("Västby").isChecked());
+    await pick("Mellby","5b");
+    assert.ok(await goal("Fy Syd").isChecked());
     // Same place IDs and revision, different meet. No inherited edit or late answer.
     const visit = async (id) => {
       await page.evaluate((name) => window.openMeet(name), id);

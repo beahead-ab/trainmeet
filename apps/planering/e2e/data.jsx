@@ -92,8 +92,12 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
       return reject(new Problem("Kunde inte spara", status));
     }
     const updated = current.package.places.map((p) => {
-      const edit = body.changes.findLast(change => change.place === p.id);
-      return { ...p, phone: edit ? edit.phone : p.phone, tracks: [...p.tracks].reverse() };
+      const edit = body.changes.findLast(change => change.place === p.id && "phone" in change);
+      const tracks = p.tracks.map(track => {
+        const change = body.changes.findLast(item => item.place === p.id && item.track === track.name);
+        return change ? { ...track, destinations:change.destinations } : track;
+      });
+      return { ...p, phone: edit ? edit.phone : p.phone, tracks: tracks.reverse() };
     });
     current = {...draft, revision: current.revision + 1,
       stations: draft.stations.map(s => s.version === 3 ? {...s, version: 4} : s),

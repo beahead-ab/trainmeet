@@ -82,6 +82,7 @@ export const nb: Text = {
   partOfStation: (name: string) => `Del av ${name}`,
   joinedTo: "Koblet til",
   yardTracks: (names: string) => `Spor ${names}`,
+  trackDestinations: (track: string, names: string) => `Spor ${track} til ${names}`,
   toKorplan: "Til kjøreplanen",
   inMinutes: (minutes: number) => (minutes <= 0 ? "nå" : `om ${minutes} min`),
   beginsIn: (minutes: number) => (minutes <= 0 ? "har startet" : `starter om ${minutes} min`),
