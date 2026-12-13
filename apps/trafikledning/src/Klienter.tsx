@@ -183,7 +183,13 @@ export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?:
   return (
     <section id="slapp-in" className="kort" aria-labelledby="slapp-in-rubrik">
       <h2 id="slapp-in-rubrik">Släpp in en person</h2>
-      <p className="liten">För den som inte har loggat in på hubben förut. Koden har sex siffror, gäller en gång i 15 minuter och ger rollen Trafikledare i den här träffen, tills den slutar eller du tar bort den.</p>
+      <p className="liten">Koden har sex siffror, gäller en gång i 15 minuter och ger rollen Trafikledare för hela träffen.</p>
+      <details>
+        <summary>Vilken behörighet får personen?</summary>
+        <p>För en enda driftplats godkänner du i stället stationen i Klienter. För att dela ut tjänster utan att styra trafiken kan du ge en lokledarkod under Förare.</p>
+        <p>Inloggningen gäller högst sju dygn. Den slutar tidigare om träffen tar slut eller du tar bort personen. Om träffen fortsätter behövs en ny kod.</p>
+        <p>Här visas bara de som är inne med engångskod. Den som loggar in med TrainMeet ID har sina roller i ID.</p>
+      </details>
       {given ? (
         <div className="engangskod" aria-live="polite">
           {name && <p style={{ overflowWrap: "anywhere" }}><bdi>{name}</bdi></p>}
@@ -213,6 +219,7 @@ export function SlappIn({ initial, onMessage }: { initial?: LetIn[]; onMessage?:
               <div className="vem">
                 <b>{person.name ?? "Utan namn"}</b>
                 <span className="liten">{`${ROLE_WORD[person.role] ?? person.role} · med engångskod sedan ${clock(person.since)}`}</span>
+                {person.until && <span className="liten">Som längst till <time dateTime={person.until}>{new Date(person.until).toLocaleString("sv-SE", { dateStyle: "medium", timeStyle: "short" })}</time></span>}
               </div>
               <div className="kontroller">
                 <button type="button" className="fara" onClick={() => void takeAway(person.person)}>

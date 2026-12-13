@@ -166,6 +166,7 @@ describe("the start page (S1, H52)", () => {
     expect(login).toContain('id="kodval" type="button" class="tm-knapp">Jag har en engångskod<');
     const dispatcher = page(info({ logged_in: true, admin: false, meet_role: "dispatcher" }));
     expect(dispatcher).toContain("Du är insläppt som trafikledare med en engångskod.");
+    expect(dispatcher).toContain("högst sju dygn");
     expect(dispatcher).toContain('href="/drift">Kör träffen');
     expect(dispatcher).not.toContain("Planera en träff");
   });

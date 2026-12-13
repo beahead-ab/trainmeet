@@ -778,6 +778,16 @@ ul.chips {
 #slapp-in h2 {
   margin-top: 0;
 }
+#slapp-in details {
+  max-width: 62ch;
+  margin: 8px 0 12px;
+}
+#slapp-in summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+#slapp-in details p { margin: 0 0 10px; }
 #slapp-in h3 {
   margin: 1.25rem 0 0.5rem;
   font-size: 1rem;

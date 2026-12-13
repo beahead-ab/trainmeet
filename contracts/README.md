@@ -24,6 +24,7 @@ Orden står i [ORDLISTA.md](ORDLISTA.md).
 - **Modellerna är källan.** JSON-schemana skapas ur dem med `uv run python -m contracts.generate`. Testerna blir röda om ett schema inte stämmer med sin modell.
 - Kör sedan `npx --yes openapi-typescript@7.10.1 contracts/openapi.json -o contracts/types.d.ts` , `npx --yes openapi-typescript@7.10.1 contracts/catalog.openapi.json -o contracts/catalog.d.ts`, `npx --yes openapi-typescript@7.10.1 contracts/id.openapi.json -o contracts/id.d.ts` och `npx --yes openapi-typescript@7.10.1 contracts/cad.openapi.json -o contracts/cad.d.ts` för att uppdatera klienttyperna.
 - **Okända fält sparas och ignoreras**, så att en äldre läsare aldrig går sönder på en nyare skrivare.
+- **Engångskoder måste ha en entydig omfattning.** När en kod utfärdas godtas bara namn och roll. En okänd begränsning, exempelvis driftplats, skulle annars kunna ignoreras och ge en roll för hela träffen. För en station godkänner trafikledningen klienten och väljer driftplatser i Klienter.
 - **Nya fält läggs till utan nytt nummer.** Tas ett fält bort, eller ändras vad det betyder, får formatet nytt nummer (`trainmeet.meet/2`).
 - **Id:n är stabila mellan versioner.** En driftplats, sträcka, ett tåg och ett tågbesök behåller sitt id.
 - **Strukturfel stoppar publicering.** Ett paket där något pekar på något som inte finns går inte att läsa in. Trafikkontrollens konflikter och iakttagelser står i `findings` och stoppar inte.

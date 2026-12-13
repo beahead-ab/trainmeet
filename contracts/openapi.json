@@ -38179,7 +38179,7 @@
         "additionalProperties": true,
         "properties": {
           "session_key": {
-            "description": "Visas en gång. Gäller 12 timmar med PIN, med en engångskod tills träffen slutar eller rollen tas bort (H56), eller tills utloggning.",
+            "description": "Visas en gång. Gäller 12 timmar med PIN, med en engångskod tills träffen slutar eller rollen tas bort (H56), som längst sju dygn. Utloggning avslutar direkt.",
             "maxLength": 500,
             "minLength": 1,
             "title": "Session Key",
@@ -39383,8 +39383,8 @@
         "type": "object"
       },
       "trainmeet.hub-1.one-time-code-request": {
-        "additionalProperties": true,
-        "description": "Släpp in en person (H56): trafikledningen ger koden under Klienter i Drift, som\nTrafikledare, eller under Förare som Lokledare (LOK-30, LF17).",
+        "additionalProperties": false,
+        "description": "Släpp in en person (H56): trafikledningen ger koden under Klienter i Drift, som\nTrafikledare, eller under Förare som Lokledare (LOK-30, LF17). Rollen gäller hela den\naktuella körningen. För en enskild driftplats godkänns i stället klienten i Klienter.\nOkända avgränsningar får aldrig falla bort och ge en bredare roll.",
         "properties": {
           "name": {
             "anyOf": [
@@ -39457,7 +39457,7 @@
       },
       "trainmeet.hub-1.let-in": {
         "additionalProperties": true,
-        "description": "Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller\ntills träffen slutar eller trafikledningen tar bort den (H56).",
+        "description": "Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller\ntills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom\nen tidsgräns på sju dygn i nuvarande Hubb.",
         "properties": {
           "person": {
             "description": "Ett kort id för inloggningen, för att kunna ta bort den.",
@@ -39489,6 +39489,7 @@
             "type": "string"
           },
           "until": {
+            "description": "Inloggningens senaste sluttid, även om träffen fortsätter.",
             "format": "date-time",
             "title": "Until",
             "type": "string"
