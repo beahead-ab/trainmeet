@@ -28482,7 +28482,7 @@
       },
       "trainmeet.cad-1.anyrail-import.AnyRailSwitch": {
         "additionalProperties": true,
-        "description": "A row of the switch list (ANYRAIL-05): numbered from the west, with AnyRail's id kept as\nits origin; an assumed one has none, and confirm is the module's Att kolla key that confirms\nit (AR3).",
+        "description": "A row of the switch list (ANYRAIL-05): numbered from the west, with AnyRail's id kept as\nits origin. For an assumed switch, confirm is an opaque key specific to this import,\nrevision, module and switch (AR3).",
         "properties": {
           "number": {
             "minimum": 1,
@@ -30116,7 +30116,7 @@
       },
       "trainmeet.cad-1.anyrail-create": {
         "additionalProperties": true,
-        "description": "Skapa modulerna: the approved proposals of revision base, the assumed switches confirmed\n(their Att kolla keys), and the assembly's name.",
+        "description": "Skapa modulerna: the approved proposals of revision base, the assumed switches confirmed\n(confirm values from this reading), and the assembly's name.",
         "properties": {
           "base": {
             "minimum": 1,
