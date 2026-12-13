@@ -144,9 +144,10 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const [message, setMessage] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sent = useRef(0);
+  const writing = useRef(false);
   const pending = useRef<FullDrawing | null>(null);
   const [way, setWay] = useState<Way>("rita");
   const [cadDiff, setCadDiff] = useState<CadDiff | null>(null);
@@ -170,37 +171,46 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     api.upload().then(setUpload, () => setUpload(null));
   }, []);
 
-  /** Saves the drawing as it is now; the answer counts only if nothing newer was sent. */
-  const save = useCallback(async (drawing: FullDrawing) => {
-    const number = ++sent.current;
-    pending.current = null;
+  // One writer for this editor. A slow PUT must reach the station before any newer
+  // drawing. Edits made while waiting replace the queued snapshot, never the active one.
+  const save = useCallback(async () => {
+    if (writing.current || !pending.current) return;
+    writing.current = true;
     setSaving(true);
+    setSaveError(null);
     try {
-      const answer = await api.saveDrawing(toDrawing(drawing));
-      if (number === sent.current) setView(answer);
-    } catch (error) {
-      if (number === sent.current) setMessage(error instanceof Error ? error.message : "Ritningen sparades inte.");
+      while (pending.current) {
+        const drawing = pending.current;
+        pending.current = null;
+        try {
+          const answer = await api.saveDrawing(toDrawing(drawing));
+          if (!pending.current) setView(answer);
+        } catch (error) {
+          if (pending.current) continue;
+          pending.current = drawing;
+          setSaveError(error instanceof Error ? error.message : "TKL svarar inte.");
+          break;
+        }
+      }
     } finally {
-      if (number === sent.current) setSaving(false);
+      writing.current = false;
+      setSaving(false);
     }
   }, []);
 
-  const later = useCallback(
-    (drawing: FullDrawing) => {
-      pending.current = drawing;
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save(drawing), SAVE_AFTER_MS);
-    },
-    [save],
-  );
-
-  const flush = async () => {
+  const later = (drawing: FullDrawing) => {
+    pending.current = drawing;
+    if (writing.current) return;
+    setSaveError(null);
+    setSaving(true);
     if (timer.current) clearTimeout(timer.current);
-    if (pending.current) await save(pending.current);
+    timer.current = setTimeout(() => void save(), SAVE_AFTER_MS);
   };
 
+  const locked = busy || way !== "rita";
+
   const commit = (next: Editor) => {
-    if (!state || next === state) return;
+    if (locked || !state || next === state) return;
     setState(next);
     later(next.drawing);
   };
@@ -224,7 +234,6 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     setMessage("");
     setProblems([]);
     try {
-      await flush();
       const answer = await api.useDrawing();
       setView(answer);
       onChanged();
@@ -240,10 +249,10 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const forget = async () => {
     setBusy(true);
     try {
-      if (timer.current) clearTimeout(timer.current);
+      const original = await api.forgetDrawing();
       pending.current = null;
-      sent.current++;
-      load(await api.forgetDrawing());
+      setSaveError(null);
+      load(original);
       setCadDiff(null);
       setMessage("");
     } catch (error) {
@@ -255,7 +264,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (!state || (event.target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName))) return;
+      if (locked || !state || (event.target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName))) return;
       const mod = event.ctrlKey || event.metaKey;
       if (mod && event.key.toLowerCase() === "z") {
         event.preventDefault();
@@ -290,14 +299,11 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
           Rita stationen på rutnätet med spår, växel, spårspärr, signal, spårledningsgräns, stoppbock och linjeutfart. På linjen nära stationen sätter du också en förgrening eller en hållplats, som stationens TKL styr. Allt annat räknas fram: spårledningarna mellan blockstrecken, vägarna och panelen. Har stationen redan en modell ritar du om dess panel här.
         </p>
       </div>
-      <WaysIn way={way} entry={entry} cad={cad} onWay={setWay} />
+      <WaysIn way={way} entry={entry} cad={cad} blocked={busy || saving || saveError !== null} onWay={setWay} />
       {way === "cad" && cad.open ? (
         <FranCad
           onClose={() => setWay("rita")}
           onProposal={(made) => {
-            if (timer.current) clearTimeout(timer.current);
-            pending.current = null;
-            sent.current++;
             load(made.rita);
             setWay("rita");
             setUnderlay(null);
@@ -311,9 +317,6 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
         <LaddaUpp
           onClose={() => setWay("rita")}
           onProposal={(found, picture) => {
-            if (timer.current) clearTimeout(timer.current);
-            pending.current = null;
-            sent.current++;
             load(found);
             setWay("rita");
             setUnderlay(picture);
@@ -322,9 +325,12 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
           }}
         />
       ) : null}
-      <div className="rad rita-status">
-        <span className={`chip ${view.state === "in_use" ? "gron" : ""}`}>{STATES[view.state] ?? view.state}</span>
-        <span className="liten">{saving ? "Sparar …" : drawing.proposal ? "Motorns förslag: rita om det, så sparas det som stationens spårplan." : ""}</span>
+      <div inert={locked} className="rad rita-status">
+        <span role="status" className={`chip ${!saving && saveError === null && view.state === "in_use" ? "gron" : ""}`}>
+          {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
+        </span>
+        {saveError !== null ? <button type="button" onClick={() => void save()}>Spara igen</button> : null}
+        <span className="liten">{drawing.proposal ? "Motorns förslag: rita om det, så sparas det som stationens spårplan." : ""}</span>
         <span className="tm-fyll" />
         {unconfirmed ? (
           <button type="button" className="gul-knapp" onClick={() => commit(changed(state, confirmAll(drawing)))}>
@@ -337,13 +343,14 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
         <button type="button" disabled={!state.future.length} onClick={() => commit(redo(state))}>
           Gör om
         </button>
-        <button type="button" className="lank" disabled={busy || view.state !== "draft"} onClick={() => void forget()}>
+        <button type="button" className="lank" disabled={busy || saving || (view.state !== "draft" && saveError === null)} onClick={() => void forget()}>
           Släng utkastet
         </button>
-        <button type="button" className="primar" disabled={busy || saving || view.state !== "draft" || blocking > 0} onClick={() => void use()}>
+        <button type="button" className="primar" disabled={busy || saving || saveError !== null || view.state !== "draft" || blocking > 0} onClick={() => void use()}>
           Använd ritningen
         </button>
       </div>
+      {saveError !== null ? <p className="fel" role="alert">Ritningen sparades inte. {saveError} Spara igen innan du lämnar sidan.</p> : null}
       {message ? (
         <div className={problems.length ? "fel" : "notis"} role="alert">
           <p>{message}</p>
@@ -356,14 +363,14 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
           ) : null}
         </div>
       ) : null}
-      <div className="rita-verktyg" role="toolbar" aria-label="Verktyg">
+      <div inert={locked} className="rita-verktyg" role="toolbar" aria-label="Verktyg">
         {TOOLS.map((t) => (
           <button key={t.tool} type="button" aria-pressed={tool === t.tool} onClick={() => setTool(t.tool)}>
             {t.label}
           </button>
         ))}
       </div>
-      <div className="rad rita-val">
+      <div inert={locked} className="rad rita-val">
         {tool === "switch" ? (
           <>
             <label className="rad">
@@ -428,7 +435,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
         ) : null}
         <span className="liten">{tip}</span>
       </div>
-      <div className="rita-yta">
+      <div inert={locked} className="rita-yta">
         <Canvas
           drawing={drawing}
           circuits={circuits}
@@ -530,17 +537,17 @@ export function cadWay(entry: Entry): Entry {
 
 /** The ways in (STUDIO-01): Rita, and Ladda upp ritning and Från CAD when TKL reaches TrainMeet
  * CAD with a login with TrainMeet ID; grey with the reason otherwise, and Rita still works (CAD6). */
-export function WaysIn({ way, entry, cad = cadWay(entry), onWay }: { way: Way; entry: Entry; cad?: Entry; onWay: (way: Way) => void }) {
+export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay }: { way: Way; entry: Entry; cad?: Entry; blocked?: boolean; onWay: (way: Way) => void }) {
   return (
     <>
       <nav className="rita-vagar" aria-label="Väg in">
         <button type="button" aria-pressed={way === "rita"} onClick={() => onWay("rita")}>
           Rita
         </button>
-        <button type="button" aria-pressed={way === "upload"} disabled={!entry.open} title={entry.reason ?? undefined} onClick={() => onWay("upload")}>
+        <button type="button" aria-pressed={way === "upload"} disabled={blocked || !entry.open} title={entry.reason ?? undefined} onClick={() => onWay("upload")}>
           Ladda upp ritning
         </button>
-        <button type="button" aria-pressed={way === "cad"} disabled={!cad.open} title={cad.reason ?? undefined} onClick={() => onWay("cad")}>
+        <button type="button" aria-pressed={way === "cad"} disabled={blocked || !cad.open} title={cad.reason ?? undefined} onClick={() => onWay("cad")}>
           Från CAD
         </button>
         {LATER.map((later) => (
