@@ -294,6 +294,7 @@ export const nb: Text = {
   failed: "Det gikk ikke. Prøv igjen.",
   offline: "Kontakten med huben ble brutt. Prøver igjen …",
   reasons: {
+    stale_revision: "Tildelingen din er endret. Sjekk hvilken tjeneste du har.",
     unknown_service: "Tjenesten er ikke med på dagens treff.",
     service_taken: "Tjenesten er tatt. En annen kom først.",
     service_done: "Tjenesten er allerede avsluttet for i dag.",

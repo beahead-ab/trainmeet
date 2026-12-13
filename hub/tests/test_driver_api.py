@@ -392,6 +392,51 @@ def test_trafikledningen_sees_hands_out_and_chooses_what_the_drivers_see(
     assert qr.status_code == 200 and qr.headers["content-type"].startswith("image/svg+xml")
 
 
+def test_old_driver_commands_cannot_touch_a_new_assignment(made: Any, admin: TestClient) -> None:
+    """LOK-23, LOK-25, LOK-40. Same phone, even the same service number again."""
+    anna = phone(made, admin, "Anna")
+    mark = "X-TrainMeet-Assignment"
+    first = anna.post(API + "/claim", json=D1)
+    driver = first.json()["driver"]["id"]
+    stale = {mark: first.headers[mark]}
+    assert anna.get(API + "/me").headers[mark] == stale[mark]
+    request = {"driver": driver, "service": {"kind": "duty", "id": "d2"}}
+    for service in (request["service"], D1):
+        assert admin.post(API + "/hand-out", json={**request, "service": service}).is_success
+        before = anna.get(API + "/me")
+        for path, data in (
+            ("messages", {"kind": "needs_help"}),
+            ("checkin", {"place": "asn"}),
+            ("me", {"state": "pause"}),
+            ("release", {}),
+            ("leave", {}),
+        ):
+            refused = anna.post(API + "/" + path, json=data, headers=stale)
+            assert refused.status_code == 409, (path, refused.text)
+            assert refused.headers["X-Reason"] == "stale_revision"
+        after = anna.get(API + "/me")
+        assert after.json()["service"]["service"] == service
+        assert after.json()["revision"] == before.json()["revision"]
+        assert after.json()["checkin"] is None
+        assert after.json()["driver"]["state"] is None
+    valid = {mark: after.headers[mark]}
+    assert valid != stale
+    sent = anna.post(API + "/messages", json={"kind": "needs_help"}, headers=valid)
+    assert sent.status_code == 201 and sent.json()["train_number"] == "101"
+    assert anna.post(API + "/checkin", json={"place": "nby"}, headers=valid).is_success
+    # Unrelated events do not invalidate the driver's own choice.
+    released = anna.post(API + "/release", json={}, headers=valid)
+    assert released.is_success and released.json()["service"] is None
+    assert anna.post(API + "/claim", json=D1, headers=valid).status_code == 409
+    claimed = anna.post(API + "/claim", json=D1, headers={mark: released.headers[mark]})
+    assert claimed.is_success
+    assert (
+        anna.post(API + "/leave", json={}, headers={mark: claimed.headers[mark]}).status_code == 204
+    )
+    assert anna.get(API + "/me").status_code == 401
+    assert phone(made, admin, "Bo").post(API + "/claim", json=D1).is_success
+
+
 def test_released_on_the_line_dispatch_gets_the_alarm(made: Any, admin: TestClient) -> None:
     """LOK-35: the train stands without a driver; Nu shows it, and Förare can clear it."""
     from contracts import station
