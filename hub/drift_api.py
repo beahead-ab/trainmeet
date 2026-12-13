@@ -34,6 +34,7 @@ from drift.store import (
     UnknownExit,
     switch_revision,
 )
+from hub.archives import archives
 from hub.clock_source import ClockSource
 from hub.hubben import Authorization, SessionCookie, session_of
 from hub.id_roles import PLANS, RUNS
@@ -82,6 +83,7 @@ def router(
     routes = APIRouter(prefix="/api/drift/1")
     failures = (MissingRun, RunLimit, Refused, UnknownBox, UnknownClient, ExitAnswered, UnknownExit)
     may = rights if rights is not None else Rights(login)
+    routes.include_router(archives(running, may))
 
     def dispatching(session: str | None, authorization: str | None) -> str:
         """The meet that runs, for whoever may run it."""

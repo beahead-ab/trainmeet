@@ -37,6 +37,15 @@ describe("the header (S2, TRAFIK-12)", () => {
     expect(running).toContain('class="hknapp har"');
   });
 
+  it("keeps live actions and the running clock out of an archived log even for the owner", () => {
+    const saved = header({ archive: true, owner: true, admin: true, menu: "anslut" });
+    expect(saved).toContain("Loggarkiv");
+    expect(saved).toContain('id="logout"');
+    for (const part of ["clock", "change-meet", "connect", "connect-panel", "waiting"]) {
+      expect(saved).not.toContain('id="' + part + '"');
+    }
+  });
+
   it("shows who is logged in with TrainMeet ID, and Logga ut, without the dispatcher's buttons (#78, S1)", () => {
     const person = header({ admin: false, owner: false, loggedIn: true, person: "Provare Ett" });
     expect(person).toContain('id="logout"');
