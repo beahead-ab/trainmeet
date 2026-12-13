@@ -8,6 +8,19 @@ variabler. Den gamla testmiljön hos Scaleway (`deploy/testmiljo/`) rörs inte a
 Kontrollen *Centreras villkor* bygger tjänsterna här med Railpack och startar dem på samma villkor,
 mot en egen PostgreSQL och en S3-lagring, vid varje PR.
 
+## När ID-tillägget byggs
+
+Docker och Railpack kör `sh build.sh prepare` följt av `sh build.sh package` i
+`id/email-code`. Docker återanvänder beroendelagret så länge byggskriptet och
+`pom.xml` är oförändrade. Railpack kan återanvända lagret med Maven-beroenden på
+samma byggmaskin. Bara en byggprocess i taget får skriva till cachen.
+En ny byggmaskin ska kunna börja med tom cache.
+
+Vid HTTP 429 eller 503 väntar skriptet 30, 60, 120 och 240 sekunder mellan försöken.
+Om även det femte försöket misslyckas avbryts bygget. Kontrollera vilket Maven-steg
+och vilken adress som anges i loggen. Kontrollsummefel, testfel och saknade versioner
+behöver utredas direkt. Kör bara om den senaste versionen av `main`.
+
 ## Tjänsterna
 
 | Tjänst | Gren | Katalog | Hälsokontroll |

@@ -215,20 +215,21 @@ def test_ids_keycloak_is_built_as_its_dockerfile_builds_it() -> None:
         "rm -rf /opt/keycloak/data && ln -s /tmp/keycloak-data /opt/keycloak/data"
         in (keycloak["commands"])
     )
-    goal = _locked_go_offline()
-    offline = [line for line in dockerfile.splitlines() if "go-offline" in line]
-    assert len(offline) == 1 and goal in offline[0] and "mvn dependency:" not in offline[0]
-    extension_commands = [c for c in config["steps"]["extension"]["commands"] if isinstance(c, str)]
-    assert any(
-        goal in command and "mvn dependency:" not in command for command in extension_commands
+    script = (ROOT / "id" / "email-code" / "build.sh").read_text(encoding="utf-8")
+    assert _locked_go_offline() in script and "mvn dependency:" not in script
+    assert "COPY id/email-code/pom.xml id/email-code/build.sh ./" in dockerfile
+    assert (
+        dockerfile.index("RUN sh build.sh prepare")
+        < dockerfile.index("COPY id/email-code/src src")
+        < dockerfile.index("RUN sh build.sh package")
     )
-    assert any("mvn package" in command for command in extension_commands)
-    maven_args = re.search(r'ENV MAVEN_ARGS="([^"]*)"', dockerfile)
-    assert maven_args is not None
-    assert maven_args[1] == config["steps"]["extension"]["variables"]["MAVEN_ARGS"]
-    # Maven 3.9 reads the connector names. Maven 3.10 (resolver 2) reads the transport names.
-    assert "aether.connector.http.retryHandler.count=5" in maven_args[1]
-    assert "aether.transport.http.retryHandler.count=5" in maven_args[1]
+    extension = config["steps"]["extension"]
+    assert [c for c in extension["commands"] if isinstance(c, str)] == [
+        "cd id/email-code && sh build.sh prepare",
+        "cd id/email-code && sh build.sh package",
+    ]
+    assert extension["caches"] == ["id-maven"]
+    assert config["caches"]["id-maven"] == {"directory": "/root/.m2/repository", "type": "locked"}
     for step in ("install", "build"):
         commands = " ".join(c for c in config["steps"][step]["commands"] if isinstance(c, str))
         assert "--locked --no-default-groups --group id " in commands

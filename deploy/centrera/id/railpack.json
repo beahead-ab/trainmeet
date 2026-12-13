@@ -10,22 +10,24 @@
         {
           "local": true,
           "include": [
-            "id"
+            "id/email-code"
           ]
         }
       ],
       "variables": {
-        "JAVA_HOME": "/opt/java/openjdk",
-        "MAVEN_ARGS": "-B -q -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.serviceUnavailable=429,503 -Daether.transport.http.retryHandler.count=5 -Daether.transport.http.retryHandler.serviceUnavailable=429,503"
+        "JAVA_HOME": "/opt/java/openjdk"
       },
       "commands": [
         {
           "path": "/opt/java/openjdk/bin"
         },
-        "cd id/email-code && for attempt in 1 2 3 4; do mvn org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline && break; test $attempt = 4 && exit 1; sleep $((attempt * 30)); done",
-        "cd id/email-code && mvn package"
+        "cd id/email-code && sh build.sh prepare",
+        "cd id/email-code && sh build.sh package"
       ],
-      "deployOutputs": []
+      "deployOutputs": [],
+      "caches": [
+        "id-maven"
+      ]
     },
     "keycloak": {
       "inputs": [
@@ -152,6 +154,12 @@
       "ID_API_WEB_DIR": "/app/apps/id/dist",
       "ID_API_MIGRATE": "auto",
       "HOME": "/tmp"
+    }
+  },
+  "caches": {
+    "id-maven": {
+      "directory": "/root/.m2/repository",
+      "type": "locked"
     }
   }
 }
