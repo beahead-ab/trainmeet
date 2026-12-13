@@ -685,8 +685,22 @@ class ChangeRef(Contract):
     forced: bool = Field(default=False, description="Tvingad igenom medan tåget var ute (H38).")
 
 
+class LogLeg(Contract):
+    """Names at the time of a movement. Later plan versions can reuse both IDs and numbers."""
+
+    train_number: Text
+    from_place: Id
+    to_place: Id
+    departure: Text
+    arrival: Text
+    section: Id
+    label: str | None = None
+    ends_here: bool
+
+
 class ClearanceRef(Contract):
     clearance_id: Id
+    leg_at_event: LogLeg | None = None
 
 
 class ClearanceRequested(ClearanceRef):
@@ -706,6 +720,9 @@ class ClearanceReminded(ClearanceRef):
     """A request still unanswered (H39): after 3 minutes and then every 3 minutes, real time."""
 
     count: int = Field(ge=1, description="Vilken påminnelse i ordningen, från 1.")
+    interval_seconds: int | None = Field(
+        default=None, ge=0, description="Hela verkliga sekunder i just detta påminnelseintervall."
+    )
 
 
 class TrainArrived(ClearanceRef):
@@ -722,10 +739,14 @@ class TrainMovedHere(Contract):
     """FLYTTA HIT: a train nobody sent is placed here, so the game goes on (issue #115)."""
 
     track: Text | None = None
+    leg_at_event: LogLeg | None = None
 
 
 class TrainSetAside(Contract):
     """Ställ undan: a train that ended here is put away, and its track is free."""
+
+    track: Text | None = None
+    leg_at_event: LogLeg | None = None
 
 
 class TrackChanged(Contract):

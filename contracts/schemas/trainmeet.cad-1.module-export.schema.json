@@ -49,7 +49,8 @@
         "database",
         "mmm",
         "dxf",
-        "print"
+        "print",
+        "module"
       ],
       "title": "ExportKind",
       "type": "string"

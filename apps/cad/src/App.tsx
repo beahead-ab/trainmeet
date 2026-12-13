@@ -215,7 +215,7 @@ function Page(props: ShellProps) {
   if (route.page === "library") {
     return props.list ? <LibraryPage list={props.list} navigate={navigate} onSearch={props.onSearch} now={props.now} /> : <p className="cad-sida">Hämtar modulerna …</p>;
   }
-  if (route.page === "new") return <NewModulePage tokens={session.tokens} navigate={navigate} />;
+  if (route.page === "new") return <NewModulePage tokens={session.tokens} navigate={navigate} scale={props.scale} />;
   if (route.page === "upload") {
     return (
       <UploadPage

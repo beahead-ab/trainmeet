@@ -527,6 +527,20 @@ class Drift:
                         self.next_leg[previous] = departure.id
                 previous = departure.id
 
+    def _log_leg(self, leg: Leg) -> dict[str, object]:
+        """Freeze the labels and destination before applying the event (#373)."""
+        names = {p.id: p.name for p in self.package.places}
+        return events.LogLeg(
+            train_number=leg.train.number,
+            from_place=leg.departure.place,
+            to_place=leg.arrival.place,
+            departure=names.get(leg.departure.place, leg.departure.place),
+            arrival=names.get(leg.arrival.place, leg.arrival.place),
+            section=leg.section.id,
+            label=leg.section.source_ids.get("planning_json"),
+            ends_here=leg.departure.id not in self.next_leg,
+        ).model_dump(exclude_none=True)
+
     def _record(
         self,
         kind: events.EventKind,
@@ -546,6 +560,17 @@ class Drift:
         elif train is None and leg is not None:
             train = leg.train.id
             call = leg.arrival.id if kind in _AT_ARRIVAL else leg.departure.id
+        if leg is not None and (
+            kind in _AT_ARRIVAL
+            or kind
+            in {
+                events.EventKind.CLEARANCE_REQUESTED,
+                events.EventKind.CLEARANCE_ANSWERED,
+                events.EventKind.CLEARANCE_REMINDED,
+                events.EventKind.TRAIN_DEPARTED,
+            }
+        ):
+            data = {**data, "leg_at_event": self._log_leg(leg)}
         self._apply(
             events.DriftEvent(
                 seq=len(self.history) + 1,
@@ -2475,7 +2500,11 @@ class Drift:
                 # The place that should answer, as Logg shows it.
                 self._record(
                     events.EventKind.CLEARANCE_REMINDED,
-                    {"clearance_id": case.id, "count": case.reminders + 1},
+                    {
+                        "clearance_id": case.id,
+                        "count": case.reminders + 1,
+                        "interval_seconds": int((now - since).total_seconds()),
+                    },
                     now,
                     leg=case.leg,
                     place=case.leg.arrival.place,
@@ -2600,7 +2629,13 @@ class Drift:
             raise Refused(Reason.WRONG_PLACE)
         if not self.ended_here(leg.departure.id):
             raise Refused(Reason.INVALID_ARRIVAL)
-        self._record(events.EventKind.TRAIN_SET_ASIDE, {}, now, command=command, leg=leg)
+        self._record(
+            events.EventKind.TRAIN_SET_ASIDE,
+            {"track": self.standing_track(call)},
+            now,
+            command=command,
+            leg=leg,
+        )
 
     # --- The station protocol's other actions (old Server protocol_v2) ------------------
 

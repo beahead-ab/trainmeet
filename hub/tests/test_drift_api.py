@@ -200,6 +200,9 @@ def test_the_log_lists_the_meet_newest_first_for_a_place_or_train(running: TestC
     by_place = running.get(API + "/log", params={"place": "asn"}).json()
     assert [e["kind"] for e in by_place] == ["clearance.requested"]
     assert running.get(API + "/log", params={"train": "102"}).json() == []
+    assert running.get(API + "/log", params={"place": "asn", "number": "101"}).json() == by_place
+    assert running.get(API + "/log", params={"number": "t101"}).json() == []
+    assert running.get(API + "/log", params={"train": "t101"}).json() == by_place
     assert TestClient(running.app).get(API + "/log").status_code == 401
 
 

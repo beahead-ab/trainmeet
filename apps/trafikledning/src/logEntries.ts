@@ -1,5 +1,5 @@
 import { api, Problem, type Client, type DriftEvent, type Now, type Package, type Refusal } from "./api";
-import { actorName, csv, describe, eventRows, placeName, refusalRows, shown, trainNumber } from "./drift";
+import { actorName, csv, describe, eventRows, logLocation, placeName, refusalRows, shown } from "./drift";
 
 export const groups = {
   all: "Allt",
@@ -82,8 +82,7 @@ export function entries({ events, refusals }: Journal, now: Now | null, clients:
     const group = groupOf(event.kind);
     rows.push({
       event, group, label: labels[event.kind] ?? groupLabels[group], wall: wallTime(event.wall_time),
-      detail: describe(event, pkg, clients), place: event.place ? placeName(now, event.place) : "",
-      train: trainNumber(now, event.train) || event.train || "", who: actorName(event.actor, clients),
+      detail: describe(event, pkg, clients), ...logLocation(event, now), who: actorName(event.actor, clients),
     });
   }
   refusedBefore(-Infinity);

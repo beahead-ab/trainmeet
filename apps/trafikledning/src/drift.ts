@@ -306,6 +306,57 @@ function remoteText(event: DriftEvent, clients: Client[]): string | null {
   }
 }
 
+/** Use the leg recorded by Drift (#373). A newer plan can give the same id to another train. */
+function recordedLeg(event: DriftEvent) {
+  const value = event.data?.["leg_at_event"];
+  if (!value || typeof value !== "object") return null;
+  const leg = value as Record<string, unknown>;
+  if (typeof leg["departure"] !== "string" || typeof leg["arrival"] !== "string") return null;
+  return {
+    from: leg["from_place"], to: leg["to_place"], departure: leg["departure"], arrival: leg["arrival"],
+    number: typeof leg["train_number"] === "string" ? leg["train_number"] : "",
+    section: typeof leg["label"] === "string" ? leg["label"] : "",
+    end: leg["ends_here"] === true,
+  };
+}
+
+export function logLocation(event: DriftEvent, now: Now | null) {
+  const leg = recordedLeg(event);
+  const sameVersion = !event.version || !now?.version || (event.version === now.version && event.meet_id === now.meet_id);
+  const station = event.place;
+  const place = !station ? "" : leg?.from === station ? leg.departure : leg?.to === station ? leg.arrival
+    : sameVersion ? placeName(now, station) : station;
+  const train = leg?.number || (sameVersion ? trainNumber(now, event.train) : "") || event.train || "";
+  return { place, train };
+}
+
+function movement(event: DriftEvent, forward: string): string | null {
+  const leg = recordedLeg(event);
+  const track = event.data?.["track"];
+  if (event.kind === "train.set_aside" && typeof track === "string" && track) return `Undanställd. Tåget lämnade spår ${track}.`;
+  if (!leg) return null;
+  const route = leg.departure + " → " + leg.arrival + (leg.section ? ", sträcka " + leg.section : "");
+  switch (event.kind) {
+    case "clearance.requested": return "Klarering begärd " + route;
+    case "clearance.answered": return (event.data?.["approved"] ? "Klart givet " : "Begäran nekad ") + route + forward;
+    case "clearance.reminded": {
+      const elapsed = event.data?.["interval_seconds"];
+      const wait = typeof elapsed === "number" && elapsed >= 60
+        ? ` efter ${Math.floor(elapsed / 60)} min${elapsed % 60 ? " " + elapsed % 60 + " s" : ""} utan svar`
+        : "";
+      return `Påminnelse ${String(event.data?.["count"])}${wait}. ${route}.`;
+    }
+    case "train.departed": return "Avgång " + route;
+    case "train.arrived":
+    case "train.moved_here": {
+      const action = event.kind === "train.arrived" ? "Ankomst" : "Flyttad hit";
+      const onTrack = typeof track === "string" && track ? " spår " + track : "";
+      return action + onTrack + forward + ". " + route + "." + (leg.end ? " Tåget slutar här." : "");
+    }
+    default: return null;
+  }
+}
+
 export function describe(event: DriftEvent, pkg: Package | null = null, clients: Client[] = []): string {
   const data = event.data ?? {};
   const remote = remoteText(event, clients);
@@ -324,6 +375,8 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
   if (event.kind === "version.waiting" && typeof data["version"] === "number") return `Byte till version ${data["version"]} väntar på tåg som är ute`;
   if (event.kind === "change.applied") return "Driftändringen gäller nu" + (data["forced"] ? ", tvingad igenom" : "");
   const forward = data["forward"] ? ", flyttat fram" : "";
+  const traffic = movement(event, forward);
+  if (traffic) return traffic;
   if (event.kind === "clock.jump" && typeof data["seconds"] === "number") {
     const closed = Array.isArray(data["closed"]) ? data["closed"].length : 0;
     return `Tidshopp till ${hhmm(data["seconds"])}` + (closed ? `, ${clearances(closed)} stängd${closed === 1 ? "" : "a"}` : "");
@@ -383,7 +436,10 @@ export function eventRows(events: DriftEvent[], now: Now | null, clients: Client
   const oldest = [...events].sort((a, b) => a.seq - b.seq);
   return [
     ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag"],
-    ...oldest.map((event) => [String(event.seq), String(event.game_day), event.model_time, describe(event, pkg, clients), trainNumber(now, event.train), event.place ? placeName(now, event.place) : "", actorName(event.actor, clients), event.wall_time]),
+    ...oldest.map((event) => {
+      const { train, place } = logLocation(event, now);
+      return [String(event.seq), String(event.game_day), event.model_time, describe(event, pkg, clients), train, place, actorName(event.actor, clients), event.wall_time];
+    }),
   ];
 }
 

@@ -19,6 +19,8 @@ describe("Exportera", () => {
     expect(html).toContain("MMM:s blanketter kommer senare.");
     expect(html).toContain("DXF R12 i mm: spårmitt som riktiga LINE och ARC");
     expect(html).toContain("Exporten är gratis.");
+    expect(html).toContain(">Ladda ner TrainMeet-modul</a>");
+    expect(html).toContain(`href="/api/cad/1/modules/${EXPORT.module}/export/4/tm-modul.json"`);
     // The print shows only the sheets (landskap.css, @media print).
     expect(html).toContain('<div class="cad-utskrift" aria-hidden="true"><img class="cad-utskriftssida"');
   });
