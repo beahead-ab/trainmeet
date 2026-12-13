@@ -2606,6 +2606,39 @@
                   "$ref": "#/components/schemas/trainmeet.screen-1.picture"
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Events": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "1 om skärmen kan följa samma bild på /api/screen/events."
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ]
+      }
+    },
+    "/api/screen/events": {
+      "get": {
+        "operationId": "screenEvents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "x-event-schema": {
+                    "$ref": "#/components/schemas/trainmeet.screen-1.picture"
+                  }
+                }
+              }
             }
           }
         },

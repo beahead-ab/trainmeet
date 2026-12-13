@@ -1028,6 +1028,13 @@ def openapi() -> str:
     route("post", "/api/screen/session", "screenLogin", v + "session", v + "login")
     route("post", "/api/screen/output", "screenOutput", v + "session", v + "output")
     route("get", "/api/screen/picture", "screenPicture", v + "picture", bearer=True)
+    paths["/api/screen/picture"]["get"]["responses"]["200"]["headers"] = {
+        "X-TrainMeet-Events": {
+            "schema": {"type": "string"},
+            "description": "1 om skärmen kan följa samma bild på /api/screen/events.",
+        },
+    }
+    route("get", "/api/screen/events", "screenEvents", v + "picture", bearer=True, stream=True)
     route("get", "/api/screen/package", "screenPackage", "trainmeet.meet-1", bearer=True)
     paths["/api/screen/package"]["get"]["responses"]["200"]["headers"] = {
         "X-TrainMeet-Package": {
