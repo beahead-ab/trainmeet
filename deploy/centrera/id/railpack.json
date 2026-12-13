@@ -10,7 +10,7 @@
         {
           "local": true,
           "include": [
-            "id/email-code"
+            "id"
           ]
         }
       ],

@@ -224,6 +224,8 @@ def test_ids_keycloak_is_built_as_its_dockerfile_builds_it() -> None:
         < dockerfile.index("RUN sh build.sh package")
     )
     extension = config["steps"]["extension"]
+    # The local input must keep id/ as a parent for /app/id/email-code.
+    assert {"local": True, "include": ["id"]} in extension["inputs"]
     assert [c for c in extension["commands"] if isinstance(c, str)] == [
         "cd id/email-code && sh build.sh prepare",
         "cd id/email-code && sh build.sh package",
