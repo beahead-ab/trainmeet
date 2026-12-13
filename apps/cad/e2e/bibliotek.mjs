@@ -61,7 +61,7 @@ try {
   check(await page.getByText("86 tokens").first().isVisible(), "Saldot syns inte i sidhuvudet.");
   await shot(page, "02-tomt-bibliotek");
 
-  // Ny modul: fyra vägar in, och bara mått går nu.
+  // Ny modul. Filvägarna provas separat i modulfiler.mjs.
   await page.getByRole("link", { name: "+ Lägg till första modulen" }).click();
   await page.getByRole("heading", { name: "Ny modul", exact: true }).waitFor();
   await shot(page, "03-ny-modul");
@@ -147,15 +147,12 @@ try {
   await page.getByRole("heading", { name: "Anläggningar", exact: true }).waitFor();
   await shot(page, "09-anlaggningar");
 
-  await ritningen(page, { base: BASE, shot, check });
-  await foto(page, { base: BASE, shot, check });
-  await kurvaOchSkiss(page, { base: BASE, shot, check });
-  await landskap(page, { base: BASE, shot, check });
-  await anlaggning(page, { base: BASE, shot, check });
-  await mobil(page, { base: BASE, shot, check, chrome: CHROME });
-  await anyrail(page, { base: BASE, shot, check });
-
-  check(problems.length === 0, `Fel i webbläsaren: ${problems.join(" | ")}`);
+  const checkBrowser = (step) => check(problems.length === 0, `Fel i webbläsaren efter ${step}: ${problems.join(" | ")}`);
+  checkBrowser("biblioteket");
+  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail]) {
+    await step(page, { base: BASE, shot, check, chrome: CHROME });
+    checkBrowser(step.name);
+  }
   console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom.");
 } catch (error) {
   await shot(page, "fel");
