@@ -374,8 +374,13 @@ button:disabled {
   align-items: flex-start;
   font-size: 1.7vh;
 }
+.remsa-del li > .bricka {
+  flex: none;
+}
 .remsa-del li > span:last-child {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .remsa-del .liten,
 .remsa-del .tom {
@@ -440,6 +445,27 @@ button:disabled {
 }
 .teckning.slutar::before {
   border-top: 3px dotted var(--mute);
+}
+@media (max-width: 700px) {
+  .bana-vy {
+    grid-template-rows: auto minmax(124px, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .bana-rubrik { padding: 14px 12px 0; gap: 8px; }
+  .bana-rubrik h1 { font-size: 20px; overflow-wrap: anywhere; }
+  .bana-klocka .tid-liten { font-size: 32px; }
+  .bana-rubrik p { font-size: 13px; }
+  .bana-ritning { overflow-x: auto; }
+  .bana-ritning .banoversikt { display: block; min-width: 720px; }
+  .remsa { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; gap: 14px; }
+  .remsa-del:has(.bricka) { grid-column: 1 / -1; }
+  .remsa-del li { gap: 10px; font-size: 14px; }
+  .remsa-del h2 { font-size: 11px; }
+  .remsa-del .liten, .remsa-del .tom { font-size: 13px; }
+  .remsa-del .bricka { font-size: 16px; padding: 3px 6px; }
+  .bana-fot { padding: 10px 12px; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+  .bana-fot > span:first-child { flex-basis: 100%; }
 }
 
 /* Skärm · Tågdiagram (SKARM-18): run in blue, planned in grey, now in yellow. */

@@ -35,6 +35,53 @@ try {
     assert.deepEqual(writes, []);
     await page.close();
   }
+  for (const width of [1920, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1080 : 844 } });
+    page.setDefaultTimeout(5000);
+    for (const screen of [false, true]) {
+      await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/paminnelser.html?lang" + (screen ? "&skarm" : ""));
+      const bubbles = page.locator(".pratbubbla");
+      await bubbles.first().waitFor();
+      await page.evaluate(() => window.showRequests(2));
+      await bubbles.nth(1).waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const list = page.locator(screen ? '[aria-label="Väntar på svar"] li' : ".paminnelse");
+      assert.equal(await page.locator(".driftplats title").first().textContent(), "Mellbygodsbangårdens södra infart");
+      assert.ok(await page.locator(".driftplats").evaluateAll(places => places.every(place => {
+        const name = place.querySelector(".plats-namn").getBoundingClientRect();
+        const phone = place.querySelector(".plats-tel");
+        return name.right < (phone ? phone.getBoundingClientRect().left : place.querySelector(".ruta").getBoundingClientRect().right);
+      })));
+      for (const [i, minutes] of [3,6].entries()) {
+        assert.ok((await bubbles.nth(i).locator("text").last().textContent()).includes("≥" + minutes + " min i verklig tid"));
+        assert.ok((await list.nth(i).innerText()).includes("minst " + minutes + " min"));
+        assert.ok((await list.nth(i).innerText()).includes("Mellbygodsbangårdens södra infart"));
+      }
+      if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,(screen ? "tv-" : "lang-")+width+".png")});
+      assert.ok(await list.evaluateAll(items => items.every(item => {
+        const box = item.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && item.scrollWidth <= item.clientWidth;
+      })), "Rad utanför skärmen " + width + " " + screen);
+      if (screen) {
+        assert.ok(await list.evaluateAll(items => items.every(item => {
+          const number = item.querySelector(".bricka");
+          return number.scrollWidth <= number.clientWidth && number.getBoundingClientRect().right <= item.querySelector("b").getBoundingClientRect().left;
+        })));
+        assert.ok(await page.locator("#tracks-view").evaluate(el => el.scrollWidth <= innerWidth));
+      }
+      assert.ok(await bubbles.evaluateAll(items => items.every(item => {
+        const box = item.querySelector("rect").getBoundingClientRect();
+        return Array.from(item.querySelectorAll("text")).every(text => {
+          const label = text.getBoundingClientRect();
+          return label.left >= box.left && label.right <= box.right && label.top >= box.top && label.bottom <= box.bottom;
+        });
+      })));
+      await page.evaluate(() => window.showRequests(0));
+      await bubbles.first().waitFor({state:"detached"});
+      assert.equal(await list.filter({hasText:"minst"}).count(), 0);
+    }
+    await page.close();
+  }
 } finally {
   await browser?.close();
   await server.close();
