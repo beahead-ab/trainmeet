@@ -1,16 +1,26 @@
 // Synthetic view only. No hub, login or commands.
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "@trainmeet/design/design.css";
+import "@trainmeet/design/fonts.css";
 import "@trainmeet/hubben/bana.css";
-import "@trainmeet/hubben/hubben.css";
-import "../src/trafikledning.css";
 import { NuPage } from "../src/Nu";
+import { BanaView } from "../../skarmar/src/Bana";
 import plan from "../../../contracts/examples/provbanan.meet.json";
 
+const mode = new URLSearchParams(location.search);
+const screen = mode.has("skarm");
+if (screen) {
+  document.body.className = "";
+  await import("../../skarmar/src/skarm.css");
+} else {
+  await import("@trainmeet/design/design.css");
+  await import("@trainmeet/hubben/hubben.css");
+  await import("../src/trafikledning.css");
+}
+const destination = mode.has("lang") ? "Mellbygodsbangårdens södra infart" : "Mellby";
 const pkg = {
   ...plan,
-  places: plan.places.map((p) => ({ ...p, name: ({ nby: "Västby", asn: "Mellby", mla: "Östby" })[p.id] ?? p.name })),
+  places: plan.places.map((p) => ({ ...p, name: ({ nby: "Västby", asn: destination, mla: "Östby" })[p.id] ?? p.name })),
   sections: plan.sections.map((s, i) => ({ ...s, source_ids: { planning_json: String.fromCharCode(66 + i) } })),
 };
 const requests = pkg.sections.slice(0, 2).map((s, i) => ({
@@ -26,7 +36,9 @@ function render(clearances, admin) {
     clearances,
     legs: clearances.map((c) => ({ ...c, train: c.train_number, leg: c.clearance_id, state: "requested" })),
   };
-  root.render(<NuPage admin={admin} now={now} pkg={pkg} clients={[]} choices={[]} asked={null} automation={null} />);
+  const picture = { now, meet: now.name, traffic_day: now.traffic_day, clock: { ...now.clock, game_day: 2 } };
+  root.render(screen ? <BanaView picture={picture} pkg={pkg} fetchedAt={0} now={0} /> :
+    <NuPage admin={admin} now={now} pkg={pkg} clients={[]} choices={[]} asked={null} automation={null} />);
 }
 window.showRequests = (count, admin = true) => render(requests.slice(0, count), admin);
 window.showRequests(1);
