@@ -144,6 +144,25 @@ class TklMode(StrEnum):
     CLOUD = "cloud"  # TKL i molnet: the station belongs to the account in TrainMeet ID (TKL5)
 
 
+class TklProgram(Contract):
+    """TKL15. The local program, separate from a station's published outside."""
+
+    installation: Literal["managed", "manual", "cloud"]
+    version: Text
+    build: str | None
+    latest: str | None
+    connected: bool
+    state: Literal["idle", "requested", "installing", "testing", "done", "failed"]
+    message: str | None
+
+
+class TklUpdate(Contract, extra="forbid"):
+    """Install exactly the change shown, from exactly the running build."""
+
+    build: str = Field(pattern=r"^[a-f0-9]{12}$")
+    latest: str = Field(pattern=r"^[a-f0-9]{12}$")
+
+
 class TklStation(Contract):
     station_id: Id = Field(description="Stationens id: kort namn, skapat vid första start.")
     name: Text
