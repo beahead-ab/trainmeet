@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.id-1.save-driver.schema.json",
+  "title": "trainmeet.id-1.save-driver",
+  "$defs": {
+    "DriverCard": {
+      "additionalProperties": true,
+      "description": "No meet, train, position, state, login data or service belongs in this card.",
+      "properties": {
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/DriverLevel"
+        },
+        "language": {
+          "$ref": "#/$defs/Language"
+        },
+        "photo_base64": {
+          "anyOf": [
+            {
+              "maxLength": 131072,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Base64"
+        }
+      },
+      "required": [
+        "name",
+        "level",
+        "language"
+      ],
+      "title": "DriverCard",
+      "type": "object"
+    },
+    "DriverLevel": {
+      "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+      "enum": [
+        "easy",
+        "medium",
+        "experienced"
+      ],
+      "title": "DriverLevel",
+      "type": "string"
+    },
+    "Language": {
+      "enum": [
+        "sv",
+        "en",
+        "da",
+        "nb",
+        "de"
+      ],
+      "title": "Language",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "properties": {
+    "version": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Version"
+    },
+    "profile": {
+      "$ref": "#/$defs/DriverCard"
+    }
+  },
+  "required": [
+    "version",
+    "profile"
+  ],
+  "type": "object"
+}

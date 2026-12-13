@@ -2327,7 +2327,13 @@ class PreviewStore:
         return str(row[0])
 
     def join_driver(
-        self, run_id: str, name: str, level: DriverLevel, person: str | None = None
+        self,
+        run_id: str,
+        name: str,
+        level: DriverLevel,
+        person: str | None = None,
+        *,
+        icon: tuple[bytes, str] | None = None,
     ) -> tuple[DriverRecord, str]:
         """A new driver in the run, and the phone's key, shown once. The driver stays as long
         as the run does (LOK-41); a new meet needs a new join (B14)."""
@@ -2339,8 +2345,8 @@ class PreviewStore:
             driver_id = f"forare-{token_hex(6)}"
             key = token_urlsafe(32)
             db.execute(
-                "INSERT INTO driver (driver_id, run_id, key_hash, created, name, level, person) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO driver (driver_id, run_id, key_hash, created, name, level, person, "
+                "photo, photo_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     driver_id,
                     run_id,
@@ -2349,6 +2355,8 @@ class PreviewStore:
                     " ".join(name.split()),
                     level.value,
                     person,
+                    icon[0] if icon else None,
+                    icon[1] if icon else None,
                 ),
             )
             return self._driver(db, run_id, driver_id), key
@@ -2424,6 +2432,8 @@ class PreviewStore:
         TrainMeet ID once the driver has logged in there (LOK-16)."""
         with self._transaction() as db:
             found = self._driver(db, run_id, driver_id)
+            if found.person and person and found.person != person:
+                raise UnknownDriver()
             db.execute(
                 "UPDATE driver SET name=?, level=?, state=?, person=? WHERE driver_id=?",
                 (

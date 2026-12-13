@@ -644,6 +644,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/drift/1/drivers/id-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myDriverCard"];
+        put?: never;
+        post: operations["keepDriverCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/drift/1/drivers/me": {
         parameters: {
             query?: never;
@@ -13528,6 +13544,12 @@ export interface components {
             name: string;
             /** @default easy */
             level: components["schemas"]["trainmeet.driver-1.join.DriverLevel"];
+            /**
+             * Profile Key
+             * @description Den personliga profil som visades.
+             * @default null
+             */
+            profile_key: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -13537,6 +13559,66 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.driver-1.join.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * MyDriverCard
+         * @description Only for this phone, with its own ID session. No account id in the browser.
+         */
+        "trainmeet.driver-1.id-profile": {
+            /** Profile Key */
+            profile_key: string;
+            /** @default null */
+            profile: components["schemas"]["trainmeet.driver-1.id-profile.DriverCard"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverCard
+         * @description No meet, train, position, state, login data or service belongs in this card.
+         */
+        "trainmeet.driver-1.id-profile.DriverCard": {
+            /** Name */
+            name: string;
+            level: components["schemas"]["trainmeet.driver-1.id-profile.DriverLevel"];
+            language: components["schemas"]["trainmeet.driver-1.id-profile.Language"];
+            /**
+             * Photo Base64
+             * @default null
+             */
+            photo_base64: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverLevel
+         * @description Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).
+         * @enum {string}
+         */
+        "trainmeet.driver-1.id-profile.DriverLevel": "easy" | "medium" | "experienced";
+        /**
+         * Language
+         * @enum {string}
+         */
+        "trainmeet.driver-1.id-profile.Language": "sv" | "en" | "da" | "nb" | "de";
+        /** KeepDriverCard */
+        "trainmeet.driver-1.keep-profile": {
+            /** Driver */
+            driver: string;
+            /** Profile Key */
+            profile_key: string;
+            language: components["schemas"]["trainmeet.driver-1.keep-profile.Language"];
+            /**
+             * Photo Changed
+             * @default false
+             */
+            photo_changed: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Language
+         * @enum {string}
+         */
+        "trainmeet.driver-1.keep-profile.Language": "sv" | "en" | "da" | "nb" | "de";
         /**
          * DriverSession
          * @description Svaret på Kom in: föraren och nyckeln, som visas en gång och sparas på telefonen.
@@ -31047,6 +31129,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.driver-1.session"];
+                };
+            };
+        };
+    };
+    myDriverCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.driver-1.id-profile"];
+                };
+            };
+        };
+    };
+    keepDriverCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.driver-1.keep-profile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.driver-1.id-profile"];
                 };
             };
         };

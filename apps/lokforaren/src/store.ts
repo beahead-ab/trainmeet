@@ -16,6 +16,7 @@ import {
   type Korplan,
   type Level,
   type MessageKind,
+  type MyCard,
   type PaperPrice,
   type PaperService,
   type Presence,
@@ -34,7 +35,7 @@ export type Route = "korplan" | "tag" | "forare" | "jag" | "instruktioner" | "tj
 export const ROUTES: Route[] = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper"];
 export type Sheet = "messages" | "release" | "checkin" | null;
 export type Theme = "morkt" | "ljust" | "auto";
-export type Phase = "loading" | "join" | "nomeet" | "app";
+export type Phase = "loading" | "join" | "nomeet" | "app" | "left";
 export type Then = "pause" | "other" | "leave";
 export type Place = { place: string; code: string; name: string };
 
@@ -49,6 +50,8 @@ export type LokState = {
   route: Route;
   sheet: Sheet;
   language: Language;
+  card: MyCard | null;
+  cardError: boolean;
   theme: Theme;
   remindersOn: boolean;
   /** The drivers' code from the QR address, when there was one. */
@@ -112,6 +115,7 @@ export class Lok {
   private waiting: AbortController | null = null;
   private looping = false;
   private linkTried = false;
+  private cardWrites = Promise.resolve();
   private initial: Route | null = null;
   state: LokState;
 
@@ -133,6 +137,8 @@ export class Lok {
       needsCode: false,
       sessionLost: false,
       hub: null,
+      card: null,
+      cardError: false,
       meetName: null,
       places: [],
       me: null,
@@ -232,9 +238,15 @@ export class Lok {
     const session = this.session;
     try {
       const hub = await api.hub();
-      if (session === this.session) this.set({ hub });
+      if (session !== this.session) return;
+      // Only a personal login may read the profile. Never persist its contents on this phone.
+      const card = hub.person ? await api.myCard().catch(() => null) : null;
+      if (session === this.session) this.set({
+        hub, card, cardError: !!hub.person && !card,
+        language: card?.profile?.language ?? this.state.language,
+      });
     } catch {
-      if (session === this.session) this.set({ hub: null });
+      if (session === this.session) this.set({ hub: null, card: null, cardError: false });
     }
   }
 
@@ -260,7 +272,11 @@ export class Lok {
     const given = (code ?? this.state.code ?? "").replace(/\D/g, "");
     this.set({ busy: true, problem: null });
     try {
-      await api.join({ name: name.trim(), level, code: given.length === 6 ? given : null });
+      const card = this.state.card;
+      await api.join({
+        name: name.trim(), level, code: given.length === 6 ? given : null,
+        ...(card ? { profile_key: card.profile_key } : {}),
+      });
       if (session !== this.session) return false;
       this.clearDriver("app");
       if (given.length === 6) {
@@ -269,6 +285,8 @@ export class Lok {
       }
       this.set({ needsCode: false });
       await this.refresh();
+      if (session !== this.session) return false;
+      if (card && this.state.me?.driver.linked) await this.keepCard();
       if (session !== this.session) return false;
       if (!this.state.me?.service) this.navigate("tag");
       return true;
@@ -303,7 +321,7 @@ export class Lok {
         session = this.nextSession();
         this.clearDriver(error.status === 404 ? "nomeet" : "loading", wasIn);
         if (error.status === 401) {
-          await this.loadMeet();
+          await Promise.all([this.loadMeet(), wasIn && this.loadHub()]);
           if (session === this.session && asked === this.refreshAsked) this.set({ phase: this.state.meetName ? "join" : "nomeet" });
         } else {
           this.set({ meetName: null, places: [] });
@@ -320,7 +338,7 @@ export class Lok {
       // A different tab can have replaced the HttpOnly cookie.
       session = this.nextSession();
       this.clearDriver("loading");
-      await this.loadMeet();
+      await Promise.all([this.loadMeet(), this.loadHub()]);
       if (session !== this.session || asked !== this.refreshAsked) return;
     }
     if (previous !== driver) this.memory.set("deltagande", driver);
@@ -415,6 +433,7 @@ export class Lok {
 
   /** Everything the page shows, after one of Drift's events. */
   async again(): Promise<void> {
+    if (this.state.phase === "left") return;
     if (this.state.phase === "join" && this.state.busy) return;
     const session = this.session;
     await this.refresh();
@@ -624,18 +643,54 @@ export class Lok {
   }
 
   async profile(change: Profile): Promise<boolean> {
-    return this.act(() => api.profile(change), me => this.set({ me }));
+    return this.act(() => api.profile(change), async (me) => {
+      this.set({ me });
+      if (change.name || change.level) await this.keepCard();
+    });
+  }
+
+  /** One revision at a time, never retry a stale write with another account's settings.
+   * ID being offline must not undo changes that already succeeded at the meet. */
+  keepCard(photoChanged = false): Promise<void> {
+    const session = this.session;
+    const driver = this.state.me?.driver;
+    if (!driver?.linked || !this.state.card) return Promise.resolve();
+    const current = () => session === this.session && this.state.me?.driver.id === driver.id;
+    this.cardWrites = this.cardWrites.then(async () => {
+      const card = this.state.card;
+      if (!current() || !card) return;
+      try {
+        const saved = await api.keepCard({
+          driver: driver.id, profile_key: card.profile_key,
+          language: this.state.language, photo_changed: photoChanged,
+        });
+        if (current()) this.set({ card: saved, cardError: false });
+      } catch {
+        if (current()) this.set({ card: null, cardError: true });
+      }
+    });
+    return this.cardWrites;
+  }
+
+  changeLanguage(language: Language): Promise<void> {
+    this.setLanguage(language);
+    return this.keepCard();
+  }
+
+  private updatePhoto(me: DriverMe): Promise<void> {
+    this.set({ me });
+    return this.keepCard(true);
   }
 
   async photo(picture: Blob | Promise<Blob>): Promise<boolean> {
     const session = this.session;
     const photo = await picture;
     if (session !== this.session) return false;
-    return this.act(() => api.photo(photo), me => this.set({ me }));
+    return this.act(() => api.photo(photo), me => this.updatePhoto(me));
   }
 
   async removePhoto(): Promise<boolean> {
-    return this.act(api.removePhoto, me => this.set({ me }));
+    return this.act(api.removePhoto, me => this.updatePhoto(me));
   }
 
   /** Lämna träffen: the service goes, the driver is gone from the others' lists, and the phone
@@ -644,8 +699,17 @@ export class Lok {
     this.nextSession();
     if (!(await this.act(api.leave))) return false;
     this.nextSession();
-    this.clearDriver("join");
+    // Leaving the meet does not sign out of the other apps. Hide the profile until
+    // the person chooses to come back, and offer a way to sign out on a shared device.
+    const personal = !!this.state.hub?.person;
+    this.set({ card: null, cardError: false, hub: personal ? null : this.state.hub });
+    this.clearDriver(personal ? "left" : "join");
     return true;
+  }
+
+  async signOut(): Promise<void> {
+    if (this.state.phase !== "left" || this.state.busy) return;
+    await this.act(api.logout, ({ logout_url }) => window.location.replace(logout_url || BASE));
   }
 
   // --- Efter pappret (LOK-13, LOK-29, LOK-33) -------------------------------------------------
