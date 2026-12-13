@@ -235,6 +235,38 @@ def test_released_on_the_line_the_train_stands_without_a_driver(drift: Drift) ->
     assert nu(drift, at(11)).driver_alarms == []
 
 
+def test_handover_shows_the_actual_train_and_section_only_with_reality(drift: Drift) -> None:
+    drivers.claim(drift, D1, "anna", at(1))
+    out_on_the_line(drift, at(2))
+    drivers.release(drift, "anna", at(3))
+
+    def first() -> dict[str, object]:
+        offers = drivers.service_list(drift, level=DriverLevel.EASY, names={"anna": "Anna"})
+        return offers.services[0].model_dump(mode="json")
+
+    assert first()["released_on_line"] and "handover" not in first()
+    drivers.set_settings(drift, events.DriverSettings(reality=True), at(4))
+    card = first()
+    assert card["trains"] == ["101", "104"]
+    assert "Anna" not in str(card) and "anna" not in str(card)
+    assert card.get("handover") == {
+        "train_number": "101",
+        "from_name": "Norrby",
+        "to_name": "Åsen",
+        "released_at": "06:00",
+        "next_stops": [
+            {"place": "asn", "place_name": "Åsen", "time": "06:08"},
+            {"place": "lvh", "place_name": "Lövhult", "time": "06:14"},
+        ],
+    }
+    drivers.clear_alarm(drift, D1, at(5))
+    assert first()["handover"] is not None
+    send(drift, "asn", Action.TRAIN_ARRIVED, at(6), call="t101-asn")
+    assert "handover" not in first(), "the train is no longer on the line"
+    drivers.claim(drift, D1, "bo", at(7))
+    assert all(o.handover is None for o in drivers.service_list(drift).services)
+
+
 # --- Framme -----------------------------------------------------------------------------------
 
 
