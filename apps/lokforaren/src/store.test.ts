@@ -293,6 +293,14 @@ describe("the reminders 20 and 10 game minutes before the start (LOK-41)", () =>
     expect(lok.state.notice).toBe("10 min kvar till tjänst 1 · börjar 06:30 (≈ 3 min i verklig tid) Körplanen öppnas.");
   });
 
+  it("names the train in reminders on a meet without duties", () => {
+    const service = offer("101", { service: { kind: "train", id: "t101" } });
+    const lok = lokWith({ me: { ...starting(), service } });
+    lok.clock.accept({ ...CLOCK, seconds: 6 * 3600 + 10 * 60 });
+    lok.tick();
+    expect(lok.state.notice).toBe("20 min kvar till tåg 101 · avgår 06:30 (≈ 5 min i verklig tid)");
+  });
+
   it("come as a notification when the phone allows it", () => {
     const told = notifier(true);
     const lok = lokWith({ me: starting() }, { notifier: told });
