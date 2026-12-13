@@ -4673,6 +4673,149 @@
         }
       }
     },
+    "/api/planering/1/meets/{meet}/duties/{duty}/original.pdf": {
+      "post": {
+        "operationId": "setDutyOriginal",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duty",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "remove",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Tjänstens egna sidor som PDF. Utelämna filen vid borttagning.",
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "draftDutyOriginal",
+        "responses": {
+          "200": {
+            "description": "Köruppdragets original",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duty",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/drift/1/drivers/original.pdf": {
+      "get": {
+        "operationId": "driverOriginal",
+        "responses": {
+          "200": {
+            "description": "Köruppdragets original",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "driverKey": []
+          },
+          {
+            "driverCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/planering/1/meets/{meet}/clock-faces/check": {
       "post": {
         "operationId": "checkClockFaces",
@@ -5533,6 +5676,19 @@
             },
             "title": "Legs",
             "type": "array"
+          },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
           },
           "level": {
             "anyOf": [
@@ -40642,6 +40798,19 @@
             "title": "Legs",
             "type": "array"
           },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
+          },
           "level": {
             "anyOf": [
               {
@@ -44020,6 +44189,19 @@
             },
             "title": "Legs",
             "type": "array"
+          },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
           },
           "level": {
             "anyOf": [
@@ -51232,6 +51414,13 @@
             },
             "title": "Proposals",
             "type": "array"
+          },
+          "originals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.SourceFile"
+            },
+            "title": "Originals",
+            "type": "array"
           }
         },
         "required": [
@@ -52636,6 +52825,19 @@
             },
             "title": "Legs",
             "type": "array"
+          },
+          "original_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.",
+            "title": "Original Sha256"
           },
           "level": {
             "anyOf": [
@@ -55546,6 +55748,13 @@
             "description": "Paketet som det publicerades, som JSON-text.",
             "title": "Package",
             "type": "string"
+          },
+          "originals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.sent-version.SourceFile"
+            },
+            "title": "Originals",
+            "type": "array"
           }
         },
         "required": [
@@ -55554,6 +55763,28 @@
           "package"
         ],
         "title": "SentVersion",
+        "type": "object"
+      },
+      "trainmeet.sync-1.sent-version.SourceFile": {
+        "additionalProperties": true,
+        "description": "Ett underlag som det kom, med i flytten.",
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "data": {
+            "description": "Filen i base64.",
+            "title": "Data",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "data"
+        ],
+        "title": "SourceFile",
         "type": "object"
       },
       "trainmeet.sync-1.sent-version.Version": {

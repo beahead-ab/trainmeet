@@ -117,6 +117,7 @@ const sv = {
   at: "vid",
   trains: (numbers: string) => `tåg ${numbers}`,
   readInstructions: "Allmänna instruktioner · läs först",
+  originalPdf: "Hämta tjänstens original som PDF",
   taken: "Tjänsten är tagen. Någon annan hann före.",
   // Körplan (LOK-03, LOK-20, LOK-21, LOK-22, LOK-24).
   noService: "Ingen tjänst ännu",
@@ -441,6 +442,7 @@ const en: Text = {
   at: "at",
   trains: (numbers: string) => `train ${numbers}`,
   readInstructions: "General instructions · read first",
+  originalPdf: "Download the original duty PDF",
   taken: "The service is taken. Someone else was first.",
   noService: "No service yet",
   noServiceNote: "Choose your service under Trains, or wait for the dispatcher to hand one out.",

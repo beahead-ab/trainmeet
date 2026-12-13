@@ -388,6 +388,14 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
       <Topologi pkg={pkg} offer={offer} text={text} />
       <Bangardar pkg={pkg} text={text} />
       <ul className="lok-lankar">
+        {isMine && me?.assignment && offer.service.kind === "duty" &&
+          pkg?.duties?.find(duty => duty.id === offer.service.id)?.original_sha256 && (
+            <li>
+              <a href={"/api/drift/1/drivers/original.pdf?assignment=" + encodeURIComponent(me.assignment)} download="koruppdrag.pdf">
+                <span>{text.originalPdf}</span>
+              </a>
+            </li>
+          )}
         <li>
           <button type="button" onClick={() => lok.navigate("instruktioner")}>
             <span className="lok-rod">{Icon.warning}</span>

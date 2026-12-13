@@ -104,6 +104,7 @@ export const nb: Text = {
   at: "ved",
   trains: (numbers: string) => `tog ${numbers}`,
   readInstructions: "Felles instruksjoner · les først",
+  originalPdf: "Last ned den opprinnelige tjenesten som PDF",
   taken: "Tjenesten er tatt. En annen kom først.",
   noService: "Ingen tjeneste ennå",
   noServiceNote: "Velg en tjeneste under Tog, eller vent til trafikkledelsen tildeler deg en.",

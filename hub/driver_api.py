@@ -958,6 +958,36 @@ def router(
             filename=pdf.filename if pdf is not None else None,
         ).model_dump(mode="json")
 
+    @routes.get("/original.pdf")
+    def original_pdf(
+        expected: str = Query(alias="assignment", min_length=1, max_length=128),
+        cookie: KeyCookie = None,
+        header: KeyHeader = None,
+    ) -> Response:
+        """LF13. The caller cannot choose a duty, a filename or a version."""
+        found, record = me(cookie, header)
+        drift = state(found, record.run_id)
+        if expected != assignment(drift, record):
+            raise HTTPException(409, "Tjänsten har ändrats. Öppna tjänstens kort igen.")
+        held = drift.drivers.service_of(record.id)
+        if held is None or held.service.kind != "duty" or not drivers.find(drift, held.service):
+            raise HTTPException(404, "Du har inget köruppdrag med en förlaga.")
+        duty = next((d for d in drift.package.duties if d.id == held.service.id), None)
+        if duty is None or not duty.original_sha256:
+            raise HTTPException(404, "Tjänsten saknar förlaga.")
+        data = running.planning.original(drift.package.meet.id, duty.id, duty.original_sha256)
+        if data is None:
+            raise HTTPException(404, "Förlagan saknas på den här hubben.")
+        return Response(
+            data,
+            media_type="application/pdf",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": 'attachment; filename="koruppdrag.pdf"',
+            },
+        )
+
     @routes.get("/instructions.pdf")
     def instructions_pdf(revision: str | None = Query(default=None, max_length=128)) -> Response:
         found = store()

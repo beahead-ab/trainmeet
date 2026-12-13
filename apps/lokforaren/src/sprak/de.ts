@@ -104,6 +104,7 @@ export const de: Text = {
   at: "in",
   trains: (numbers: string) => `Zug ${numbers}`,
   readInstructions: "Allgemeine Hinweise · zuerst lesen",
+  originalPdf: "Originalen Dienstplan als PDF herunterladen",
   taken: "Der Dienst ist vergeben. Jemand war schneller.",
   noService: "Noch kein Dienst",
   noServiceNote: "Wähle unter Züge einen Dienst oder warte, bis dir die Betriebsleitung einen zuteilt.",

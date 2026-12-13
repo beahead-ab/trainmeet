@@ -128,7 +128,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const { owner, say, fail: report } = hubState;
   const fail = useCallback((error: unknown) => {
     report(error);
-    if (error instanceof Problem && error.status === 409) refresh();
+    if (error instanceof Problem && (error.status === 409 || error.status === 412)) refresh();
   }, [refresh, report]);
   const act = (action: () => Promise<void>) => hubState.act(async () => {
     try {

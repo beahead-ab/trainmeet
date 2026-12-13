@@ -3,6 +3,28 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.sent-version.schema.json",
   "title": "trainmeet.sync-1.sent-version",
   "$defs": {
+    "SourceFile": {
+      "additionalProperties": true,
+      "description": "Ett underlag som det kom, med i flytten.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "data": {
+          "description": "Filen i base64.",
+          "title": "Data",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "data"
+      ],
+      "title": "SourceFile",
+      "type": "object"
+    },
     "Version": {
       "additionalProperties": true,
       "description": "A published version: frozen, never changed, never deleted (Ordlista).",
@@ -79,6 +101,13 @@
       "description": "Paketet som det publicerades, som JSON-text.",
       "title": "Package",
       "type": "string"
+    },
+    "originals": {
+      "items": {
+        "$ref": "#/$defs/SourceFile"
+      },
+      "title": "Originals",
+      "type": "array"
     }
   },
   "required": [

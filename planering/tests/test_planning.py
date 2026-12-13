@@ -164,6 +164,31 @@ def test_the_planners_changes_carry_their_origin_and_survive_a_new_file(planning
     assert (fact.certainty, fact.origins[0].source) == (Certainty.CONFIRMED, "planner")
 
 
+def test_original_is_not_borrowed_by_a_new_duty_or_a_reused_number(planning: Planning) -> None:
+    meet = planning.create(NewMeet(name="Körpapper", first_date=MON, last_date=SUN)).meet
+    src = source()
+    initial = planning.add_source(meet.id, src, b"1", result(src))
+    data = b"%PDF-1.7\n%%EOF"
+    saved = planning.set_original(meet.id, "d1", initial.revision, data)
+    assert saved.package is not None
+    digest = saved.package.duties[0].original_sha256
+    assert digest and planning.original(meet.id, "d1", digest) == data
+    assert planning.original(meet.id, "d2", digest) is None
+    assert planning.original("other", "d1", digest) is None
+    assert planning.file(digest) is None
+    same = source(digest="b")
+    planning.add_source(meet.id, same, b"2", result(same))
+    assert planning.freeze(meet.id).duties[0].original_sha256 == digest
+    next_source = source(digest="c")
+    different = result(next_source)
+    duty = different.package.duties[0]
+    different.package.duties[0] = duty.model_copy(
+        update={"legs": duty.legs[1:], "original_sha256": digest}
+    )
+    planning.add_source(meet.id, next_source, b"3", different)
+    assert planning.freeze(meet.id).duties[0].original_sha256 is None
+
+
 def test_yard_destinations_follow_the_track_across_publication(planning: Planning) -> None:
     meet = planning.create(NewMeet(name="Mål", first_date=MON, last_date=SUN)).meet
     src = source()

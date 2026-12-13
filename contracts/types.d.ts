@@ -2180,6 +2180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planering/1/meets/{meet}/duties/{duty}/original.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["draftDutyOriginal"];
+        put?: never;
+        post: operations["setDutyOriginal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drift/1/drivers/original.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["driverOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/planering/1/meets/{meet}/clock-faces/check": {
         parameters: {
             query?: never;
@@ -2565,6 +2597,11 @@ export interface components {
             name: string;
             /** Legs */
             legs?: components["schemas"]["trainmeet.meet-1.DutyLeg"][];
+            /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
             /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
@@ -20056,6 +20093,11 @@ export interface components {
             /** Legs */
             legs?: components["schemas"]["trainmeet.planning-1.import.DutyLeg"][];
             /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
+            /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
              */
@@ -21826,6 +21868,11 @@ export interface components {
             name: string;
             /** Legs */
             legs?: components["schemas"]["trainmeet.planning-1.draft.DutyLeg"][];
+            /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
             /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
@@ -25568,6 +25615,8 @@ export interface components {
             sources?: components["schemas"]["trainmeet.sync-1.home-bundle.SourceFile"][];
             /** Proposals */
             proposals?: components["schemas"]["trainmeet.sync-1.home-bundle.Proposal"][];
+            /** Originals */
+            originals?: components["schemas"]["trainmeet.sync-1.home-bundle.SourceFile"][];
         } & {
             [key: string]: unknown;
         };
@@ -26302,6 +26351,11 @@ export interface components {
             name: string;
             /** Legs */
             legs?: components["schemas"]["trainmeet.sync-1.home-bundle.DutyLeg"][];
+            /**
+             * Original Sha256
+             * @description Förlagans kontrollsumma. Bara den egna föraren får öppna den i Drift.
+             */
+            original_sha256?: string | null;
             /**
              * @description Svårigheten på framsidan: Lätt, Medel eller Erfaren (LOK-32).
              * @default null
@@ -27794,6 +27848,23 @@ export interface components {
              * @description Paketet som det publicerades, som JSON-text.
              */
             package: string;
+            /** Originals */
+            originals?: components["schemas"]["trainmeet.sync-1.sent-version.SourceFile"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SourceFile
+         * @description Ett underlag som det kom, med i flytten.
+         */
+        "trainmeet.sync-1.sent-version.SourceFile": {
+            /** Id */
+            id: string;
+            /**
+             * Data
+             * @description Filen i base64.
+             */
+            data: string;
         } & {
             [key: string]: unknown;
         };
@@ -35140,6 +35211,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
+                };
+            };
+        };
+    };
+    draftDutyOriginal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+                duty: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Köruppdragets original */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    setDutyOriginal: {
+        parameters: {
+            query: {
+                revision: number;
+                remove?: boolean;
+            };
+            header?: never;
+            path: {
+                meet: string;
+                duty: string;
+            };
+            cookie?: never;
+        };
+        /** @description Tjänstens egna sidor som PDF. Utelämna filen vid borttagning. */
+        requestBody?: {
+            content: {
+                "application/pdf": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.draft"];
+                };
+            };
+        };
+    };
+    driverOriginal: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Köruppdragets original */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Bangardar, consistsOf, Fordon, yardsOf } from "./OmTjansten";
 import { TjanstKort } from "./Tag";
-import { lokWith, offer } from "./testdata";
+import { lokWith, me, offer } from "./testdata";
 import { TEXT } from "./text";
 
 // Fordon, vagnsätt och bangårdar i tjänsten (LOK-28, LF15). The turn is the trains one set of
@@ -89,6 +89,19 @@ describe("vehicles and yards in the service (LOK-28)", () => {
   it("says when the plan has no yard", () => {
     const bare = { ...PKG, places: PKG.places.filter((place) => place.kind !== "shadow_yard" && !place.part_of) } as unknown as Package;
     expect(renderToStaticMarkup(<Bangardar pkg={bare} text={TEXT.sv} />)).toContain("Inga bangårdar i planen.");
+  });
+
+  it("links only to the held duty's original with the current assignment", () => {
+    const pkg = structuredClone(PKG);
+    const render = (number: string, marker?: string) => {
+      const lok = lokWith({me:me({assignment:marker}), selected:offer(number)});
+      return renderToStaticMarkup(<TjanstKort lok={lok} state={lok.state} now={null} initialPackage={pkg} />);
+    };
+    expect(render("1","test")).not.toContain("original.pdf");
+    pkg.duties![0]!.original_sha256 = "a".repeat(64);
+    expect(render("1")).not.toContain("original.pdf");
+    expect(render("2","test")).not.toContain("original.pdf");
+    expect(render("1","test")).toContain("/api/drift/1/drivers/original.pdf?assignment=test");
   });
 
   it("stands on the service card, after the front and with the line", () => {

@@ -104,6 +104,7 @@ export const da: Text = {
   at: "ved",
   trains: (numbers: string) => `tog ${numbers}`,
   readInstructions: "Fælles instruktioner · læs først",
+  originalPdf: "Hent tjenestens original som PDF",
   taken: "Tjenesten er taget. En anden kom først.",
   noService: "Ingen tjeneste endnu",
   noServiceNote: "Vælg en tjeneste under Tog, eller vent på, at trafikledelsen tildeler dig en.",
