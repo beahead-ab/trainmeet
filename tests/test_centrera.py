@@ -28,14 +28,17 @@ SERVICES = {"catalog": "apps/catalog", "cad": "apps/cad"}
 PROBE = "/app/.venv/bin/python /app/deploy/centrera/prova.py"
 
 
-def _locked_go_offline() -> str:
-    """The dependency plugin in full, at the version the extension's pom locks (#308)."""
+def test_optional_local_maven_build_keeps_locked_versions() -> None:
+    """Local Maven users still have the locked plugin (#308) and the image's versions."""
     pom = (ROOT / "id" / "email-code" / "pom.xml").read_text(encoding="utf-8")
     version = re.search(r"<dependency\.plugin\.version>([^<]+)</dependency\.plugin\.version>", pom)
     assert version is not None
     assert "<artifactId>maven-dependency-plugin</artifactId>" in pom
     assert "<version>${dependency.plugin.version}</version>" in pom
-    return f"org.apache.maven.plugins:maven-dependency-plugin:{version[1]}:go-offline"
+    assert version[1] == "3.11.0"
+    keycloak = railpack("id")["steps"]["keycloak"]["inputs"][1]["image"].rsplit(":", 1)[1]
+    assert f"<keycloak.version>{keycloak}</keycloak.version>" in pom
+    assert "<version>5.11.4</version>" in pom
 
 
 def railpack(service: str) -> dict[str, Any]:
@@ -216,22 +219,29 @@ def test_ids_keycloak_is_built_as_its_dockerfile_builds_it() -> None:
         in (keycloak["commands"])
     )
     script = (ROOT / "id" / "email-code" / "build.sh").read_text(encoding="utf-8")
-    assert _locked_go_offline() in script and "mvn dependency:" not in script
-    assert "COPY id/email-code/pom.xml id/email-code/build.sh ./" in dockerfile
+    assert "mvn " not in script and "version=1.11.4" in script
+    assert "COPY id/email-code/build.sh ./" in dockerfile
+    assert "FROM ${KEYCLOAK} AS keycloak-runtime" in dockerfile
+    assert "COPY --from=keycloak-runtime /opt/keycloak/lib/lib /opt/keycloak/lib/lib" in dockerfile
     assert (
         dockerfile.index("RUN sh build.sh prepare")
         < dockerfile.index("COPY id/email-code/src src")
         < dockerfile.index("RUN sh build.sh package")
     )
     extension = config["steps"]["extension"]
+    assert {"image": image[1], "include": ["/opt/keycloak/lib/lib"]} in extension["inputs"]
+    assert "FROM " + extension["inputs"][0]["image"] + " AS extension" in dockerfile
     # The local input must keep id/ as a parent for /app/id/email-code.
     assert {"local": True, "include": ["id"]} in extension["inputs"]
     assert [c for c in extension["commands"] if isinstance(c, str)] == [
         "cd id/email-code && sh build.sh prepare",
         "cd id/email-code && sh build.sh package",
     ]
-    assert extension["caches"] == ["id-maven"]
-    assert config["caches"]["id-maven"] == {"directory": "/root/.m2/repository", "type": "locked"}
+    assert extension["caches"] == ["id-junit"]
+    assert config["caches"]["id-junit"] == {
+        "directory": "/root/.cache/trainmeet-id",
+        "type": "locked",
+    }
     for step in ("install", "build"):
         commands = " ".join(c for c in config["steps"][step]["commands"] if isinstance(c, str))
         assert "--locked --no-default-groups --group id " in commands

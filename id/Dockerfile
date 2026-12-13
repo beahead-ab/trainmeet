@@ -7,16 +7,17 @@
 
 ARG KEYCLOAK=quay.io/keycloak/keycloak:26.8.2
 
-FROM maven:3-eclipse-temurin-21 AS extension
+FROM ${KEYCLOAK} AS keycloak-runtime
+FROM eclipse-temurin:21-jdk-noble AS extension
 WORKDIR /src
-# Reuse the dependency layer across changes to the service and the extension's
-# sources. The same limited downloads and checksum policy as in Railpack (#364).
-COPY id/email-code/pom.xml id/email-code/build.sh ./
+# One pinned test runner. Keycloak itself supplies the compilation classpath.
+COPY id/email-code/build.sh ./
 RUN sh build.sh prepare
+COPY --from=keycloak-runtime /opt/keycloak/lib/lib /opt/keycloak/lib/lib
 COPY id/email-code/src src
 RUN sh build.sh package
 
-FROM ${KEYCLOAK} AS build
+FROM keycloak-runtime AS build
 COPY --from=extension /src/target/trainmeet-email-code.jar /opt/keycloak/providers/
 # The vault is chosen when Keycloak is built, the folder when it starts.
 ENV KC_DB=postgres \
