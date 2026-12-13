@@ -57,6 +57,7 @@ from typing import Any
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+from PIL import Image
 
 from cad.bildkedjan.camera import Array, distort, fit_line, focal_from_35mm, intersect, undistort
 
@@ -1069,7 +1070,10 @@ def find(
     size = (round(w * factor), round(h * factor))
     # The rough outline from the photo as sent; the edges are looked for with the chat's red
     # marks painted out (painted out, the border's colours GrabCut learns from change too).
-    small = cv2.resize(pixels, size, interpolation=cv2.INTER_AREA)
+    # Smooth before decimating. Small changes to the coarse mask can put two corners
+    # on the tracks instead of the frame (the four-track reference curve on ARM).
+    # Pillow filters the three channels independently, so BGR order is preserved.
+    small = np.asarray(Image.fromarray(pixels).resize(size, Image.Resampling.BILINEAR))
     mask, _ = _mask(small)
     pixels = unmarked(pixels)
     quad = _quad(mask)
