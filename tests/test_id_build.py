@@ -88,6 +88,31 @@ def test_rate_limit_then_success(tmp_path: Path, phase: str) -> None:
     assert (tmp_path / "delays").read_text().split() == ["10"]
 
 
+@pytest.mark.parametrize("phase", ["prepare", "package"])
+def test_missing_on_one_host_uses_the_same_locked_artifact(tmp_path: Path, phase: str) -> None:
+    result = run_build(tmp_path, phase, responses="404 200")
+    assert result.returncode == 0
+    first, mirror = (tmp_path / "calls").read_text().splitlines()
+    assert "https://repo.maven.apache.org/" in first
+    assert "https://maven-central.storage-download.googleapis.com/" in mirror
+    assert first.split("/maven2/")[1] == mirror.split("/maven2/")[1]
+    assert not (tmp_path / "delays").exists()
+
+
+def test_both_missing_do_not_retry(tmp_path: Path) -> None:
+    result = run_build(tmp_path, "package", responses="404 404 200")
+    assert result.returncode != 0 and result.stderr.count("HTTP 404") == 2
+    assert len((tmp_path / "calls").read_text().splitlines()) == 2
+    assert not (tmp_path / "delays").exists()
+    assert not (tmp_path / "steps").exists()
+
+
+@pytest.mark.parametrize("responses", ["404 429 200", "503 404 200"])
+def test_one_transient_error_still_allows_bounded_retry(tmp_path: Path, responses: str) -> None:
+    assert run_build(tmp_path, "prepare", responses=responses).returncode == 0
+    assert (tmp_path / "delays").read_text().split() == ["10"]
+
+
 @pytest.mark.parametrize("status", ["429", "503"])
 def test_persistent_rate_limit_stops_build(tmp_path: Path, status: str) -> None:
     result = run_build(tmp_path, "package", responses=" ".join([status] * 6))
@@ -99,7 +124,14 @@ def test_persistent_rate_limit_stops_build(tmp_path: Path, status: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "responses,content", [("404", "verified"), ("200", "corrupt"), ("429 200", "corrupt")]
+    "responses,content",
+    [
+        ("404 404", "verified"),
+        ("403", "verified"),
+        ("200", "corrupt"),
+        ("429 200", "corrupt"),
+        ("404 200", "corrupt"),
+    ],
 )
 def test_bad_version_or_checksum_is_fatal(tmp_path: Path, responses: str, content: str) -> None:
     result = run_build(tmp_path, "package", responses=responses, content=content)
