@@ -398,22 +398,31 @@ export function ForeStart({ lok, state, now, moments }: { lok: Lok; state: LokSt
   const me = state.me!;
   const start = me.start!;
   const speed = lok.clock.speed();
-  const running = lok.clock.mode() === "running";
-  const left = countdown(start, now, speed, running);
+  const mode = lok.clock.mode();
+  const left = countdown(start, now, speed, mode === "running");
+  const train = me.service?.service.kind === "train";
+  const place = me.service?.start.place_name ?? "";
   const first = moments.find((moment) => moment.kind === "departure" && !moment.unknown) ?? moments.find((moment) => !moment.unknown);
   const toward = first ? moments.slice(moments.indexOf(first) + 1).find((m) => m.kind !== "pass") : undefined;
   const state_ = me.driver.state;
   const events: { time: number; title: string; note: string; kind?: string }[] = [];
-  if (left.game > 20 * 60) events.push({ time: start.seconds - 20 * 60, title: text.reminder, note: text.reminderNote(20) });
+  if (state.remindersOn && left.game > 20 * 60) events.push({ time: start.seconds - 20 * 60, title: text.reminder, note: text.reminderNote(20) });
   if (left.game > OPENS_BEFORE) events.push({ time: start.seconds - OPENS_BEFORE, title: text.opens, note: text.opensNote });
-  events.push({ time: start.seconds, title: text.serviceBegins, note: me.service?.start.place_name ?? "" });
-  if (first && first.t !== start.seconds) events.push({ time: first.t, title: text.departureAt(first.row.place_name), note: [first.row.track ? text.track(first.row.track) : null, toward ? text.towards(toward.row.place_name) : null].filter(Boolean).join(" · "), kind: "verklig" });
+  const startNote = first?.index === 0 && first.row.place === me.service?.start.place ? first.row.note : null;
+  const direction = [first?.row.track ? text.track(first.row.track) : null, toward ? text.towards(toward.row.place_name) : null].filter(Boolean).join(" · ");
+  if (train && first?.t === start.seconds) {
+    events.push({ time: start.seconds, title: text.departureAt(place), note: [direction, startNote].filter(Boolean).join(" · "), kind: "verklig" });
+  } else {
+    events.push({ time: start.seconds, title: train ? text.trainNumber(me.service!.number) : text.serviceBegins, note: startNote || place });
+    if (first && first.t !== start.seconds) events.push({ time: first.t, title: text.departureAt(first.row.place_name), note: direction, kind: "verklig" });
+  }
   return (
     <section className="lok-fore">
-      <p className="lok-fore-rubrik">{text.beginsAt(start.time, me.service?.start.place_name ?? "")}</p>
+      <p className="lok-fore-rubrik">{train ? text.trainDeparts(start.time, place) : text.beginsAt(start.time, place)}</p>
       <p className="lok-nedrakning">{text.minutesLeft(wholeMinutes(left.game))}</p>
       <p className="lok-fore-ord">{text.leftOnClock}</p>
-      <p className="lok-not">{left.real !== null ? text.realTime(wholeMinutes(left.real), speedText(speed)) : text.stoppedClock}</p>
+      {left.real !== null && <p className="lok-not">{text.realTime(wholeMinutes(left.real), speedText(speed))}</p>}
+      {mode === "stopped" && <p className="lok-not">{text.stoppedClock}</p>}
       <div className="lok-kort">
         <h2 className="lok-avsnitt">{text.whatHappens}</h2>
         <ol className="lok-handelser">

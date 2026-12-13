@@ -572,7 +572,8 @@ export class Lok {
     this.memory.set("aviserat", this.reminders);
     const text = this.text;
     const real = left.real !== null ? text.remindReal(wholeMinutes(left.real)) : "";
-    const body = text.remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
+    const remind = me.service.service.kind === "train" ? text.remindTrain : text.remind;
+    const body = remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
     this.sound();
     if (this.notifier.allowed()) this.notifier.show(text.app, body);
     else this.set({ sent: null, notice: body });
