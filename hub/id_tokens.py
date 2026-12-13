@@ -45,6 +45,10 @@ def refused(answer_status: int, body: object) -> HTTPException:
     return unavailable()
 
 
+class NewQuoteNeeded(Exception):
+    """The recipient or price changed. Do not retry the operation automatically."""
+
+
 class IdTokens:
     def __init__(self, roles: IdRoles) -> None:
         self.roles = roles
@@ -69,6 +73,7 @@ class IdTokens:
         amount: int = 12,
         *,
         hold: bool = False,
+        ai_revision: str | None = None,
     ) -> MeterAnswer:
         """One page through the meter, or up to four read together (a driver's paper, LOK-29):
         reserved, read and drawn, or given back by ID when the AI does not answer. With own AI
@@ -83,10 +88,21 @@ class IdTokens:
             "key": f"hubben-{secrets.token_hex(12)}",
             "what": what[:120],
         }
+        if ai_revision is not None:
+            body["ai_revision"] = ai_revision
         held = self.roles.call("POST", "tokens/reservations", body=body)
+        if held.status_code == 409 and ai_revision is not None:
+            raise NewQuoteNeeded()
         if held.status_code != 201:
             raise refused(held.status_code, _json(held))
         reservation = TokenReservation.model_validate(held.json())
+        if ai_revision is not None and (
+            reservation.ai_revision != ai_revision
+            or reservation.owner != owner
+            or reservation.amount != amount
+        ):
+            self.give_back(reservation.id)
+            raise NewQuoteNeeded()
         asked = {
             "reservation": str(reservation.id),
             "prompt": prompt,
@@ -103,8 +119,10 @@ class IdTokens:
             self.give_back(reservation.id)
             raise
         if read.status_code != 200:
-            if hold:
+            if hold or ai_revision is not None:
                 self.give_back(reservation.id)
+            if read.status_code == 409 and ai_revision is not None:
+                raise NewQuoteNeeded()
             raise refused(read.status_code, _json(read))
         # The header shows the balance after the reading, not a minute later.
         self.shown.forget(person)

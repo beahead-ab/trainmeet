@@ -691,6 +691,22 @@ def test_the_derived_is_confirmed_in_bana(hub: TestClient) -> None:
     assert facts[kind].certainty == planning.Certainty.CONFIRMED, "kept over a new import"
 
 
+def transcription_headers(
+    hub: TestClient, name: str, data: bytes, kind: str | None
+) -> dict[str, str]:
+    headers = {"Content-Type": "application/octet-stream"}
+    if kind:
+        offer = hub.post(
+            f"{API}/meets/{MEET}/sources",
+            params={"name": name, "quote_for": kind},
+            headers=headers,
+            content=data,
+        )
+        assert offer.status_code == 202
+        headers["X-TrainMeet-Quote"] = offer.headers["X-TrainMeet-Quote"]
+    return headers
+
+
 def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> None:
     """4c2 (IMPORT-05, IMPORT-15): a photo of a list first says how many pages it has to write
     down; nothing goes to the AI before Skriv av. Without own AI the hub says where to connect
@@ -709,7 +725,7 @@ def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> N
             f"{API}/meets/{MEET}/sources",
             params={"name": "Lekby.png", **({"transcribe": "lists"} if transcribe else {})},
             content=photo,
-            headers={"Content-Type": "application/octet-stream"},
+            headers=transcription_headers(hub, "Lekby.png", photo, "lists" if transcribe else None),
         )
 
     asked = send(False)
@@ -726,7 +742,17 @@ def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> N
     with serving(fake):
         given = {"format": "chat", "address": fake.address, "model": "en-modell", "key": KEY}
         assert hub.post("/api/hub/ai", json=given).status_code == 200
+        previous = transcription_headers(hub, "Lekby.png", photo, "lists")
+        assert hub.post("/api/hub/ai", json=given).status_code == 200
         before = len(fake.asked)
+        for headers in (previous, {"Content-Type": "application/octet-stream"}):
+            stale = hub.post(
+                f"{API}/meets/{MEET}/sources",
+                params={"name": "Lekby.png", "transcribe": "lists"},
+                headers=headers,
+                content=photo,
+            )
+            assert stale.status_code == 202 and len(fake.asked) == before
         written = send(True)
         assert written.status_code == 201, written.text
         seen = planning.ImportPreview.model_validate(written.json())
@@ -767,7 +793,7 @@ def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) ->
             f"{API}/meets/{MEET}/sources",
             params={"name": "Banan.png", **({"transcribe": kind} if kind else {})},
             content=photo,
-            headers={"Content-Type": "application/octet-stream"},
+            headers=transcription_headers(hub, "Banan.png", photo, kind),
         )
 
     assert send(None).status_code == 202
@@ -813,7 +839,7 @@ def test_the_graph_as_a_picture_gives_the_lines(hub: TestClient) -> None:
             f"{API}/meets/{MEET}/sources",
             params={"name": name, "transcribe": "graph"},
             content=graph,
-            headers={"Content-Type": "application/octet-stream"},
+            headers=transcription_headers(hub, name, graph, "graph"),
         )
 
     fake = FakeAi(answers={hashlib.sha256(graph).hexdigest(): graph_transcript(varnamo_plan())})
