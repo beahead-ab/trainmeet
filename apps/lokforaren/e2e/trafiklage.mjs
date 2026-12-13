@@ -6,6 +6,50 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
+// LF10 and LF12. A clock redraw must not move focus back to the first option.
+async function checkSheets(page, width) {
+  for (const [label, name, count] of [["Säg till trafikledningen","meddela",4], ["Släpp tjänsten","slapp",3]]) {
+    const open = page.getByRole("button", { name:label, exact:true });
+    await open.press("Enter");
+    const sheet = page.getByRole("dialog");
+    await sheet.waitFor();
+    const options = sheet.getByRole("radio");
+    assert.equal(await options.count(), count);
+    if (process.env.PROV_BILDER) {
+      await page.screenshot({path:join(process.env.PROV_BILDER,"plan-"+width+"-"+name+".png")});
+    }
+    await page.keyboard.press("ArrowDown");
+    const choice = options.nth(1);
+    assert.equal(await choice.getAttribute("aria-checked"), "true");
+    const active = el => el === document.activeElement;
+    for (const language of ["da", "nb", "de", "en", "sv"]) {
+      await page.evaluate(lang => window.lok.setLanguage(lang), language);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await choice.evaluate(active), name + " " + language);
+      assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        el.scrollTop === 0 && el.querySelector(".lok-avbryt").getBoundingClientRect().bottom <= innerHeight),
+        "Hela valet på " + width + " " + name + " " + language);
+    }
+    await page.keyboard.press("ArrowUp");
+    assert.ok(await options.first().evaluate(active));
+    await page.keyboard.press("Tab");
+    assert.ok(await sheet.locator(".primar").evaluate(active));
+    await page.keyboard.press("Tab");
+    assert.ok(await sheet.locator(".lok-avbryt").evaluate(active));
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({state:"detached"});
+    assert.ok(await open.evaluate(active));
+    if (name === "slapp") {
+      await page.setViewportSize({width:844, height:320});
+      await open.press("Enter");
+      await sheet.waitFor();
+      await sheet.locator(".lok-avbryt").click();
+      await sheet.waitFor({state:"detached"});
+      await page.setViewportSize({width, height:844});
+    }
+  }
+}
+
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 let browser;
@@ -97,6 +141,7 @@ try {
       assert.equal(metrics.width,width);
       assert.equal(metrics.left,0,"Verkligt klockslag utanför telefonen");
       assert.ok(metrics.line>=metrics.top && metrics.line+36<=metrics.panel,"NU ska synas");
+      if (mode === "linjen") await checkSheets(page, width);
       for (const language of ["sv", "da", "nb", "de", "en"]) {
         await page.evaluate(lang => window.lok.setLanguage(lang),language);
         const overlap = await page.evaluate(() => {
