@@ -18,6 +18,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -39,6 +40,7 @@ from cad import (
     migrate,
     mobile,
     mobile_api,
+    module_files,
     photos_api,
     smoothing,
     store,
@@ -446,6 +448,19 @@ def create_app(settings: Settings | None = None, *, id_http: httpx.Client | None
     @app.post(API + "/modules", status_code=201)
     def new_module(body: NewModule, asker: Who = Depends(who)) -> Module:  # noqa: B008
         return modules.create(asker, body)
+
+    @app.post(API + "/module-files", status_code=201)
+    async def import_module(
+        request: Request,
+        kind: str,
+        name: str | None = None,
+        scale: Scale | None = None,
+        asker: Who = Depends(who),  # noqa: B008
+    ) -> Module:
+        data = await module_files.upload(request)
+        return await run_in_threadpool(
+            module_files.import_module, modules, asker, kind, data, name, scale
+        )
 
     @app.get(API + "/modules/{module}")
     def module(module: UUID, asker: Who = Depends(who)) -> Module:  # noqa: B008

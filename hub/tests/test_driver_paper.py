@@ -406,6 +406,7 @@ def test_the_hubs_own_ai_reads_and_no_station_sees_it_until_approved(
     assert row.service is not None and row.service.paper == "waiting"
     photo = admin.get(waiting.photos[0])
     assert (photo.status_code, photo.content) == (200, drawn("4521"))
+    assert photo.headers["cache-control"] == "no-store"
     assert anna.get(waiting.photos[0]).status_code == 200, "the driver's own"
     assert TestClient(made, client=CLOUD).get(waiting.photos[0]).status_code == 404
 
@@ -413,6 +414,14 @@ def test_the_hubs_own_ai_reads_and_no_station_sees_it_until_approved(
     assert approved.status_code == 200, approved.text
     (decided,) = contract.DriverOverview.model_validate(approved.json()).papers
     assert decided.status == "approved" and decided.train is not None
+    stale = {
+        "driver": waiting.driver,
+        "service": waiting.candidates[0].service.model_dump(mode="json"),
+        "expected_service": waiting.service.model_dump(mode="json"),
+        "expected_paper_status": "waiting",
+    }
+    assert admin.post(API + "/hand-out", json=stale).status_code == 409
+    assert overview(admin).papers[0].status == "approved"
     again = admin.post(f"{API}/paper/{found.paper}/approve", json={})
     assert (again.status_code, again.headers["X-Reason"]) == (409, "paper_decided")
 
