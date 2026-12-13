@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Frame } from "./api";
 import { parseEvents } from "./api";
-import { columnsOf, keyFor, labels, press, shownLines } from "./box";
+import { columnsOf, guardNewView, keyFor, labels, press, shownLines } from "./box";
 
 const frame = (change: Partial<Frame> = {}): Frame =>
   ({
@@ -25,6 +25,22 @@ const frame = (change: Partial<Frame> = {}): Frame =>
   }) as Frame;
 
 describe("the box's keys (BOXWEB-03)", () => {
+  it("only keeps the guard's start for an identical view with a later revision", () => {
+    const first = frame();
+    const later = frame({revision:2, view_token:"v2"});
+    expect(guardNewView(null, first)).toBe(true);
+    expect(guardNewView(first, later)).toBe(false);
+    expect(guardNewView(later, first)).toBe(true);
+    for (const change of [
+      { view_revision: 2 }, { device_id: "other" }, { language: "de" },
+      { lines: ["Tåg 201"] }, { keys: {} }, { status: "Tåg på väg" },
+      { entry: { ...later.entry, context:"new" } },
+      { attention: { ...later.attention, seq: 2 } }, { attention: { ...later.attention, epoch:"e2" } },
+    ]) expect(guardNewView(first, { ...later, ...change })).toBe(true);
+    expect(press(first, null, "A", 499).send).toBeUndefined();
+    expect(press(first, null, "A", 500).send).toEqual({key:"A"});
+  });
+
   it("keeps the typed train number until #, and sends it with the entry's context", () => {
     let entry: string | null = null;
     for (const key of ["4", "7", "1"] as const) entry = press(frame(), entry, key, 9999).entry;
