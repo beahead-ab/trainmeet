@@ -486,6 +486,17 @@ def _reality(drift: Drift, call: Call, at: float, ahead: bool) -> contract.RowRe
     )
 
 
+def _framme_at(drift: Drift, call: Call) -> bool:
+    """Match arrive_by_driver without assigning a default track to the timetable (DRIFT-42).
+    On remote stations the actual choice of track decides whether the train can be seen."""
+    track = drift.assigned.get(call.id, call.track)
+    if track is None and call.place in drift.remote:
+        leg = drift.by_arrival.get(call.id)
+        if leg is not None:
+            track = drift.planned_track(leg)
+    return drift.framme_counts(call.place, track)
+
+
 def korplan(drift: Drift, service: Service, now: datetime, revision: int) -> contract.Korplan:
     """The körplan from the duty's parts, or the train's timetable (LOK-03). Under the game's
     settings, Drift's reality and the clearances' word beside the plan (LOK-20, LOK-21)."""
@@ -517,9 +528,7 @@ def korplan(drift: Drift, service: Service, now: datetime, revision: int) -> con
                     note=call.note,
                     first_of_train=index == 0,
                     last=call.id == last,
-                    unmanned=drift.framme_counts(
-                        call.place, drift.assigned.get(call.id, call.track)
-                    ),
+                    unmanned=_framme_at(drift, call),
                     changed=bool(changes),
                     changes=changes,
                     real=_reality(drift, call, at, ahead)
@@ -578,6 +587,9 @@ def _paper_korplan(
                 note=row.note,
                 first_of_train=index == 0,
                 last=index == last,
+                unmanned=ours is not None
+                and ours.id in drift.by_arrival
+                and _framme_at(drift, ours),
                 changed=bool(changes),
                 changes=changes,
                 unreadable=row.unreadable,
