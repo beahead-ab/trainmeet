@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.hub-1.one-time-code-request.schema.json",
   "title": "trainmeet.hub-1.one-time-code-request",
-  "additionalProperties": true,
-  "description": "Släpp in en person (H56): trafikledningen ger koden under Klienter i Drift, som\nTrafikledare, eller under Förare som Lokledare (LOK-30, LF17).",
+  "additionalProperties": false,
+  "description": "Släpp in en person (H56): trafikledningen ger koden under Klienter i Drift, som\nTrafikledare, eller under Förare som Lokledare (LOK-30, LF17). Rollen gäller hela den\naktuella körningen. För en enskild driftplats godkänns i stället klienten i Klienter.\nOkända avgränsningar får aldrig falla bort och ge en bredare roll.",
   "properties": {
     "name": {
       "anyOf": [

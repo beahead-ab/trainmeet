@@ -75,9 +75,11 @@ class CodeLogIn(Contract):
     code: str = Field(pattern=r"^[0-9]{6}$", description="Sex siffror. Skrivs aldrig ut i loggen.")
 
 
-class OneTimeCodeRequest(Contract):
+class OneTimeCodeRequest(Contract, extra="forbid"):
     """Släpp in en person (H56): trafikledningen ger koden under Klienter i Drift, som
-    Trafikledare, eller under Förare som Lokledare (LOK-30, LF17)."""
+    Trafikledare, eller under Förare som Lokledare (LOK-30, LF17). Rollen gäller hela den
+    aktuella körningen. För en enskild driftplats godkänns i stället klienten i Klienter.
+    Okända avgränsningar får aldrig falla bort och ge en bredare roll."""
 
     name: str | None = Field(
         default=None,
@@ -100,13 +102,16 @@ class OneTimeCode(Contract):
 
 class LetIn(Contract):
     """Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller
-    tills träffen slutar eller trafikledningen tar bort den (H56)."""
+    tills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom
+    en tidsgräns på sju dygn i nuvarande Hubb."""
 
     person: Text = Field(description="Ett kort id för inloggningen, för att kunna ta bort den.")
     name: Text | None = None
     role: MeetRole
     since: datetime
-    until: datetime
+    until: datetime = Field(
+        description="Inloggningens senaste sluttid, även om träffen fortsätter."
+    )
 
 
 class LoggedOut(Contract):
@@ -132,7 +137,7 @@ class PinChange(Contract):
 class Session(Contract):
     session_key: Text = Field(
         description="Visas en gång. Gäller 12 timmar med PIN, med en engångskod tills träffen "
-        "slutar eller rollen tas bort (H56), eller tills utloggning."
+        "slutar eller rollen tas bort (H56), som längst sju dygn. Utloggning avslutar direkt."
     )
 
 
