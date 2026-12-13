@@ -212,7 +212,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if settings.migrate == "auto":
+        if settings.migrate == "init":
+            migrate.initialize(settings.database_url)
+        elif settings.migrate == "auto":
             migrate.migrate(settings.database_url)
         else:
             missing = migrate.check(settings.database_url)

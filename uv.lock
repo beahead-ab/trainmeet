@@ -1731,6 +1731,7 @@ cad = [
 ]
 catalog = [
     { name = "botocore" },
+    { name = "cryptography" },
     { name = "httpx" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -1787,6 +1788,7 @@ cad = [
 ]
 catalog = [
     { name = "botocore", specifier = ">=1.35" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "onnxruntime", specifier = ">=1.20" },

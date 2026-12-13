@@ -91,3 +91,35 @@ def test_main_checks_and_migrates(
     assert "Saknas: 0001_grunden" in capsys.readouterr().out
     assert migrate.main(["migrate"]) == 0
     assert migrate.main(["migrate", "--check"]) == 0
+
+
+def test_centrera_can_initialize_once_but_not_upgrade(database_url: str, tmp_path: Path) -> None:
+    write(tmp_path, "0001_first.sql", "CREATE TABLE vehicle (id integer);")
+    assert len(migrate.initialize(database_url, tmp_path)) == 1
+    assert migrate.initialize(database_url, tmp_path) == []
+    write(tmp_path, "0002_upgrade.sql", "ALTER TABLE vehicle ADD COLUMN name text;")
+    with pytest.raises(migrate.MigrationError, match="krypterad"):
+        migrate.initialize(database_url, tmp_path)
+    assert migrate.current_version(database_url) == 1
+    assert len(migrate.check(database_url, tmp_path)) == 1
+
+
+def test_foreign_table_is_not_a_fresh_installation(database_url: str) -> None:
+    with psycopg.connect(database_url) as conn:
+        conn.execute("CREATE TABLE unrelated (id integer)")
+    with pytest.raises(migrate.MigrationError, match="krypterad"):
+        migrate.initialize(database_url)
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT to_regclass('catalog_migration')").fetchone() == (None,)
+
+
+def test_failed_initial_installation_leaves_a_clean_retry(
+    database_url: str, tmp_path: Path
+) -> None:
+    write(tmp_path, "0001_first.sql", "CREATE TABLE vehicle (id integer);")
+    write(tmp_path, "0002_broken.sql", "SELECT no_column;")
+    with pytest.raises(psycopg.errors.UndefinedColumn):
+        migrate.initialize(database_url, tmp_path)
+    assert migrate.current_version(database_url) == 0
+    write(tmp_path, "0002_broken.sql", "SELECT 1;")
+    assert len(migrate.initialize(database_url, tmp_path)) == 2
