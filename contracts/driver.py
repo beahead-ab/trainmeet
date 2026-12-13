@@ -40,6 +40,7 @@ sent. AI only suggests: a time it could not read stays empty. The planned servic
 paper's start come with the reading, and the driver may take one of them instead.
 
     GET  /api/drift/1/drivers/paper/price?pages=  PaperPrice                    before reading
+    POST /api/drift/1/drivers/paper/front   one photo -> PaperComparison   compare only
     POST /api/drift/1/drivers/paper         the photos -> PaperService    read, and run by it
     GET  /api/drift/1/drivers/paper/{paper}/pages/{page}   a photo, cleaned
 
@@ -547,12 +548,41 @@ class PaperService(Contract):
     wall_time: datetime
 
 
+FieldMatch = Literal["same", "different", "unknown"]
+
+
+class PaperMatch(Contract):
+    """Framsidan jämförd med en planerad tjänst. Oläsligt är inte en träff."""
+
+    offer: ServiceOffer
+    number: FieldMatch
+    start: FieldMatch
+    end: FieldMatch
+    operator: FieldMatch
+
+
+class PaperComparison(Contract):
+    """LOK-19. Ett foto att jämföra med planen. Ingen tilldelning i Drift."""
+
+    number: Text | None = None
+    train_number: Text | None = None
+    operator: Text | None = None
+    start: PaperEnd
+    end: PaperEnd
+    matches: list[PaperMatch] = Field(max_length=3)
+
+
 class PaperPrice(Contract):
     """Priset innan något läses (TOKEN-14): 12 tokens per sida, ur träffens saldo eller förarens
     eget som träffen valt (LOK-33), eller inget med hubbens egen AI. ready säger om det går."""
 
     pages: int = Field(ge=1, le=PAPER_PAGES)
     price: int = Field(ge=0, description="Tokens för sidorna.")
+    terms: Text | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Skicka tillbaka som X-TrainMeet-Paper-Terms vid läsning av de här sidorna.",
+    )
     per_page: int = Field(ge=0)
     paid_by: PaperPayer | None = None
     payer: Text | None = Field(
@@ -719,6 +749,8 @@ __all__ += [
     "KorplanRow",
     "LateOncoming",
     "PaperApprove",
+    "PaperComparison",
+    "PaperMatch",
     "PaperPrice",
     "PaperReadingChange",
     "PaperReadingPayer",

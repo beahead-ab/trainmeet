@@ -29,6 +29,21 @@
       "title": "Price",
       "type": "integer"
     },
+    "terms": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Skicka tillbaka som X-TrainMeet-Paper-Terms vid läsning av de här sidorna.",
+      "title": "Terms"
+    },
     "per_page": {
       "minimum": 0,
       "title": "Per Page",
