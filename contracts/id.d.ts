@@ -1505,6 +1505,12 @@ export interface components {
              * @default null
              */
             own_ai: string | null;
+            /**
+             * Ai Revision
+             * @description Vilken AI och vilket pris förhandsbeskedet gäller.
+             * @default null
+             */
+            ai_revision: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -1544,6 +1550,12 @@ export interface components {
              */
             person: string | null;
             owner: components["schemas"]["trainmeet.id-1.token-reserve.TokenOwner"];
+            /**
+             * Ai Revision
+             * @description AI-villkoren som personen har godkänt för arbetet.
+             * @default null
+             */
+            ai_revision: string | null;
             /**
              * Amount
              * @description Noll när kontot har egen AI: mätaren läser då med den och drar inget (TK4).
@@ -1601,6 +1613,11 @@ export interface components {
              */
             id: string;
             owner: components["schemas"]["trainmeet.id-1.token-reservation.TokenOwner"];
+            /**
+             * Ai Revision
+             * @default null
+             */
+            ai_revision: string | null;
             /**
              * Amount
              * @description Det reserverade.
@@ -1678,6 +1695,12 @@ export interface components {
              * @default null
              */
             own_ai: string | null;
+            /**
+             * Ai Revision
+             * @description Vilken AI och vilket pris förhandsbeskedet gäller.
+             * @default null
+             */
+            ai_revision: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -1836,6 +1859,12 @@ export interface components {
              * @default null
              */
             own_ai: string | null;
+            /**
+             * Ai Revision
+             * @description Vilken AI och vilket pris förhandsbeskedet gäller.
+             * @default null
+             */
+            ai_revision: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -1865,6 +1894,11 @@ export interface components {
              */
             id: string;
             owner: components["schemas"]["trainmeet.id-1.meter-answer.TokenOwner"];
+            /**
+             * Ai Revision
+             * @default null
+             */
+            ai_revision: string | null;
             /**
              * Amount
              * @description Det reserverade.
@@ -2098,6 +2132,12 @@ export interface components {
              * @default null
              */
             own_ai: string | null;
+            /**
+             * Ai Revision
+             * @description Vilken AI och vilket pris förhandsbeskedet gäller.
+             * @default null
+             */
+            ai_revision: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -2127,6 +2167,11 @@ export interface components {
              */
             id: string;
             owner: components["schemas"]["trainmeet.id-1.meter-search-answer.TokenOwner"];
+            /**
+             * Ai Revision
+             * @default null
+             */
+            ai_revision: string | null;
             /**
              * Amount
              * @description Det reserverade.
@@ -3331,6 +3376,12 @@ export interface components {
              * @default null
              */
             own_ai: string | null;
+            /**
+             * Ai Revision
+             * @description Vilken AI och vilket pris förhandsbeskedet gäller.
+             * @default null
+             */
+            ai_revision: string | null;
         } & {
             [key: string]: unknown;
         };

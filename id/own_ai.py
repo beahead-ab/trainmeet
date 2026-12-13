@@ -62,6 +62,7 @@ class OwnAi:
     address: str
     model: str
     key: str = field(repr=False)
+    revision: str = ""
 
 
 def sealer(secret: str) -> Fernet:
@@ -247,11 +248,15 @@ class OwnAis:
         except OwnAiFailed as error:
             raise Refused(422, ProblemCode.INVALID, str(error)) from None
         with self.db.transaction() as conn:
+            # Serialize the change with the check made when reserving for a quote.
+            self.tokens.may_manage(conn, person, owner)
+            account = self.tokens.account_id(conn, owner)
             stored = conn.execute(
                 "INSERT INTO own_ai (account_id, format, address, model, key_sealed, checked_at) "
                 "VALUES (%s, %s, %s, %s, %s, now()) ON CONFLICT (account_id) DO UPDATE SET "
                 "format = excluded.format, address = excluded.address, model = excluded.model, "
-                "key_sealed = excluded.key_sealed, checked_at = excluded.checked_at RETURNING *",
+                "key_sealed = excluded.key_sealed, checked_at = excluded.checked_at, "
+                "revision = excluded.revision RETURNING *",
                 (account, service.format, address, service.model, seal(self.fernet, key)),
             ).fetchone()
         assert stored is not None
@@ -274,7 +279,9 @@ class OwnAis:
         key = unseal(self.fernet, bytes(row["key_sealed"]))
         if key is None:
             return None
-        return OwnAi(str(row["format"]), str(row["address"]), str(row["model"]), key)
+        return OwnAi(
+            str(row["format"]), str(row["address"]), str(row["model"]), key, str(row["revision"])
+        )
 
     def _out(self, owner: TokenOwner, row: Any) -> OwnAiState:
         return OwnAiState(
@@ -293,6 +300,10 @@ class OwnReader:
 
     service: OwnAi
     http: httpx.Client = field(repr=False)
+
+    @property
+    def revision(self) -> str:
+        return self.service.revision
 
     @property
     def model(self) -> str:
