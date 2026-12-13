@@ -9,7 +9,7 @@ import { PapperSida } from "./Papper";
 import { BASE, Lok, routeOf, type LokState, type Route } from "./store";
 import { TagTab, TjanstKort } from "./Tag";
 import { TEXT } from "./text";
-import { ClockPill, Icon } from "./ui";
+import { ClockPill, Icon, Problem } from "./ui";
 
 // Lokföraren (LOK-14, LOK-36, LOK-38): an app of its own that the hub delivers at /lokforaren/,
 // with the header of every TrainMeet product, the TRAINMEET sign and LOKFÖRAREN in dots, and four
@@ -55,6 +55,17 @@ export function Screen({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       {state.phase === "loading" && <main className="lok-sida" id="innehall" aria-busy="true" />}
       {state.phase === "nomeet" && <IngenTraff lok={lok} state={state} />}
       {state.phase === "join" && <Kom lok={lok} state={state} now={now} />}
+      {state.phase === "left" && (
+        <main className="lok-sida lok-kom" id="innehall">
+          <section className="lok-kort">
+            <h1>{text.leftMeet}</h1>
+            <p>{text.stillSignedIn}</p>
+            <Problem text={state.problem} />
+            <button type="button" className="lok-knapp primar stor" disabled={state.busy} onClick={() => void lok.signOut()}>{text.signOut}</button>
+            <a className="lok-knapp stor" href={BASE}>{text.comeBack}</a>
+          </section>
+        </main>
+      )}
       {inApp && state.route === "korplan" && <KorplanTab lok={lok} state={state} now={now} />}
       {inApp && state.route === "tag" && <TagTab lok={lok} state={state} now={now} />}
       {inApp && state.route === "tjanst" && <TjanstKort lok={lok} state={state} now={now} />}

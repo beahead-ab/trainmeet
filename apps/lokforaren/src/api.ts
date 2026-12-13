@@ -21,7 +21,9 @@ export type Wait = Schemas["trainmeet.driver-1.wait"];
 export type Instructions = Schemas["trainmeet.driver-1.instructions"];
 export type DriverMessage = Schemas["trainmeet.driver-1.message"];
 export type Session = Schemas["trainmeet.driver-1.session"];
-export type Join = Schemas["trainmeet.driver-1.join"];
+type DriverJoin = Schemas["trainmeet.driver-1.join"];
+export type Join = Omit<DriverJoin, "profile_key"> & Partial<Pick<DriverJoin, "profile_key">>;
+export type MyCard = Schemas["trainmeet.driver-1.id-profile"];
 /** Fields left out are not changed (contracts/driver.py DriverProfile). */
 export type Profile = Partial<Schemas["trainmeet.driver-1.profile"]>;
 export type ServiceRef = Schemas["trainmeet.drift-1.service"];
@@ -98,6 +100,8 @@ const json = (body: unknown) => ({ body });
 
 export const api = {
   join: (join: Join) => call<Session>(`${DRIVERS}/join`, json(join)),
+  myCard: () => call<MyCard>(`${DRIVERS}/id-profile`),
+  keepCard: (change: Schemas["trainmeet.driver-1.keep-profile"]) => call<MyCard>(`${DRIVERS}/id-profile`, json(change)),
   me: () => call<DriverMe>(`${DRIVERS}/me`),
   profile: (profile: Profile) => call<DriverMe>(`${DRIVERS}/me`, json(profile)),
   photo: (picture: Blob) => call<DriverMe>(`${DRIVERS}/me/photo`, { raw: picture }),
@@ -129,6 +133,7 @@ export const api = {
   /** Nu is open to everyone and holds no names (B13): the meet's name and its places. */
   now: () => call<Now>("/api/drift/1/now"),
   hub: () => call<HubInfo>("/api/hub"),
+  logout: () => call<Schemas["trainmeet.hub-1.logged-out"]>("/api/hub/logout", json({})),
 };
 
 /** TrainMeet ID through the hub's own login, back to Lokföraren (LOK-16). */
