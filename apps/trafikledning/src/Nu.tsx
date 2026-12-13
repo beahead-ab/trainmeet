@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
 import { Klockkort } from "./Klockkort";
+import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
 import { BanaSvep } from "./BanaSvep";
 import { numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
-import { CASES, DRIVER_MESSAGES, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
+import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
 
@@ -14,6 +15,7 @@ import { Chip, Chips } from "./ui";
 // it (S1); logged in, one also gets the clock's buttons and Automatiken (F14).
 
 export type NuProps = {
+  hubName?: string | undefined;
   admin: boolean;
   elapsedMs?: number;
   stale?: boolean;
@@ -44,7 +46,8 @@ export function NuPage(props: NuProps) {
   const { now } = props;
   // While another hub leads the meet this one only shows it (SYNK-14): no controls to refuse,
   // only Ta över when the leader has gone silent.
-  return now ? <Meet {...props} admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
+  return now ? <Meet key={JSON.stringify([now.meet_id, props.admin, !!now.leader])}
+    {...props} admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
 }
 
 /** Lokföraren in Nu (LOK-35, LOK-23): a train that stands without a driver on the line, at
@@ -312,14 +315,32 @@ function Reminders({ now, pkg }: { now: Now; pkg?: Package | null }) {
   );
 }
 
+type View = "sections" | "trains" | "online" | "waiting" | "changes";
+
+function goToPanel(id: string) {
+  const panel = document.getElementById(id);
+  panel?.focus({ preventScroll: true });
+  panel?.scrollIntoView({ block: "start" });
+}
+
 function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
   const { admin, now, onClock } = props;
-  const [filter, setFilter] = useState<Leg["state"] | "all">("all");
-  const counts: Record<string, number> = {};
-  for (const leg of now.legs) counts[leg.state] = (counts[leg.state] ?? 0) + 1;
-  const legs = now.legs.filter((leg) => filter === "all" || leg.state === filter);
-  // Belagd enligt detekteringen från en station på nivå 3 (section.occupancy, DRIFT-16).
-  const detected = new Set((now.detected ?? []).map((d) => d.section));
+  const pkg = admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null;
+  const [picked, setPicked] = useState<View>("sections");
+  const sections = pkg?.sections?.length ?? 0;
+  const view = picked === "sections" && !sections ? "trains" : picked;
+  const waiting = now.clearances.filter(c => c.status === "waiting" && !c.departed);
+  const cases = view === "waiting" ? waiting : now.clearances;
+  const online = now.legs.filter(leg => leg.state === "on_the_way");
+  const filters = (
+    <Chips label="Visa trafik">
+      {sections > 0 && <Chip label="Sträckor" count={sections} pressed={view === "sections"} onClick={() => setPicked("sections")} />}
+      <Chip label="Tåg" count={new Set(now.legs.map(leg => leg.train)).size} pressed={view === "trains"} onClick={() => setPicked("trains")} />
+      <Chip label="På linjen" count={new Set(online.map(leg => leg.train)).size} pressed={view === "online"} onClick={() => setPicked("online")} />
+      <Chip label="Väntar på svar" count={waiting.length} pressed={view === "waiting"} onClick={() => setPicked("waiting")} />
+      {admin && <Chip label="Ändringar" count={now.changes?.filter(c => c.status !== "dropped").length ?? 0} pressed={view === "changes"} onClick={() => setPicked("changes")} />}
+    </Chips>
+  );
   return (
     <section id="meet">
       <div className="sidrubrik">
@@ -331,7 +352,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       </div>
       <Klockkort key={JSON.stringify([now.meet_id, now.game_day, now.version, now.traffic_day, now.jump?.seq, admin, !!now.external_clock])}
         admin={admin && !props.stale} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={props.stale} onClock={onClock}
-        pkg={admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null}>
+        pkg={pkg}>
         {admin && !props.stale && now.day && <details className="klockbyte" open={now.day.due || now.day.waiting || undefined}>
           <summary>Nytt trafikdygn{now.day.due || now.day.waiting ? " · dags för byte" : ""}</summary>
           <Dygnsskifte now={now} onNewDay={props.onNewDay}/>
@@ -343,39 +364,72 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       {admin && <Spärrad now={now} onUnlock={props.onUnlock} />}
       <Tillbakadragen now={now} />
       <Forarna now={now} />
-      {admin && props.switching}
-      {admin && <Andringar now={now} pkg={props.pkg ?? null} onMake={props.onChange} onDrop={props.onDrop} onForce={props.onForce} />}
-      {admin && props.automation && <Automatiken {...props} automation={props.automation} />}
-      <Reminders now={now} pkg={admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null} />
-      {props.admin && props.pkg?.meet.id === now.meet_id && <Banan pkg={props.pkg} now={now} />}
-      <h2>
-        Öppna klareringar{" "}
-        <span id="case-count" className="antal">
-          {now.clearances.length}
-        </span>
-      </h2>
-      <ul id="cases" className="lista">
-        {now.clearances.length ? (
-          now.clearances.map((clearance) => (
-            <li key={clearance.clearance_id} id={"nu-case-" + clearance.clearance_id} tabIndex={-1} className={clearance.status === "waiting" && clearance.reminders ? "vantar" : undefined}>
-              <div className="vem">
-                <b>{`${clearance.train_number} · ${placeCode(now, clearance.from_place)} → ${placeCode(now, clearance.to_place)}`}</b>
-                <span className="liten">{`${clearance.departed ? "På väg" : (CASES[clearance.status] ?? clearance.status)} · begärd ${clearance.requested_at}${reminded(clearance.reminders)}`}</span>
-              </div>
-            </li>
-          ))
-        ) : (
-          <li className="tom">Inga öppna klareringar.</li>
-        )}
-      </ul>
-      <Belagda now={now} />
-      <h2>Tågen</h2>
-      <Chips label="Visa">
+      <Reminders now={now} pkg={pkg} />
+      {admin && <div className="nu-genvagar" role="group" aria-label="Genvägar i Nu">
+        <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
+        <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
+      </div>}
+      {pkg && <Banan pkg={pkg} now={now} />}
+      <div className="nu-spalter">
+        <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
+          {admin ? <Andringar key={now.version} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
+            onMake={props.onChange} onDrop={props.onDrop} onForce={props.onForce} /> : filters}
+          {view === "sections" && pkg && <Strackor pkg={pkg} now={now} />}
+          <h2>
+            {view === "waiting" ? "Väntar på svar" : "Öppna klareringar"}{" "}
+            <span id="case-count" className="antal">
+              {cases.length}
+            </span>
+          </h2>
+          <ul id="cases" className="lista">
+            {cases.length ? (
+              cases.map((clearance) => (
+                <li key={clearance.clearance_id} id={"nu-case-" + clearance.clearance_id} tabIndex={-1} className={clearance.status === "waiting" && clearance.reminders ? "vantar" : undefined}>
+                  <div className="vem">
+                    <b>{`${clearance.train_number} · ${placeCode(now, clearance.from_place)} → ${placeCode(now, clearance.to_place)}`}</b>
+                    <span className="liten">{`${clearance.departed ? "På väg" : (CASES[clearance.status] ?? clearance.status)} · begärd ${clearance.requested_at}${reminded(clearance.reminders)}`}</span>
+                  </div>
+                </li>
+              ))
+            ) : (
+              <li className="tom">{view === "waiting" ? "Ingen väntar på svar." : "Inga öppna klareringar."}</li>
+            )}
+          </ul>
+          <Belagda now={now} />
+          {(view === "trains" || view === "online") && <Tagtabell now={now} onLine={view === "online"} />}
+        </div>
+        <aside id="nu-sida" aria-label="Om driften" tabIndex={-1}>
+          {admin && props.switching}
+          {admin && <Installningar now={now} automation={props.automation} pkg={pkg} />}
+          <section className="kort">
+            <h2>Vem leder</h2>
+            <strong>{now.leader?.hub_name ?? (admin && props.hubName ? props.hubName : "Den här hubben")}</strong>
+            {now.leader && <p className="liten">Den här hubben följer träffen.</p>}
+          </section>
+          {admin && props.automation && <Automatiken {...props} automation={props.automation} />}
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
+  const [filter, setFilter] = useState<Leg["state"] | "all">("all");
+  const counts: Record<string, number> = {};
+  for (const leg of now.legs) counts[leg.state] = (counts[leg.state] ?? 0) + 1;
+  const legs = onLine ? now.legs.filter(leg => leg.state === "on_the_way") : now.legs.filter((leg) => filter === "all" || leg.state === filter);
+  // Belagd enligt detekteringen från en station på nivå 3 (section.occupancy, DRIFT-16).
+  const detected = new Set((now.detected ?? []).map((d) => d.section));
+  return (
+    <>
+      <h2>{onLine ? "På linjen" : "Tågen"}</h2>
+      {!onLine && <Chips label="Visa">
         <Chip label="Alla" pressed={filter === "all"} onClick={() => setFilter("all")} count={now.legs.length} />
         {(Object.entries(STATES) as [Leg["state"], string][]).map(([state, label]) => (
           <Chip key={state} label={label} pressed={filter === state} onClick={() => setFilter(state)} count={counts[state] ?? 0} />
         ))}
-      </Chips>
+      </Chips>}
+      {!legs.length && <p className="liten">Inga tåg i det här läget.</p>}
       <div className="ram">
         <table className="tabell">
           <thead>
@@ -415,8 +469,25 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </>
   );
+}
+
+function Installningar({now, automation, pkg}: {now: Now; automation: Automation | null; pkg: Package | null}) {
+  const settings = automation?.settings;
+  return <section className="kort" id="nu-settings">
+    <h2>Driftinställningar</h2>
+    <dl>
+      {pkg && <><dt>Klarering som grundläge</dt><dd>{pkg.meet.clearance_mode === "direct" ? "Direkt" : "Begärd"}</dd></>}
+      {settings && <>
+        <dt>Automatiken</dt><dd>{settings.enabled ? "På" : "Av"}</dd>
+        <dt>Övertag vid tappad kontakt</dt><dd>{LOST.find(([m]) => m === settings.lost_contact_minutes)?.[1] ?? "–"}</dd>
+        <dt>Störningar</dt><dd>{DISTURBANCES[settings.disturbance]}</dd>
+      </>}
+      {now.day && <><dt>Dygnsskifte</dt><dd>{now.day.mode === "automatic" ? "Automatiskt " + now.day.time : "Manuellt"}</dd></>}
+    </dl>
+    <a href="/installningar">Öppna inställningar</a>
+  </section>;
 }
 
 /** The sections a station at level 3 says are occupied (section.occupancy): they stop direct

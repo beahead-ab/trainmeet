@@ -225,6 +225,7 @@ export function App() {
         )}
         {page === "nu" && (
           <NuPage
+            hubName={info?.name}
             elapsedMs={hubState.elapsedMs}
             stale={"nowStatus" in hubState && hubState.nowStatus === "stale"}
             admin={admin}

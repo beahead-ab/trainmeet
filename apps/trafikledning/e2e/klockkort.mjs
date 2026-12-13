@@ -26,6 +26,65 @@ try {
       await page.screenshot({path:join(process.env.PROV_BILDER,"klockkort-" + width + ".png")});
       await page.locator("#nu-clock").screenshot({path:join(process.env.PROV_BILDER,"kort-" + width + ".png")});
     }
+    const tabs = page.getByRole("group",{name:"Visa trafik"});
+    if(width < 1120) {
+      for (const [name,id] of [["Till trafiken","nu-trafik"],["Version och drift","nu-sida"]]) {
+        await page.getByRole("button",{name,exact:true}).click();
+        assert.equal(await page.evaluate(() => document.activeElement.id),id);
+      }
+      assert.deepEqual(await writes(),[]);
+    }
+    assert.deepEqual(await tabs.locator("button .antal").allTextContents(), ["5","64","1","1","3"]);
+    const select = name => tabs.getByRole("button",{name}).click();
+    const sections = page.locator("#nu-strackor tbody tr");
+    assert.equal(await sections.count(),6);
+    const occupied = sections.filter({hasText:"8042"});
+    assert.match(await occupied.innerText(), /Belagd/);
+    assert.match(await occupied.innerText(), /Mellby.*spår 4.*14:40/);
+    assert.match(await sections.filter({hasText:"41"}).innerText(),/Väntar på svar/);
+    assert.match(await sections.filter({hasText:"116"}).innerText(),/Klar/);
+    assert.match(await sections.filter({hasText:"Sjöhagen"}).innerText(),/Direkt/);
+    const side = page.locator("#nu-sida");
+    assert.match(await side.innerText(),/Pi i Grimslöv/);
+    assert.match(await side.innerText(),/5 min/);
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    assert.ok(await fits());
+    if (width === 1920) assert.ok((await side.boundingBox()).x > (await tabs.boundingBox()).x + 1000);
+    await select(/^Tåg/);
+    assert.equal(await page.locator("#legs tr").count(),64);
+    await select(/^På linjen/);
+    assert.equal(await page.locator("#legs tr").count(),1);
+    assert.match(await page.locator("#legs").innerText(),/8042/);
+    await select(/^Väntar på svar/);
+    assert.equal(await page.locator("#cases li").count(),1);
+    assert.match(await page.locator("#cases").innerText(),/41/);
+    await select(/^Ändringar/);
+    assert.equal(await page.locator("#change-list li:visible").count(),3);
+    await page.locator("#new-change").click();
+    assert.equal(await page.locator("#change-panel .slag button").count(),10);
+    assert.ok(await fits());
+    await page.locator("#new-change").click();
+    await select(/^Sträckor/);
+    await page.locator("#switch-open").click();
+    await page.locator("#switch-go").waitFor();
+    assert.equal(await page.locator("#switch-changes [aria-pressed=true]").count(),2);
+    assert.ok(await fits());
+    if(process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,"nu-trafik-"+width+".png"),fullPage:true});
+    for (const input of [{admin:false}, {leader:{hub_name:"Fjärr-Pi",silent:1}}]) {
+      await show(input);
+      assert.equal(await page.locator("#changes,#switch,#automatiken,#nu-settings,#nu-strackor").count(),0);
+      assert.match(await page.locator("#legs").innerText(),/8042/);
+      if (input.leader) assert.match(await side.innerText(), /Fjärr-Pi/);
+      else assert.doesNotMatch(await side.innerText(),/Pi i Grimslöv/);
+    }
+    await show();
+    await show({detected:[{section:"C",place_a:"m",place_b:"o"}]});
+    assert.equal(await sections.filter({hasText:"Belagd enligt detekteringen"}).count(),2);
+    assert.equal(await sections.filter({hasText:"Belagd enligt detekteringen"}).filter({hasText:"Fri"}).count(),0);
+    await show({legs:[], clearances:[{clearance_id:"p",section:"B",from_place:"v",to_place:"m",train_number:"67",status:"approved"}]});
+    assert.match(await sections.filter({hasText:"67"}).innerText(),/Klar/);
+    await show();
+    assert.deepEqual(await writes(),[]);
     // An untouched slider must follow the actual clock. A hand-picked time stays put.
     await show({clock:{seconds: 52400, time:"14:33"}});
     assert.equal(await field.inputValue(), "873", "Samma tid som klockan fram till första valet");
