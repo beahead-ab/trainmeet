@@ -65,6 +65,11 @@ CREATE TABLE IF NOT EXISTS preview_event (
     seq INTEGER NOT NULL, body TEXT NOT NULL,
     PRIMARY KEY (run_id, seq)
 );
+CREATE TABLE IF NOT EXISTS pending_proposal (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL, seq INTEGER NOT NULL,
+    FOREIGN KEY (run_id, seq) REFERENCES preview_event(run_id, seq) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS preview_receipt (
     run_id TEXT NOT NULL REFERENCES preview_run(id) ON DELETE CASCADE,
     client_id TEXT NOT NULL, message_id TEXT NOT NULL, reason TEXT,
@@ -288,6 +293,31 @@ def _check_switch(run_id: str, drift: Drift, check: events.SwitchCheck, *, queue
         raise Refused(Reason.STALE_REVISION)
 
 
+def pending_proposals(path: Path) -> list[tuple[int, events.DriftEvent]]:
+    """Only unsent changes. A file from an earlier release may have no queue."""
+    with reading(path) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_proposal'"
+        ).fetchone():
+            return []
+        return [
+            (row, events.DriftEvent.model_validate_json(body))
+            for row, body in db.execute(
+                "SELECT p.id, e.body FROM pending_proposal p "
+                "JOIN preview_event e USING(run_id, seq) ORDER BY p.id"
+            )
+        ]
+
+
+def proposals_delivered(path: Path, rows: list[int]) -> None:
+    """Never acknowledge a newer change added while Planering was writing."""
+    with closing(connect(path)) as db, db:
+        db.executemany("DELETE FROM pending_proposal WHERE id=?", ((row,) for row in rows))
+
+
+_PROPOSAL_KINDS = {events.EventKind.CHANGE_MADE, events.EventKind.CHANGE_DROPPED}
+
+
 class PreviewStore:
     def __init__(
         self,
@@ -306,6 +336,7 @@ class PreviewStore:
         max_clients: int = MAX_CLIENTS,
         exit_memory: ExitMemory | None = None,
         preview: bool = False,
+        on_proposal: Callable[[], None] | None = None,
     ) -> None:
         """Provbanan's runs by default: one per browser for a day, with limits for the shared
         test hub. The hub's own meet uses the same store in a file of its own, with no end
@@ -313,6 +344,7 @@ class PreviewStore:
         Provbanan's, never a real meet; Prova in TKL connects only to such a run (STUDIO-12)."""
         self.path = path
         self.preview = preview
+        self.on_proposal = on_proposal
         self.package = package
         self.version = version
         # The meet's other versions, for a version switch in the run (DRIFT-29).
@@ -357,6 +389,11 @@ class PreviewStore:
         if self.copy is not None:
             for run_id, written in saved:
                 self.copy.write(epoch_of(run_id), written)
+        # Only after Drift commits and releases all of its locks.
+        if self.on_proposal and any(
+            e.kind in _PROPOSAL_KINDS for _, written in saved for e in written
+        ):
+            self.on_proposal()
 
     @contextmanager
     def _reading(self) -> Iterator[sqlite3.Connection]:
@@ -382,6 +419,11 @@ class PreviewStore:
             "INSERT INTO preview_event VALUES (?, ?, ?)",
             ((run_id, event.seq, event.model_dump_json()) for event in new_events),
         )
+        if self.on_proposal:
+            db.executemany(
+                "INSERT INTO pending_proposal (run_id, seq) VALUES (?, ?)",
+                ((run_id, e.seq) for e in new_events if e.kind in _PROPOSAL_KINDS),
+            )
         saved = getattr(self._local, "saved", None)
         if new_events and saved is not None:
             saved.append((run_id, list(new_events)))
