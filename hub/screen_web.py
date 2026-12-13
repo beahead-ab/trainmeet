@@ -87,6 +87,7 @@ def router(
     runs: AnyRun,
     share: Callable[[Request], screen.ScreenShare] | None = None,
     files: Callable[[str], tuple[str, bytes] | None] | None = None,
+    stop_reason: Callable[[str], str | None] | None = None,
 ) -> APIRouter:
     """`share` gives the clock its QR codes: träffens Wi-Fi and the link to the meet.
     `files` reads an attachment by its checksum, so the clock pack follows the version."""
@@ -119,7 +120,7 @@ def router(
             raise HTTPException(429, "Träffen har redan sina skärmar.") from error
         return screen.ScreenSession(client_id=client_id, session_key=key).model_dump(mode="json")
 
-    def shown(authorization: str | None) -> tuple[str, str | None, Drift]:
+    def shown(authorization: str | None) -> tuple[str, str | None, Drift, str]:
         scheme, _, key = (authorization or "").partition(" ")
         if scheme.lower() != "bearer" or not 20 <= len(key) <= 120:
             raise HTTPException(401, "Nyckeln saknas.")
@@ -133,7 +134,7 @@ def router(
         request: Request, response: Response, authorization: Authorization = None
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        name, view, drift = shown(authorization)
+        name, view, drift, run_id = shown(authorization)
         at = now_utc()
         drawn = view is not None and view not in CLOCKS
         seconds = drift.clock.at(at)
@@ -150,6 +151,11 @@ def router(
                 game_day=drift.game_day,
             ),
             now=now(drift, at) if drawn else None,
+            stop_reason=(
+                stop_reason(run_id)
+                if stop_reason is not None and view in CLOCKS and not drift.clock.running
+                else None
+            ),
             package=package_key(drift) if drawn else None,
             share=share(request) if share is not None and view in CLOCKS else None,
         ).model_dump(mode="json")
@@ -159,7 +165,7 @@ def router(
         """The package the views draw on: the version with the driftändringar on top. Fetched
         once, and again when the picture's key changes."""
         response.headers["Cache-Control"] = "no-store"
-        _, _, drift = shown(authorization)
+        _, _, drift, _ = shown(authorization)
         # A version switch can land between the picture and this second request.
         response.headers["X-TrainMeet-Package"] = package_key(drift)
         return drift.package.model_dump(mode="json")
@@ -168,13 +174,13 @@ def router(
     def clock_face(response: Response, authorization: Authorization = None) -> dict[str, Any]:
         """The face the analog clock draws. custom:<id> when the meet has chosen one."""
         response.headers["Cache-Control"] = "no-store"
-        _, _, drift = shown(authorization)
+        _, _, drift, _ = shown(authorization)
         return _show(drift, files).model_dump(mode="json")
 
     @routes.get("/api/screen/clock/{face}/{layer}")
     def clock_layer(face: str, layer: str, authorization: Authorization = None) -> Response:
         """One layer of the chosen face, as an image. A script in it cannot run."""
-        _, _, drift = shown(authorization)
+        _, _, drift, _ = shown(authorization)
         shown_face = _show(drift, files)
         if shown_face.id != face or not LAYER.fullmatch(layer) or files is None:
             raise HTTPException(404, "Lagret finns inte.")

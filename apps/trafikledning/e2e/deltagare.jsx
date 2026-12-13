@@ -1,0 +1,22 @@
+// Synthetic participant view. All requests are answered by the test.
+import React from "react";
+import { createRoot } from "react-dom/client";
+import "@trainmeet/design/fonts.css";
+import "@trainmeet/design/design.css";
+import "@trainmeet/hubben/hubben.css";
+import "@trainmeet/hubben/bana.css";
+import "../src/trafikledning.css";
+import { DeltagarePage } from "../src/Deltagare";
+
+const root = createRoot(document.getElementById("root"));
+window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1) => {
+  const now = meet_id ? {
+    meet_id, name: meet_id === "grimslov" ? "Grimslöv 2027" : "Vårträffen", version, traffic_day: "sat", game_day: 2,
+    clock: { time: "14:32", seconds: 52320, running: true, speed: 4, game_day: 2 },
+    places: [], legs: [
+      { leg: "l1", train: "t116", train_number: "116", from_place: "nby", to_place: "asn", section: "nby-asn", state: "planned", departure: "14:33", arrival: "14:40" }
+    ], clearances: [], changes: [],
+  } : null;
+  root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
+};
+window.visa();

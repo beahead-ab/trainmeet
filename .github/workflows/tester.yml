@@ -215,14 +215,16 @@ jobs:
           path: ${{ runner.temp }}/skarmlas
           if-no-files-found: ignore
 
-      - name: Påminnelser i Nu på dator och mobil (#327)
+      - name: Påminnelser i Nu och träffens skärmar (#327, #316)
         timeout-minutes: 3
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/paminnelser
-        run: node apps/trafikledning/e2e/paminnelser.mjs
+        run: |
+          node apps/trafikledning/e2e/paminnelser.mjs
+          node apps/skarmar/e2e/bildprov.mjs
 
-      - name: Bilder av Nu
+      - name: Bilder av Nu och skärmarna
         if: always()
         uses: actions/upload-artifact@v6
         with:
@@ -230,13 +232,14 @@ jobs:
           path: ${{ runner.temp }}/paminnelser
           if-no-files-found: ignore
 
-      - name: Anslut, Förare, Inställningar och Logg vid träffbyte
+      - name: Anslut, Deltagarna, Förare, Inställningar och Logg vid träffbyte
         timeout-minutes: 3
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/forare
         run: |
           node apps/trafikledning/e2e/anslut.mjs
+          node apps/trafikledning/e2e/deltagare.mjs
           node apps/trafikledning/e2e/forare.mjs
           node apps/trafikledning/e2e/installningar.mjs
           node apps/trafikledning/e2e/versionsbyte.mjs

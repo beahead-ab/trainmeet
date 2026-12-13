@@ -90,7 +90,19 @@ describe("a meet screen (SKARM-14)", () => {
   it("says when the clock stands still", () => {
     const html = renderToStaticMarkup(<Screen picture={picture({ clock: { ...picture().clock, running: false } })} fetchedAt={0} now={0} message="" code="" />);
     expect(html).toContain("klocka morkt star");
-    expect(html).toContain('<p id="state" class="lage stopp">Klockan står still</p>');
+    expect(html).toContain("Klockan står still");
+    expect(html).not.toContain("stopporsak");
+  });
+
+  it("only shows the current pause reason when stopped, including on the digital clock", () => {
+    for (const view of ["clock", "clock_digital"] as const) {
+      const render = (running: boolean, stop_reason: string) => renderToStaticMarkup(
+        <Screen picture={picture({ view, clock: { ...picture().clock, running }, stop_reason })} fetchedAt={0} now={0} message="" code="" />,
+      );
+      expect(render(false, " Lunch & fika ")).toContain('class="stopporsak">Lunch &amp; fika</span>');
+      expect(render(false, "  ")).not.toContain("stopporsak");
+      expect(render(true, "Lunch")).not.toContain("Lunch");
+    }
   });
 
   it("draws Banöversikten with the trains, the clock and the four lists (SKARM-21)", () => {

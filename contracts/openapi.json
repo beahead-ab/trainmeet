@@ -35771,6 +35771,20 @@
           "clock": {
             "$ref": "#/components/schemas/trainmeet.screen-1.picture.Clock"
           },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Paus eller avbrott på den tilldelade klockan, om orsaken är känd.",
+            "title": "Stop Reason"
+          },
           "now": {
             "anyOf": [
               {
