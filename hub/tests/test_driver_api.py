@@ -120,6 +120,8 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
     assert [s["number"] for s in anna.get(API + "/services?q=5").json()["services"]] == ["5"]
     mine = anna.post(API + "/claim", json=D1)
     assert mine.status_code == 200, mine.text
+    revision = anna.get("/api/drift/1/package").headers["X-TrainMeet-Revision"]
+    assert mine.headers["X-TrainMeet-Revision"] == revision
     me = contract.DriverMe.model_validate(mine.json())
     assert me.service is not None and me.service.number == "1"
     assert me.start is not None and me.start.time == "06:00"

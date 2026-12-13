@@ -174,6 +174,14 @@ try {
   await anna.getByRole("heading", { name: "Tjänst 1" }).waitFor();
   await anna.locator(".lok-nu").waitFor();
   await screenshot(anna, "korplanen");
+  await anna.getByRole("button", { name: "Tjänstens kort" }).click();
+  await anna.locator("#topologi").getByText("Norrby").waitFor();
+  await anna.locator("#topologi").getByText("Sjövik").waitFor();
+  await screenshot(anna, "tjanstens-kort");
+  await anna.locator("#topologi").evaluate(el => el.scrollIntoView({ block: "center" }));
+  await screenshot(anna, "tjanstens-bana");
+  await anna.getByRole("button", { name: "Till körplanen" }).click();
+  await anna.locator(".lok-nu").waitFor();
 
   // Bo trycker efter Anna: tjänsten är tagen (LOK-40).
   await bo.getByRole("button", { name: "Det är min tjänst" }).click();

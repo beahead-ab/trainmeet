@@ -115,6 +115,58 @@ def test_a_box_announces_its_size_and_the_dispatcher_picks_side_and_language(
         assert (other.frame()["rows"], other.frame()["cols"]) == (2, 16), odd
 
 
+@pytest.mark.parametrize(("rows", "cols"), [(2, 16), (4, 20)])
+def test_one_box_serves_two_places(hub: TestClient, rows: int, cols: int) -> None:
+    code = started(hub)
+    tab = Tab(hub, "Flera", code, {"rows": rows, "cols": cols})
+    peer = Tab(hub, "Norrby", code)
+    assign(hub, peer, "nby")
+    assignment = {"client_id": tab.client_id, "places": ["sjv", "asn"]}
+    url = "/api/provbanan/clients/assign"
+    response = hub.post(url, json=assignment)
+    assert response.status_code == 200
+    places = {c["client_id"]: c["places"] for c in response.json()["clients"]}
+    assert places == {peer.client_id: ["nby"], tab.client_id: ["sjv", "asn"]}
+    before = tab.frame()
+    assert "C/D" in before["lines"][-1]
+    assert not before["keys"]["D"]["acts"]
+    assert tab.press("D")["frame"]["station"] == "Åsen"
+    assert tab.press("C")["frame"]["station"] == "Sjövik"
+
+    # A previous picture, even after going round to the same place, cannot perform a command.
+    def stale(**fields: str) -> None:
+        body = {"command_id": uuid4().hex, "view_token": tab.frame()["view_token"], "key": "#"}
+        reply = hub.post("/api/terminal/keys", json={**body, **fields}, headers=tab.headers)
+        assert reply.json()["status"] == "rejected"
+
+    stale(view_token=before["view_token"])
+    stale(train_number="101", entry_context=before["entry"]["context"])
+    peer.number("101")
+    # Nothing changes the current place without a key press. A opens the shared queue.
+    waiting = tab.frame()
+    assert waiting["station"] == "Sjövik"
+    assert waiting["requests"]["count"] == 1
+    assert waiting["attention"]["kind"] == "incoming_request"
+    request = tab.press("A")["frame"]
+    assert request["station"] == "Åsen" and "Nby?101" in request["lines"][0]
+    assert "Ån" in request["lines"][-1] and "#Ja" in request["lines"][-1]
+    assert "Ån" in request["entry"]["lines"][-1]
+    assert [len(row) for row in request["lines"]] == [cols] * rows
+    stale(view_token=waiting["view_token"])
+    assert tab.frame()["requests"]["count"] == 1
+    tab.press("#")
+    peer.press("#")
+    tab.number("101")
+    tab.press("#")
+    assert "MOTTAGET" in peer.frame()["lines"][0]
+    assert hub.post(url, json={**assignment, "places": ["nby", "okand"]}).status_code >= 400
+    assert tab.frame()["station"] == "Åsen"
+    assign(hub, tab, "sjv")
+    stale(view_token=request["view_token"])
+    assert tab.frame()["station"] == "Sjövik"
+    assert "C/D" not in tab.frame()["lines"][-1]
+
+
 def test_two_tabs_run_train_101_from_request_to_arrival(hub: TestClient) -> None:
     code = started(hub)
     norrby, asen = Tab(hub, "Box 1", code), Tab(hub, "Box 2", code)
