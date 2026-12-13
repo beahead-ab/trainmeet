@@ -440,6 +440,20 @@ try {
     const driver = page.locator("#forarna-papper input[value=driver]");
     await submit.waitFor();
     await driver.waitFor();
+    const duties = page.locator("#forarna-nivaer");
+    const originals = page.locator("#forarna-original");
+    await duties.locator("details:not([open]) summary").click();
+    await originals.locator("select").selectOption("d0");
+    await originals.locator('input[type="file"]').setInputFiles({
+      name:"fel.pdf",mimeType:"application/pdf",buffer:Buffer.from("not a pdf")
+    });
+    await originals.getByRole("alert").waitFor();
+    await originals.locator("select").selectOption("");
+    assert.equal(await originals.getByRole("alert").count(),0);
+    for (const card of [duties, originals]) {
+      assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await duties.locator("details[open] summary").nth(1).click();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.ok(await field.evaluate(el => el.clientWidth >= el.parentElement.parentElement.clientWidth - 4));

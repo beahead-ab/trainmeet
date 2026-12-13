@@ -1022,6 +1022,67 @@ def router(
     # The text goes through /changes like every other change; the PDF's bytes come here, are
     # kept beside the package by their checksum, and the package gets the attachment.
 
+    @routes.post("/meets/{meet}/duties/{duty}/original.pdf")
+    async def put_original(
+        meet: str,
+        duty: str,
+        request: Request,
+        response: Response,
+        revision: int = Query(ge=0),
+        remove: bool = False,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """One original per duty. The name of the source file never enters the public plan."""
+        response.headers["Cache-Control"] = "no-store"
+        await run_in_threadpool(planner, meet, session, authorization)
+        data = bytearray()
+        async for chunk in request.stream():
+            if remove and chunk:
+                raise HTTPException(400, "Skicka ingen fil vid borttagning.")
+            if len(data) + len(chunk) > MAX_INSTRUCTIONS_PDF:
+                raise HTTPException(413, "En tjänsts original får vara högst 10 MB.")
+            data.extend(chunk)
+        if not remove and not (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
+            raise HTTPException(415, "Välj en PDF med tjänstens egna sidor.")
+
+        def keep() -> dict[str, Any]:
+            planner(meet, session, authorization)
+            try:
+                saved = store.set_original(meet, duty, revision, None if remove else bytes(data))
+                return saved.model_dump(mode="json")
+            except PlanningError as error:
+                _fail(error)
+
+        return await run_in_threadpool(keep)
+
+    @routes.get("/meets/{meet}/duties/{duty}/original.pdf")
+    def draft_original(
+        meet: str, duty: str, session: SessionCookie = None, authorization: Authorization = None
+    ) -> Response:
+        planner(meet, session, authorization)
+        try:
+            package = store.draft(meet).package
+        except PlanningError as error:
+            _fail(error)
+        item = next((d for d in (package.duties if package else []) if d.id == duty), None)
+        data = (
+            store.original(meet, duty, item.original_sha256)
+            if item and item.original_sha256
+            else None
+        )
+        if data is None:
+            raise HTTPException(404, "Det finns inget original för tjänsten.")
+        return Response(
+            data,
+            media_type="application/pdf",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": 'attachment; filename="koruppdrag.pdf"',
+            },
+        )
+
     @routes.post("/meets/{meet}/instructions.pdf")
     async def instructions_pdf(
         meet: str,
