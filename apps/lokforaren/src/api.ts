@@ -13,14 +13,14 @@ export type ServiceOffer = Schemas["trainmeet.driver-1.services.ServiceOffer"];
 export type ServiceList = Schemas["trainmeet.driver-1.services"] & Plan;
 export type Start = Schemas["trainmeet.driver-1.me.Start"];
 export type CheckedIn = Schemas["trainmeet.driver-1.me.CheckedIn"];
-export type Korplan = Schemas["trainmeet.driver-1.korplan"];
+export type Korplan = Schemas["trainmeet.driver-1.korplan"] & Plan;
 export type KorplanRow = Schemas["trainmeet.driver-1.korplan.KorplanRow"];
 export type TrainPosition = Schemas["trainmeet.driver-1.train-position"];
 export type Clock = Schemas["trainmeet.driver-1.clock.Clock"];
 export type DriverClock = Schemas["trainmeet.driver-1.clock"];
 export type Presence = Schemas["trainmeet.driver-1.presence"];
 export type Wait = Schemas["trainmeet.driver-1.wait"];
-export type Instructions = Schemas["trainmeet.driver-1.instructions"];
+export type Instructions = Schemas["trainmeet.driver-1.instructions"] & Plan;
 export type DriverMessage = Schemas["trainmeet.driver-1.message"];
 export type Session = Schemas["trainmeet.driver-1.session"];
 type DriverJoin = Schemas["trainmeet.driver-1.join"];
@@ -118,7 +118,7 @@ export const api = {
   services: (query = "") => versioned<ServiceList>(`${DRIVERS}/services${query.trim() ? `?${new URLSearchParams({ q: query.trim() })}` : ""}`),
   claim: (service: ServiceRef) => versioned<DriverMe>(`${DRIVERS}/claim`, json(service)),
   release: () => versioned<DriverMe>(`${DRIVERS}/release`, json({})),
-  korplan: () => call<Korplan>(`${DRIVERS}/korplan`),
+  korplan: () => versioned<Korplan>(`${DRIVERS}/korplan`),
   checkIn: (place: string, track: string | null) => versioned<DriverMe>(`${DRIVERS}/checkin`, json({ place, track })),
   framme: (callId: string) => versioned<DriverMe>(`${DRIVERS}/framme`, json({ call: callId })),
   send: (kind: MessageKind) => call<DriverMessage>(`${DRIVERS}/messages`, json({ kind })),
@@ -126,7 +126,7 @@ export const api = {
   trains: () => call<TrainPosition[]>(`${DRIVERS}/trains`),
   list: () => call<Presence[]>(`${DRIVERS}/list`),
   wait: (after: number, signal?: AbortSignal) => call<Wait>(`${DRIVERS}/wait?after=${after}`, { signal }),
-  instructions: () => call<Instructions>(`${DRIVERS}/instructions`),
+  instructions: (signal?: AbortSignal) => versioned<Instructions>(`${DRIVERS}/instructions`, { signal }),
   /** The package Drift goes by, open to anyone as Nu is (H72): the line for Topologi (LOK-28). */
   package: (expected?: string, signal?: AbortSignal) =>
     call<Schemas["trainmeet.meet-1"]>("/api/drift/1/package", { signal }, revision => {

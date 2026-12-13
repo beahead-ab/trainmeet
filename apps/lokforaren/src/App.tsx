@@ -111,10 +111,18 @@ export function App({ lok }: { lok: Lok }) {
     if (state.route === "tjanst" && !state.selected && !state.me?.service) lok.navigate("tag", true);
     if (state.route === "tag") void lok.loadServices();
     if (state.route === "forare") void lok.loadPresence();
-    if (state.route === "instruktioner" && !state.instructions) void lok.loadInstructions();
     // The price before the photos (LOK-33): whether the paper can be read, and what it costs.
     if (state.route === "papper" && !state.me?.service && !state.price) void lok.loadPrice();
-  }, [lok, state.phase, state.route, state.instructions, state.selected, state.me?.service, state.price]);
+  }, [lok, state.phase, state.route, state.selected, state.me?.service, state.price]);
+
+  useEffect(() => {
+    if (state.phase !== "app" || state.route !== "instruktioner" || state.instructions) return;
+    void lok.loadInstructions();
+    const timer = setInterval(() => {
+      if (lok.state.instructionsUnavailable) void lok.loadInstructions();
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [lok, state.phase, state.route, state.me?.planRevision, state.instructions]);
 
   useEffect(() => {
     const root = document.documentElement;

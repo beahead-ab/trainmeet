@@ -131,7 +131,12 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
         "Tjänsten är tagen.",
         "service_taken",
     )
-    plan = contract.Korplan.model_validate(anna.get(API + "/korplan").json())
+    response = anna.get(API + "/korplan")
+    assert (
+        response.headers["X-TrainMeet-Revision"]
+        == anna.get(API + "/me").headers["X-TrainMeet-Revision"]
+    )
+    plan = contract.Korplan.model_validate(response.json())
     assert (plan.number, len(plan.rows), plan.rows[0].place_name) == ("1", 10, "Norrby")
     checked = anna.post(API + "/checkin", json={"place": "asn", "track": "1"})
     me = contract.DriverMe.model_validate(checked.json())
