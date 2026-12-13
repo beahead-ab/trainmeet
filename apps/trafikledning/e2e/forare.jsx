@@ -57,8 +57,8 @@ window.dispatcher = (id) => {
   root.render(<KlienterPage key={id} admin clients={[]} now={{
     meet_id: id, places: [{ place: "cda", name: "Charlottendal" }],
   }} letIn={[
-    { person: "a", name: "Jon Eriksson", role: "loco_lead", since: "2026-01-01T04:58:00Z" },
-    { person: "b", name: "Maja Lund", role: "dispatcher", since: "2026-01-01T05:10:00Z" },
+    { person: "a", name: "Jon Eriksson", role: "loco_lead", since: "2026-01-01T04:58:00Z", until: "2026-01-08T04:58:00Z" },
+    { person: "b", name: "Maja Lund", role: "dispatcher", since: "2026-01-01T05:10:00Z", until: "2026-01-08T05:10:00Z" },
   ]} onMessage={message} />);
 };
 window.meet("A");
