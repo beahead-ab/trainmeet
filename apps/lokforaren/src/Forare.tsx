@@ -82,7 +82,7 @@ export function ForareTab({ lok, state, now }: { lok: Lok; state: LokState; now:
   }
   const hidden = presence.some((p) => !p.me && p.driver.name === null);
   return (
-    <main className="lok-sida" id="innehall">
+    <main className="lok-sida lok-forarsida" id="innehall">
       <PageHead title={text.driversTitle} sub={state.presence ? text.driversOn(presence.length, state.meetName ?? "") : state.meetName} />
       <Problem text={state.presenceProblem ?? state.problem} />
       {state.presenceProblem && (

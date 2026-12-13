@@ -126,6 +126,7 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
             <span>Streckad ram = skuggbangård</span>
             <span>Dubbla linjer = dubbelspår</span>
             <span>Grå streckad = spår utan klarering i planen</span>
+            {confirmable.length > 0 && <span className="osaker">Gul markering = osäker uppgift</span>}
             {pkg.places.some((item) => item.part_of) && <span id="part-legend">Prickad = del av en station, egen driftplats</span>}
             {(pkg.remote_areas ?? []).map((area) => (
               <span key={area.id} className="fjarromrade">{`Fjärrområdet ${area.name}: ${areaPlaces(area, (id) => nameOf(pkg, id))}`}</span>
@@ -178,7 +179,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
   const at = (spot: { x: number; y: number }): [number, number] => [margin.x + (spot.x - minX) * PICTURE_SCALE, margin.y + (spot.y - minY) * PICTURE_SCALE];
   const width = onPicture ? Math.max(...spots.map((spot) => at(spot)[0])) + margin.x : (plan.width - 1) * STEP_X + margin.x * 2;
   const height = onPicture ? Math.max(...spots.map((spot) => at(spot)[1])) + margin.y : (plan.height - 1) * STEP_Y + margin.y * 2;
-  const scale = room > 0 ? Math.min(1, Math.max(0.78, room / width)) : 1;
+  const scale = room > 0 ? Math.min(1.45, Math.max(0.78, room / width)) : 1;
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const point = (id: string): [number, number] => {
     if (onPicture) return at(reference[id] as { x: number; y: number });
@@ -193,6 +194,9 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
     return `M${ax},${ay} C${middle},${ay} ${middle},${by} ${bx},${by}`;
   };
   const shown = links(pkg).filter((link) => plan.at.has(link.a) && plan.at.has(link.b));
+  // A clearance section can span multiple paths. Give it one stop in the tab order.
+  const seenSections = new Set<string>();
+  const uncertainPlaces = new Set([...unsure].filter(ref => ref.startsWith("place:")).map(ref => ref.split(".")[0]));
   const lengthOf = (section: string) => lengths.find((found) => found.section === section)?.length;
   // On the picture, halts can stand close together: every other name goes above its ring.
   const above = new Set<string>();
@@ -229,10 +233,29 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
           {shown.map((link) => {
             const section = link.section;
             const chosen = section !== null && choice?.kind === "section" && choice.id === section.id;
-            const classes = ["lank", section ? section.tracks : "utan", chosen ? "vald" : "", section && unsure.has(`section:${section.id}`) ? "osaker" : ""].filter(Boolean).join(" ");
+            const uncertain = section && (unsure.has(`section:${section.id}`) || (link.part && unsure.has(`part:${link.part.id}`)));
+            const classes = ["lank", section ? section.tracks : "utan", chosen ? "vald" : "", uncertain ? "osaker" : ""].filter(Boolean).join(" ");
             const path = curve(link.a, link.b);
+            const first = section && !seenSections.has(section.id);
+            if (section) seenSections.add(section.id);
+            const warn = first && (uncertain || section.parts?.some(part => unsure.has(`part:${part.id}`)));
+            const title = section ? `${places.get(section.place_a)?.name} – ${places.get(section.place_b)?.name}` + (lengthOf(section.id) ? ` · ${modelLength(lengthOf(section.id) ?? 0)}` : "") : "Spår utan klarering i planen";
             return (
-              <g key={`${link.a}|${link.b}`} className={classes} onClick={section ? () => onSelect("section", section.id) : undefined}>
+              <g
+                key={`${link.a}|${link.b}`}
+                className={classes}
+                onClick={section ? () => onSelect("section", section.id) : undefined}
+                role={first ? "button" : undefined}
+                tabIndex={first ? 0 : undefined}
+                aria-pressed={first ? chosen : undefined}
+                aria-label={first ? ["Sträcka", sectionLabel(section), title, warn && "· osäker uppgift"].filter(Boolean).join(" ") : undefined}
+                onKeyDown={first ? (event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelect("section", section.id);
+                  }
+                } : undefined}
+              >
                 {section?.tracks === "double" ? (
                   <>
                     <path d={path} className="yttre" />
@@ -242,7 +265,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
                   <path d={path} className="enkel" />
                 )}
                 <path d={path} className="traff" />
-                <title>{section ? `${places.get(section.place_a)?.name} – ${places.get(section.place_b)?.name}` + (lengthOf(section.id) ? ` · ${modelLength(lengthOf(section.id) ?? 0)}` : "") : "Spår utan klarering i planen"}</title>
+                <title>{title}</title>
               </g>
             );
           })}
@@ -278,6 +301,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
             .map((place) => {
               const [x, y] = point(place.id);
               const chosen = choice?.kind === "place" && choice.id === place.id;
+              const uncertain = unsure.has(`place:${place.id}`) || uncertainPlaces.has(`place:${place.id}`);
               // Fjärrstyrd från sitt fjärrområde (FR49), or from the place an older plan named.
               const remote = remoteFrom(pkg, place, (id) => places.get(id)?.name ?? id);
               const note = partOf(place, (id) => places.get(id)?.name ?? id) ?? (place.kind === "shadow_yard" ? "skuggbangård" : remote ? `fjärrstyrd från ${remote}` : place.kind === "unmanned" ? "obemannad" : null);
@@ -285,10 +309,10 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
               return (
                 <g
                   key={place.id}
-                  className={`plats ${place.kind}${place.part_of ? " del" : ""}${chosen ? " vald" : ""}`}
+                  className={`plats ${place.kind}${place.part_of ? " del" : ""}${chosen ? " vald" : ""}${uncertain ? " osaker" : ""}`}
                   tabIndex={0}
                   role="button"
-                  aria-label={place.name}
+                  aria-label={uncertain ? `${place.name} · osäker uppgift` : place.name}
                   aria-pressed={chosen}
                   onClick={() => onSelect("place", place.id)}
                   onKeyDown={(event) => {
@@ -302,7 +326,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
                     <>
                       <circle cx={x} cy={y} r={9} className="ring" />
                       <text x={x} y={above.has(place.id) ? y - 16 : y + 27} className="namn under">
-                        {place.name}
+                        {place.name}{uncertain && " ?"}
                       </text>
                     </>
                   ) : (
@@ -312,7 +336,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
                         {place.code}
                       </text>
                       <text x={x} y={y - 24} className="namn">
-                        {place.name}
+                        {place.name}{uncertain && " ?"}
                       </text>
                       {note && (
                         <text x={x} y={y + 34} className="not">
