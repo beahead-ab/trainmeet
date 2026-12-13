@@ -26,6 +26,7 @@ from drift.copy import EventCopy
 from drift.engine import Refused, now_utc
 from drift.exits import ExitMemory
 from drift.store import MissingRun, PreviewStore
+from hub.proposals import ProposalDelivery
 from planering.store import Planning, PlanningError
 from synk.follower import Leading
 from synk.store import SyncError, Versions, newer
@@ -83,6 +84,7 @@ class Running:
         # whether the meet's home is here (H35).
         self.followed_answers: Callable[[str], dict[str, ProposalStatus]] = lambda meet: {}
         self.home_here: Callable[[str], bool] = lambda meet: True
+        self.proposals = ProposalDelivery(planning, lambda meet: self.home_here(meet))
         self.state_path = data_dir / "drift" / "running.json"
         self._stores: dict[tuple[str, int], PreviewStore] = {}
         self._lock = Lock()
@@ -329,5 +331,8 @@ class Running:
                 copy=EventCopy(self.usb, f"{meet}-v{version}") if self.usb else None,
                 exit_memory=self.exit_memory,
                 preview=meet == PROVBANAN,
+                on_proposal=None
+                if meet == PROVBANAN
+                else lambda: self.proposals.deliver(meet, path),
             )
         return self._stores[key]
