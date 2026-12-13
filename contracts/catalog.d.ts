@@ -5086,6 +5086,12 @@ export interface components {
              */
             id: string;
             /**
+             * Quote
+             * @description SHA-256 of the displayed consent version, operation, id, vehicle or card, version and ordered photo hashes. Required for AI, including a retry.
+             * @default null
+             */
+            quote: string | null;
+            /**
              * Consent
              * @description The person has seen what is sent and to whom, and says yes (CAT-142).
              * @default false
@@ -5856,6 +5862,12 @@ export interface components {
              * @default true
              */
             ai: boolean;
+            /**
+             * Quote
+             * @description SHA-256 of the displayed consent version, operation, id, vehicle or card, version and ordered photo hashes. Required for AI, including a retry.
+             * @default null
+             */
+            quote: string | null;
             /**
              * Consent
              * @description The person has seen what is sent and to whom, and says yes (CAT-142).
@@ -11627,7 +11639,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.catalog-1.batch-ask"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

@@ -1602,7 +1602,9 @@ def catalog_openapi() -> str:
     card = b + "/{batch}/cards/{card}"
     route("post", card, "changeBatchCard", "batch-card", "batch-card-change", problems=batch_write)
     route("delete", card, "removeBatchCard", "removed", problems=batch_write)
-    route("post", card + "/retry", "retryBatchCard", "batch-card", problems=batch_write)
+    route(
+        "post", card + "/retry", "retryBatchCard", "batch-card", "batch-ask", problems=batch_write
+    )
     route(
         "post",
         b + "/{batch}/approve",

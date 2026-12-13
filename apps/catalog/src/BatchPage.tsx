@@ -465,8 +465,9 @@ function BatchWork({ ctx, id }: { ctx: Ctx; id?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [consent, setConsent] = useState<ReadingConsent | null>(null);
   const [consentKnown, setConsentKnown] = useState(!owner);
-  const [agreed, setAgreed] = useState(false);
+  const [retrying, setRetrying] = useState<BatchCard | null>(null);
   const [asking, setAsking] = useState(false);
+  const [renew, setRenew] = useState(false);
   const [chosen, setChosen] = useState<File[]>([]);
   const [choiceProblem, setChoiceProblem] = useState<string | null>(null);
   const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
@@ -529,10 +530,29 @@ function BatchWork({ ctx, id }: { ctx: Ctx; id?: string }) {
   // A batch keeps the way it was made; a new one is read with AI by the owner when it can be.
   const ai = batch ? batch.ai : owner && consent?.available === true;
 
-  const start = async (agreedNow: boolean) => {
+  // A retry can be days later or from another administrator. Show the current
+  // terms for this card, independent of the photos waiting to be added.
+  const askAgain = async (card: BatchCard | null, changed = true) => {
+    setRenew(changed);
+    setConsentKnown(false);
+    setBusyCard(card?.id ?? null);
+    const fresh = await api.readingConsent().catch(() => null);
+    setBusyCard(null);
+    setConsentKnown(true);
+    setConsent(fresh ? { ...fresh, given: false } : null);
+    if (!fresh?.available) {
+      setError(t("readNotHere"));
+      return;
+    }
+    setRetrying(card);
+    setAsking(true);
+  };
+
+  const start = async (yes: boolean) => {
     if (chosen.length === 0 || sending) return;
-    const yes = agreed || agreedNow;
+    if (ai && !consent?.available) return askAgain(null);
     if (ai && needsConsent(consent, yes)) {
+      setRetrying(null);
       setAsking(true);
       return;
     }
@@ -541,7 +561,7 @@ function BatchWork({ ctx, id }: { ctx: Ctx; id?: string }) {
     setStopped([]);
     setApproveError(null);
     setSending({ done: 0, of: photos.length });
-    const result = await sendPhotos({ id: batchId, ai, consent: ai && yes }, photos, (done) => setSending({ done, of: photos.length }));
+    const result = await sendPhotos({ id: batchId, ai, consent: ai && yes, terms: consent?.version ?? null }, photos, (done) => setSending({ done, of: photos.length }));
     setSending(null);
     if (result.batch) setBatch(result.batch);
     setChosen(photos.slice(result.sent));
@@ -549,15 +569,13 @@ function BatchWork({ ctx, id }: { ctx: Ctx; id?: string }) {
     setAlready(known);
     if (result.error) {
       if (result.error instanceof ApiError && result.error.code === "consent_required") {
-        setAgreed(false);
-        setAsking(true);
-        return;
+        return askAgain(null);
       }
       setSendError(t("batchSendFailed", { n: result.sent + 1, problem: sendProblem(t, result.error) }));
       return;
     }
     if (yes) {
-      setAgreed(true);
+      setRenew(false);
       setConsent((before) => (before ? { ...before, given: true } : before));
     }
     // The new batch gets its own address, so it can be opened again from the vehicles' list.
@@ -597,7 +615,8 @@ function BatchWork({ ctx, id }: { ctx: Ctx; id?: string }) {
       setStopped((now) => now.filter((found) => found !== card.id));
       setError(null);
     } catch (failure) {
-      setError(problemText(t, failure));
+      if (failure instanceof ApiError && failure.code === "consent_required") await askAgain(card);
+      else setError(problemText(t, failure));
     } finally {
       setBusyCard(null);
     }
@@ -706,19 +725,21 @@ function BatchWork({ ctx, id }: { ctx: Ctx; id?: string }) {
             return null;
           })
         }
-        onRetry={owner ? (card) => void onCard(card, () => api.retryCard(batchId, card.id)) : undefined}
+        onRetry={owner ? (card) => void askAgain(card, false) : undefined}
         onApprove={() => void approve()}
       />
       <Dialog open={asking} title={t("consentTitle")} onClose={() => setAsking(false)}>
         <ConsentView
           ctx={ctx}
           consent={consent}
-          photos={chosen.length}
+          photos={retrying ? 1 : chosen.length}
+          changed={renew}
           keeps={t("batchConsentKeeps")}
           onNo={() => setAsking(false)}
           onYes={() => {
             setAsking(false);
-            void start(true);
+            if (retrying && consent?.available) void onCard(retrying, () => api.retryCard(batchId, retrying, consent.version));
+            else void start(true);
           }}
         />
       </Dialog>
