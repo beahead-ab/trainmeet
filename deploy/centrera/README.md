@@ -108,6 +108,12 @@ lagring, också säkerhetskopiorna.
   `ID_HUB_URL`, `ID_CAD_SECRET`, `ID_CAD_URL` och `ID_TKL_URL`.
 - `ID_API_CATALOG`: Catalogs adress, för personens fil och när ett konto tas bort.
   `ID_SUPPORT_ADDRESS`: dit Hjälp och fel går.
+- Ange `ID_API_HUBS` som ett hemligt JSON-objekt för kontoexport och borttagning
+  (KONTO-31). Varje ansluten Hubbs HTTPS-adress är en nyckel i objektet. Värdet
+  är samma hemlighet som i just den Hubbens `TRAINMEET_ACCOUNT_KEY`. Använd 32
+  slumpbyte i hexformat, olika för varje Hubb. Anslut bara online-Hubbar.
+  Aktivera mottagaren i Hubben först. ID försöker igen tills varje Hubb har
+  bekräftat borttagningen. Kontrollera tabellen `hub_removal` före adressbyte.
 - Mejlen: `ID_SMTP_HOST`, `ID_SMTP_PORT`, `ID_SMTP_SSL`, `ID_SMTP_STARTTLS`, `ID_SMTP_AUTH`,
   `ID_SMTP_USER`, `ID_SMTP_FROM` och `ID_SMTP_PASSWORD`. Se *Mejlen* nedan.
 - Valvet, alla frivilliga: `ID_SMTP_PASSWORD`, `ID_ANTHROPIC_KEY` (mätaren och webbsökningen,

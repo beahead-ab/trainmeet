@@ -235,7 +235,9 @@ export function Shell(props: ShellProps) {
 }
 
 function LoginCard({ t, language, route, search, path }: { t: T; language: Language; route: Route; search: string; path: string }) {
-  const failed = new URLSearchParams(search).get("inloggning") === "fel";
+  const params = new URLSearchParams(search);
+  const failed = params.get("inloggning") === "fel";
+  const removed = params.get("borttaget");
   const here = route.page === "missing" ? PATHS.account : path;
   return (
     <section className="tm-kort id-inloggning">
@@ -245,7 +247,7 @@ function LoginCard({ t, language, route, search, path }: { t: T; language: Langu
           {t("loginFailed")}
         </p>
       ) : null}
-      {new URLSearchParams(search).get("borttaget") ? <p role="status">{t("removed")}</p> : null}
+      {removed === "1" || removed === "vantar" ? <p role="status">{t(removed === "vantar" ? "removedPending" : "removed")}</p> : null}
       <p>{t("loginIntro")}</p>
       <a className="tm-knapp primar" href={loginHref(here, language)}>
         {t("logIn")}
@@ -507,6 +509,10 @@ function RemoveView({ t, plan, navigate, remove }: { t: T; plan?: RemovalPlan; n
           <div>
             <p className="id-namn">TrainMeet Catalog</p>
             <p className="id-detalj">{t("goesCatalog")}</p>
+          </div>
+          <div>
+            <p className="id-namn">TrainMeet Hub</p>
+            <p className="id-detalj">{t("goesHub")}</p>
           </div>
         </div>
         {plan && plan.clubs_removed.length > 0 ? <p>{t("goesClubs", { clubs: names(plan.clubs_removed) })}</p> : null}
@@ -1408,7 +1414,7 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
     giveReviewer: (email) => act(() => api.giveReviewer(email))(),
     takeReviewer: (person) => act(() => api.takeReviewer(person))(),
     buy: (purchase) => act(() => api.buy(purchase), (checkout) => window.location.assign(checkout.url), false)(),
-    removeAccount: act(api.removeAccount, () => window.location.assign("/?borttaget=1"), false),
+    removeAccount: act(api.removeAccount, (result) => window.location.assign(result.hub_removal_pending ? "/?borttaget=vantar" : "/?borttaget=1"), false),
   };
 
   return (

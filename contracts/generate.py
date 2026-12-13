@@ -433,6 +433,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.club-role-change": id_api.ClubRoleChange,
     "trainmeet.id-1.club-brief": id_api.ClubBrief,
     "trainmeet.id-1.removal-plan": id_api.RemovalPlan,
+    "trainmeet.id-1.removed-session": id_api.RemovedSession,
     "trainmeet.id-1.remove-account": id_api.RemoveAccount,
     "trainmeet.id-1.account-export": id_api.AccountExport,
     "trainmeet.id-1.help-request": id_api.HelpRequest,
@@ -1961,7 +1962,7 @@ def id_openapi() -> str:
         "post",
         a + "/account/remove",
         "removeAccount",
-        "session",
+        "removed-session",
         "remove-account",
         problems=(401, 409, 422, 503),
     )
