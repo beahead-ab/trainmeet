@@ -1,6 +1,7 @@
 import { gridOf, linksOf, type Package } from "@trainmeet/hubben";
-import { useEffect, useRef, useState } from "react";
-import { api, trainsOf, type ServiceOffer } from "./api";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, type ServiceOffer } from "./api";
+import { partsOf } from "./tjanst";
 import type { Text } from "./text";
 
 // Topologin i tjänsten (LOK-28, LF15, om-taget.jpg): the line as the meet has it, drawn small
@@ -11,7 +12,7 @@ import type { Text } from "./text";
 type Stop = { place: string; stops: boolean };
 
 export type TopologyPlace = { id: string; name: string; x: number; y: number; onWay: boolean; stops: boolean; yard: boolean };
-export type Topology = { places: TopologyPlace[]; links: { a: string; b: string; onWay: boolean }[]; width: number; height: number };
+export type Topology = { places: TopologyPlace[]; way: TopologyPlace[]; links: { a: string; b: string; onWay: boolean }[]; width: number; height: number };
 
 const STEP_X = 96;
 const STEP_Y = 64;
@@ -19,34 +20,33 @@ const MARGIN = 40;
 
 /** The service's way: its trains' calls from the duty's legs, the train itself, or the trains it
  * names (an extra train after the paper), with the places it stops at. */
-export function wayOf(pkg: Package, offer: ServiceOffer): Stop[] {
-  const trains = pkg.trains ?? [];
-  const halts = new Set(pkg.places.filter((place) => place.kind === "halt").map((place) => place.id));
-  const byId = new Map(trains.map((train) => [train.id, train]));
-  const duty = offer.service.kind === "duty" ? (pkg.duties ?? []).find((found) => found.id === offer.service.id) : undefined;
-  let legs: { train: string; from?: string; to?: string }[] = (duty?.legs ?? []).map((leg) => ({ train: leg.train, from: leg.from_call, to: leg.to_call }));
-  if (!legs.length && byId.has(offer.service.id)) legs = [{ train: offer.service.id }];
-  if (!legs.length) legs = trains.filter((train) => trainsOf(offer).includes(train.number)).map((train) => ({ train: train.id }));
+function routeOf(pkg: Package, offer: ServiceOffer) {
+  const halts = new Set(pkg.places.filter(place => place.kind === "halt").map(place => place.id));
   const way: Stop[] = [];
-  for (const leg of legs) {
-    const calls = byId.get(leg.train)?.calls ?? [];
-    const from = leg.from ? Math.max(0, calls.findIndex((call) => call.id === leg.from)) : 0;
-    const found = leg.to ? calls.findIndex((call) => call.id === leg.to) : -1;
-    const to = found < 0 ? calls.length - 1 : found;
-    for (const call of calls.slice(from, to + 1)) {
+  const links = new Set<string>();
+  for (const { calls } of partsOf(pkg, offer)) {
+    let previous: string | undefined;
+    for (const call of calls) {
       if (halts.has(call.place)) continue;
+      // Do not highlight the gap between two separate assignments.
+      if (previous) links.add(pair(previous, call.place));
+      previous = call.place;
       const last = way[way.length - 1];
       if (last?.place === call.place) last.stops = last.stops || (call.stops ?? true);
       else way.push({ place: call.place, stops: call.stops ?? true });
     }
   }
-  return way;
+  return { way, links };
+}
+
+export function wayOf(pkg: Package, offer: ServiceOffer): Stop[] {
+  return routeOf(pkg, offer).way;
 }
 
 const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /** Where each place stands, and which links and places the service's way takes. */
-export function topologyOf(pkg: Package, offer: ServiceOffer): Topology | null {
+export function topologyOf(pkg: Package, offer: ServiceOffer, widths?: Map<string, number>, available = 0): Topology | null {
   const links = linksOf(pkg);
   const used = pkg.places.filter((place) => place.kind !== "halt" && links.some((link) => link.a === place.id || link.b === place.id));
   if (used.length < 2) return null;
@@ -54,24 +54,40 @@ export function topologyOf(pkg: Package, offer: ServiceOffer): Topology | null {
     used.map((place) => place.id),
     links,
   );
-  const way = wayOf(pkg, offer);
+  const { way, links: wayLinks } = routeOf(pkg, offer);
   const onWay = new Set(way.map((stop) => stop.place));
   const stops = new Set(way.filter((stop) => stop.stops).map((stop) => stop.place));
-  const wayLinks = new Set(way.slice(1).map((stop, i) => pair((way[i] as Stop).place, stop.place)));
-  const columns = [...grid.values()].map(([column]) => column);
+  const columns = [...new Set([...grid.values()].map(([column]) => column))].sort((a,b) => a - b);
   const rows = [...grid.values()].map(([, row]) => row);
-  const left = Math.min(...columns);
+  const half = new Map<number, number>();
+  for (const [id, [column]] of grid) {
+    half.set(column, Math.max(half.get(column) ?? 18, Math.ceil((widths?.get(id) ?? 0) / 2) + 5));
+  }
+  // Fit the whole line when the labels fit. Never shrink the text itself.
+  const x = new Map<number, number>();
+  const minimum = [...half.values()].reduce((sum, side) => sum + side * 2, 0);
+  const extra = Math.max(0, Math.min(available - minimum, columns.length * STEP_X - minimum));
+  const gap = extra / columns.length;
+  let end = 0;
+  let centre = 0;
+  for (const column of columns) {
+    const side = half.get(column) ?? 0;
+    centre = available && widths ? end + side + gap / 2 : Math.max(end + side, x.size ? centre + STEP_X : MARGIN);
+    x.set(column, centre);
+    end = centre + side + gap / 2;
+  }
   const top = Math.min(...rows);
   const places = used.flatMap((place) => {
     const at = grid.get(place.id);
     if (!at) return [];
-    return [{ id: place.id, name: place.name, x: MARGIN + (at[0] - left) * STEP_X, y: MARGIN + (at[1] - top) * STEP_Y, onWay: onWay.has(place.id), stops: stops.has(place.id), yard: place.kind === "shadow_yard" }];
+    return [{ id: place.id, name: place.name, x: x.get(at[0]) ?? MARGIN, y: MARGIN + (at[1] - top) * STEP_Y, onWay: onWay.has(place.id), stops: stops.has(place.id), yard: place.kind === "shadow_yard" }];
   });
-  const ids = new Set(places.map((place) => place.id));
+  const ids = new Map(places.map((place) => [place.id, place]));
   return {
     places,
+    way: way.flatMap(stop => ids.get(stop.place) ?? []),
     links: links.filter((link) => ids.has(link.a) && ids.has(link.b)).map((link) => ({ a: link.a, b: link.b, onWay: wayLinks.has(pair(link.a, link.b)) })),
-    width: MARGIN * 2 + (Math.max(...columns) - left) * STEP_X,
+    width: available && widths ? Math.round(end) : Math.max(end, centre + MARGIN),
     height: MARGIN * 2 + (Math.max(...rows) - top) * STEP_Y,
   };
 }
@@ -124,13 +140,36 @@ export function usePackage(driver?: string, revision?: string): Package | null {
 
 /** Topologi: the card in Hela tjänsten. Wide lines scroll sideways in the card (SKARM-22). */
 export function Topologi({ pkg, offer, text }: { pkg: Package | null; offer: ServiceOffer; text: Text }) {
-  const drawn = pkg ? topologyOf(pkg, offer) : null;
+  const [widths, setWidths] = useState<Map<string, number>>();
+  const [available, setAvailable] = useState(0);
+  const drawn = pkg ? topologyOf(pkg, offer, widths, available) : null;
   const frame = useRef<HTMLDivElement>(null);
-  const first = drawn?.places.filter((place) => place.onWay).sort((a, b) => a.x - b.x)[0]?.x ?? 0;
+  const first = drawn?.way[0]?.x ?? 0;
+  useLayoutEffect(() => {
+    const box = frame.current;
+    if (!box) return;
+    const measure = () => {
+      const lengths = new Map<string, number>();
+      for (const group of box.querySelectorAll<SVGGElement>("g[data-place]")) {
+        const label = group.querySelector("text");
+        if (group.dataset.place && label) lengths.set(group.dataset.place, label.getComputedTextLength());
+      }
+      setWidths(lengths);
+    };
+    measure();
+    const resize = () => setAvailable(box.clientWidth);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(box);
+    if (document.fonts.status === "loading") void document.fonts.ready.then(() => {
+      if (frame.current === box) measure();
+    });
+    return () => observer.disconnect();
+  }, [pkg, offer.service.kind, offer.service.id]);
   // A long line opens where the service's way begins; the rest is a swipe away.
-  useEffect(() => {
-    if (frame.current) frame.current.scrollLeft = Math.max(0, first - MARGIN);
-  }, [first]);
+  useLayoutEffect(() => {
+    if (frame.current) frame.current.scrollLeft = Math.max(0, first - frame.current.clientWidth / 2);
+  }, [first, drawn?.width, available, pkg, offer.service.kind, offer.service.id]);
   if (!drawn) return null;
   const at = new Map(drawn.places.map((place) => [place.id, place]));
   return (
@@ -138,8 +177,13 @@ export function Topologi({ pkg, offer, text }: { pkg: Package | null; offer: Ser
       <h2 id="lok-topologi-rubrik" className="lok-overrubrik">
         {text.topology}
       </h2>
-      <div className="lok-topologi-ram" ref={frame}>
-        <svg viewBox={`0 0 ${drawn.width} ${drawn.height}`} width={drawn.width} height={drawn.height} role="img" aria-label={text.topologyLabel(drawn.places.filter((place) => place.onWay).map((place) => place.name))}>
+      <div className="lok-topologi-ram" ref={frame} tabIndex={0} role="group" aria-labelledby="lok-topologi-rubrik"
+        onKeyDown={event => {
+          if (event.ctrlKey || event.metaKey || event.altKey || !["Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          event.currentTarget.scrollLeft = event.key === "Home" ? 0 : event.currentTarget.scrollWidth;
+        }}>
+        <svg viewBox={`0 0 ${drawn.width} ${drawn.height}`} width={drawn.width} height={drawn.height} role="img" aria-label={text.topologyLabel(drawn.way.map((place) => place.name))}>
           {drawn.links.map((link) => {
             const a = at.get(link.a) as TopologyPlace;
             const b = at.get(link.b) as TopologyPlace;
@@ -147,7 +191,7 @@ export function Topologi({ pkg, offer, text }: { pkg: Package | null; offer: Ser
             return <path key={pair(link.a, link.b)} d={d} className={link.onWay ? "pa-vagen" : "linje"} />;
           })}
           {drawn.places.map((place) => (
-            <g key={place.id} className={place.onWay ? "plats pa-vagen" : "plats"}>
+            <g key={place.id} data-place={place.id} className={place.onWay ? "plats pa-vagen" : "plats"}>
               <circle cx={place.x} cy={place.y} r={place.stops ? 7 : 5} className={place.yard ? "bangard" : place.stops ? "uppehall" : undefined} />
               <text x={place.x} y={place.y + 22} textAnchor="middle">
                 {place.name}
