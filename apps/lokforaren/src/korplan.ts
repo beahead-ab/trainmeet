@@ -86,8 +86,46 @@ export function nuPosition(moments: Moment[], now: number): { index: number; fra
 
 export type NextStop = { moment: Moment; passes: Moment[] };
 
-/** The next arrival or departure after now, and the places passed on the way there. */
-export function nextStop(moments: Moment[], now: number): NextStop | null {
+/** Match the visit too: the same train can return to the same station. */
+export function activeDeparture(moments: Moment[], position: TrainPosition): number {
+  const place = position.state === "at" ? position.place : position.from_place;
+  const candidates = moments.flatMap((m, i) =>
+    m.kind === "departure" && m.row.train === position.train && m.row.place === place ? [i] : []);
+  if (position.state === "at") {
+    return candidates.find(i => moments[i]!.row.real?.here)
+      ?? candidates.find(i => !moments[i]!.row.real?.passed) ?? -1;
+  }
+  if (position.state !== "on_the_way") return -1;
+  const matching = candidates.filter(i => {
+    for (let j = i + 1; j < moments.length; j += 1) {
+      const m = moments[j]!;
+      if (m.row.train !== position.train || m.row.first_of_train) break;
+      if (m.kind === "arrival" && m.row.place === position.to_place) return true;
+      if (m.kind === "departure" && m.row.place === place) break;
+    }
+    return false;
+  });
+  return matching.filter(i => moments[i]!.row.real?.passed).at(-1) ?? matching[0] ?? -1;
+}
+
+/** Follow the confirmed leg when there is one. The yellow NU line always follows the clock. */
+export function nextStop(moments: Moment[], now: number, position?: TrainPosition | null): NextStop | null {
+  if (position?.state === "at" || position?.state === "on_the_way") {
+    const from = activeDeparture(moments, position);
+    if (from >= 0) {
+      if (position.state === "at") return { moment: moments[from]!, passes: [] };
+      const passes: Moment[] = [];
+      for (const moment of moments.slice(from + 1)) {
+        // A halt can have its own dwell inside a single cleared section. Only
+        // the receiving station reports arrival. Keep it until Drift confirms.
+        if (moment.kind === "arrival" && moment.row.place === position.to_place) return { moment, passes };
+        if (moment.kind === "pass") passes.push(moment);
+        else if (moment.unknown || moment.t + (position.delay ?? 0) * 60 > now) return { moment, passes };
+        else passes.length = 0;
+      }
+    }
+  }
+  if (position?.state === "done" && moments.at(-1)?.row.train === position.train) return null;
   const { index } = nuPosition(moments, now);
   const passes: Moment[] = [];
   for (const moment of moments.slice(index)) {
@@ -103,7 +141,9 @@ export function nextStop(moments: Moment[], now: number): NextStop | null {
 export function frammeRow(moments: Moment[], now: number, position: TrainPosition | null = null): KorplanRow | null {
   if (position) {
     if (position.state !== "on_the_way") return null;
-    return moments.find((m) => m.kind === "arrival" && m.row.train === position.train && m.row.place === position.to_place)?.row ?? null;
+    const next = nextStop(moments, now, position)?.moment;
+    if (next?.kind !== "arrival" || next.row.place !== position.to_place || next.row.train !== position.train) return null;
+    return activeDeparture(moments, position) >= 0 ? next.row : null;
   }
   const { index } = nuPosition(moments, now);
   const next = moments[index];
