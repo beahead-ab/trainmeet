@@ -18,6 +18,7 @@ import {
   type MessageKind,
   type MyCard,
   type PaperPrice,
+  type PaperComparison,
   type PaperService,
   type Presence,
   type Profile,
@@ -30,6 +31,7 @@ import { Memory } from "./memory";
 import { redrawPage, type Page } from "./photo";
 import { beep, browserNotifier, type Notifier } from "./remind";
 import { guessLanguage, languageOf, TEXT, type Language, type Text } from "./text";
+import { driverText } from "./trainText";
 
 export type Route = "korplan" | "tag" | "forare" | "jag" | "instruktioner" | "tjanst" | "papper";
 export const ROUTES: Route[] = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper"];
@@ -63,7 +65,8 @@ export type LokState = {
   places: Place[];
   me: DriverMe | null;
   korplan: Korplan | null;
-  services: ServiceList | null;
+  services: (ServiceList & { pending?: true }) | null;
+  serviceFilters: { from?: string; station?: string; level?: Level | "all" | "" };
   query: string;
   /** The number on the driver's paper, when it did not match the plan's (LOK-19). */
   paper: string | null;
@@ -91,6 +94,7 @@ export type LokState = {
   pages: Page[];
   /** The price for those pages, and who pays, before anything is read (LOK-33). */
   price: PaperPrice | null;
+  comparison: PaperComparison | null;
   /** The AI reads the paper: it may take a while. */
   reading: boolean;
 };
@@ -111,6 +115,7 @@ export class Lok {
   private planAsked = 0;
   private instructionsAsked = 0;
   private priceAsked = 0;
+  private searchChanged = 0;
   private reminders: ReminderHistory | null = null;
   private listeners = new Set<() => void>();
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -146,6 +151,7 @@ export class Lok {
       me: null,
       korplan: null,
       services: null,
+      serviceFilters: {},
       query: "",
       paper: null,
       presence: null,
@@ -162,12 +168,13 @@ export class Lok {
       showKorplan: false,
       pages: [],
       price: null,
+      comparison: null,
       reading: false,
     };
   }
 
   get text(): Text {
-    return TEXT[this.state.language];
+    return driverText(this.state);
   }
 
   subscribe = (listener: () => void) => {
@@ -192,17 +199,43 @@ export class Lok {
     if (change.me && this.state.me && !this.sameAssignment(this.state.me, change.me)) {
       this.planAsked++;
       this.marks.clear();
-      change = { ...change, sheet: null, korplan: null, sent: null, notice: null, showKorplan: false };
+      this.priceAsked++;
+      change = { ...change, sheet: null, korplan: null, sent: null, notice: null, showKorplan: false,
+        comparison: null, pages: [], price: null };
     }
     // Never combine a selected offer or an old list with another revision of
     // the same duty. The open card falls back to the driver's current offer.
-    if (change.me && this.state.me && change.me.planRevision !== this.state.me.planRevision) {
+    if (change.me && this.state.me && (change.me.planRevision !== this.state.me.planRevision ||
+        change.me.clock.game_day !== this.state.me.clock.game_day)) {
+      change = { ...change, serviceFilters: {}, paper: null };
       this.planAsked++;
       this.instructionsAsked++;
       change = {
-        ...change, selected: null, services: null, korplan: null, sheet: null,
+        ...change, selected: null, services: null, korplan: null, sheet: null, comparison: null,
         instructions: null, instructionsUnavailable: false,
       };
+    }
+    // A paid comparison stays on screen when another driver takes a service.
+    // Use the current list for availability, without uploading a photo again.
+    const front = this.state.comparison;
+    const services = change.services;
+    if (front && services && !services.pending && this.state.route === "papper" && !this.state.query && change.comparison === undefined) {
+      change.comparison = {
+        ...front,
+        matches: front.matches.flatMap(match => {
+          const offer = services.services?.find(o => refKey(o.service) === refKey(match.offer.service));
+          return offer ? [{ ...match, offer }] : [];
+        }),
+      };
+    }
+    // Keep the search mode (train or duty), never the matches for a
+    // different number. A new search for the same number is separate too.
+    if (change.query !== undefined && change.query !== this.state.query) {
+      this.searchChanged++;
+      change = { ...change, serviceFilters: {} };
+      if (change.services === undefined && this.state.services) {
+        change = { ...change, services: { ...this.state.services, services: [], pending: true } };
+      }
     }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
@@ -238,8 +271,8 @@ export class Lok {
     this.marks.clear();
     this.set({
       phase, sessionLost, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
-      services: null, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
-      papers: {}, seen: [], framme: [], pages: [], price: null, reading: false, busy: false,
+      services: null, serviceFilters: {}, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
+      papers: {}, seen: [], framme: [], pages: [], price: null, comparison: null, reading: false, busy: false,
       notice: null, sent: null, problem: null,
     });
   }
@@ -433,14 +466,22 @@ export class Lok {
 
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
-    this.set({ query });
+    if (query !== this.state.query) this.set({ query, problem: null });
+    const search = this.searchChanged;
+    const current = () => session === this.session && search === this.searchChanged;
     try {
       const services = await api.services(query);
-      if (session === this.session && query === this.state.query && this.currentList(services)) {
-        this.set({ services });
+      if (current() && this.currentList(services)) {
+        // A driver may still be comparing the selected card with a photo
+        // when a claim is refused. Refresh that card as well as the list.
+        const selected = this.state.selected;
+        const updated = selected && this.state.route === "tjanst"
+          ? services.services?.find(o => refKey(o.service) === refKey(selected.service))
+          : null;
+        this.set({ services, selected: updated ?? selected });
       }
     } catch (error) {
-      if (session === this.session && query === this.state.query) this.set({ problem: this.say(error) });
+      if (current()) this.set({ problem: this.say(error) });
     }
   }
 
@@ -498,7 +539,7 @@ export class Lok {
     const session = this.session;
     await this.refresh();
     if (session !== this.session || this.state.phase !== "app") return;
-    if (this.state.route === "tag") await this.loadServices();
+    if (this.state.route === "tag" || (this.state.route === "papper" && this.state.comparison)) await this.loadServices();
     if (this.state.route === "forare") await this.loadPresence();
   }
 
@@ -572,7 +613,8 @@ export class Lok {
     this.memory.set("aviserat", this.reminders);
     const text = this.text;
     const real = left.real !== null ? text.remindReal(wholeMinutes(left.real)) : "";
-    const body = text.remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
+    const remind = me.service.service.kind === "train" ? text.remindTrain : text.remind;
+    const body = remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
     this.sound();
     if (this.notifier.allowed()) this.notifier.show(text.app, body);
     else this.set({ sent: null, notice: body });
@@ -642,7 +684,7 @@ export class Lok {
       }
       this.remember("seen", "sedda", [...this.state.seen.filter((k) => k !== key), key]);
       if (current === me) this.clock.accept(me.clock);
-      this.set({ me: current, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null });
+      this.set({ me: current, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null, comparison: null });
       await this.loadKorplan();
     });
     if (session !== this.session) return false;
@@ -815,19 +857,19 @@ export class Lok {
       }
     }
     if (!drawn.length && chosen.length) return;
-    this.set({ pages: [...this.state.pages, ...drawn].slice(0, PAPER_PAGES) });
+    this.set({ pages: [...this.state.pages, ...drawn].slice(0, PAPER_PAGES), price: null, comparison: null });
     await this.loadPrice();
   }
 
   removePage(index: number): void {
-    this.set({ pages: this.state.pages.filter((_, i) => i !== index), problem: null });
+    this.set({ pages: this.state.pages.filter((_, i) => i !== index), problem: null, price: null, comparison: null });
     void this.loadPrice();
   }
 
   /** The price before reading (TOKEN-14): for the pages chosen, or for one page before any,
    * so that the driver knows before photographing whether the paper can be read. */
   async loadPrice(): Promise<void> {
-    if (this.state.me?.service) return;
+    if (this.state.me?.service || this.state.comparison) return;
     const pages = Math.max(1, this.state.pages.length);
     const asked = ++this.priceAsked;
     try {
@@ -841,24 +883,54 @@ export class Lok {
   /** Läs pappret (LOK-29): the photos with the price the driver saw. The reading becomes the
    * driver's service, waiting for Trafikledningen (LOK-13), and the planned services nearest
    * its start come with it (LF16): the page shows them first. */
-  async readPaper(): Promise<boolean> {
+  async readPaper(front = false): Promise<boolean> {
     const session = this.session;
-    const { pages, price } = this.state;
-    if (!pages.length || !price?.ready || this.state.reading) return false;
+    const { pages, price, me } = this.state;
+    if (!pages.length || !price?.ready || this.state.reading || me?.service) return false;
+    if (price.terms && price.pages !== pages.length) return false;
+    if (front && (!price.terms || pages.length !== 1)) return false;
     this.set({ busy: true, reading: true, problem: null });
     try {
-      await api.readPaper(pages.map((page) => page.picture), price.price);
+      if (front) {
+        const comparison = await api.compareFront(pages[0]!.picture, price.price, price.terms!);
+        if (session !== this.session) return false;
+        if (pages !== this.state.pages || comparison.planRevision !== this.state.me?.planRevision) {
+          this.set({ busy: false, reading: false, problem: this.text.planChanged });
+          return false;
+        }
+        this.priceAsked++;
+        this.set({ comparison, busy: false, reading: false, price: null, query: "" });
+        void this.loadServices();
+        return true;
+      }
+      await api.readPaper(pages.map((page) => page.picture), price.price, price.terms);
       if (session !== this.session) return false;
       this.set({ busy: false, reading: false, pages: [], price: null, showKorplan: false });
       await this.refresh();
       return session === this.session;
     } catch (error) {
       if (session !== this.session) return false;
-      this.set({ busy: false, reading: false, problem: this.say(error, this.text.paperErrors) });
-      if (error instanceof Problem && error.status === 401) await this.refresh();
+      const changed = error instanceof Problem && error.reason === "paper_terms";
+      this.set({ busy: false, reading: false, problem: changed ? this.text.changedPrice : this.say(error, this.text.paperErrors) });
+      if (error instanceof Problem && [401, 404].includes(error.status)) await this.refresh();
       else if (error instanceof Problem && error.reason === "one_service") await this.refresh();
-      else if (error instanceof Problem && [402, 403, 409].includes(error.status)) await this.loadPrice();
+      else if (error instanceof Problem && [402, 403, 409].includes(error.status)) {
+        this.set({ price:null });
+        await this.loadPrice();
+      }
       return false;
+    }
+  }
+
+  closeComparison(list: boolean): void {
+    const number = this.state.comparison?.number;
+    this.set({ comparison: null, pages: [], price: null, problem: null });
+    if (list) {
+      this.paperHint(number ?? null);
+      this.navigate("tag");
+      void this.loadServices("");
+    } else {
+      void this.loadPrice();
     }
   }
 
@@ -911,6 +983,10 @@ export class Lok {
   select(offer: ServiceOffer | null): void {
     this.set({ selected: offer, problem: null });
     if (offer) this.navigate("tjanst");
+  }
+
+  filterServices(serviceFilters: LokState["serviceFilters"]): void {
+    this.set({ serviceFilters });
   }
 
   dismiss(): void {

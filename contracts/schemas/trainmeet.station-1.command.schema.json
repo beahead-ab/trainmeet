@@ -535,6 +535,7 @@
         "already_leader",
         "unknown_service",
         "service_taken",
+        "service_done",
         "one_service",
         "no_service",
         "unknown_driver",

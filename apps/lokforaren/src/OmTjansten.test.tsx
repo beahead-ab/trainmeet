@@ -35,6 +35,26 @@ const PKG = {
 } as unknown as Package;
 
 describe("vehicles and yards in the service (LOK-28)", () => {
+  it("uses only the public equipment of the requested duty, part and day", () => {
+    const pkg = structuredClone(PKG);
+    const legs = pkg.duties![0]!.legs!;
+    Object.assign(legs[0]!, {locomotive:"Rc 1", dcc_address:"0031", consist:"Två B7"});
+    Object.assign(legs[1]!, {locomotive:"Du 2", dcc_address:"78"});
+    const render = (day?: "sun" | "mon") => {
+      const plan = { ...pkg, trafficDay: day };
+      return renderToStaticMarkup(<Fordon pkg={plan} offer={offer("1")} text={TEXT.sv} />);
+    };
+    expect(render("mon")).toMatch(/Norrby.*Åsen.*Rc 1.*0031.*Två B7.*Åsen.*Depå.*Du 2.*78/);
+    pkg.trains![2]!.days = ["sun"];
+    expect(render("mon")).toContain("0031");
+    expect(render("mon")).not.toContain("Du 2");
+    expect(render("sun")).not.toContain("0031");
+    expect(render("sun")).toContain("Du 2");
+    expect(render()).toBe("");
+    const train = {...offer("1"), service: {kind:"train" as const, id:"t101"}};
+    expect(renderToStaticMarkup(<Fordon pkg={pkg} offer={train} text={TEXT.sv} />)).not.toContain("0031");
+  });
+
   it("shows the turn the service's trains belong to, and a train with no turn", () => {
     const found = consistsOf(PKG, offer("1"));
     expect(found.turns.map((turn) => turn.name)).toEqual(["1"]);

@@ -71,6 +71,42 @@ def reading(start: str = "06:31", train: str | None = "G 4521") -> events.PaperR
     )
 
 
+def test_compare_the_front_by_places_and_times_even_when_the_number_changed() -> None:
+    package = provbanan()
+    package.trains[0] = package.trains[0].model_copy(update={"operator": "SJ Regional"})
+    drift = started(package)
+    front = reading(start="06:00").model_copy(
+        update={
+            "number": "2",
+            "operator": "sj   REGIONAL",
+            "end": events.PaperEnd(time="07:34", place_name="Nby"),
+            "rows": [],
+        }
+    )
+    result = paper.compare_front(drift, front)
+    winner = result.matches[0]
+    assert winner.offer.number == "1"
+    assert (winner.start, winner.end, winner.operator, winner.number) == (
+        "same",
+        "same",
+        "same",
+        "different",
+    )
+    assert result.matches[1].offer.number != "1"
+    other = next(m for m in result.matches if m.offer.number == "2")
+    assert (other.start, other.end, other.number) == ("different", "different", "same")
+    assert not drift.drivers.papers and not drift.drivers.holders
+
+
+def test_front_never_confirms_a_prefix_and_can_have_no_matches() -> None:
+    drift = started()
+    front = reading().model_copy(update={"start": events.PaperEnd(time="06:00", place_name="Norr")})
+    result = paper.compare_front(drift, front)
+    assert result.start.place is None
+    assert result.matches[0].start == result.matches[0].operator == "unknown"
+    assert not paper.compare_front(drift, reading(start="18:33")).matches
+
+
 def read(
     drift: Drift, driver: str = "anna", *, start: str = "06:31", train: str | None = "G 4521"
 ) -> Paper:
@@ -200,6 +236,22 @@ def test_a_paper_naming_none_of_the_meets_places_is_not_run() -> None:
 
 
 # --- Matching first (LF16) ---------------------------------------------------------------------
+
+
+def test_a_completed_match_cannot_replace_the_drivers_waiting_paper() -> None:
+    drift = started()
+    duty = events.ServiceRef(kind=events.ServiceKind.DUTY, id="d1")
+    found = read(drift)
+    before = paper.view(drift, found)
+    assert any(c.number == "1" for c in before.candidates)
+    drivers.claim(drift, duty, "bo", at(11))
+    drivers.framme(drift, "bo", "t104-nby", at(12))
+    assert all(c.number != "1" for c in paper.view(drift, found).candidates)
+    with pytest.raises(Refused) as refused:
+        drivers.claim(drift, duty, "anna", at(20))
+    assert refused.value.reason == Reason.SERVICE_DONE
+    assert drift.drivers.papers[PAPER].status == events.PaperStatus.WAITING
+    assert drift.drivers.paper_of("anna") is not None
 
 
 def test_the_nearest_planned_services_are_offered_with_the_reading() -> None:

@@ -8,6 +8,41 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [320, 390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height:844 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    await page.locator("#blocks button").filter({hasText:"Köruppdrag"}).click();
+    await page.locator('[aria-labelledby="block-duties"] tbody tr').first().click();
+    const detail = page.locator("#detail");
+    await detail.getByText(/alla som kan läsa/).waitFor();
+    const address = detail.getByLabel("DCC-adress").first();
+    const second = detail.getByLabel("DCC-adress").nth(1);
+    await address.fill("31x");
+    await address.press("Enter");
+    assert.ok(await page.locator("#save").isDisabled());
+    await address.fill("0031");
+    await address.press("Enter");
+    await second.fill("7");
+    await second.press("Enter");
+    await page.locator("#undo").click();
+    assert.equal(await second.inputValue(),"");
+    await page.locator("#redo").click();
+    assert.equal(await second.inputValue(),"7");
+    assert.equal(await address.inputValue(),"0031");
+    assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await page.locator("#save").click();
+    await page.waitForFunction(()=>window.sent.length===1);
+    assert.deepEqual(await page.evaluate(()=>window.sent[0]), {revision:4, changes:[
+      { duty:"d0",train:"t0",from_call:"0-0",to_call:"0-2",vehicle_field:"dcc_address",value:"0031" },
+      { duty:"d0",train:"t0",from_call:"0-2",to_call:"0-4",vehicle_field:"dcc_address",value:"7" },
+    ]});
+    await page.evaluate(()=>window.reply(412));
+    await page.locator("#missing-edits").waitFor();
+    assert.ok(await page.locator("#save").isDisabled());
+    await page.close();
+  }
   for (const [width, height] of [[1920,1575], [1366,768], [390,844], [320,844]]) {
     const page = await browser.newPage({ viewport: { width, height } });
     page.setDefaultTimeout(4500);
@@ -315,6 +350,40 @@ try {
     };
     await fits();
     assert.match(await page.locator(".lista-kort > p").innerText(), /fortsätter med en varning i Nu/);
+    const exportFrom = page.locator("#export-from");
+    const paper = page.getByRole("link", { name: "Körpapper som PDF" });
+    const downloads = [];
+    page.on("download", item => downloads.push(item.suggestedFilename()));
+    let resume;
+    const held = new Promise(resolve => { resume = resolve; });
+    await page.route("**/export/koruppdrag-pdf*", async route => {
+      const url = new URL(route.request().url());
+      const v = url.searchParams.get("version");
+      if (!v) return route.fulfill({ status:409, json:{ detail:"Det finns inga köruppdrag i den här planen." } });
+      if (v === "1") await held;
+      return route.fulfill({
+        contentType:"application/zip", body:"PK",
+        headers:{"content-disposition": 'attachment; filename="grimslov-v' + v + '-koruppdrag.zip"'},
+      });
+    });
+    await paper.click();
+    await page.locator("#exports [role=alert]").filter({hasText:"inga köruppdrag"}).waitFor();
+    await fits();
+    await exportFrom.selectOption("1");
+    assert.equal(await page.locator("#exports [role=alert]").count(), 0);
+    const waiting = page.waitForRequest(/koruppdrag-pdf\?version=1$/);
+    await paper.click();
+    await waiting;
+    await page.getByRole("link", { name:/Skapar körpapper/, disabled:true }).waitFor();
+    await exportFrom.selectOption("2");
+    resume();
+    const ready = page.waitForEvent("download");
+    await paper.click();
+    await ready;
+    assert.deepEqual(downloads, ["grimslov-v2-koruppdrag.zip"]);
+    assert.match(await page.locator('#exports a[href*="/koruppdrag?"]').getAttribute("href"), /version=2$/);
+    await exportFrom.selectOption("");
+    await page.evaluate(() => window.scrollTo(0,0));
     if (process.env.PROV_BILDER) {
       await page.screenshot({path:join(process.env.PROV_BILDER,"versioner-"+width+".png")});
       await page.locator("#proposals").evaluate(el => el.scrollIntoView({block:"center"}));

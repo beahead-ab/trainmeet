@@ -232,6 +232,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.driver-1.hand-out": driver.HandOut,
     "trainmeet.driver-1.take-back": driver.TakeBack,
     "trainmeet.driver-1.paper": driver.PaperService,
+    "trainmeet.driver-1.paper-comparison": driver.PaperComparison,
     "trainmeet.driver-1.paper-price": driver.PaperPrice,
     "trainmeet.driver-1.paper-approve": driver.PaperApprove,
     "trainmeet.driver-1.paper-reject": driver.PaperReject,

@@ -48,6 +48,34 @@ function lokReading(state: Partial<LokState> = {}) {
 }
 
 describe("Fota pappret: the price and who pays before anything is read (LOK-33)", () => {
+  it("offers a separate price for comparing one front on a hub that supports it", async () => {
+    const lok = lokReading({ pages: [page(1)], price: price({ price: 12, pages: 1, terms: "ett" }) });
+    const html = draw(lok.state).html;
+    expect(html).toContain("Jämför framsidan · 12 tokens");
+    expect(html).toContain("Läs pappret · 12 tokens");
+    const { fetch, calls } = hub({
+      [`POST ${DRIVERS}/paper/front`]: { status: 409, reason: "paper_terms" },
+      [`GET ${DRIVERS}/paper/price`]: { body: price({ price: 12, pages: 1, terms: "två", paid_by: "driver" }) },
+    });
+    expect(await lok.readPaper(true)).toBe(false);
+    expect(calls.map(c => c.path)).toEqual([`${DRIVERS}/paper/front?price=12`, `${DRIVERS}/paper/price?pages=1`]);
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("X-TrainMeet-Paper-Terms")).toBe("ett");
+    expect(lok.state.problem).toMatch(/vem som betalar/);
+    expect(lok.state.price?.paid_by).toBe("driver");
+    expect(lok.state.pages).toHaveLength(1);
+    expect(lok.state.comparison).toBeNull();
+    expect(lok.state.me?.service).toBeNull();
+  });
+
+  it("never sends a comparison with an old hub, stale page count or missing terms", async () => {
+    const { calls } = hub({});
+    for (const quote of [price({ pages: 1 }), price({ terms: "two" })]) {
+      const lok = lokReading({ pages: [page(1)], price: quote });
+      expect(await lok.readPaper(true)).toBe(false);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it("shows the price, who pays and the balance, then Läs pappret", () => {
     const { html } = draw({ me: me({ service: null, start: null }), route: "papper", pages: [page(1), page(2)], price: price() });
     expect(html).toContain("Fota pappret");

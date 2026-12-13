@@ -213,6 +213,38 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     expect(there).toContain("Checka in · Åsen");
   });
 
+  const before = () => me({ start: { time: "06:30", seconds: at("06:30"), in_game_seconds: 1440, in_real_seconds: 360 } });
+
+  it("does not promise a sound when reminders are off, but still opens the plan (LOK-41)", () => {
+    const state = { me: before(), korplan: korplan(), route: "korplan" as const, remindersOn: false };
+    const { html } = draw(state, "06:06");
+    expect(html).toContain("Körplanen öppnas");
+    expect(html).not.toContain("med ljud");
+    expect(html).not.toContain("Påminnelse");
+    expect(draw(state, "06:20").html).toContain('class="lok-nu"');
+  });
+
+  it("distinguishes a stopped clock from lost contact before the start (LOK-12)", () => {
+    const state = { me: before(), korplan: korplan(), route: "korplan" as const };
+    expect(draw(state, "06:06", { running: false }).html).toContain(TEXT.sv.stoppedClock);
+    const { lok } = draw(state, "06:06");
+    vi.advanceTimersByTime(31_000);
+    const html = renderToStaticMarkup(<Screen lok={lok} state={lok.state} now={lok.clock.seconds()} />);
+    expect(html).toContain(TEXT.sv.lostNote);
+    expect(html).not.toContain(TEXT.sv.stoppedClock);
+    expect(html).not.toContain("min i verklig tid");
+  });
+
+  it("shows a train departure on a meet without duties (LOK-02)", () => {
+    const service = { kind: "train" as const, id: "t101" };
+    const driver = { ...before(), service: offer("101", { service }) };
+    const rows = [row("t101-nby", null, "06:30", { first_of_train: true }), row("t101-asn", "06:38", null, { last: true })];
+    const { html } = draw({ me: driver, korplan: korplan({ service, rows }), route: "korplan" }, "06:06");
+    expect(html).toContain("Tåget avgår 06:30 från Norrby");
+    expect(html).toContain("spår 1 · mot Åsen");
+    expect(html).not.toContain("Tjänsten börjar");
+  });
+
   it("counts down before the start on the meet clock, with the real time beside it (LOK-41)", () => {
     const later = me({ start: { time: "06:30", seconds: at("06:30"), in_game_seconds: 0, in_real_seconds: null } });
     const plan = korplan({ rows: [row("t101-nby", null, "06:30", { first_of_train: true }), row("t101-asn", "06:38", null, { last: true })] });
@@ -228,6 +260,35 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     expect(waiting).toContain("Du står som Inväntar start");
     // Ten minutes before, the körplan opens by itself.
     expect(draw({ me: later, korplan: plan, route: "korplan" }, "06:21:00").html).toContain('class="lok-nu"');
+  });
+});
+
+describe("a timetable-only meet after the train has been taken (LOK-17, LOK-31)", () => {
+  const service = { kind: "train" as const, id: "t101" };
+  const held = offer("101", { service, taken: true, driver: "forare-a", trains: ["101"] });
+  const state = {
+    me: me({ service: held }), korplan: korplan({ service, number: "101" }),
+    services: { ...services([held]), kind: "train" as const },
+    presence: [presence("Anna", { service_number: "101", train_number: "101" })],
+  };
+  it.each(LANGUAGES)("uses train wording in the plan, handover, profile and driver list in %s", language => {
+    for (const route of ["korplan", "jag", "forare", "tag", "instruktioner"] as const) {
+      const { html } = draw({ ...state, route, language });
+      expect(html).not.toMatch(/tjänst|tjeneste|\bservices?\b|\bdienst/i);
+      expect(html).not.toContain("tåg 101 · tåg 101");
+    }
+    const { html } = draw({ ...state, route:"korplan", sheet:"release", language });
+    expect(html).not.toMatch(/tjänst|tjeneste|\bservices?\b|\bdienst/i);
+    if (language === "sv") {
+      expect(html).toContain("Släpp tåg 101");
+      expect(html).toContain("Tar ett annat tåg");
+      expect(html).toContain("Trafikledningen får");
+    }
+  });
+  it("explains what can be chosen even before the first train", () => {
+    const { html } = draw({ ...state, me: me({service:null}), korplan:null, route:"korplan" });
+    expect(html).toContain("Inget tåg valt");
+    expect(html).not.toMatch(/tjänst/i);
   });
 });
 
@@ -262,6 +323,27 @@ describe("the sheets: the four messages and releasing on the line (LOK-23, LOK-2
 });
 
 describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
+  it("includes the first time on level matches and never replaces an operator with a warning", () => {
+    const list = services([offer("20", { matches_level: true }), offer("24", { operator:"Green Cargo", level:"experienced" })]);
+    const { html } = draw({ me: me({ service: null }), services: list, route: "tag" });
+    const rows = html.split('<button type="button" class="lok-tjanst').slice(1).map(row => row.split("</button>")[0]);
+    expect(rows[0]).toContain("06:00");
+    expect(rows[1]).toContain("Green Cargo");
+    expect(rows[1]).toContain("över din nivå");
+    expect(rows[1]).toContain("07:34");
+  });
+
+  it("offers a train instead of a paper duty on meets with only timetables", () => {
+    const train = offer("2231",{ service:{kind:"train",id:"t1"}, level:null, trains:["2231"], exact:true });
+    const render = (found:boolean) => draw({
+      me: me({ service: null }), services: { ...services(found ? [train] : []), kind:"train" }, query:"2231", route:"tag",
+    }).html;
+    expect(render(true)).toContain("Ta tåget");
+    expect(render(true)).not.toContain("framsidan på ditt papper");
+    expect(render(false)).toContain("Inget tåg har numret 2231");
+    expect(render(false)).not.toContain('type="file"');
+  });
+
   it("lists the services on the driver's level first, the rest in start order, and who drives", () => {
     const list = services([offer("1", { matches_level: true }), offer("2", { level: "easy", start: { time: "06:05", place: "sjv", place_name: "Sjövik" }, taken: true, driver: "forare-b", driver_name: "Bo" }), offer("3", { level: "experienced", start: { time: "06:35", place: "nby", place_name: "Norrby" } })]);
     const { html } = draw({ me: me({ service: null }), services: list, route: "tag" });
@@ -283,6 +365,15 @@ describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
     expect(html).toContain("Jämför med framsidan på ditt papper.");
     expect(html).toContain("Det är min tjänst");
     expect(html).toContain("Stämmer inte · leta på starttiden");
+  });
+
+  it("keeps the paper pending if the comparison shows a service that is already complete", () => {
+    const waiting = me({service:offer("24", {paper:"waiting"})});
+    const { html } = draw({ me:waiting, route:"tjanst", selected:offer("1", {done:true}), paper:"24" });
+    expect(html).toContain(">Klar<");
+    expect(html).toContain("Väntar på trafikledningen");
+    expect(html).not.toContain("Pappret släpps");
+    expect(html).not.toContain("Ta tjänsten i stället");
   });
 
   it("puts a service released on the line first, to take over (LOK-25)", () => {

@@ -145,6 +145,57 @@ describe("coming in (LOK-01, LOK-16, LOK-32)", () => {
 });
 
 describe("the list and the search (LOK-17, LOK-18, LOK-32)", () => {
+  it("discards previous hits immediately and ignores the first reply after 1, 2, 1", async () => {
+    const lok = lokWith({me:me({service:null}), services:{...services(),kind:"train"}});
+    const pending: ((res: Response) => void)[] = [];
+    vi.stubGlobal("fetch", () => new Promise(resolve => pending.push(resolve)));
+    const first = lok.loadServices("1");
+    const second = lok.loadServices("2");
+    const again = lok.loadServices("1");
+    expect(lok.state.services?.kind).toBe("train");
+    expect(lok.state.services?.services).toEqual([]);
+    pending[2]!(Response.json(services([offer("1", {exact:true, taken:true})])));
+    await again;
+    pending[0]!(Response.json(services([offer("1", {exact:true})])));
+    pending[1]!(Response.json({}, {status:503}));
+    await Promise.all([first,second]);
+    expect(lok.state.problem).toBeNull();
+    expect(lok.state.services?.services?.[0]?.taken).toBe(true);
+    const clear = lok.loadServices("");
+    expect(lok.state.services?.services).toEqual([]);
+    pending[3]!(Response.json({}, {status:503}));
+    await clear;
+    expect(lok.state.problem).toBeTruthy();
+    expect(lok.state.services?.services).toEqual([]);
+  });
+
+  it("keeps local filters for a card and a refresh but clears them on number, plan or day changes", async () => {
+    const filter = {from:"06:05", station:"sjv", level:"easy"} as const;
+    for (const change of ["search", "version", "day"]) {
+      const current = me({ service:null });
+      const lok = lokWith({ me:current, route:"tag" });
+      lok.filterServices(filter);
+      lok.select(offer("2"));
+      lok.navigate("tag");
+      const { calls } = hub({
+        "GET /api/drift/1/drivers/services": { body:services() },
+        "GET /api/drift/1/drivers/me": { body:{...current,clock:{...current.clock,game_day:current.clock.game_day+1}} },
+      });
+      await lok.loadServices();
+      expect(lok.state.serviceFilters).toEqual(filter);
+      expect(calls).toHaveLength(1);
+      if (change === "search") await lok.loadServices("1");
+      else {
+        if (change === "version") {
+          lok.state.me = {...current, planRevision:"previous"};
+          hub({"GET /api/drift/1/drivers/me":{body:current}});
+        }
+        await lok.refresh();
+      }
+      expect(lok.state.serviceFilters).toEqual({});
+    }
+  });
+
   it("reads the list, and searches on the paper's number", async () => {
     const lok = lokWith({ me: me({ service: null }) });
     const { calls } = hub({
@@ -172,6 +223,21 @@ describe("the list and the search (LOK-17, LOK-18, LOK-32)", () => {
 });
 
 describe("the first one gets the service (LOK-40)", () => {
+  it("refreshes the open service card after a late claim from the paper comparison", async () => {
+    const waiting = me({ service:offer("24", {paper:"waiting"}) });
+    const selected = offer("1");
+    const lok = lokWith({ me:waiting, route:"tjanst", selected, paper:"24" });
+    hub({
+      "POST /api/drift/1/drivers/claim": { status:409, reason:"service_done", body:{ detail:"Tjänsten är redan avslutad i dag." } },
+      "GET /api/drift/1/drivers/services": { body:services([offer("1", {done:true})]) },
+    });
+    expect(await lok.claim(selected, "24")).toBe(false);
+    expect(lok.state.selected?.done).toBe(true);
+    expect(lok.state.problem).toBe("Tjänsten är redan avslutad i dag.");
+    expect(lok.state.me?.service?.paper).toBe("waiting");
+    expect(lok.state.paper).toBe("24");
+  });
+
   it("says it is taken when someone else was first, and reads the list again", async () => {
     const lok = lokWith({ me: me({ service: null }) });
     const { calls } = hub({
@@ -225,6 +291,14 @@ describe("the reminders 20 and 10 game minutes before the start (LOK-41)", () =>
     lok.clock.accept({ ...CLOCK, seconds: 6 * 3600 + 20 * 60 + 5 });
     lok.tick();
     expect(lok.state.notice).toBe("10 min kvar till tjänst 1 · börjar 06:30 (≈ 3 min i verklig tid) Körplanen öppnas.");
+  });
+
+  it("names the train in reminders on a meet without duties", () => {
+    const service = offer("101", { service: { kind: "train", id: "t101" } });
+    const lok = lokWith({ me: { ...starting(), service } });
+    lok.clock.accept({ ...CLOCK, seconds: 6 * 3600 + 10 * 60 });
+    lok.tick();
+    expect(lok.state.notice).toBe("20 min kvar till tåg 101 · avgår 06:30 (≈ 5 min i verklig tid)");
   });
 
   it("come as a notification when the phone allows it", () => {

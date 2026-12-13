@@ -1399,7 +1399,9 @@ def router(
     @routes.get("/meets/{meet}/export/{what}")
     def export_file(
         meet: str,
-        what: Literal["stationstidtabeller", "tidtabell", "koruppdrag", "paket", "underlag"],
+        what: Literal[
+            "stationstidtabeller", "tidtabell", "koruppdrag", "koruppdrag-pdf", "paket", "underlag"
+        ],
         version: int | None = None,
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -1431,16 +1433,28 @@ def router(
                     body, kind = export.timetable_csv(package), "text/csv; charset=utf-8"
                 elif what == "koruppdrag":
                     body, kind = export.duties_csv(package), "text/csv; charset=utf-8"
+                elif what == "koruppdrag-pdf":
+                    from planering.duty_pdf import duties_zip
+
+                    if not package.duties:
+                        raise PlanningError("Det finns inga köruppdrag i den här planen.")
+                    body, kind = duties_zip(package, told), "application/zip"
                 else:
                     body = package.model_dump_json(indent=2).encode("utf-8")
                     kind = "application/json"
         except (PlanningError, SyncError) as error:
             _fail(error)
-        suffix = {"stationstidtabeller": "html", "paket": "json", "underlag": "zip"}.get(
-            what, "csv"
-        )
+        suffix = {
+            "stationstidtabeller": "html",
+            "paket": "json",
+            "underlag": "zip",
+            "koruppdrag-pdf": "zip",
+        }.get(what, "csv")
         name = export.filename(
-            draft.meet.name, what, suffix, None if what == "underlag" else version
+            draft.meet.name,
+            "koruppdrag" if what == "koruppdrag-pdf" else what,
+            suffix,
+            None if what == "underlag" else version,
         )
         return Response(
             body,
