@@ -36,7 +36,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 5s
           --health-timeout 3s --health-retries 20
     env:
       CATALOG_TEST_DATABASE_URL: postgresql://postgres:prov@127.0.0.1:5432/postgres
@@ -813,7 +813,11 @@ jobs:
             nohup uvx --from aiosmtpd python id/postlada.py "$RUNNER_TEMP/mejl.txt" 2525 > "$RUNNER_TEMP/postlada.log" 2>&1 &
           docker run -d --name id-db --network host -e POSTGRES_DB=keycloak -e POSTGRES_USER=keycloak \
             -e POSTGRES_PASSWORD=prov postgres:17-alpine
-          for i in $(seq 1 30); do docker exec id-db pg_isready -U keycloak >/dev/null 2>&1 && break; sleep 1; done
+          for i in $(seq 1 30); do
+            docker exec id-db pg_isready -h 127.0.0.1 -U keycloak >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec id-db pg_isready -h 127.0.0.1 -U keycloak
           docker run -d --name id --network host -v "$RUNNER_TEMP/valv:/opt/keycloak/vault:ro" \
             -e KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/keycloak -e KC_DB_USERNAME=keycloak -e KC_DB_PASSWORD=prov \
             -e KC_HOSTNAME=http://127.0.0.1:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=tm-admin \
@@ -1485,7 +1489,13 @@ jobs:
           docker run -d --name s3 --network host --tmpfs /data \
             -e ROOT_ACCESS_KEY="$S3_NYCKEL" -e ROOT_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
             versity/versitygw:v1.9.0 --port 127.0.0.1:7070 posix /data
-          for i in $(seq 1 30); do docker exec db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          # Den tillfälliga databasen under initieringen har bara en lokal socket.
+          # Vänta på den slutliga servern innan databaser för tjänsterna skapas.
+          for i in $(seq 1 30); do
+            docker exec db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec db pg_isready -h 127.0.0.1 -U postgres
           # Versity S3 Gateway lyssnar först en stund efter att containern har startat. Slutar den,
           # eller svarar den inte, visas dess logg med hemligheten bortskuren.
           s3_logg() { docker logs s3 2>&1 | sed "s/$(cat "$PROV/s3-hemlighet")/***/g" | tail -n 40; }
