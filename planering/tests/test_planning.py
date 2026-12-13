@@ -17,13 +17,14 @@ from threading import Event, Thread
 import pytest
 
 from contracts.common import Weekday
-from contracts.meet import ClearanceMode, MeetPackage, PlaceKind
+from contracts.meet import ClearanceMode, DutyLeg, MeetPackage, PlaceKind
 from contracts.planning import (
     Alternative,
     Answer,
     CallChange,
     Certainty,
     Draft,
+    DutyVehicleChange,
     Fact,
     ImportReport,
     ImportResult,
@@ -162,6 +163,48 @@ def test_the_planners_changes_carry_their_origin_and_survive_a_new_file(planning
     assert section.clearance_mode == ClearanceMode.DIRECT
     fact = next(f for f in again.facts if f.ref == "place:asn.phone")
     assert (fact.certainty, fact.origins[0].source) == (Certainty.CONFIRMED, "planner")
+
+
+def test_duty_address_survives_reordering_but_not_a_reused_or_ambiguous_leg(
+    planning: Planning,
+) -> None:
+    meet = planning.create(NewMeet(name="Lok", first_date=MON, last_date=SUN)).meet
+    src = source()
+    initial = planning.add_source(meet.id, src, b"1", result(src))
+    assert initial.package is not None
+    duty = initial.package.duties[0]
+    out, back = duty.legs
+    address = DutyVehicleChange(
+        duty=duty.id,
+        train=out.train,
+        from_call=out.from_call,
+        to_call=out.to_call,
+        vehicle_field="dcc_address",
+        value="0031",
+    )
+    saved = planning.change(meet.id, address)
+    assert any(
+        f.ref.endswith(".dcc_address") and f.origins[0].source == "planner" for f in saved.facts
+    )
+    assert planning.freeze(meet.id).duties[0].legs[0].dcc_address == "0031"
+
+    def replace(digest: str, *legs: DutyLeg) -> list[DutyLeg]:
+        fresh = source(digest=digest)
+        imported = result(fresh)
+        imported.package.duties[0] = duty.model_copy(update={"legs": list(legs)})
+        draft = planning.add_source(meet.id, fresh, digest.encode(), imported)
+        assert draft.package is not None
+        return draft.package.duties[0].legs
+
+    assert [leg.dcc_address for leg in replace("b", back, out)] == [None, "0031"]
+    shortened = out.model_copy(update={"to_call": "t101-asn"})
+    assert replace("c", shortened, back) == [shortened, back]
+    assert replace("d", out, back) == [out, back]
+    assert "dcc_address" not in planning.freeze(meet.id).model_dump_json()
+    planning.change(meet.id, address)
+    assert replace("e", out, out) == [out, out]
+    with pytest.raises(PlanningError):
+        planning.change(meet.id, address)
 
 
 def test_yard_destinations_follow_the_track_across_publication(planning: Planning) -> None:

@@ -6,7 +6,7 @@ import type { Text } from "./text";
 // The rest of the service (LOK-28, LF15): the vehicles and the yards, from the package the
 // phone already reads for Topologi. A turn is the trains one set of vehicles runs. A yard is a
 // shadow yard, a part of a station (PLAN-34), or any place with planned yard destinations
-// (LF27). The package has no locomotive address or highest speed.
+// (LF27). Printed addresses and consists belong to one duty leg only (LF25).
 
 export type ServiceTrain = {
   id: string;
@@ -124,11 +124,28 @@ export function Fordon({ pkg, offer, text }: { pkg: Package | null; offer: Servi
   if (!pkg) return null;
   const { turns, loose } = consistsOf(pkg, offer);
   if (!turns.length && !loose.length) return null;
+  const places = new Map(pkg.places.map(place => [place.id, place.name]));
+  const vehicleParts = partsOf(pkg, offer).map(({train, calls, leg}, index) => {
+    if (!leg?.locomotive && !leg?.dcc_address && !leg?.consist) return null;
+    const first = calls[0], last = calls.at(-1);
+    if (!first || !last) return null;
+    return (
+      <div key={index} className="lok-dragfordon">
+        <h3>{text.train} {train.number} · {places.get(first.place)} – {places.get(last.place)}</h3>
+        <dl>
+          {leg.locomotive && <><dt>{text.locomotive}</dt><dd>{leg.locomotive}</dd></>}
+          {leg.dcc_address && <><dt>{text.dccAddress}</dt><dd className="lok-adress">{leg.dcc_address}</dd></>}
+          {leg.consist && <><dt>{text.consist}</dt><dd>{leg.consist}</dd></>}
+        </dl>
+      </div>
+    );
+  });
   return (
     <section className="lok-kort lok-fordon" aria-labelledby="lok-fordon-rubrik">
       <h2 id="lok-fordon-rubrik" className="lok-overrubrik">
         {text.vehicles}
       </h2>
+      {vehicleParts}
       {turns.map((turn) => (
         <div key={turn.id}>
           <h3>{text.turnName(turn.name)}</h3>

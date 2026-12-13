@@ -47,7 +47,10 @@ const draft = {
       id: "t"+i, number: String(8572+i), days: ["sat"],
       calls: rows(i < 28 ? 7 : 6, (j) => ({ id: i+"-"+j, place: places[j].id, stops: true })),
     })),
-    duties: rows(12, (i) => ({ id: String(i) })), turns: rows(6, (i) => ({ id: String(i) })),
+    duties: rows(12, (i) => ({ id: "d"+i, name:String(i+1), legs: [
+      { train:"t"+i, from_call:i+"-0", to_call:i+"-2" },
+      { train:"t"+i, from_call:i+"-2", to_call:i+"-4" },
+    ] })), turns: rows(6, (i) => ({ id: String(i) })),
     shunting: rows(3, (i) => ({ id: String(i) })),
   },
   sources, facts: [...places, ...sections].map(({id}, i) => ({
@@ -88,7 +91,7 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
   window.sent.push(body);
   window.reply = (status) => {
     if (status !== 200) {
-      if (status === 412) current = {...current, revision: 6, questions: [{...draft.questions[0], refs:["place:Vby"]}], package: {...current.package, places: places.filter(p => p.id !== "Mly")}};
+      if (status === 412) current = {...current, revision: 6, questions: [{...draft.questions[0], refs:["place:Vby"]}], package: {...current.package, places: places.filter(p => p.id !== "Mly"), duties:[]}};
       return reject(new Problem("Kunde inte spara", status));
     }
     const updated = current.package.places.map((p) => {
