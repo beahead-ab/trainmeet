@@ -208,5 +208,7 @@ describe("the reminders 20 and 10 minutes before the start (LOK-41)", () => {
     const start = { time: "06:30", seconds: at("06:30"), in_game_seconds: 0, in_real_seconds: null };
     expect(countdown(start, at("06:06"), 4, true)).toEqual({ game: 24 * 60, real: 6 * 60, starts: at("06:30") });
     expect(countdown(start, at("06:06"), 4, false).real).toBeNull();
+    expect(countdown(start, at("23:55"), 4, true).game).toBeLessThan(0);
+    expect(countdown({ ...start, seconds: at("24:30") }, at("05:30"), 4, true).game).toBe(19 * 3600);
   });
 });

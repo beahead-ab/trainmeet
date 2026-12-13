@@ -1,8 +1,8 @@
 import type { Package } from "@trainmeet/hubben";
 import type { ChangeEvent } from "react";
 import { LEVELS, refKey, trainsOf, type Level, type ServiceOffer } from "./api";
-import { timeSeconds } from "./clock";
-import { onAxis, wholeMinutes } from "./korplan";
+import { serviceSeconds, serviceTime } from "./clock";
+import { wholeMinutes } from "./korplan";
 import { paperStatusText, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState } from "./store";
 import { type Text } from "./text";
@@ -26,10 +26,10 @@ export function overLevel(offer: ServiceOffer, mine: Level | undefined): boolean
 }
 
 /** Minutes until the service starts on Drift's clock, or null. */
-export function minutesTo(time: string | null | undefined, now: number | null): number | null {
-  const start = timeSeconds(time);
+export function minutesTo(time: ServiceOffer["start"], now: number | null): number | null {
+  const start = serviceSeconds(time);
   if (start === null || now === null) return null;
-  return wholeMinutes(start - onAxis(now, start));
+  return wholeMinutes(start - now);
 }
 
 export type Groups = { fits: ServiceOffer[]; released: ServiceOffer[]; rest: { start: string; offers: ServiceOffer[] }[] };
@@ -41,11 +41,11 @@ export function groupServices(offers: ServiceOffer[], prioritize = true): Groups
   const released = offers.filter((o) => o.released_on_line && !o.taken && !o.done);
   const fits = prioritize ? offers.filter((o) => o.matches_level && !o.taken && !o.done && !released.includes(o)) : [];
   const others = offers.filter((o) => !released.includes(o) && !fits.includes(o));
-  const startOf = (o: ServiceOffer) => timeSeconds(o.start.time) ?? Number.MAX_SAFE_INTEGER;
+  const startOf = (o: ServiceOffer) => serviceSeconds(o.start) ?? Number.MAX_SAFE_INTEGER;
   others.sort((a, b) => startOf(a) - startOf(b) || a.number.localeCompare(b.number, "sv", { numeric: true }));
   const rest: Groups["rest"] = [];
   for (const offer of others) {
-    const start = offer.start.time ?? "";
+    const start = serviceTime(offer.start) ?? "";
     const last = rest[rest.length - 1];
     if (last && last.start === start) last.offers.push(offer);
     else rest.push({ start, offers: [offer] });
@@ -70,17 +70,17 @@ export function Row({ lok, state, offer, now, text, withStart = false, onChoose 
   const trains = offer.service.kind === "train";
   const me = state.me?.driver;
   const over = overLevel(offer, me?.level);
-  const minutes = minutesTo(offer.start.time, now);
+  const minutes = minutesTo(offer.start, now);
   const detail = trains
-    ? `${offer.start.time ?? ""}${minutes !== null && minutes > 0 ? ` · ${text.inMinutes(minutes)}` : ""}`
-    : [text.until(offer.end.time ?? "–"), offer.operator, over && text.overLevel].filter(Boolean).join(" · ");
+    ? `${serviceTime(offer.start) ?? ""}${minutes !== null && minutes > 0 ? ` · ${text.inMinutes(minutes)}` : ""}`
+    : [text.until(serviceTime(offer.end) ?? "–"), offer.operator, over && text.overLevel].filter(Boolean).join(" · ");
   return (
     <li>
       <button type="button" className={`lok-tjanst${offer.taken || offer.done ? " upptagen" : ""}`} onClick={() => (onChoose ? onChoose(offer) : lok.select(offer))}>
         <span className="lok-nummer tm-mono">{offer.number}</span>
         <span className="lok-vag">
           <b>
-            {withStart && !trains && offer.start.time ? `${offer.start.time} · ` : ""}
+            {withStart && !trains && serviceTime(offer.start) ? `${serviceTime(offer.start)} · ` : ""}
             {offer.start.place_name} → {offer.end.place_name}
           </b>
           <span className={over ? "over" : undefined}>{detail}</span>
@@ -98,7 +98,7 @@ export function Row({ lok, state, offer, now, text, withStart = false, onChoose 
 /** The paper's front in the app, to compare with the paper (LOK-19, sok-nummer.jpg). */
 export function Front({ offer, text, paper, now }: { offer: ServiceOffer; text: Text; paper: string | null; now: number | null }) {
   const trains = offer.service.kind === "train";
-  const minutes = minutesTo(offer.start.time, now);
+  const minutes = minutesTo(offer.start, now);
   return (
     <div className="lok-framsida">
       {offer.paper && <span className="lok-papper">{text.afterPaper}</span>}
@@ -106,10 +106,10 @@ export function Front({ offer, text, paper, now }: { offer: ServiceOffer; text: 
       <span className="lok-framsida-nummer tm-mono">{offer.number}</span>
       {paper && paper !== offer.number && <span className="lok-pa-papper">{text.onPaper(paper)}</span>}
       <p>
-        {text.startsLine} <b className="tm-mono">{offer.start.time ?? "–"}</b> {text.at} <b>{offer.start.place_name}</b>
+        {text.startsLine} <b className="tm-mono">{serviceTime(offer.start) ?? "–"}</b> {text.at} <b>{offer.start.place_name}</b>
       </p>
       <p>
-        {text.endsLine} <b className="tm-mono">{offer.end.time ?? "–"}</b> {text.at} <b>{offer.end.place_name}</b>
+        {text.endsLine} <b className="tm-mono">{serviceTime(offer.end) ?? "–"}</b> {text.at} <b>{offer.end.place_name}</b>
       </p>
       <p className="lok-framsida-bolag">
         {[offer.operator, trainsOf(offer).length && !trains ? text.trains(trainsOf(offer).join(", ")) : null, minutes !== null && minutes > 0 ? text.beginsIn(minutes) : null].filter(Boolean).join(" · ")}
@@ -125,14 +125,14 @@ export function GivenCard({ lok, state, now }: { lok: Lok; state: LokState; now:
   const offer = state.me?.service;
   if (!by || !offer) return null;
   const text = driverText(state);
-  const minutes = minutesTo(offer.start.time, now);
+  const minutes = minutesTo(offer.start, now);
   const trains = offer.service.kind === "train";
   return (
     <section className="lok-utdelad" aria-label={text.givenBy[by]}>
       <p className="lok-overrubrik">{text.givenBy[by]}</p>
       <div className="lok-utdelad-rad">
         <b>{[trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number), offer.operator].filter(Boolean).join(" · ")}</b>
-        <b className="tm-mono">{offer.start.time}</b>
+        <b className="tm-mono">{serviceTime(offer.start)}</b>
       </div>
       <p>
         {offer.start.place_name} → {offer.end.place_name}
@@ -173,8 +173,12 @@ function Camera({ lok, state, text }: { lok: Lok; state: LokState; text: Text })
 function ServiceFilters({ lok, state, offers, trains }: { lok: Lok; state: LokState; offers: ServiceOffer[]; trains: boolean }) {
   const text = driverText(state);
   const filters = state.serviceFilters;
-  const times = [...new Set(offers.flatMap(o => o.start.time ? [o.start.time] : []))]
-    .sort((a,b) => (timeSeconds(a) ?? 0) - (timeSeconds(b) ?? 0));
+  const starts = new Map<number, string>();
+  for (const { start } of offers) {
+    const at = serviceSeconds(start);
+    if (at !== null) starts.set(at, serviceTime(start)!);
+  }
+  const times = [...starts.keys()].sort((a,b) => a - b).map(t => starts.get(t)!);
   const stations = [...new Map(offers.map(o => [o.start.place, o.start.place_name])).entries()]
     .sort((a,b) => a[1].localeCompare(b[1], state.language));
   const level = LEVELS.find(l => l === filters.level);
@@ -224,7 +228,7 @@ function currentHandover(offer: ServiceOffer, state: LokState) {
 
 function Handover({ details, text, showTrain }: { details: ServiceOffer["handover"]; text: Text; showTrain?: boolean }) {
   if (!details) return null;
-  const stops = details.next_stops.map(stop => [stop.place_name, stop.time].filter(Boolean).join(" "));
+  const stops = details.next_stops.map(stop => [stop.place_name, serviceTime(stop)].filter(Boolean).join(" "));
   return (
     <div className="lok-byte">
       <p>
@@ -249,10 +253,11 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
   const pending = searching && (!state.services || state.services.pending) && !state.problem;
   const exact = searching ? offers.find((o) => o.exact) : undefined;
   const filters = state.serviceFilters;
-  const from = timeSeconds(filters.from);
+  const selected = filters.from && offers.find(o => serviceTime(o.start) === filters.from);
+  const from = selected ? serviceSeconds(selected.start) : null;
   const filtered = !searching && Boolean(filters.from || filters.level || filters.station);
   const visible = offers.filter(o => o !== exact && (!filtered || (
-    (from === null || (timeSeconds(o.start.time) ?? -1) >= from) &&
+    (from === null || (serviceSeconds(o.start) ?? -1) >= from) &&
     (!filters.station || o.start.place === filters.station) &&
     (!filters.level || filters.level === "all" || o.level === filters.level)
   )));
@@ -280,7 +285,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           </p>
           <div className="lok-utdelad-rad">
             <b>{mine.service.kind === "train" ? text.trainNumber(mine.number) : text.serviceNumber(mine.number)}</b>
-            <span className="tm-mono">{mine.start.time}</span>
+            <span className="tm-mono">{serviceTime(mine.start)}</span>
           </div>
           <p>
             {mine.start.place_name} → {mine.end.place_name}
@@ -307,10 +312,10 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
             {active ? (
               <>
                 <Handover details={active} text={text} />
-                <p>{text.endsLine} {offer.end.time ?? "–"} {text.at} {offer.end.place_name}</p>
+                <p>{text.endsLine} {serviceTime(offer.end) ?? "–"} {text.at} {offer.end.place_name}</p>
               </>
             ) : (
-              <p>{offer.start.place_name} → {offer.end.place_name}{offer.end.time && ` · ${text.until(offer.end.time)}`}</p>
+              <p>{offer.start.place_name} → {offer.end.place_name}{offer.end.time && ` · ${text.until(serviceTime(offer.end) ?? "–")}`}</p>
             )}
             <button type="button" className="lok-knapp primar" disabled={state.busy || blocked} onClick={() => void lok.claim(offer, state.paper)}>
               {text.takeOver}
