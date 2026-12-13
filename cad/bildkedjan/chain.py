@@ -28,6 +28,7 @@ from typing import Any
 
 import cv2
 import numpy as np
+import PIL
 from numpy.typing import NDArray
 
 from cad import curves, switches
@@ -47,7 +48,7 @@ def _array(values: Array) -> list[list[float]]:
     return [[round(float(v), 4) for v in row] for row in np.atleast_2d(values)]
 
 
-CHAIN_VERSION = "3.3.0"
+CHAIN_VERSION = "3.4.0"
 """The measuring code's version: part of every job's key (bildkedjan, Jobbet är nyckeln)."""
 PROFILE = "modulfoto"
 RAIL_HEIGHT = {Scale.H0: 7.0, Scale.N: 4.0, Scale.ZERO: 14.0}
@@ -68,7 +69,12 @@ at the very gable do not decide it (part c5)."""
 
 def version_key() -> dict[str, str]:
     """The versions in a job's key: the chain's and its libraries' (bildkedjan, Koden är låst)."""
-    return {"kedjan": CHAIN_VERSION, "opencv": cv2.__version__, "numpy": np.__version__}
+    return {
+        "kedjan": CHAIN_VERSION,
+        "opencv": cv2.__version__,
+        "numpy": np.__version__,
+        "pillow": PIL.__version__,
+    }
 
 
 def steady() -> None:
@@ -671,6 +677,20 @@ def _curve_centre(strips: list[trackmap.GableStrip]) -> Array | None:
     return found
 
 
+def _at_gable(depth: Array, position: Array, radial: bool) -> float:
+    """Track position at the gable. On a concentric track a few warped samples
+    near the cut must not tilt the whole fit. Keep the slope for tracks moving
+    across the curve, including those that change radius near the gable."""
+    if radial:
+        near = depth < np.median(depth)
+        if near.any() and not near.all():
+            drift = abs(float(np.median(position[near]) - np.median(position[~near])))
+            if drift <= paths.CONCENTRIC_SIDE_MM:
+                return float(np.median(position))
+    _, intercept = np.polyfit(depth, position, 1)
+    return float(intercept)
+
+
 def _measured_gables(
     terminals: list[Terminal],
     found: list[Path],
@@ -708,8 +728,7 @@ def _measured_gables(
                 near, far = CURVE_FIT_MM
             sel = (depth >= near) & (depth <= far)
             if sel.sum() >= 10:
-                _, intercept = np.polyfit(depth[sel], v[sel], 1)
-                vs.append(float(intercept))
+                vs.append(_at_gable(depth[sel], v[sel], centre is not None))
         v0 = float(np.median(vs)) if vs else along_gable(strip, t.at)
         at = corner + along * v0
         measured.append(
