@@ -215,6 +215,7 @@ class HomeBundle(Contract):
     draft: Draft
     sources: list[SourceFile] = Field(default_factory=list)
     proposals: list[Proposal] = Field(default_factory=list)
+    originals: list[SourceFile] = Field(default_factory=list, exclude_if=lambda files: not files)
 
 
 class SentVersion(Contract):
@@ -223,6 +224,7 @@ class SentVersion(Contract):
     generation: int = Field(ge=1)
     version: Version
     package: str = Field(description="Paketet som det publicerades, som JSON-text.")
+    originals: list[SourceFile] = Field(default_factory=list, exclude_if=lambda files: not files)
 
 
 # --- Reläet (SYNK-05, SYNK-11) ------------------------------------------------------------

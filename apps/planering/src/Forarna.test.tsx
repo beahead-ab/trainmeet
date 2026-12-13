@@ -53,6 +53,7 @@ describe("Förarna in Planering (PLAN-40)", () => {
 
   it("has the general instructions as text and as PDF (LOK-34)", () => {
     const html = renderToStaticMarkup(<ForarnaPage admin meet="grimslov" draft={draft} onDraft={nothing} onTell={nothing} onFail={nothing} />);
+    expect(html).toContain("Körpapper per tjänst");
     expect(html).toContain("Lägg tillbaka tjänsten när du är klar.");
     expect(html).toContain('href="/api/planering/1/meets/grimslov/attachments/instruktioner"');
     expect(html).toContain("Visa Allmänt.pdf");
@@ -65,6 +66,7 @@ describe("Förarna in Planering (PLAN-40)", () => {
   it("lets only the organiser change them", () => {
     const html = renderToStaticMarkup(<ForarnaPage admin={false} meet="grimslov" draft={draft} onDraft={nothing} onTell={nothing} onFail={nothing} />);
     expect(html).toContain("Bara arrangören ändrar instruktionerna.");
+    expect(html).not.toContain("Körpapper per tjänst");
     expect(html).toContain("readOnly");
     expect(html).not.toContain("Spara texten");
     expect(html).not.toContain("Ta bort PDF:en");

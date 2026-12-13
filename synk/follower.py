@@ -47,6 +47,7 @@ from contracts.sync import (
     SentVersion,
     VersionList,
 )
+from synk import originals
 from synk.home import Homes
 from synk.link import (
     BadAddress,
@@ -78,7 +79,7 @@ class Unreachable(Exception):
     """The cloud did not answer."""
 
 
-class Files(Protocol):
+class Files(originals.Originals, Protocol):
     """The files beside the versions' packages (attachments), kept by their checksums: the
     hub's Planering keeps them (SYNK-20)."""
 
@@ -346,7 +347,15 @@ class Follower:
             if known is not None and (known.withdrawn is not None or version.withdrawn is None):
                 continue
             _, data = self.versions.stored(reach.meet, version.number)
-            body = SentVersion(generation=generation, version=version, package=data.decode())
+            try:
+                package = self.versions.package(reach.meet, version.number)
+                papers = originals.pack(self.files, reach.meet, package)
+            except SyncError as error:
+                self.links.heard(reach.meet, now, str(error))
+                return sent
+            body = SentVersion(
+                generation=generation, version=version, package=data.decode(), originals=papers
+            )
             status, answer = self.call(
                 "POST",
                 f"{reach.address}/api/sync/1/meets/{quote(reach.meet, safe='')}/versions",
@@ -397,11 +406,25 @@ class Follower:
         if self.files is None or (reach.meet, number) in self._complete:
             return
         try:
-            attached = MeetPackage.model_validate_json(data).attachments
+            package = MeetPackage.model_validate_json(data)
         except ValidationError:
             return
         meet = quote(reach.meet, safe="")
-        for attachment in attached:
+        for duty, digest in originals.expected(reach.meet, package).items():
+            if self.files.original(reach.meet, duty, digest) is not None:
+                continue
+            status, body = self.call(
+                "GET",
+                f"{reach.address}/api/sync/1/meets/{meet}/versions/{number}/originals/"
+                f"{quote(duty, safe='')}",
+                self._headers(reach.key),
+                None,
+                60.0,
+            )
+            if status != 200:
+                raise SyncError(f"Köruppdragets original gick inte att hämta ({status}).")
+            originals.keep(self.files, reach.meet, duty, digest, body)
+        for attachment in package.attachments:
             if self.files.file(attachment.sha256) is not None:
                 continue
             status, body = self.call(
