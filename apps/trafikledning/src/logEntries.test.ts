@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { atStation, stationPdf } from "./stationPdf";
-import { api, type DriftEvent, type Now, type Refusal } from "./api";
+import { api, Problem, type DriftEvent, type Now, type Refusal } from "./api";
 import { canUndo, entries, exportText, readLog, selectEntries } from "./logEntries";
 
 const now = {
@@ -18,6 +18,45 @@ const refusal = {
 } as Refusal;
 
 describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
+  it("clears access even when the network fails on the other request first", async () => {
+    vi.spyOn(api, "log").mockRejectedValue(new Problem("Avbrott", 0));
+    vi.spyOn(api, "refusals").mockImplementation(async () => {
+      await Promise.resolve();
+      throw new Problem("Nekad", 403);
+    });
+    try { await expect(readLog(null, null)).rejects.toMatchObject({ status: 403 }); }
+    finally { vi.restoreAllMocks(); }
+  });
+
+  it("only appends a confirmed continuation of this run and handles older hubs", async () => {
+    let run = "same", after = "1";
+    const first = event(1, "clock.started");
+    const second = event(2, "clock.jump");
+    const previous = { run, events: [first], eventCursor: "1", refusals: [refusal] };
+    const log = vi.spyOn(api, "log").mockImplementation(async (_place, _number, identify) => {
+      const headers = new Headers({ "X-TrainMeet-Run": run });
+      if (after) {
+        headers.set("X-TrainMeet-Cursor", "2");
+        headers.set("X-TrainMeet-After", after);
+      }
+      identify?.(headers);
+      return [second];
+    });
+    try {
+      const next = await readLog(null, "41", previous);
+      expect(next.events).toEqual([second, first]);
+      expect(next.refusals).toEqual([]);
+      expect(previous.events).toEqual([first]);
+      run = "other";
+      await expect(readLog(null, "41", previous)).rejects.toMatchObject({ status: 409 });
+      run = "same";
+      after = "wrong";
+      await expect(readLog(null, "41", previous)).rejects.toMatchObject({ status: 409 });
+      after = "";
+      expect((await readLog(null, "41", previous)).events).toEqual([second]);
+    } finally { log.mockRestore(); }
+  });
+
   it("preserves sequence across jumps and keeps unknown seconds distinct from zero", () => {
     const events = [{ ...event(3, "clock.started"), model_second: 4 }, { ...event(2, "clock.started"), model_second: 0 }, event(1, "clock.started")];
     const refusals = [{ ...refusal, model_second: 9 }, refusal];
@@ -56,7 +95,7 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
     });
     try {
       expect(await readLog("other", "a")).toEqual({ run: "one", events: [arrival], refusals: [] });
-      expect(log).toHaveBeenCalledWith("other", "a", expect.any(Function));
+      expect(log).toHaveBeenCalledWith("other", "a", expect.any(Function), undefined);
       expect(refused).not.toHaveBeenCalled();
       expect((await readLog("other", null)).refusals).toEqual([]);
       expect((await readLog("oby", null)).refusals).toEqual([refusal]);
