@@ -23,11 +23,12 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from contracts import driver as contract
+from contracts.common import checksum
 from contracts.drift import PaperPayer
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
 from hub.id_roles import IdRoles
 from hub.id_tokens import IdTokens
-from hub.local import LocalLogin, PaperReading
+from hub.local import AiSetting, LocalLogin, PaperReading
 
 NO_AI = "Hubben har ingen AI som kan läsa pappret. Be trafikledningen om hjälp."
 NOT_SET = "Träffens tokens är inte kopplade till något saldo än. Be trafikledningen om hjälp."
@@ -59,9 +60,28 @@ class Payment:
     free: bool
     person: str | None = None
     owner: TokenOwner | None = None
+    own: AiSetting | None = None
+    model: str | None = None
+    ai_revision: str | None = None
 
     def price(self, pages: int) -> int:
         return 0 if self.free else TOKENS_PER_PAGE * pages
+
+    def terms(self, context: str, pages: int) -> str:
+        """A change of payer or reader matters even at the same price. Never include a key."""
+        return checksum(
+            {
+                "assignment": context,
+                "pages": pages,
+                "price": self.price(pages),
+                "paid_by": self.paid_by,
+                "person": self.person,
+                "owner": self.owner.model_dump(mode="json") if self.owner else None,
+                "local": (self.own.format, self.own.address, self.own.model) if self.own else None,
+                "model": self.model,
+                "ai_revision": self.ai_revision,
+            }
+        )
 
 
 class PaperReadings:
@@ -88,7 +108,7 @@ class PaperReadings:
         does not answer."""
         own = self.login.ai()
         if own is not None:
-            return Payment(PaperPayer.HUB, OWN_AI, None, free=True)
+            return Payment(PaperPayer.HUB, OWN_AI, None, free=True, own=own)
         if self.tokens is None or not self.metered:
             raise NoPayer(422, NO_AI)
         choice = self.login.paper_reading(meet)
@@ -110,6 +130,8 @@ class PaperReadings:
             free=balance.own_ai is not None,
             person=person,
             owner=owner,
+            model=balance.own_ai,
+            ai_revision=balance.ai_revision,
         )
 
     def settings(
@@ -150,7 +172,7 @@ class PaperReadings:
         )
 
     def price(
-        self, meet: str, id_meet: UUID | None, driver_person: str | None, pages: int
+        self, meet: str, id_meet: UUID | None, driver_person: str | None, pages: int, context: str
     ) -> contract.PaperPrice:
         """The price before anything is read (TOKEN-14), or why it cannot be read."""
         try:
@@ -169,6 +191,7 @@ class PaperReadings:
         return contract.PaperPrice(
             pages=pages,
             price=cost,
+            terms=found.terms(context, pages),
             per_page=0 if found.free else TOKENS_PER_PAGE,
             paid_by=found.paid_by,
             payer=found.title,
