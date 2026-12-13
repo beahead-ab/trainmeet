@@ -95,6 +95,21 @@ def test_reminded_after_three_minutes_and_then_every_three(drift: Drift) -> None
     assert reminders(drift) == [1, 2, 3]
 
 
+def test_log_freezes_the_leg_and_times_only_the_current_reminder_interval(drift: Drift) -> None:
+    request(drift, at(0))
+    tick(drift, 191, 390)
+    first, second = drift.history[-2:]
+    assert first.data["interval_seconds"] == 191
+    assert second.data["interval_seconds"] == 199
+    leg = events.LogLeg.model_validate(second.data["leg_at_event"])
+    assert (leg.train_number, leg.departure, leg.arrival) == ("101", "Norrby", "Åsen")
+    assert leg.section == "s-nby-asn" and not leg.ends_here
+    replay = Drift(drift.package, drift.history, now=at(391))
+    assert replay.history[-1].data == second.data
+    old = events.ClearanceReminded(clearance_id="old", count=2)
+    assert old.leg_at_event is None and old.interval_seconds is None
+
+
 def test_the_count_is_in_the_snapshot_and_in_nu_and_both_places_read_again(
     drift: Drift,
 ) -> None:
@@ -141,6 +156,7 @@ def test_nothing_goes_out_while_the_clock_stands(drift: Drift) -> None:
     assert reminders(drift) == []
     tick(drift, 1180)
     assert reminders(drift) == [1]
+    assert drift.history[-1].data["interval_seconds"] == 180
 
 
 def test_a_speed_change_does_not_start_the_waiting_over(drift: Drift) -> None:
