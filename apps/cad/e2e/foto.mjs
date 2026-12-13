@@ -69,6 +69,7 @@ export async function foto(page, { base, shot, check }) {
     await page.getByText("Med AI-spåren").waitFor();
     check((await page.locator("svg.cad-fotobild path.cad-aispar").count()) >= 3, "AI-spåren syns inte över fotot.");
     await page.getByText("1 parti att kontrollera innan spårplanen kan godkännas.").waitFor();
+    check(await page.getByRole("button", { name: "Godkänn spårplanen", exact: true }).isDisabled(), "Osäkert parti måste spärras före godkännande.");
     await shot(page, "22-foto-och-kontroll");
 
     // 5a. Längden ur fotot.

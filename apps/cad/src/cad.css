@@ -1391,6 +1391,152 @@
 .cad-fotokort {
   padding: 16px;
 }
+.cad-kontroll {
+  grid-template-columns: minmax(0, 1fr) clamp(376px, 24%, 444px);
+  gap: 20px;
+}
+.cad-kontroll .cad-hoger, .cad-kontroll .cad-sidokolumn {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.cad-kontroll .cad-kort {
+  min-width: 0;
+  padding: 16px 20px;
+}
+.cad-kontroll .cad-fotokort {
+  padding: 0;
+  overflow: hidden;
+}
+.cad-kontroll .cad-fotokort .cad-kortrubrik {
+  margin: 0;
+  padding: 12px 18px;
+}
+.cad-kontroll .cad-kortrubrik {
+  align-items: center;
+  font-size: 15px;
+}
+.cad-kontroll .cad-kortrubrik h2 {
+  font-size: 17px;
+}
+.cad-kontroll .cad-fotobild {
+  max-height: clamp(284px, 26vw, 472px);
+  border-radius: 0;
+  touch-action: auto;
+}
+.cad-kontrollfoto {
+  position: relative;
+}
+.cad-fotonyckel {
+  display: flex;
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  gap: 12px;
+  background: rgb(0 0 0 / 75%);
+  color: white;
+  padding: 5px 10px;
+  border-radius: 1.5em;
+  font-size: 14px;
+  pointer-events: none;
+}
+.cad-fotonyckel:empty { display: none; }
+.cad-fotonyckel span { display: inline-flex; align-items: center; gap: 6px; }
+.cad-fotonyckel span::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: #2453c6;
+  border: 2px solid white;
+  border-radius: 50%;
+}
+.cad-fotonyckel .cad-fotosparet::before {
+  background: none;
+  border: 0;
+  border-top: 3px dashed #ff9949;
+  width: 24px;
+  height: 0;
+  border-radius: 0;
+}
+.cad-kontroll .cad-legend i.egen { border-top-color: var(--tm-blue-text); }
+.cad-kontroll .cad-under {
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+.cad-kontroll .cad-under[aria-pressed=true] {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  border-color: currentColor;
+}
+.cad-kontrollbild .cad-spar-mitt { stroke: var(--tm-panel); fill: none; }
+.cad-kontrollbild .cad-egen-linje,
+.cad-kontrollbild .cad-egetvarde path { stroke: var(--tm-blue-text); }
+.cad-kontrollbild .cad-egetvarde text { fill: var(--tm-blue-text); }
+.cad-kontrollbild .cad-fotovarde text,
+.cad-kontrollbild .cad-rit-ord { fill: var(--cad-orange); }
+.cad-kontrollbild .cad-rit-ord {
+  stroke: var(--cad-board);
+  stroke-width: .4em;
+  paint-order: stroke;
+}
+.cad-kontrollbild .cad-fotovarde :is(rect, path) { stroke: var(--cad-orange); }
+.cad-kontrollbild text { font-weight: 700; }
+.cad-kontroll .cad-centrerad { margin: 6px auto 0; font-size: 14px; }
+.cad-kontroll .cad-mattlista { gap: 0; }
+.cad-kontroll .cad-mattrad,
+.cad-kontroll .cad-fakta-lista { font-size: 15px; }
+.cad-kontroll .cad-mattrad:not(.avviker) {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  border-top: 1px solid var(--tm-line);
+  min-height: 40px;
+  gap: 6px 10px;
+  overflow-wrap: anywhere;
+}
+.cad-kontroll .cad-mattrad.avviker { margin-block: 4px; padding: 13px 14px; }
+.cad-kontroll .cad-mattrad p { margin: 10px 0; }
+.cad-kontroll .cad-mattrad-topp { flex-wrap: wrap; }
+.cad-kontroll .cad-mattrad .tm-mono { margin-left: auto; font-size: 14px; }
+.cad-kontroll .cad-mattrad .cad-knapprad { flex-wrap: wrap; gap: 6px; }
+.cad-kontroll .cad-mattrad .tm-knapp { padding: 7px 10px; min-height: 40px; font-size: 14px; }
+.cad-kontroll .cad-mattrad .tm-knapp:last-child:not(:first-child) { background: transparent; border-color: transparent; }
+.cad-andra-matt {
+  grid-column: 2 / -1;
+  justify-self: start;
+  border: 0;
+  padding: 4px 0;
+  color: var(--tm-blue-text);
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cad-mat-om { display: grid; gap: 10px; }
+.cad-mat-om input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  color: var(--tm-text);
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: 6px;
+  font: inherit;
+}
+@media (max-width: 1000px) {
+  .cad-fotolayout.cad-kontroll { grid-template-columns: minmax(0, 1fr); }
+  .cad-kontroll .cad-fotobild { max-height: 50vw; }
+}
+@media (max-width: 640px) {
+  .cad-kontroll .cad-kort:not(.cad-fotokort), .cad-kontroll .cad-fotokort .cad-kortrubrik { padding: 12px; }
+  .cad-kontroll .cad-kortrubrik { font-size: 14px; gap: 6px 12px; }
+  .cad-kontroll .cad-fotonyckel { top: 6px; left: 6px; font-size: 12px; padding: 3px 6px; }
+  .cad-kontroll .cad-mattrad:not(.avviker) { grid-template-columns: auto minmax(0, 1fr); }
+  .cad-kontroll .cad-mattrad:not(.avviker) .tm-mono { grid-column: 2; margin-left: 0; }
+  .cad-kontroll .cad-mattrad .tm-knapp, .cad-kontroll .cad-under { min-height: 44px; }
+  .cad-kontroll .cad-fakta-lista { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow-wrap: anywhere; }
+}
 .cad-fotobild {
   display: block;
   width: 100%;
