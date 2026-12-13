@@ -62,7 +62,7 @@ from catalog.db import Database
 from catalog.fleet import Fleet, Refused, ai_sources, imported_sources
 from catalog.pictures import Kept, Pictures, Prepared, prepare
 from catalog.prototypes import suggest
-from catalog.reading import Readings, without_id
+from catalog.reading import Readings, new_consent, without_id
 from contracts.catalog import (
     MAX_BATCH_PHOTOS,
     MAX_TELLURIAN_FILES,
@@ -111,7 +111,7 @@ _OPEN: Final = "status <> 'approved'"
 _CARD: Final = (
     "id, batch_id, position, status, version, fields, suggestions, question, warnings, message, "
     "reading_id, attempts, width, height, bytes, display_key, thumb_key, vehicle_id, source, "
-    "file_name, imported"
+    "file_name, imported, ai_picture"
 )
 _BY_HAND: Final = frozenset({BatchCardStatus.FAILED, BatchCardStatus.MANUAL})
 """A photo the AI did not read: filled in by hand before it is approved (CAT-152, CAT-153)."""
@@ -320,6 +320,7 @@ class Batches:
         (CAT-149). The right is checked before: to edit at least (catalog/access.py)."""
         if not 1 <= len(photos) <= MAX_BATCH_PHOTOS:
             raise Refused(422, ProblemCode.BAD_PICTURE, f"Välj 1–{MAX_BATCH_PHOTOS} foton.")
+        terms = None
         if ask.ai:
             if not work.own:  # CAT-46, CAT-153
                 raise Refused(
@@ -329,12 +330,9 @@ class Batches:
                 )
             if not self.readings.available:
                 raise without_id()
-            if not ask.consent and not self.readings.given(work.person):
-                raise Refused(
-                    422,
-                    ProblemCode.CONSENT_REQUIRED,
-                    "Säg först ja till att fotona skickas till AI:n.",
-                )
+            terms = self.readings.approved(
+                work.person, work.owner, club, "batch", ask.id, photos, ask.consent, ask.quote
+            )
         # Checked and made anew without metadata before anything is kept (CAT-123, CAT-124).
         # The hash is of the file as it came: the same file is the same draft (CAT-149).
         order: list[str] = []
@@ -372,8 +370,9 @@ class Batches:
             for position, (sha, files) in enumerate(fresh, start=row["next"]):
                 conn.execute(
                     "INSERT INTO batch_card (id, batch_id, owner_id, position, status, sha256, "
-                    "fields, message, width, height, bytes, display_key, thumb_key) VALUES "
-                    "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "fields, message, width, height, bytes, display_key, thumb_key, "
+                    "ai_terms, ai_person, ai_picture) VALUES "
+                    "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (
                         uuid.uuid4(),
                         ask.id,
@@ -388,10 +387,13 @@ class Batches:
                         files.bytes,
                         files.display_key,
                         files.thumb_key,
+                        terms,
+                        work.person if terms else None,
+                        hashlib.sha256(prepared[sha].display).hexdigest() if terms else None,
                     ),
                 )
-            if ask.ai and ask.consent:
-                self.readings.agree(conn, work.person)
+            if terms and ask.consent:
+                self.readings.agree(conn, work.person, terms)
             held = {key for _, files in fresh for key in (files.display_key, files.thumb_key)}
             return found, held
 
@@ -675,23 +677,48 @@ class Batches:
                 (batch, batch),
             )
 
-    def retry(self, work: Work, batch: UUID, card: UUID) -> BatchCard:
-        """A photo that could not be read, or was left when the tokens ran out, back in the
-        queue (CAT-151, CAT-152). Only in a batch read with AI; the consent given for it
-        holds."""
+    def retry(self, work: Work, batch: UUID, card: UUID, ask: BatchAsk) -> BatchCard:
+        """A fresh decision for one photo (CAT-151, CAT-152). No lock across ID or storage."""
         if not self.readings.available:
             raise without_id()
+        with self.db.transaction() as conn:
+            found = self._batch(conn, work, batch)
+            seen = self._read_card(conn, work, batch, card)
+        if not found["ai"]:
+            raise _changed("Omgången läses inte med AI. Fyll i fälten för hand.")
+        if seen["status"] not in _BY_HAND:
+            raise _changed("Bara ett foto som inte blev läst kan läsas av igen.")
+        if not ask.consent or not ask.ai or ask.id != batch:
+            raise new_consent()
+        terms = self.readings.approved(
+            work.person,
+            work.owner,
+            found["club"],
+            "retry",
+            batch,
+            [],
+            ask.consent,
+            ask.quote,
+            card,
+            seen["version"],
+        )
+        digest = hashlib.sha256(self.pictures.fetch(seen["display_key"])).hexdigest()
         with self.db.owner_transaction(work.owner) as conn:
-            found = self._batch(conn, work, batch, lock=True)
+            self._batch(conn, work, batch, lock=True)
             row = self._read_card(conn, work, batch, card, lock=True)
-            if not found["ai"]:
-                raise _changed("Omgången läses inte med AI. Fyll i fälten för hand.")
-            if row["status"] not in (BatchCardStatus.FAILED, BatchCardStatus.MANUAL):
-                raise _changed("Bara ett foto som inte blev läst kan läsas av igen.")
+            if (
+                row["status"] not in _BY_HAND
+                or row["version"] != seen["version"]
+                or row["display_key"] != seen["display_key"]
+                or (row["ai_picture"] and row["ai_picture"] != digest)
+            ):
+                raise _changed("Fotot har ändrats. Öppna omgången igen.")
+            self.readings.agree(conn, work.person, terms)
             again = conn.execute(
-                f"UPDATE batch_card SET status = 'waiting', message = '' WHERE id = %s "
-                f"RETURNING {_CARD}",
-                (card,),
+                "UPDATE batch_card SET status = 'waiting', message = '', version = version + 1, "
+                "ai_terms = %s, ai_person = %s, ai_picture = %s "
+                f"WHERE id = %s RETURNING {_CARD}",
+                (terms, work.person, digest, card),
             ).fetchone()
             assert again is not None
         self.wake()
@@ -839,7 +866,8 @@ class Batches:
         self.recover()
         with self.db.transaction() as conn:
             row = conn.execute(
-                "SELECT c.id, c.batch_id, c.display_key, b.owner_id, b.created_by, b.club "
+                "SELECT c.id, c.batch_id, c.display_key, b.owner_id, b.club, "
+                "c.ai_terms, c.ai_person, c.ai_picture, c.version "
                 "FROM batch_card c JOIN batch b ON b.id = c.batch_id "
                 "WHERE c.status = 'waiting' AND b.ai "
                 "AND (b.wait_until IS NULL OR b.wait_until <= now()) "
@@ -852,8 +880,8 @@ class Batches:
         def claim(conn: Connection[DictRow]) -> bool:
             taken = conn.execute(
                 "UPDATE batch_card SET status = 'reading', reading_id = %s, "
-                "attempts = attempts + 1 WHERE id = %s AND status = 'waiting'",
-                (reading, card),
+                "attempts = attempts + 1 WHERE id = %s AND status = 'waiting' AND version = %s",
+                (reading, card, row["version"]),
             )
             conn.execute(
                 "UPDATE batch SET wait_until = NULL, wait_message = NULL WHERE id = %s "
@@ -864,11 +892,18 @@ class Batches:
 
         try:
             picture = self.pictures.fetch(row["display_key"])
+            if (
+                not row["ai_terms"]
+                or not row["ai_person"]
+                or row["ai_picture"] != hashlib.sha256(picture).hexdigest()
+            ):
+                raise new_consent()
             self.readings.read_for_batch(
-                row["created_by"],
+                row["ai_person"],
                 row["owner_id"],
                 reading,
                 picture,
+                row["ai_terms"],
                 club=row["club"],
                 claim=claim,
                 done=lambda conn, result: self._apply(conn, card, result),

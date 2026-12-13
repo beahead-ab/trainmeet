@@ -267,6 +267,7 @@ class PretendId:
         return TokenBalance(
             owner=TokenOwner(kind=TokenOwnerKind.PERSON, id=person),
             title="Provkonto",
+            ai_revision="prov-1",
             free_left=0,
             free_monthly=0,
             bought=left,
@@ -296,6 +297,7 @@ class PretendId:
             "drawn": 0,
             "state": TokenReservationState.HELD,
             "what": str(body["what"]),
+            "ai_revision": body.get("ai_revision"),
         }
         self.reservations[made["id"]] = made
         return self._reservation(made, 201)
@@ -372,6 +374,7 @@ class PretendId:
         now = datetime.now(UTC)
         return TokenReservation(
             id=found["id"],
+            ai_revision=found["ai_revision"],
             owner=TokenOwner(kind=TokenOwnerKind.PERSON, id=found["person"]),
             amount=found["amount"],
             drawn=found["drawn"],

@@ -125,9 +125,9 @@ def router(
         return Removed(id=card)
 
     @routes.post("/batches/{batch}/cards/{card}/retry")
-    def retry(batch: UUID, card: UUID, work: Own) -> BatchCard:
+    def retry(batch: UUID, card: UUID, body: BatchAsk, work: Own) -> BatchCard:
         """Read the photo again: one that failed, or was left when the tokens ran out."""
-        return batches.retry(work, batch, card)
+        return batches.retry(work, batch, card, body)
 
     @routes.post("/batches/{batch}/approve")
     def approve(batch: UUID, body: BatchApproval, work: Own) -> Batch:

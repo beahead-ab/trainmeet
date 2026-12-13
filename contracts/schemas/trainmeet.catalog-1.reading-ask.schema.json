@@ -11,6 +11,20 @@
       "title": "Id",
       "type": "string"
     },
+    "quote": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "SHA-256 of the displayed consent version, operation, id, vehicle or card, version and ordered photo hashes. Required for AI, including a retry.",
+      "title": "Quote"
+    },
     "consent": {
       "default": false,
       "description": "The person has seen what is sent and to whom, and says yes (CAT-142).",
