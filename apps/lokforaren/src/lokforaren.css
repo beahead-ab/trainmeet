@@ -629,9 +629,38 @@ section > .lok-lista {
 .lok-utan-forare {
   border-color: var(--lok-amber);
   background: var(--lok-amber-soft);
+  padding: 14px;
 }
 .lok-utan-forare .lok-overrubrik {
   color: var(--lok-amber);
+}
+.lok-utan-forare,
+.lok-byte {
+  overflow-wrap: anywhere;
+}
+.lok-byte {
+  margin: 8px 0;
+}
+.lok-sida .lok-byte p,
+.lok-sida .lok-utan-forare .lok-overrubrik {
+  margin: 0 0 6px;
+}
+@media (max-width: 480px) {
+  .lok-sida:has(> .lok-utan-forare) .lok-sidhuvud {
+    margin-bottom: 12px;
+    padding-block: 8px;
+  }
+  .lok-sida:has(> .lok-utan-forare) .lok-rubrik h1 {
+    font-size: 23px;
+  }
+  .lok-utan-forare {
+    line-height: 1.4;
+  }
+}
+.lok-utan-forare .lok-utdelad-rad {
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 19px;
 }
 .lok-utdelad-rad {
   display: flex;

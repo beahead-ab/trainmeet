@@ -63,6 +63,8 @@ export const de: Text = {
   standsWithout: "Ohne Fahrer",
   between: (from: string, to: string) => `Auf der Strecke zwischen ${from} und ${to}.`,
   takeOver: "Übernehmen und weiterfahren",
+  releasedAt: (time: string) => `Freigegeben um ${time}`,
+  plannedStops: "Nächste planmäßige Halte",
   fromDispatch: "Von der Betriebsleitung",
   fromLead: "Von der Lokleitung",
   givenBy: { dispatcher: "Von der Betriebsleitung", loco_lead: "Von der Lokleitung", driver: "" },
