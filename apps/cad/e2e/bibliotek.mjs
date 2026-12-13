@@ -23,6 +23,7 @@ import { kurvaOchSkiss } from "./kurvaskiss.mjs";
 import { landskap } from "./landskap.mjs";
 import { mobil } from "./mobil.mjs";
 import { ritningen } from "./ritningen.mjs";
+import { sentSvar } from "./sentsvar.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8095").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -150,11 +151,11 @@ try {
 
   const checkBrowser = (step) => check(problems.length === 0, `Fel i webbläsaren efter ${step}: ${problems.join(" | ")}`);
   checkBrowser("biblioteket");
-  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt]) {
+  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt, sentSvar]) {
     await step(page, { base: BASE, shot, check, chrome: CHROME });
     checkBrowser(step.name);
   }
-  console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom.");
+  console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom. Ett fördröjt svar lämnade den senaste ritningen kvar.");
 } catch (error) {
   await shot(page, "fel");
   throw error;
