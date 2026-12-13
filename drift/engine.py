@@ -450,6 +450,7 @@ class Drift:
         # while it can be undone (F6).
         self.held: set[str] = set()
         self.last_jump: events.DriftEvent | None = None
+        self.placement_seq = 0
         self.day_settings = events.DaySettings()
         # The places' game numbers changed during the meet (H30); the rest are the package's.
         self.phones: dict[str, str | None] = {}
@@ -910,6 +911,8 @@ class Drift:
 
     def _apply(self, event: events.DriftEvent) -> None:
         previous_package = self.package
+        if event.kind in _UNDOABLE or event.kind == events.EventKind.TIME_JUMP_UNDONE:
+            self.placement_seq = event.seq
         match event.kind:
             case events.EventKind.LEADER_TAKEN:
                 self.epoch = events.LeaderTaken.model_validate(event.data).epoch
@@ -1964,6 +1967,7 @@ class Drift:
         has no clearance and waits at the departure place (held). One without a track gets a
         free standard track of its own. What was reported before is let go: the hand-set
         tracks, TKL's two declarations, the trains put away and ledig linje."""
+        self.drivers.framme.clear()
         self.arrived.clear()
         self.held.clear()
         self.tracks.clear()
@@ -2334,6 +2338,7 @@ class Drift:
             for case in before.cases.values()
         }
         self.arrived, self.tracks, self.set_aside = before.arrived, before.tracks, before.set_aside
+        self.drivers.framme = before.drivers.framme
         self.assigned, self.positioned = before.assigned, before.positioned
         self.crew_ready, self.lines, self.held = before.crew_ready, before.lines, before.held
         self.requested_at, self.departed_at = before.requested_at, before.departed_at
