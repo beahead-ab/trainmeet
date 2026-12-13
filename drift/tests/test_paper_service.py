@@ -313,6 +313,26 @@ def test_approved_it_is_an_extra_train_marked_after_the_paper_wherever_it_shows(
     assert twice.value.reason == Reason.PAPER_DECIDED
 
 
+def test_framme_only_for_actual_arrivals_on_an_approved_paper() -> None:
+    drift = started()
+    drivers.set_settings(drift, events.DriverSettings(arrival=True), at(1))
+    read(drift)
+    service = drivers.find(drift, REF)
+    assert service is not None
+    assert not any(row.unmanned for row in drivers.korplan(drift, service, at(39), 1).rows)
+    paper.approve(drift, PAPER, None, at(40))
+    approved = drivers.find(drift, REF)
+    assert approved is not None
+    rows = drivers.korplan(drift, approved, at(41), 2).rows
+    assert [row.place for row in rows if row.unmanned] == ["asn", "mla", "sjv"]
+    drift.man("mla", "tkl-mla", at(42))
+    assert not drivers.korplan(drift, approved, at(43), 3).rows[3].unmanned
+    assert drivers.framme(drift, "anna", rows[1].call, at(44))
+    assert not drivers.framme(drift, "anna", rows[3].call, at(45))
+    assert rows[0].call in drift.arrived
+    assert rows[1].call not in drift.arrived
+
+
 def test_the_dispatcher_gives_the_number_the_paper_lacks() -> None:
     drift = started()
     read(drift, train=None)
