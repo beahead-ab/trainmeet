@@ -2,6 +2,8 @@
 // contracts: nothing here is typed by hand. The phone's key is the HttpOnly cookie the join
 // sets, limited to /api/drift/1/drivers; the app never sees it after the join and never writes
 // it anywhere. Lokföraren owns nothing (LOK-06): Drift says, the app shows.
+import { WEEK } from "@trainmeet/hubben";
+import type { DayPlan } from "./tjanst";
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
@@ -136,12 +138,16 @@ export const api = {
   wait: (after: number, signal?: AbortSignal) => call<Wait>(`${DRIVERS}/wait?after=${after}`, { signal }),
   instructions: (signal?: AbortSignal) => versioned<Instructions>(`${DRIVERS}/instructions`, { signal }),
   /** The package Drift goes by, open to anyone as Nu is (H72): the line for Topologi (LOK-28). */
-  package: (expected?: string, signal?: AbortSignal) =>
-    call<Schemas["trainmeet.meet-1"]>("/api/drift/1/package", { signal }, headers => {
+  package: async (expected?: string, signal?: AbortSignal): Promise<DayPlan> => {
+    let trafficDay: DayPlan["trafficDay"];
+    const pkg = await call<Schemas["trainmeet.meet-1"]>("/api/drift/1/package", { signal }, headers => {
       // Some old hubs only marked /package. Without a marked service we
       // cannot check its plan and must fetch the line on every opening.
       if (expected && headers.get("X-TrainMeet-Revision") !== expected) throw new Problem("", 409);
-    }),
+      trafficDay = WEEK.find(day => day === headers.get("X-TrainMeet-Traffic-Day"));
+    });
+    return { ...pkg, trafficDay };
+  },
   leave: (assignment?: string) => call<void>(`${DRIVERS}/leave`, json({}, assignment)),
   /** The price before anything is read (LOK-33, TOKEN-14), and whether it can be read now. */
   paperPrice: (pages: number) => call<PaperPrice>(`${DRIVERS}/paper/price?pages=${pages}`),

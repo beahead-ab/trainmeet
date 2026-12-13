@@ -1,0 +1,125 @@
+// LOK-28, LF15, om-taget.jpg. Synthetic duty based on the seven example rows.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const route = ["Särö","Gårdsjö","Väster","Charlottendal","Träkvista"];
+const visit = (id, place, arrival, departure, track, note) =>
+  ({id,place,arrival,departure,track,note,stops:place!=="p2",day_offset:0});
+const pkg = {
+  meet:{id:"prov",name:"Höstträffen"},
+  places:route.map((name,i)=>({id:"p"+i,code:"P"+i,name,kind:i===2?"halt":"manned"})).reverse(),
+  sections:[{id:"s1",place_a:"p0",place_b:"p1"},{id:"s2",place_a:"p1",place_b:"p3"},{id:"s3",place_a:"p3",place_b:"p4"}],
+  trains:[
+    {id:"t1",number:"2231",days:["sat"],operator:"SJ Regional",calls:[
+      visit("before","p0",null,"04:29","9","Utanför tjänsten"),
+      visit("a","p0",null,"05:10","1","Före avgång, vänd loket på vändskivan och koppla till vagnarna på spår 1."),
+      visit("b","p1","05:21","05:23","2"),
+      visit("c","p2","05:29","05:29",null),
+      visit("d","p3","05:32","05:34","3","Möte med tåg 2236 här."),
+      visit("e","p4","05:48",null,"2","Ställ upp tåget på spår 2 och koppla loss loket."),
+    ]},
+    {id:"t2",number:"2231",days:["sun"],operator:"Söndagståget",calls:[
+      visit("f","p4",null,"10:10","5","Söndagens tjänst"),visit("h","p3","10:24","10:26","3"),
+      visit("i","p1","10:35","10:37","2"),visit("g","p0","10:48",null,"1")
+    ]},
+  ],
+  duties:[{id:"d1",name:"20",legs:[
+    {train:"t1",from_call:"a",to_call:"e"},{train:"t2",from_call:"f",to_call:"g"},
+  ]}],
+};
+const server=await createServer({configFile:false,server:{host:"127.0.0.1",port:0}});
+await server.listen();
+let browser;
+try {
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+  for (const width of [390,320]) {
+    const page=await browser.newPage({viewport:{width,height:width===390?2200:844},deviceScaleFactor:width===390?2:1,hasTouch:true});
+    const errors=[];
+    page.setDefaultTimeout(5000);
+    page.on("pageerror",err=>errors.push(err.message));
+    page.on("request",r=>{if(r.method()!=="GET")errors.push(r.method());});
+    let plan=pkg;
+    await page.route("**/api/drift/1/package",r=>r.fulfill({headers:{"X-TrainMeet-Revision":"v1","X-TrainMeet-Traffic-Day":"sat"},json:plan}));
+    const url=server.resolvedUrls.local[0]+"apps/lokforaren/e2e/banbyte.html";
+    await page.goto(url);
+    const show=()=>page.evaluate(()=>{
+      const lok=window.lok;
+      const me=window.answer("a","20");
+      const offer={ ...me.service, taken:false,driver:null,level:"easy",operator:"SJ Regional",trains:["2231"],
+        start:{place:"p0",place_name:"Särö",time:"05:10"},end:{place:"p4",place_name:"Träkvista",time:"05:48"} };
+      me.service=null;
+      me.planRevision="v1";
+      document.documentElement.dataset.tema="morkt";
+      document.documentElement.lang="sv";
+      me.clock.time="04:53";
+      me.clock.seconds=17620;
+      lok.clock.accept(me.clock);
+      lok.clock.seconds=()=>17620;
+      lok.state={...lok.state,phase:"app",me,meetName:"Höstträffen"};
+      lok.paperHint("34");
+      lok.select(offer);
+    });
+    await show();
+    await page.locator("#topologi").waitFor();
+    await page.evaluate(()=>document.fonts.ready.then(()=>true));
+    const shot=async label=>{if(process.env.PROV_BILDER)await page.screenshot({path:join(process.env.PROV_BILDER,"tjanst-"+width+"-"+label+".png")});};
+    await shot("sv");
+    assert.equal(await page.locator(".lok-tidtabell").count(),1,"Tidtabellen saknas före Ta tjänsten");
+    const table=page.locator(".lok-tidtabell");
+    if(width===320) {
+      await table.evaluate(node=>node.scrollIntoView({block:"center"}));
+      await shot("tider");
+    }
+    assert.deepEqual(await table.locator("time").allTextContents(),["05:10","05:21","05:23","05:29","05:32","05:34","05:48"]);
+    const content=await table.innerText();
+    assert.match(content,/Väster.*ej uppehåll/);
+    assert.equal(content.match(/Möte med tåg 2236 här/g)?.length,1);
+    assert.doesNotMatch(await page.locator("body").innerText(),/Söndag|Utanför tjänsten/);
+    assert.ok(await page.getByRole("button",{name:"Ta tjänsten"}).isVisible());
+    assert.match(await page.locator("#topologi svg").getAttribute("aria-label"),/Särö.*Gårdsjö.*Charlottendal.*Träkvista/);
+    for(const lang of ["da","nb","en","de","sv"]) {
+      await page.evaluate(l=>window.lok.setLanguage(l),lang);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+        [...document.querySelectorAll(".lok-tidtabell, .lok-tidtabell td, .lok-tidtabell th")].every(e=>e.scrollWidth<=e.clientWidth+1)),lang);
+      assert.equal(await table.locator("time").count(),7);
+    }
+    const map=page.locator(".lok-topologi-ram");
+    const visible=async name=>map.evaluate((box,name)=>{
+      const rect=box.getBoundingClientRect();
+      const text=[...box.querySelectorAll("text")].find(node=>node.textContent===name).getBoundingClientRect();
+      return text.left>=rect.left && text.right<=rect.right;
+    },name);
+    assert.ok(await visible("Särö"),"Öppna vid avgångsplatsen även när tåget går åt vänster");
+    for (const name of ["Gårdsjö","Charlottendal","Träkvista"]) assert.ok(await visible(name),name);
+    assert.ok(await map.evaluate(box=>{
+      const bounds=[...box.querySelectorAll("text")].map(e=>e.getBoundingClientRect()).sort((a,b)=>a.left-b.left);
+      return bounds.every((b,i)=>!i || b.left-bounds[i-1].right>=9);
+    }),"Namnen ska vara läsbara utan överlapp");
+    if(width===320) {
+      await map.evaluate(node=>node.scrollIntoView({block:"center"}));
+      await shot("karta");
+    }
+    // When the line is wider than the phone it must start on the right, at Särö.
+    plan=structuredClone(pkg);
+    for (const stop of plan.places) if (["p1","p3"].includes(stop.id)) stop.name+="s södra godsbangård";
+    await page.goto(url);
+    await show();
+    await map.waitFor();
+    await page.evaluate(()=>document.fonts.ready.then(()=>true));
+    assert.ok(await map.evaluate(box=>box.scrollWidth>box.clientWidth));
+    assert.ok(await visible("Särö"));
+    await map.focus();
+    await page.keyboard.press("Home");
+    assert.ok(await visible("Träkvista"));
+    await page.keyboard.press("End");
+    assert.ok(await visible("Särö"));
+    assert.deepEqual(errors,[]);
+    console.log(width,"Hela tjänsten före val, anmärkningar, rätt trafikdag och fem språk OK");
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}
