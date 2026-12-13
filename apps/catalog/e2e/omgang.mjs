@@ -150,8 +150,34 @@ async function picturesShown(page, selector, count) {
   );
 }
 
+// The page saw an earlier own AI. The server now offers the paid recipient.
+// Keep the real multipart POST, consent validation, queue and balance checks.
+async function previousOffer(page) {
+  await page.route("**/readings/consent*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json: {
+      ...json, given: false, version: "photo-old", own_ai: "Provläsare",
+      text: "Fotot skickas till Provläsare.", price_per_picture: 0,
+    } });
+  }, { times: 1 });
+}
+
+async function renewedOffer(page, dialog, operation, total) {
+  await dialog.getByText("Fotot skickas till Provläsare.").waitFor();
+  const refused = page.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/" + operation));
+  await dialog.getByRole("button", { name: "Ja, läs av", exact: true }).click();
+  check((await refused).status() === 409, "Catalog godtog föregående AI.");
+  await dialog.getByRole("alert").filter({ hasText: "Kontrollera mottagaren och priset." }).waitFor();
+  await dialog.getByText(/Anthropic, utanför EU/).waitFor();
+  await dialog.getByText(total, { exact: true }).waitFor();
+  await screenshot(page, operation + "-nytt-pris");
+}
+
 async function singlePhoto(page) {
   await logIn(page, "Provkonto B");
+  await previousOffer(page);
   await page.getByRole("link", { name: "Lägg till med foto", exact: true }).click();
   await heading(page, "Fota fordonet");
   await page.locator('input[type="file"]').setInputFiles(file("rc4.png", [130, 60, 160]));
@@ -160,6 +186,7 @@ async function singlePhoto(page) {
   const dialog = page.getByRole("dialog", { name: "Innan AI:n läser av" });
   await dialog.waitFor();
   await screenshot(page, "foto-samtycke");
+  await renewedOffer(page, dialog, "readings", "12 tokens");
   await dialog.getByRole("button", { name: "Ja, läs av", exact: true }).click();
   await heading(page, "Stämmer det här?");
   check((await page.getByLabel("Littera", { exact: true }).inputValue()) === "Rc4", "AI:ns littera står inte i formuläret.");
@@ -184,6 +211,7 @@ async function singlePhoto(page) {
 
 async function batch(page) {
   await logIn(page, "Provkonto A");
+  await previousOffer(page);
   // 1–2. Four photos in a batch, with tokens for three (CAT-147, CAT-19).
   await page.getByRole("link", { name: "Lägg till flera", exact: true }).click();
   await heading(page, "Många foton på en gång");
@@ -194,13 +222,14 @@ async function batch(page) {
     file("IMG_4413.png", [220, 190, 40]),
   ]);
   const cost = page.locator(".cat-sidokolumn");
-  for (const said of ["4 × 12 tokens", "48 tokens", "Saldo: 36 tokens · Provkonto", "Saldot räcker inte för den här avläsningen."]) {
-    await cost.getByText(said, { exact: true }).waitFor();
-  }
+  await cost.getByText(/Din egen AI läser av/).waitFor();
   await screenshot(page, "omgang-valda");
   await page.getByRole("button", { name: "Läs av 4 foton", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Innan AI:n läser av" });
-  await dialog.waitFor();
+  await renewedOffer(page, dialog, "batches", "48 tokens");
+  for (const said of ["4 × 12 tokens", "Saldo: 36 tokens · Provkonto", "Saldot räcker inte för den här avläsningen."]) {
+    await dialog.getByText(said, { exact: true }).waitFor();
+  }
   await dialog.getByRole("button", { name: "Ja, läs av", exact: true }).click();
   await page.waitForURL(/\/fordon\/omgangar\/[0-9a-f-]{36}$/);
 
@@ -222,7 +251,10 @@ async function batch(page) {
   check(JSON.stringify(statuses) === JSON.stringify(["Klar", "Att kolla", "Klar", "Fyll i själv"]), `Lägena är ${statuses.join(", ")}.`);
   const out = page.getByRole("status").filter({ hasText: "Tokens tog slut. Fotona som är kvar fyller du i för hand, eller köper tokens i TrainMeet ID och läser av dem igen." });
   await out.getByRole("link", { name: "Köp tokens i TrainMeet ID", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Läs av foto 4 igen", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Läs av foto 4 igen", exact: true }).click();
+  await dialog.getByText("12 tokens", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "Avbryt", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
   await picturesShown(page, ".cat-omgangskort img.cat-listbild", 4);
   await screenshot(page, "omgang-kon");
   // The batch waits under Fordon until it is approved, and opens again from there.

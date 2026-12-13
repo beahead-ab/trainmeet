@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient
 from PIL import ExifTags, Image
 
 from catalog.app import create_app
-from catalog.reading import FIELDS, PROMPT, Unreadable, question_for, understand
+from catalog.reading import FIELDS, PROMPT, Unreadable, photo_quote, question_for, understand
 from catalog.settings import Settings
 from catalog.tests.test_pictures import PretendIdWithClubs, World, photo, world_with
 from catalog.tests.test_sharing import CLUB, HBIS, A, B
@@ -85,6 +85,7 @@ class PretendMeter(PretendIdWithClubs):
 
     accounts: dict[str, int] = field(default_factory=lambda: {MINE: 100, f"person:{B}": 100})
     own_ai: dict[str, str] = field(default_factory=dict)
+    revision: str | None = "prov-1"
     text: str = HBIS_READ
     meter_fails: int | None = None
     """ID's status when the meter does not read, as when the AI does not answer (502)."""
@@ -136,6 +137,7 @@ class PretendMeter(PretendIdWithClubs):
             available=left,
             month="2026-11",
             own_ai=self.own_ai.get(owner),
+            ai_revision=self.revision,
         )
         return httpx.Response(200, json=balance.model_dump(mode="json"))
 
@@ -147,7 +149,13 @@ class PretendMeter(PretendIdWithClubs):
             return httpx.Response(402, json={"code": "no_tokens", "message": "Saldot räcker inte."})
         self.accounts[owner] -= body["amount"]
         made = {"id": str(uuid.uuid4()), "owner": owner, "amount": body["amount"], "drawn": 0}
-        made.update(state="held", what=body["what"], key=body["key"], answer=None)
+        made.update(
+            ai_revision=body.get("ai_revision"),
+            state="held",
+            what=body["what"],
+            key=body["key"],
+            answer=None,
+        )
         self.reservations[made["id"]] = made
         return self._answer(made, 201)
 
@@ -191,6 +199,7 @@ class PretendMeter(PretendIdWithClubs):
         left = self.accounts[found["owner"]]
         return TokenReservation(
             id=found["id"],
+            ai_revision=found.get("ai_revision"),
             owner=owner,
             amount=found["amount"],
             drawn=found["drawn"],
@@ -225,6 +234,11 @@ def world(database_url: str, tmp_path: Path, pretend: PretendMeter) -> Iterator[
         yield made
 
 
+def offered(client: TestClient, fleet: str | None = None) -> str:
+    path = f"{API}/readings/consent" + (f"?fleet={fleet}" if fleet else "")
+    return str(client.get(path).json().get("version", ""))
+
+
 def send(
     client: TestClient,
     *,
@@ -234,10 +248,19 @@ def send(
     fleet: str | None = None,
     **more: Any,
 ) -> httpx.Response:
-    data = {"id": ident or str(uuid.uuid4()), "consent": consent, **more}
-    files = [
-        ("images", (f"foto{i}.jpg", p, "image/jpeg")) for i, p in enumerate(photos or [photo()])
-    ]
+    ident = ident or str(uuid.uuid4())
+    photos = photos or [photo()]
+    if "quote" not in more:
+        more["quote"] = photo_quote(
+            offered(client, fleet),
+            "read",
+            UUID(ident),
+            photos,
+            more.get("vehicle"),
+            more.get("version"),
+        )
+    data = {"id": ident, "consent": consent, **more}
+    files = [("images", (f"foto{i}.jpg", p, "image/jpeg")) for i, p in enumerate(photos)]
     path = f"{API}/readings" + (f"?fleet={fleet}" if fleet else "")
     answered: httpx.Response = client.post(path, data={"data": json.dumps(data)}, files=files)
     return answered
@@ -708,3 +731,64 @@ def test_the_form_is_read_strictly(world: World, pretend: PretendMeter) -> None:
     other = send(world.a, photos=[b"inte en bild"])
     assert (other.status_code, other.json()["code"]) == (415, "bad_picture")
     assert pretend.reserved == []
+
+
+def test_new_recipient_even_with_same_name_and_price_requires_new_consent(
+    world: World, pretend: PretendMeter
+) -> None:
+    pretend.own_ai[MINE] = "min-modell"
+    read(send(world.a))
+    ident = uuid.uuid4()
+    before = photo_quote(offered(world.a), "read", ident, [photo()])
+    pretend.revision = "prov-2"
+    assert world.a.get(f"{API}/readings/consent").json()["given"] is False
+    for quote in [before, None]:
+        refused = send(world.a, ident=str(ident), quote=quote)
+        assert (refused.status_code, refused.json()["code"]) == (409, "consent_required")
+    assert send(world.a, consent=False).status_code == 422
+    assert len(pretend.reads) == len(pretend.reserved) == 1
+    assert read(send(world.a, ident=str(ident))).cost == 0
+    assert pretend.reserved[-1]["ai_revision"] == "prov-2"
+    del pretend.own_ai[MINE]
+    assert send(world.a, consent=False).status_code == 422
+    assert pretend.accounts[MINE] == 100
+
+
+def test_quote_bound_to_files_order_id_and_person(world: World, pretend: PretendMeter) -> None:
+    ident = uuid.uuid4()
+    photos = [photo(), photo(color=(1, 2, 3))]
+    quote = photo_quote(offered(world.a), "read", ident, photos)
+    for client, request_id, files in [
+        (world.a, ident, photos[::-1]),
+        (world.a, ident, photos[:1]),
+        (world.a, uuid.uuid4(), photos),
+        (world.b, ident, photos),
+    ]:
+        refused = send(client, ident=str(request_id), photos=files, quote=quote)
+        assert (refused.status_code, refused.json()["code"]) == (409, "consent_required")
+    assert pretend.reserved == pretend.reads == []
+    pretend.revision = None
+    assert not world.a.get(f"{API}/readings/consent").json()["available"]
+    assert send(world.a, ident=str(ident), photos=photos, quote=quote).status_code == 503
+    assert pretend.reserved == pretend.reads == []
+
+
+def test_change_at_the_meter_returns_reservation(world: World, pretend: PretendMeter) -> None:
+    pretend.meter_fails = 409
+    refused = send(world.a)
+    assert (refused.status_code, refused.json()["code"]) == (409, "consent_required")
+    assert pretend.reserved[0]["ai_revision"] == pretend.revision
+    assert pretend.accounts[MINE] == 100 and not pretend.draws
+
+
+def test_id_detects_change_at_reservation(
+    world: World, pretend: PretendMeter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def changed(body: dict[str, Any]) -> httpx.Response:
+        assert body["ai_revision"] == pretend.revision
+        return httpx.Response(409, json={"code": "conflict", "message": "Nytt pris."})
+
+    monkeypatch.setattr(pretend, "_reserve", changed)
+    refused = send(world.a)
+    assert (refused.status_code, refused.json()["code"]) == (409, "consent_required")
+    assert not pretend.reads and not pretend.draws

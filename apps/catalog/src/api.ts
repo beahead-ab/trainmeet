@@ -156,6 +156,17 @@ function secondsOf(value: string | null): number | null {
   return value && /^\d+$/.test(value.trim()) ? Number(value.trim()) : null;
 }
 
+const sha256 = async (data: ArrayBuffer) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/** Match the exact selection and displayed terms (catalog.reading.photo_quote).
+ * The server checks its own digest before it can reserve or send anything to AI. */
+export async function photoQuote(terms: string, action: "read" | "batch" | "retry", id: string, photos: Blob[], target = "", version?: number) {
+  const parts = [terms, action, id, target, String(version ?? "")];
+  for (const photo of photos) parts.push(await sha256(await photo.arrayBuffer()));
+  return sha256(new TextEncoder().encode(parts.join("|")).buffer);
+}
+
 /** A form with photos (catalog/reading_api.py): the part data is the ask as JSON, and the parts
  * images are the photos, in order. */
 function photoForm(ask: ReadingAsk | BatchAsk, photos: Blob[]): FormData {
@@ -359,7 +370,11 @@ export const api = {
   changeCard: (batch: string, card: string, change: BatchCardChange) => call<BatchCard>("POST", inFleet(`${B}/${batch}/cards/${card}`), change),
   removeCard: (batch: string, card: string) => call<{ id: string }>("DELETE", inFleet(`${B}/${batch}/cards/${card}`)),
   /** A photo that failed, or was left when the tokens ran out, in the queue again (CAT-151, CAT-152). */
-  retryCard: (batch: string, card: string) => call<BatchCard>("POST", inFleet(`${B}/${batch}/cards/${card}/retry`)),
+  retryCard: async (batch: string, card: BatchCard, terms: string) => {
+    const path = inFleet(`${B}/${batch}/cards/${card.id}/retry`);
+    const quote = await photoQuote(terms, "retry", batch, [], card.id, card.version);
+    return call<BatchCard>("POST", path, { id: batch, ai: true, consent: true, quote } satisfies BatchAsk);
+  },
   /** Godkänn alla: every open card as it was seen, or none (CAT-150). */
   approveBatch: (batch: string, approval: BatchApproval) => call<Batch>("POST", inFleet(`${B}/${batch}/approve`), approval),
   /** Files in Tellurian's format, each a draft in a batch of files, or why not (CAT-186). */
