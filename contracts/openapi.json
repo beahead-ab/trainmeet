@@ -32168,6 +32168,17 @@
             "title": "Rows",
             "type": "array"
           },
+          "arrivals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.korplan.ArrivalReports"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "clock": {
             "$ref": "#/components/schemas/trainmeet.driver-1.korplan.Clock"
           },
@@ -32225,6 +32236,30 @@
           "revision"
         ],
         "title": "Korplan",
+        "type": "object"
+      },
+      "trainmeet.driver-1.korplan.ArrivalReports": {
+        "additionalProperties": true,
+        "description": "Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades.",
+        "properties": {
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "counted": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Counted",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "counted"
+        ],
+        "title": "ArrivalReports",
         "type": "object"
       },
       "trainmeet.driver-1.korplan.CheckedIn": {
@@ -32901,12 +32936,27 @@
       },
       "trainmeet.driver-1.framme": {
         "additionalProperties": true,
-        "description": "Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten\nklar. Det räknas som ankomst bara när trafikspelet valt det och platsen är obemannad.",
+        "description": "Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten\nklar. Beskedet kan räknas som ankomst enligt LOK-39 och FR52.",
         "properties": {
           "call": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Call",
             "type": "string"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Från körplanens arrivals. Äldre telefoner skickar enbart tågbesöket.",
+            "title": "Context"
           }
         },
         "required": [

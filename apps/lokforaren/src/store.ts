@@ -25,7 +25,7 @@ import {
   type ServiceOffer,
 } from "./api";
 import { MeetClock } from "./clock";
-import { ChangedMarks, countdown, dueReminder, wholeMinutes } from "./korplan";
+import { ChangedMarks, countdown, dueReminder, legacyArrivalKey, wholeMinutes } from "./korplan";
 import { Memory } from "./memory";
 import { redrawPage, type Page } from "./photo";
 import { beep, browserNotifier, type Notifier } from "./remind";
@@ -83,7 +83,7 @@ export type LokState = {
   papers: Record<string, string>;
   /** Hand-outs the driver has seen. */
   seen: string[];
-  /** Calls the driver has said Framme at. */
+  /** Scoped fallback for hubs without counted arrivals in the körplan. */
   framme: string[];
   /** The driver chose to see the körplan before the start. */
   showKorplan: boolean;
@@ -663,8 +663,15 @@ export class Lok {
   /** Framme (LOK-04, LOK-39): at the last call the service is done. */
   async framme(call: string): Promise<boolean> {
     const session = this.session;
-    return this.act(() => api.framme(call), async (me) => {
-      this.remember("framme", "framme", [...this.state.framme, call].slice(-50));
+    const plan = this.state.korplan;
+    if (!plan) return false;
+    const context = plan.arrivals?.context;
+    return this.act(() => api.framme(call, context), async (me) => {
+      if (context && context !== this.state.korplan?.arrivals?.context) {
+        await this.refresh();
+        return;
+      }
+      if (!context) this.remember("framme", "framme", [...this.state.framme, legacyArrivalKey(plan, call)].slice(-50));
       this.set({ me });
       await this.loadKorplan();
       if (session === this.session && !me.service) this.navigate("tag");
