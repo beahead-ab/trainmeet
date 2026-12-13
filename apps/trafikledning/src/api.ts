@@ -79,10 +79,10 @@ export const api = {
   automation: () => call<Automation>(`${DRIFT}/automation`),
   setAutomation: (settings: AutomationSettings) => call<Automation>(`${DRIFT}/automation`, settings),
   changePlace: (change: ChangePlace) => call<Automation>(`${DRIFT}/automation/place`, change),
-  log: (place: string | null, train: string | null, headers?: (value: Headers) => void) => {
+  log: (place: string | null, number: string | null, headers?: (value: Headers) => void) => {
     const query = new URLSearchParams();
     if (place) query.set("place", place);
-    if (train) query.set("train", train);
+    if (number) query.set("number", number);
     return call<DriftEvent[]>(`${DRIFT}/log?${query}`, undefined, {}, headers);
   },
   refusals: (headers?: (value: Headers) => void) => call<Refusal[]>(`${DRIFT}/refusals`, undefined, {}, headers),

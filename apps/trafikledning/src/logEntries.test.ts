@@ -100,3 +100,32 @@ describe("Logg per driftplats", () => {
     await expect(stationPdf(rows, "absent", "Okänd", "Träff")).rejects.toThrow("Inga egna händelser");
   });
 });
+
+describe("Historiska sträckor och spår (#373)", () => {
+  it("uses the same names and numbers for search, display and CSV after a version switch", () => {
+    const leg_at_event = { from_place: "vby", to_place: "oby", departure: "Västby", arrival: "Mellby", train_number: "41", section: "s1", label: "B", ends_here: true };
+    const events = [
+      { ...event(3, "train.set_aside"), version: 1, data: { leg_at_event, track: "5b" } },
+      { ...event(2, "train.arrived"), version: 1, data: { leg_at_event, track: "3" } },
+      { ...event(1, "clearance.reminded"), version: 1, data: { leg_at_event, count: 2, interval_seconds: 191 } },
+    ];
+    const next = { ...now, version: 2 };
+    const rows = entries({ events, refusals: [] }, next, [], null);
+    expect(rows.map((row) => row.train)).toEqual(["41", "41", "41"]);
+    expect(rows.every((row) => row.place === "Mellby")).toBe(true);
+    expect(selectEntries(rows, "Mellby 41 Västby", "clearance").selected[0]?.detail)
+      .toBe("Påminnelse 2 efter 3 min 11 s utan svar. Västby → Mellby, sträcka B.");
+    expect(rows[1]?.detail).toContain("Ankomst spår 3. Västby → Mellby, sträcka B. Tåget slutar här.");
+    expect(rows[0]?.detail).toContain("spår 5b");
+    const csv = exportText(rows, "csv", next, [], null);
+    for (const row of rows) expect(csv).toContain(row.detail);
+    expect(csv).not.toContain("Östby");
+    expect(JSON.parse(exportText(rows, "json", next, [], null))[0].data.leg_at_event).toEqual(leg_at_event);
+  });
+
+  it("does not guess an old station or track from the current timetable", () => {
+    const old = { ...event(1, "train.set_aside"), version: 1 };
+    const rows = entries({ events: [old], refusals: [] }, { ...now, version: 2 }, [], null);
+    expect(rows[0]).toMatchObject({ train: "a", place: "oby", detail: "Undanställd" });
+  });
+});
