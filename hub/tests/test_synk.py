@@ -18,7 +18,8 @@ from fastapi.testclient import TestClient
 from contracts import drift, planning, sync
 from hub.app import create_app
 from hub.build_info import BuildInfo
-from hub.tests.test_forarna import PDF
+from hub.tests.test_driver_api import phone
+from hub.tests.test_forarna import OTHER_PDF, PDF
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, upload
 from planering.store import Planning
 from synk.follower import Call, Follower, check_address
@@ -400,6 +401,48 @@ def test_after_a_break_the_pi_goes_on_from_the_clouds_acknowledgement(
     mirror = cloud.app.state.running.mirror(MEET, 1)  # type: ignore[attr-defined]
     up = [e.seq for e in mirror.events_after(mirror.current(), 0)]
     assert up == list(range(1, len(up) + 1))
+
+
+def test_original_follows_the_published_duty_and_the_home(
+    cloud: TestClient, tmp_path: Path
+) -> None:
+    meet = f"{API}/meets/{MEET}"
+    draft = cloud.get(meet).json()
+    duty = draft["package"]["duties"][0]["id"]
+    path = f"{meet}/duties/{duty}/original.pdf"
+    assert cloud.post(path, params={"revision": draft["revision"]}, content=PDF).status_code == 200
+    assert cloud.post(meet + "/versions").status_code == 201
+    pi = pi_for(cloud, tmp_path)
+    assert link(pi, cloud).status_code == 200
+    private = f"{SYNC}/meets/{MEET}/versions/2/originals/{duty}"
+    assert TestClient(cloud.app).get(private).status_code in (401, 426)
+
+    def drive(hub: TestClient, version: int, expected: bytes) -> None:
+        assert (
+            hub.post(DRIFT + "/start", json={"meet": MEET, "version": version}).status_code == 201
+        )
+        driver = phone(hub.app, hub, "Anna")
+        route = DRIFT + "/drivers"
+        marker = driver.post(route + "/claim", json={"kind": "duty", "id": duty}).headers[
+            "X-TrainMeet-Assignment"
+        ]
+        pdf = driver.get(f"{route}/original.pdf?assignment={marker}")
+        assert pdf.status_code == 200 and pdf.content == expected
+
+    # The Pi has its own copy of the original for the driver's published duty.
+    drive(pi, 2, PDF)
+    other = pi_for(cloud, tmp_path / "other")
+    assert link(other, cloud).status_code == 200
+    assert other.post(f"/api/hub/cloud/{MEET}/take").status_code == 200
+    assert other.get(path).content == PDF
+    revision = other.get(meet).json()["revision"]
+    assert other.post(path, params={"revision": revision}, content=OTHER_PDF).status_code == 200
+    assert other.post(meet + "/versions").status_code == 201
+    follow(other)
+    # The published file must have travelled up before the draft is returned.
+    drive(cloud, 3, OTHER_PDF)
+    assert other.post(f"/api/hub/cloud/{MEET}/back").status_code == 200
+    assert cloud.get(path).content == OTHER_PDF
 
 
 def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Path) -> None:
