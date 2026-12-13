@@ -147,6 +147,29 @@ def test_the_meter_reads_the_picture_and_draws_what_it_cost(metered: Metered) ->
     assert len(metered.claude.calls) == 1, "asked once"
 
 
+def test_only_the_charged_app_can_recover_the_answer_for_one_day(metered: Metered) -> None:
+    kim = person(metered.world)
+    held = reserve(metered.world, kim, f"person:{kim}", 12, "sida-1").json()["id"]
+
+    def recover(app: str = "hub") -> httpx.Response:
+        headers = {"Authorization": f"Bearer {metered.world.keycloak.app_token(app)}"}
+        answer: httpx.Response = metered.app.get(
+            f"/api/id/1/apps/meter/{held}/answer", headers=headers
+        )
+        return answer
+
+    assert recover().status_code == 409 and not metered.claude.calls
+    result = metered.read(held)
+    assert result.status_code == 200 and recover("catalog").status_code == 404
+    found = recover()
+    assert found.status_code == 200 and "no-store" in found.headers["Cache-Control"]
+    assert found.json() == result.json()
+    with psycopg.connect(metered.world.url) as conn:
+        conn.execute("UPDATE meter_answer SET at = now() - interval '25 hours'")
+    assert recover().status_code == 410
+    assert len(metered.claude.calls) == 1 and metered.balance(kim) == 88
+
+
 def test_cads_hard_question_is_read_by_the_strongest_model_at_the_same_price(
     metered: Metered,
 ) -> None:
