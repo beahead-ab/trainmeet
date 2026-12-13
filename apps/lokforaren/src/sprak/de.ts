@@ -293,6 +293,7 @@ export const de: Text = {
   failed: "Das hat nicht geklappt. Versuche es erneut.",
   offline: "Verbindung zum Hub unterbrochen. Neuer Versuch …",
   reasons: {
+    stale_revision: "Deine Zuteilung hat sich geändert. Prüfe deinen aktuellen Dienst.",
     unknown_service: "Der Dienst gehört nicht zum heutigen Treffen.",
     service_taken: "Der Dienst ist vergeben. Jemand war schneller.",
     one_service: "Du hast schon einen Dienst. Gib ihn zuerst ab.",
