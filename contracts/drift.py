@@ -14,6 +14,8 @@ the dispatcher's login (a local PIN until TrainMeet ID, step 6):
     POST /api/drift/1/automation         AutomationSettings -> AutomationStatus
     POST /api/drift/1/automation/place   AutomationPlace -> AutomationStatus  leave or take back
     GET  /api/drift/1/log?place=&train=  DriftEvent list       the event log, filtered (F27)
+    GET  /api/drift/1/archives           ArchivedRun list       earlier runs for organizers
+    GET  /api/drift/1/archives/{key}     ArchivedLog            read only, including refusals
     GET  /api/drift/1/events             DriftEvent stream    live, for Nu and Logg
     POST /api/drift/1/day                NewDay -> DriftEvent           Starta ny dag (F7)
     POST /api/drift/1/day/settings       DaySettings -> DayStatus
@@ -1676,6 +1678,25 @@ class Refusal(Contract):
     what: Text = Field(description="Åtgärden, eller knappen på en box.")
     reason: Text | None = Field(default=None, description="Skälet som kod, när Drift sa nej.")
     message: Text
+
+
+class ArchivedRun(Contract):
+    """A completed run on this hub (F27). Its key grants no access on its own."""
+
+    key: Id
+    meet_id: Id
+    name: Text
+    started: datetime
+    version: int
+
+
+class ArchivedLog(Contract):
+    """Each list is newest first. The context is from this run at the last event."""
+
+    run: ArchivedRun
+    context: Now
+    events: list[DriftEvent]
+    refusals: list[Refusal]
 
 
 # --- Provbanan (steg 2) -------------------------------------------------------------------

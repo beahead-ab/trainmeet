@@ -202,6 +202,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.drift-1.tellurian-log": drift.TellurianLogEntry,
     "trainmeet.drift-1.joining": drift.Joining,
     "trainmeet.drift-1.refusal": drift.Refusal,
+    "trainmeet.drift-1.archived-run": drift.ArchivedRun,
+    "trainmeet.drift-1.archived-log": drift.ArchivedLog,
     "trainmeet.drift-1.automation-settings": drift.AutomationSettings,
     "trainmeet.drift-1.automation-place": drift.AutomationPlace,
     "trainmeet.drift-1.automation": drift.AutomationStatus,
@@ -717,6 +719,11 @@ def openapi() -> str:
                     else ("place", "train")
                 )
             )
+        if path == "/api/drift/1/archives/{key}":
+            params.extend(
+                {"name": name, "in": "query", "schema": {"type": "string"}}
+                for name in ("place", "number")
+            )
         if path in {"/api/drift/1/log", "/api/drift/1/refusals"}:
             params.append(
                 {
@@ -855,6 +862,10 @@ def openapi() -> str:
     route("get", "/api/drift/1/connect", "driftJoining", d + "joining", bearer=True)
     route("get", "/api/drift/1/log", "driftLog", d + "event", bearer=True, many=True)
     route("get", "/api/drift/1/refusals", "driftRefusals", d + "refusal", bearer=True, many=True)
+    route(
+        "get", "/api/drift/1/archives", "driftArchives", d + "archived-run", bearer=True, many=True
+    )
+    route("get", "/api/drift/1/archives/{key}", "driftArchive", d + "archived-log", bearer=True)
     route("get", "/api/drift/1/automation", "driftAutomation", d + "automation", bearer=True)
     route(
         "post",

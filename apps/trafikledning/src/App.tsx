@@ -56,6 +56,7 @@ export function App() {
   const hubState = useHub();
   const { admin, owner, now, clients, info, act, say, readInfo, readNow, readClients } = hubState;
   const settings = useMeetSettings(page, hubState);
+  const [archived, setArchived] = useState(false);
   const { automation, onPlace } = settings;
 
   useEffect(() => {
@@ -192,7 +193,7 @@ export function App() {
 
   return (
     <>
-      <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} />
+      <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived} />
       <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
         {(page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in)) && (
@@ -253,7 +254,9 @@ export function App() {
           />
         )}
         {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={(change) => void onClient(change)} onMessage={say} />}
-        {page === "logg" && <LoggPage admin={admin} now={now} pkg={pkg} clients={clients} navigate={navigate} onClock={(control) => void onClock(control)} />}
+        {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
+          allowArchive={owner || !!info?.person} onArchive={setArchived} now={now} pkg={pkg} clients={clients}
+          navigate={navigate} onClock={(control) => void onClock(control)} />}
         {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
