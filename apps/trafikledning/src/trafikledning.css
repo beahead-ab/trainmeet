@@ -755,6 +755,27 @@ main.deltagare {
 .handelser li .liten {
   grid-column: 3;
 }
+.deltagarsida :is(h1, .handelser li) { overflow-wrap: anywhere; }
+.deltagarsida .kort > h2:first-child { margin-top: 0; }
+.deltagarsida #deltagare-handelser:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 3px; }
+.deltagarsida .deltagare-anslut { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.deltagarsida .qr-par { justify-content: center; }
+@media (min-width: 1100px) {
+  .deltagarsida :is(#visa-handelser, #snabb-anslut, #fler-handelser),
+  .deltagare-val:not(:has(#dela-traffen)) { display: none; }
+}
+@media (max-width: 1099px) {
+  main.deltagare { padding: 10px; }
+  .deltagarsida { gap: 10px; }
+  .deltagarsida .kort { padding: 12px; }
+  .deltagarsida .deltagare-live { float: right; margin: 4px 0 0 8px; }
+  .deltagarsida .stor-klocka { clear: both; float: left; margin: 0 12px 0 0; font-size: clamp(2.4rem, 11vw, 3.5rem); }
+  .deltagarsida .stor-klocka + p { min-height: 2.8em; padding-top: 3px; text-wrap: balance; }
+  .deltagarsida .deltagare-val { clear: both; gap: 6px; margin-top: 10px; }
+  .deltagare-val .tm-knapp { flex: 1 1 auto; font-size: 0.875rem; padding: 7px; min-height: 44px; overflow-wrap: anywhere; }
+  .deltagarsida .handelser[data-all="false"] li:nth-child(n+3) { display: none; }
+  #fler-handelser { width: 100%; color: var(--tm-blue-text); }
+}
 dialog.blad {
   margin: auto auto 0;
   width: min(560px, 100%);
