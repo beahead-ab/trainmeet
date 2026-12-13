@@ -443,9 +443,9 @@ class ExternalClock:
     def _stale(self, now: float) -> bool:
         return now - self.last_seen > max(6, self.settings.poll_interval * 3)
 
-    def status(self) -> Status | None:
+    def status(self, *, scope: str | None = None) -> Status | None:
         with self.lock:
-            if self.settings.source != "fastclock":
+            if self.settings.source != "fastclock" or (scope is not None and self.scope != scope):
                 return None
             sample = self.sample
             stale = self._stale(self.now())
