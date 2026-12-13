@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
 import { clockText, timeSeconds } from "./clock";
 import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, wholeMinutes, type Moment, type NextStop } from "./korplan";
@@ -515,6 +515,20 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
 
 // --- The sheets ----------------------------------------------------------------------------
 
+/** Tab reaches the selected choice, arrow keys move the selection in the group. */
+function chooseWithArrow(event: KeyboardEvent<HTMLDivElement>) {
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 :
+    event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const index = buttons.findIndex(button => button === event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = buttons[(index + step + buttons.length) % buttons.length]!;
+  next.focus();
+  next.click();
+}
+
 /** Säg till trafikledningen (LOK-23, meddela.jpg): four ready messages, one tap and Skicka. */
 export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
   const text = TEXT[state.language];
@@ -524,9 +538,9 @@ export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
   return (
     <Sheet title={text.messageTitle} onClose={() => lok.open(null)} text={text}>
       {sub && <p className="lok-ark-under">{sub}</p>}
-      <div className="lok-meddelanden" role="radiogroup" aria-label={text.messageTitle}>
+      <div className="lok-meddelanden" role="radiogroup" aria-label={text.messageTitle} onKeyDown={chooseWithArrow}>
         {MESSAGE_KINDS.map((choice) => (
-          <button key={choice} type="button" role="radio" aria-checked={kind === choice} className="lok-meddelande" onClick={() => setKind(choice)}>
+          <button key={choice} type="button" role="radio" tabIndex={kind === choice ? 0 : -1} aria-checked={kind === choice} className="lok-meddelande" onClick={() => setKind(choice)}>
             <b>{text.kinds[choice]}</b>
             <span>{text.kindNotes[choice]}</span>
           </button>
@@ -582,7 +596,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
         </p>
       )}
       <h3 className="lok-avsnitt">{text.whatThen}</h3>
-      <div className="lok-alternativ" role="radiogroup" aria-label={text.whatThen}>
+      <div className="lok-alternativ" role="radiogroup" aria-label={text.whatThen} onKeyDown={chooseWithArrow}>
         {(
           [
             ["pause", text.thenPause, text.thenPauseNote],
@@ -590,7 +604,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
             ["leave", text.thenLeave, text.thenLeaveNote],
           ] as [Then, string, string][]
         ).map(([value, title, note]) => (
-          <button key={value} type="button" role="radio" aria-checked={then === value} className="lok-alternativ-val" onClick={() => setThen(value)}>
+          <button key={value} type="button" role="radio" tabIndex={then === value ? 0 : -1} aria-checked={then === value} className="lok-alternativ-val" onClick={() => setThen(value)}>
             <span className="lok-radio" aria-hidden="true" />
             <span>
               <b>{title}</b>
