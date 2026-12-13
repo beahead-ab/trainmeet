@@ -63,7 +63,8 @@ export type LokState = {
   places: Place[];
   me: DriverMe | null;
   korplan: Korplan | null;
-  services: ServiceList | null;
+  services: (ServiceList & { pending?: true }) | null;
+  serviceFilters: { from?: string; station?: string; level?: Level | "all" | "" };
   query: string;
   /** The number on the driver's paper, when it did not match the plan's (LOK-19). */
   paper: string | null;
@@ -111,6 +112,7 @@ export class Lok {
   private planAsked = 0;
   private instructionsAsked = 0;
   private priceAsked = 0;
+  private searchChanged = 0;
   private reminders: ReminderHistory | null = null;
   private listeners = new Set<() => void>();
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -146,6 +148,7 @@ export class Lok {
       me: null,
       korplan: null,
       services: null,
+      serviceFilters: {},
       query: "",
       paper: null,
       presence: null,
@@ -196,13 +199,24 @@ export class Lok {
     }
     // Never combine a selected offer or an old list with another revision of
     // the same duty. The open card falls back to the driver's current offer.
-    if (change.me && this.state.me && change.me.planRevision !== this.state.me.planRevision) {
+    if (change.me && this.state.me && (change.me.planRevision !== this.state.me.planRevision ||
+        change.me.clock.game_day !== this.state.me.clock.game_day)) {
+      change = { ...change, serviceFilters: {}, paper: null };
       this.planAsked++;
       this.instructionsAsked++;
       change = {
         ...change, selected: null, services: null, korplan: null, sheet: null,
         instructions: null, instructionsUnavailable: false,
       };
+    }
+    // Keep the search mode (train or duty), never the matches for a
+    // different number. A new search for the same number is separate too.
+    if (change.query !== undefined && change.query !== this.state.query) {
+      this.searchChanged++;
+      change = { ...change, serviceFilters: {} };
+      if (change.services === undefined && this.state.services) {
+        change = { ...change, services: { ...this.state.services, services: [], pending: true } };
+      }
     }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
@@ -238,7 +252,7 @@ export class Lok {
     this.marks.clear();
     this.set({
       phase, sessionLost, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
-      services: null, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
+      services: null, serviceFilters: {}, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
       papers: {}, seen: [], framme: [], pages: [], price: null, reading: false, busy: false,
       notice: null, sent: null, problem: null,
     });
@@ -433,14 +447,22 @@ export class Lok {
 
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
-    this.set({ query });
+    if (query !== this.state.query) this.set({ query, problem: null });
+    const search = this.searchChanged;
+    const current = () => session === this.session && search === this.searchChanged;
     try {
       const services = await api.services(query);
-      if (session === this.session && query === this.state.query && this.currentList(services)) {
-        this.set({ services });
+      if (current() && this.currentList(services)) {
+        // A driver may still be comparing the selected card with a photo
+        // when a claim is refused. Refresh that card as well as the list.
+        const selected = this.state.selected;
+        const updated = selected && this.state.route === "tjanst"
+          ? services.services?.find(o => refKey(o.service) === refKey(selected.service))
+          : null;
+        this.set({ services, selected: updated ?? selected });
       }
     } catch (error) {
-      if (session === this.session && query === this.state.query) this.set({ problem: this.say(error) });
+      if (current()) this.set({ problem: this.say(error) });
     }
   }
 
@@ -911,6 +933,10 @@ export class Lok {
   select(offer: ServiceOffer | null): void {
     this.set({ selected: offer, problem: null });
     if (offer) this.navigate("tjanst");
+  }
+
+  filterServices(serviceFilters: LokState["serviceFilters"]): void {
+    this.set({ serviceFilters });
   }
 
   dismiss(): void {
