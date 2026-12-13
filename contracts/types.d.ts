@@ -31942,6 +31942,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Banans revision. Jämför med switch_revision i Nu innan banan och tågen visas tillsammans. */
+                    "X-TrainMeet-Revision"?: string;
                     [name: string]: unknown;
                 };
                 content: {

@@ -1,7 +1,7 @@
 import { Banoversikt, clockText, ENGLISH, hub, lineStrip, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { neighbours, type Neighbour } from "./grannar";
-import { api } from "./api";
+import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
@@ -152,10 +152,6 @@ export type DeltagareProps = {
   onLogInAgain?: () => void;
 };
 
-/** The key that says when the package Drift goes by has changed: the version and the
- * driftändringar on top of it. */
-const packageKey = (now: Now) => JSON.stringify([now.meet_id, now.version, now.switch_revision, (now.changes ?? []).map((change) => [change.change_id, change.status])]);
-
 /** Only the newest access read may change the page. A response started before login must not
  * put the participant back in the anonymous state (#488). */
 export class ParticipantReads {
@@ -186,13 +182,11 @@ export function DeltagarePage(props: DeltagareProps) {
 function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
-  const [loaded, setLoaded] = useState<{ key: string; pkg: Package } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   // Back from ID with a login that did not go through: the login is open, with the reason.
   const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
-  const key = now ? packageKey(now) : null;
-  const pkg = initial ? initial.pkg : loaded && loaded.key === key ? loaded.pkg : null;
+  const { pkg: current, failed } = usePackage(initial ? null : now);
+  const pkg = initial ? initial.pkg : current;
 
   useEffect(() => {
     if (initial) return;
@@ -223,34 +217,6 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
       reads.cancel();
     };
   }, [initial]);
-
-  useEffect(() => {
-    if (initial || !key) return;
-    let active = true;
-    let timer: number;
-    setLoaded(null);
-    setFailed(null);
-    const read = async () => {
-      try {
-        const found = await api.package();
-        if (!active) return;
-        if (found.meet.id === now?.meet_id) {
-          setLoaded({ key, pkg: found });
-          setFailed(null);
-          return;
-        }
-      } catch {
-        if (!active) return;
-      }
-      setFailed(key);
-      timer = window.setTimeout(read, 10000);
-    };
-    void read();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [initial, key, now?.meet_id]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -289,7 +255,7 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
       </section>
 
       {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} />}
-      {now && !pkg && key === failed && <p role="status">{t.noMap}</p>}
+      {now && !pkg && failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} />}
 
       <section className="kort deltagare-anslut">

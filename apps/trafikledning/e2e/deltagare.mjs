@@ -23,6 +23,7 @@ try {
       if (shots) await page.screenshot({ path: join(shots, name + "-" + width + ".png"), fullPage: true });
     };
     let participant = inside, current = "grimslov";
+    let revision;
     let block, delay, missing = false, firstPlace = "Slättby";
     const writes = [];
     await page.route("**/api/**", async route => {
@@ -42,7 +43,8 @@ try {
         const places = plan.places.filter(p => meet !== "grimslov" || p.id !== "sjv").map((p, i) => ({ ...p, name: names[i] ?? p.name }));
         const sections = plan.sections.filter(s => meet !== "grimslov" || s.place_b !== "sjv");
         const trains = meet === "grimslov" ? [] : plan.trains;
-        return route.fulfill({ json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
+        const headers = revision ? { "X-TrainMeet-Revision": revision } : {};
+        return route.fulfill({ headers, json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
       }
       if (path.endsWith(".svg")) return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><text x="30" y="90">PROV</text></svg>' });
       errors.push(path);
@@ -199,6 +201,17 @@ try {
     firstPlace = "Särö";
     await page.clock.fastForward(11000);
     await page.locator(".handelser").getByText(/Särö/).waitFor();
+    // Same meet, but the Hub has already moved on when it reads the package.
+    revision = "revision-5";
+    firstPlace = "Förtidig";
+    await page.evaluate(() => window.visa("var", false, "sv", 4));
+    await page.locator(".handelser, [role=status]").filter({ hasText: /gick inte att hämta banan|Förtidig/ }).first().waitFor();
+    assert.doesNotMatch(await text(), /Särö|Förtidig/);
+    assert.equal(await pan.count(), 0);
+    await page.getByText(/gick inte att hämta banan/).waitFor();
+    firstPlace = "Alvik";
+    await page.evaluate(() => window.visa("var", false, "sv", 5));
+    await page.locator(".handelser").getByText(/Alvik/).waitFor();
     await page.evaluate(() => window.visa(null, false));
     await page.locator("#deltagare-ingen").waitFor();
     assert.equal(await page.locator(".deltagare-bana, .handelser").count(), 0);
