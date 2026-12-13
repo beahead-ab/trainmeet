@@ -6,6 +6,7 @@ import "@trainmeet/design/fonts.css";
 import "@trainmeet/hubben/bana.css";
 import "../src/skarm.css";
 import { Screen } from "../src/App";
+import { grimslov } from "./grimslov";
 
 const root = createRoot(document.querySelector("#root"));
 
@@ -19,3 +20,9 @@ window.showClock = ({ view = "clock", running = true, reason, theme = "morkt", w
   flushSync(() => root.render(<Screen picture={picture} theme={theme} fetchedAt={0} now={0} message="" code="" />));
 };
 window.showClock({});
+
+window.showTraffic = (view, after = 0) => {
+  const { pkg, now } = grimslov();
+  const picture = { view, name: "Entrén", meet: now.name, traffic_day: now.traffic_day, clock: now.clock, now, package: "demo", share: null };
+  flushSync(() => root.render(<Screen picture={picture} pkg={pkg} fetchedAt={0} now={after} message="" code="" />));
+};
