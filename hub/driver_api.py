@@ -547,6 +547,7 @@ def router(
         service = drivers.find(drift, held.service) if held is not None else None
         if service is None:
             raise HTTPException(404, TEXT_SV[Reason.NO_SERVICE])
+        response.headers["X-TrainMeet-Revision"] = switch_revision(record.run_id, drift)
         now = now_utc()
         made = drivers.korplan(drift, service, now, len(drift.history))
         checkin = drivers.checked_in(drift, drift.drivers.checkins.get(record.id), now)
@@ -877,7 +878,10 @@ def router(
         package has one."""
         response.headers["Cache-Control"] = "no-store"
         found = store()
-        package = state(found, current(found)).package
+        run_id = current(found)
+        drift = state(found, run_id)
+        response.headers["X-TrainMeet-Revision"] = switch_revision(run_id, drift)
+        package = drift.package
         pdf = next((a for a in package.attachments if a.kind == AttachmentKind.INSTRUCTIONS), None)
         return contract.Instructions(
             text={
@@ -890,9 +894,13 @@ def router(
         ).model_dump(mode="json")
 
     @routes.get("/instructions.pdf")
-    def instructions_pdf() -> Response:
+    def instructions_pdf(revision: str | None = Query(default=None, max_length=128)) -> Response:
         found = store()
-        package = state(found, current(found)).package
+        run_id = current(found)
+        drift = state(found, run_id)
+        if revision is not None and revision != switch_revision(run_id, drift):
+            raise HTTPException(409, "Träffen har ändrats. Öppna instruktionerna igen.")
+        package = drift.package
         pdf = next((a for a in package.attachments if a.kind == AttachmentKind.INSTRUCTIONS), None)
         kept = running.planning.file(pdf.sha256) if pdf is not None else None
         if pdf is None or kept is None:

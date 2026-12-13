@@ -69,6 +69,7 @@ export type LokState = {
   paper: string | null;
   presence: Presence[] | null;
   instructions: Instructions | null;
+  instructionsUnavailable: boolean;
   /** The service whose card is open (taget.jpg). */
   selected: ServiceOffer | null;
   /** What went wrong with the latest thing the driver did, in the driver's language. */
@@ -108,6 +109,7 @@ export class Lok {
   private session = 0;
   private refreshAsked = 0;
   private planAsked = 0;
+  private instructionsAsked = 0;
   private priceAsked = 0;
   private reminders: ReminderHistory | null = null;
   private listeners = new Set<() => void>();
@@ -148,6 +150,7 @@ export class Lok {
       paper: null,
       presence: null,
       instructions: null,
+      instructionsUnavailable: false,
       selected: null,
       problem: null,
       notice: null,
@@ -178,7 +181,12 @@ export class Lok {
     // Never combine a selected offer or an old list with another revision of
     // the same duty. The open card falls back to the driver's current offer.
     if (change.me && this.state.me && change.me.planRevision !== this.state.me.planRevision) {
-      change = { ...change, selected: null, services: null };
+      this.planAsked++;
+      this.instructionsAsked++;
+      change = {
+        ...change, selected: null, services: null, korplan: null, sheet: null,
+        instructions: null, instructionsUnavailable: false,
+      };
     }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
@@ -214,7 +222,7 @@ export class Lok {
     this.marks.clear();
     this.set({
       phase, sessionLost, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
-      services: null, presence: null, selected: null, instructions: null, query: "", paper: null,
+      services: null, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
       papers: {}, seen: [], framme: [], pages: [], price: null, reading: false, busy: false,
       notice: null, sent: null, problem: null,
     });
@@ -373,6 +381,10 @@ export class Lok {
     try {
       const korplan = await api.korplan();
       if (!current() || !this.state.me?.service || refKey(korplan.service) !== refKey(this.state.me.service.service)) return;
+      if (korplan.planRevision !== this.state.me.planRevision) {
+        this.set({ korplan: null });
+        return;
+      }
       this.clock.accept(korplan.clock);
       this.marks.note(rowsOf(korplan), this.clock.seconds() ?? korplan.clock.seconds);
       this.set({ korplan });
@@ -423,11 +435,25 @@ export class Lok {
 
   async loadInstructions(): Promise<void> {
     const session = this.session;
+    const asked = ++this.instructionsAsked;
+    const current = () => session === this.session && asked === this.instructionsAsked;
+    const request = new AbortController();
+    const timer = setTimeout(() => request.abort(), 10000);
     try {
-      const instructions = await api.instructions();
-      if (session === this.session) this.set({ instructions });
+      const instructions = await api.instructions(request.signal);
+      if (!current()) return;
+      const { text } = instructions;
+      if (instructions.planRevision !== this.state.me?.planRevision ||
+        !text || typeof text !== "object" || Array.isArray(text) ||
+        Object.values(text).some(value => typeof value !== "string")) {
+        this.set({ instructions: null, instructionsUnavailable: true });
+        return;
+      }
+      this.set({ instructions, instructionsUnavailable: false });
     } catch {
-      if (session === this.session) this.set({ instructions: { text: {}, pdf: null, filename: null } as Instructions });
+      if (current()) this.set({ instructions: null, instructionsUnavailable: true });
+    } finally {
+      clearTimeout(timer);
     }
   }
 
