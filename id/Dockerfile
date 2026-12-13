@@ -9,18 +9,12 @@ ARG KEYCLOAK=quay.io/keycloak/keycloak:26.8.2
 
 FROM maven:3-eclipse-temurin-21 AS extension
 WORKDIR /src
-COPY id/email-code/pom.xml .
-# Maven Central sometimes answers 429, too many requests, to the build machines. Maven 3.9 reads
-# aether.connector.http.* and Maven 3.10 (resolver 2, which the maven:3 tag is now) reads
-# aether.transport.http.*, so both are set. The whole download is tried again, later each time.
-# The plugin is named in full, at the version in pom.xml. A prefix is taken from the plugin
-# groups' maven-metadata.xml; when that metadata does not arrive Maven stops with
-# "No plugin found for prefix" and never requests the plugin itself (#308).
-ENV MAVEN_ARGS="-B -q -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.serviceUnavailable=429,503 -Daether.transport.http.retryHandler.count=5 -Daether.transport.http.retryHandler.serviceUnavailable=429,503"
-RUN for attempt in 1 2 3 4; do mvn org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline && exit 0; sleep $((attempt * 30)); done; exit 1
+# Reuse the dependency layer across changes to the service and the extension's
+# sources. The same limited downloads and checksum policy as in Railpack (#364).
+COPY id/email-code/pom.xml id/email-code/build.sh ./
+RUN sh build.sh prepare
 COPY id/email-code/src src
-# The extension's tests run here: a red extension never becomes an image.
-RUN mvn package
+RUN sh build.sh package
 
 FROM ${KEYCLOAK} AS build
 COPY --from=extension /src/target/trainmeet-email-code.jar /opt/keycloak/providers/
