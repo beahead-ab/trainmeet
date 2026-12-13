@@ -175,6 +175,11 @@ export class Lok {
   getState = () => this.state;
 
   private set(change: Partial<LokState>): void {
+    // Never combine a selected offer or an old list with another revision of
+    // the same duty. The open card falls back to the driver's current offer.
+    if (change.me && this.state.me && change.me.planRevision !== this.state.me.planRevision) {
+      change = { ...change, selected: null, services: null };
+    }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
   }
@@ -395,7 +400,9 @@ export class Lok {
     this.set({ query });
     try {
       const services = await api.services(query);
-      if (session === this.session && query === this.state.query) this.set({ services });
+      if (session === this.session && query === this.state.query && services.planRevision === this.state.me?.planRevision) {
+        this.set({ services });
+      }
     } catch (error) {
       if (session === this.session && query === this.state.query) this.set({ problem: this.say(error) });
     }
@@ -405,7 +412,10 @@ export class Lok {
     const session = this.session;
     try {
       const [presence, services] = await Promise.all([api.list(), api.services()]);
-      if (session === this.session) this.set({ presence, services: this.state.query ? this.state.services : services });
+      if (session === this.session) this.set({
+        presence,
+        services: this.state.query || services.planRevision !== this.state.me?.planRevision ? this.state.services : services,
+      });
     } catch (error) {
       if (session === this.session) this.set({ problem: this.say(error) });
     }
