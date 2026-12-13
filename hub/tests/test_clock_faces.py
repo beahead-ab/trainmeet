@@ -174,11 +174,13 @@ def test_the_clock_screen_draws_the_face_in_light_and_in_dark(planned: TestClien
     layer = TestClient(planned.app).get("/api/screen/clock/mitt-ur/hour", headers=headers)
     assert layer.status_code == 200
     assert layer.headers["content-type"].startswith("image/svg+xml")
+    assert layer.headers["X-TrainMeet-Clock"] == shown.sha256
     assert "sandbox" in layer.headers["content-security-policy"]
     assert "default-src 'none'" in layer.headers["content-security-policy"]
     assert layer.content.startswith(b"<svg")
     dark_layer = TestClient(planned.app).get("/api/screen/clock/mitt-ur/dark-dial", headers=headers)
     assert dark_layer.content == dark.encode()
+    assert dark_layer.headers["X-TrainMeet-Clock"] == shown.sha256
     missing = TestClient(planned.app).get("/api/screen/clock/mitt-ur/dark-hour", headers=headers)
     assert missing.status_code == 404
     assert TestClient(planned.app).get("/api/screen/clock/mitt-ur/hour").status_code == 401
