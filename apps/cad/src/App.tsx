@@ -2,6 +2,7 @@
 // CAD's API (App). Shell fetches nothing, so the tests can render it.
 import { AccountMenu, AppSwitcher, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LatestRead } from "./latestRead";
 import {
   api,
   ApiError,
@@ -497,7 +498,13 @@ function LibraryApp() {
   const [library, setLibrary] = useState(() => stored("cad.bibliotek", "mine"));
   const [scale, setScale] = useState<Scale>(() => stored("cad.skala", "H0") as Scale);
   const [list, setList] = useState<ModuleList | null>(null);
-  const [module, setModule] = useState<Module | null>(null);
+  const [module, showModule] = useState<Module | null>(null);
+  const [moduleReads] = useState(() => new LatestRead<Module>());
+  const [historyReads] = useState(() => new LatestRead<ModuleEvent[]>());
+  const setModule = useCallback((saved: Module) => {
+    moduleReads.cancel();
+    showModule(saved);
+  }, [moduleReads]);
   const [history, setHistory] = useState<ModuleEvent[]>([]);
   const [profiles, setProfiles] = useState<ProfileList | null>(null);
   const [trialAccounts, setTrialAccounts] = useState<Account[] | null>(null);
@@ -583,18 +590,23 @@ function LibraryApp() {
   const moduleVersion = route.page === "module" ? route.version : undefined;
   useEffect(() => {
     if (!account || !moduleId) return;
-    api.module(moduleId, moduleVersion).then(
+    void moduleReads.read(
+      api.module(moduleId, moduleVersion),
       (found) => {
-        setModule(found);
+        showModule(found);
         if (route.page === "form") {
           setScale(found.scale);
         }
       },
       (failure: unknown) => setError(message(failure)),
     );
-    api.history(moduleId).then(setHistory, () => setHistory([]));
+    void historyReads.read(api.history(moduleId), setHistory, () => setHistory([]));
+    return () => {
+      moduleReads.cancel();
+      historyReads.cancel();
+    };
     // The route object changes on every navigation; the id and version are what matter.
-  }, [account, moduleId, moduleVersion]);
+  }, [account, moduleId, moduleVersion, moduleReads, historyReads]);
 
   // Foto och kontroll: the job, followed while it waits or runs; the module again when it is read.
   const jobId = route.page === "photo" ? route.job : null;
@@ -609,8 +621,8 @@ function LibraryApp() {
           if (stop) return;
           setPhotoJob(found);
           if (before && before !== found.state && found.state === "done") {
-            api.module(found.module).then(setModule, () => undefined);
-            api.history(found.module).then(setHistory, () => undefined);
+            void moduleReads.read(api.module(found.module), showModule);
+            void historyReads.read(api.history(found.module), setHistory);
             // The balance in the header, after the tokens for the measuring image.
             api.session().then(setSession, () => undefined);
           }
@@ -625,7 +637,7 @@ function LibraryApp() {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [account, jobId, follows]);
+  }, [account, jobId, follows, moduleReads, historyReads]);
 
   // The price and what is sent to AI, and the storage, where a photo can be taken in or read.
   const photoModule = route.page === "photo" || (route.page === "module" && route.tab === "foto") ? route.id : null;
@@ -649,7 +661,7 @@ function LibraryApp() {
     const other = !editor || editor.module !== drawingModule.id;
     if (other || editor.base > drawingModule.latest || (editor.base !== drawingModule.latest && editor.ops.length === 0)) {
       if (drawingModule.version !== drawingModule.latest) {
-        api.module(drawingModule.id).then(setModule, (failure: unknown) => setError(message(failure)));
+        void moduleReads.read(api.module(drawingModule.id), showModule, (failure) => setError(message(failure)));
         return;
       }
       if (other) setDrawing(null);
@@ -658,7 +670,7 @@ function LibraryApp() {
       setStale(false);
       api.drawing(drawingModule.id, { base: fresh.base, operations: [] }).then(setDrawing, (failure: unknown) => setError(message(failure)));
     }
-  }, [drawingModule, editor]);
+  }, [drawingModule, editor, moduleReads]);
 
   const apply = useCallback(
     (next: Editor) => {
@@ -712,7 +724,7 @@ function LibraryApp() {
     setEditor(startEditor(saved.id, saved.version));
     setDrawing(null);
     api.drawing(saved.id, { base: saved.version, operations: [] }).then(setDrawing, () => undefined);
-    api.history(saved.id).then(setHistory, () => undefined);
+    void historyReads.read(api.history(saved.id), setHistory);
     setBusy(false);
   };
   const failed = (failure: unknown) => {
@@ -786,7 +798,7 @@ function LibraryApp() {
       if (!module) return;
       const saved = await api.save(module.id, body);
       setModule(saved);
-      api.history(saved.id).then(setHistory, () => undefined);
+      void historyReads.read(api.history(saved.id), setHistory);
       navigate(modulePath(saved.id));
     },
     onApprove: () => {
@@ -794,7 +806,7 @@ function LibraryApp() {
       api.approve(module.id, module.version).then(
         (approved) => {
           setModule(approved);
-          api.history(approved.id).then(setHistory, () => undefined);
+          void historyReads.read(api.history(approved.id), setHistory);
         },
         (failure: unknown) => setError(message(failure)),
       );
@@ -804,7 +816,7 @@ function LibraryApp() {
       api.visibility(module.id, { visibility, club }).then(
         (changed) => {
           setModule(changed);
-          api.history(changed.id).then(setHistory, () => undefined);
+          void historyReads.read(api.history(changed.id), setHistory);
         },
         (failure: unknown) => setError(message(failure)),
       );
@@ -837,8 +849,8 @@ function LibraryApp() {
     },
     onReloadDrawing: () => {
       if (!drawingModule) return;
-      api.module(drawingModule.id).then((found) => {
-        setModule(found);
+      void moduleReads.read(api.module(drawingModule.id), (found) => {
+        showModule(found);
         setEditor(startEditor(found.id, found.latest));
         setStale(false);
         setError(null);
@@ -868,7 +880,7 @@ function LibraryApp() {
         setFollows((n) => n + 1);
         if (agreed) setConsent((known) => (known ? { ...known, given: true } : known));
         if (job.id !== photoJob.id || job.state === "done") {
-          api.module(job.module).then(setModule, () => undefined);
+          void moduleReads.read(api.module(job.module), showModule);
           navigate(photoPath(job.module, job.id));
         }
       }, photoFailed);
@@ -882,8 +894,8 @@ function LibraryApp() {
         setPhotoJob(job);
         refreshOffer(0);
         setFollows((n) => n + 1);
-        api.module(job.module).then(setModule, () => undefined);
-        api.history(job.module).then(setHistory, () => undefined);
+        void moduleReads.read(api.module(job.module), showModule);
+        void historyReads.read(api.history(job.module), setHistory);
         navigate(photoPath(job.module, job.id));
       }, photoFailed);
     },
@@ -893,8 +905,8 @@ function LibraryApp() {
       api.answerPhoto(photoJob.id, key, answer).then((job) => {
         setBusy(false);
         setPhotoJob(job);
-        api.module(job.module).then(setModule, () => undefined);
-        api.history(job.module).then(setHistory, () => undefined);
+        void moduleReads.read(api.module(job.module), showModule);
+        void historyReads.read(api.history(job.module), setHistory);
         if (route.page === "photo" && route.view === "osakert") {
           const next = (job.questions ?? []).find((q) => q.topology && !q.answer);
           navigate(next ? photoPath(job.module, job.id, "osakert", next.key) : photoPath(job.module, job.id));
@@ -922,7 +934,7 @@ function LibraryApp() {
       api.save(module.id, change).then((saved) => {
         setBusy(false);
         setModule(saved);
-        api.history(saved.id).then(setHistory, () => undefined);
+        void historyReads.read(api.history(saved.id), setHistory);
       }, photoFailed);
     },
     onApprovePhotoPlan: () => {
@@ -931,7 +943,7 @@ function LibraryApp() {
       api.approvePlan(module.id, { base: module.latest, operations: [] }).then((saved) => {
         setBusy(false);
         setModule(saved);
-        api.history(saved.id).then(setHistory, () => undefined);
+        void historyReads.read(api.history(saved.id), setHistory);
         navigate(modulePath(saved.id));
       }, photoFailed);
     },
@@ -941,7 +953,7 @@ function LibraryApp() {
       api.photoSettings(module.id, { keep_original: change.keep_original ?? null, training: change.training ?? null }).then((saved) => {
         setBusy(false);
         setModule(saved);
-        api.history(saved.id).then(setHistory, () => undefined);
+        void historyReads.read(api.history(saved.id), setHistory);
         api.storage().then(setStorage, () => undefined);
       }, photoFailed);
     },
@@ -955,8 +967,8 @@ function LibraryApp() {
     },
     onModuleChanged: () => {
       if (!module) return;
-      api.module(module.id).then(setModule, (failure: unknown) => setError(message(failure)));
-      api.history(module.id).then(setHistory, () => undefined);
+      void moduleReads.read(api.module(module.id), showModule, (failure) => setError(message(failure)));
+      void historyReads.read(api.history(module.id), setHistory);
     },
     onLockChange: preview,
     onLockUse: (lock) => {
