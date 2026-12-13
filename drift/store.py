@@ -784,6 +784,12 @@ class PreviewStore:
         self.automatik(run_id).observe(client, place)
         drift.man(place, client, now)
 
+    def _heard_box(self, run_id: str, boxes: Boxes, box: Box) -> None:
+        if box.assigned:
+            self.automatik(run_id).observe_places(box.client_id, box.assigned)
+            for place in box.assigned:
+                boxes.drift.man(place, box.client_id, boxes.now)
+
     def _with_boxes(
         self,
         db: sqlite3.Connection,
@@ -800,7 +806,7 @@ class PreviewStore:
         )
         boxes.catch_up()
         if heard is not None and heard in boxes.boxes:
-            self._heard(run_id, drift, heard, boxes.boxes[heard].place, now)
+            self._heard_box(run_id, boxes, boxes.boxes[heard])
         result = operation(boxes)
         self._save(db, run_id, drift.history[size:])
         for client_id, place, key, message in boxes.refusals:
@@ -914,7 +920,7 @@ class PreviewStore:
             def frames(boxes: Boxes) -> dict[str, dict[str, Any]]:
                 for device in recent & known.keys():
                     box = boxes.boxes[known[device]]
-                    self._heard(run_id, boxes.drift, box.client_id, box.place, boxes.now)
+                    self._heard_box(run_id, boxes, box)
                 return {device: boxes.frame(boxes.boxes[cid]) for device, cid in known.items()}
 
             return self._with_boxes(db, run_id, frames) if known else {}
@@ -946,7 +952,7 @@ class PreviewStore:
                 "name": box.name,
                 "kind": box.kind,
                 "status": "approved" if box.place else "waiting",
-                "places": [box.place] if box.place else [],
+                "places": box.assigned,
                 "side": box.side,
                 "language": box.language,
                 "display": {"rows": box.rows, "cols": box.cols},
@@ -968,9 +974,10 @@ class PreviewStore:
                 box = boxes.boxes.get(assignment.client_id)
                 if box is None:
                     raise UnknownBox()
-                boxes.assign(box, assignment.places[0], assignment.side, assignment.language)
+                boxes.assign(box, assignment.places, assignment.side, assignment.language)
 
             self._with_boxes(db, run_id, give)
+            self.automatik(run_id).restrict(assignment.client_id, assignment.places)
         return self.clients(run_id)
 
     # --- The station protocol: TKL, the TMBox app and the dispatcher's views -------------
@@ -2531,6 +2538,7 @@ class PreviewStore:
         state: str | None = None,
         clear_state: bool = False,
         person: str | None = None,
+        check: Callable[[Drift], None] | None = None,
     ) -> DriverRecord:
         """The driver's own name, level and Paus or Inväntar start (LOK-27), and the person in
         TrainMeet ID once the driver has logged in there (LOK-16)."""
@@ -2538,6 +2546,8 @@ class PreviewStore:
             found = self._driver(db, run_id, driver_id)
             if found.person and person and found.person != person:
                 raise UnknownDriver()
+            if check is not None:
+                check(self._load(db, run_id, now_utc(), restart=False))
             db.execute(
                 "UPDATE driver SET name=?, level=?, state=?, person=? WHERE driver_id=?",
                 (
@@ -2594,11 +2604,20 @@ class PreviewStore:
                     self._save(db, run_id, drift.history[size:])
             db.execute("DELETE FROM driver WHERE person=?", (person,))
 
-    def remove_driver(self, run_id: str, driver_id: str) -> None:
-        """The driver leaves the meet: the name, the photo and the key's hash go. What the
-        driver did stays in Drift's events, by the driver's id only."""
+    def remove_driver(self, run_id: str, driver_id: str, check: Callable[[Drift], None]) -> None:
+        """Check the assignment, release and remove the phone in one transaction. No one
+        can give the driver a new duty in the gap between release and removal."""
         with self._transaction() as db:
             self._driver(db, run_id, driver_id)
+            now = now_utc()
+            drift = self._load(db, run_id, now)
+            check(drift)
+            if drift.drivers.service_of(driver_id) is not None:
+                size = len(drift.history)
+                if size >= self.max_actions:
+                    raise RunLimit()
+                release(drift, driver_id, now)
+                self._save(db, run_id, drift.history[size:])
             db.execute("DELETE FROM driver WHERE driver_id=? AND run_id=?", (driver_id, run_id))
 
     def driver_photo(self, run_id: str, driver_id: str) -> tuple[bytes, str] | None:
@@ -2644,10 +2663,14 @@ class PreviewStore:
             ).fetchone()
         return None if row is None else (bytes(row[0]), str(row[1]))
 
-    def drive(self, run_id: str, action: Callable[[Drift, datetime], T]) -> tuple[Drift, T]:
+    def drive(
+        self, run_id: str, action: Callable[[Drift, datetime], T], *, driver_id: str | None = None
+    ) -> tuple[Drift, T]:
         """Something a driver, Trafikledningen or the lokledare does about the drivers: the
         action gets Drift and the time, and its events are written before the answer."""
         with self._transaction() as db:
+            if driver_id is not None:
+                self._driver(db, run_id, driver_id)
             now = now_utc()
             drift = self._load(db, run_id, now)
             size = len(drift.history)

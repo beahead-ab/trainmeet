@@ -11,7 +11,9 @@ lokledare's side (TRAFIK-33, LOK-30).
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import pytest
@@ -131,7 +133,12 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
         "Tjänsten är tagen.",
         "service_taken",
     )
-    plan = contract.Korplan.model_validate(anna.get(API + "/korplan").json())
+    response = anna.get(API + "/korplan")
+    assert (
+        response.headers["X-TrainMeet-Revision"]
+        == anna.get(API + "/me").headers["X-TrainMeet-Revision"]
+    )
+    plan = contract.Korplan.model_validate(response.json())
     assert (plan.number, len(plan.rows), plan.rows[0].place_name) == ("1", 10, "Norrby")
     checked = anna.post(API + "/checkin", json={"place": "asn", "track": "1"})
     me = contract.DriverMe.model_validate(checked.json())
@@ -160,6 +167,71 @@ def test_choose_check_in_say_framme_and_tell_trafikledningen(made: Any, admin: T
     released = contract.DriverMe.model_validate(anna.post(API + "/release", json={}).json())
     assert released.service is None
     assert bo.post(API + "/claim", json=D1).status_code == 200
+
+
+def test_framme_belongs_to_the_current_run_and_assignment(made: Any, admin: TestClient) -> None:
+    anna = phone(made, admin, "Anna")
+    assert anna.post(API + "/claim", json=D1).is_success
+    assert admin.post(API + "/settings", json={"arrival": True}).is_success
+    clock = "/api/drift/1/clock"
+
+    def current() -> dict[str, Any]:
+        plan = anna.get(API + "/korplan")
+        assert plan.is_success
+        return dict(plan.json()["arrivals"])
+
+    visit = "t101-asn"
+    first = current()
+    assert first["counted"] == []
+    answer = {"call": visit, "context": first["context"]}
+    assert anna.post(API + "/framme", json=answer).is_success
+    assert current()["counted"] == [visit]
+    assert admin.post(clock, json={"action": "jump", "time": "06:02"}).is_success
+    jumped = current()
+    assert jumped["counted"] == [] and jumped["context"] != first["context"]
+    stale = anna.post(API + "/framme", json=answer)
+    assert stale.status_code == 409 and stale.headers["X-Reason"] == "stale_meet_context"
+    assert current()["counted"] == []
+    assert admin.post(clock, json={"action": "undo_jump"}).is_success
+    assert current()["counted"] == [visit]
+    # Provbanan runs on Mondays. The same calls come back seven game days later.
+    for _ in range(7):
+        assert admin.post("/api/drift/1/day", json={"time": "06:02"}).is_success
+    today = current()
+    assert today["counted"] == [] and today["context"] != first["context"]
+    assert anna.post(API + "/framme", json=answer).status_code == 409
+    assert anna.post(API + "/release", json={}).is_success
+    assert anna.post(API + "/claim", json=D1).is_success
+    late = {"call": visit, "context": today["context"]}
+    assert anna.post(API + "/framme", json=late).status_code == 409
+    assert anna.post(API + "/framme", json={"call": visit}).is_success
+    assert current()["counted"] == [visit]
+
+
+def test_concurrent_framme_only_counts_once(made: Any, admin: TestClient) -> None:
+    """Two taps, one driver. Both messages reach Logg but the train moves only once."""
+    anna = phone(made, admin, "Anna")
+    assert anna.post(API + "/claim", json=D1).is_success
+    assert admin.post(API + "/settings", json={"arrival": True}).is_success
+    key = anna.cookies[COOKIE]
+    ready = Barrier(2, timeout=10)
+
+    def report() -> None:
+        client = TestClient(made, client=CLOUD)
+        client.cookies.set(COOKIE, key)
+        ready.wait()
+        assert client.post(API + "/framme", json={"call": "t101-asn"}).status_code == 200
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reports = [pool.submit(report) for _ in range(2)]
+        for result in reports:
+            result.result(timeout=15)
+    log = admin.get("/api/drift/1/log").json()
+    assert sorted(e["data"]["counted"] for e in log if e["kind"] == "driver.arrived") == [
+        False,
+        True,
+    ]
+    assert sum(e["kind"] in {"train.arrived", "train.moved_here"} for e in log) == 1
 
 
 def test_names_and_photos_only_on_the_meets_network_or_logged_in(
@@ -299,6 +371,51 @@ def test_trafikledningen_sees_hands_out_and_chooses_what_the_drivers_see(
     assert qr.status_code == 200 and qr.headers["content-type"].startswith("image/svg+xml")
 
 
+def test_old_driver_commands_cannot_touch_a_new_assignment(made: Any, admin: TestClient) -> None:
+    """LOK-23, LOK-25, LOK-40. Same phone, even the same service number again."""
+    anna = phone(made, admin, "Anna")
+    mark = "X-TrainMeet-Assignment"
+    first = anna.post(API + "/claim", json=D1)
+    driver = first.json()["driver"]["id"]
+    stale = {mark: first.headers[mark]}
+    assert anna.get(API + "/me").headers[mark] == stale[mark]
+    request = {"driver": driver, "service": {"kind": "duty", "id": "d2"}}
+    for service in (request["service"], D1):
+        assert admin.post(API + "/hand-out", json={**request, "service": service}).is_success
+        before = anna.get(API + "/me")
+        for path, data in (
+            ("messages", {"kind": "needs_help"}),
+            ("checkin", {"place": "asn"}),
+            ("me", {"state": "pause"}),
+            ("release", {}),
+            ("leave", {}),
+        ):
+            refused = anna.post(API + "/" + path, json=data, headers=stale)
+            assert refused.status_code == 409, (path, refused.text)
+            assert refused.headers["X-Reason"] == "stale_revision"
+        after = anna.get(API + "/me")
+        assert after.json()["service"]["service"] == service
+        assert after.json()["revision"] == before.json()["revision"]
+        assert after.json()["checkin"] is None
+        assert after.json()["driver"]["state"] is None
+    valid = {mark: after.headers[mark]}
+    assert valid != stale
+    sent = anna.post(API + "/messages", json={"kind": "needs_help"}, headers=valid)
+    assert sent.status_code == 201 and sent.json()["train_number"] == "101"
+    assert anna.post(API + "/checkin", json={"place": "nby"}, headers=valid).is_success
+    # Unrelated events do not invalidate the driver's own choice.
+    released = anna.post(API + "/release", json={}, headers=valid)
+    assert released.is_success and released.json()["service"] is None
+    assert anna.post(API + "/claim", json=D1, headers=valid).status_code == 409
+    claimed = anna.post(API + "/claim", json=D1, headers={mark: released.headers[mark]})
+    assert claimed.is_success
+    assert (
+        anna.post(API + "/leave", json={}, headers={mark: claimed.headers[mark]}).status_code == 204
+    )
+    assert anna.get(API + "/me").status_code == 401
+    assert phone(made, admin, "Bo").post(API + "/claim", json=D1).is_success
+
+
 def test_released_on_the_line_dispatch_gets_the_alarm(made: Any, admin: TestClient) -> None:
     """LOK-35: the train stands without a driver; Nu shows it, and Förare can clear it."""
     from contracts import station
@@ -390,7 +507,9 @@ def test_the_phone_is_told_who_gave_the_service_and_where_nobody_works(
     taken = contract.DriverMe.model_validate(anna.get(API + "/me").json())
     assert (taken.service, taken.claimed_by) == (None, None)
     plan = contract.Korplan.model_validate(bo.get(API + "/korplan").json())
-    assert all(row.unmanned for row in plan.rows), "Provbanan: no box or TKL works a place yet"
+    # No box or TKL works a station yet. Lövhult is a halt, not an arrival in Drift.
+    assert all(row.unmanned == (row.place != "lvh") for row in plan.rows)
+    assert {row.place for row in plan.rows if row.unmanned} == {"nby", "asn", "mla", "sjv"}
 
 
 def test_a_driver_leaves_the_meet(made: Any, admin: TestClient) -> None:

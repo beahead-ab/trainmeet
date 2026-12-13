@@ -14,6 +14,9 @@ from datetime import datetime
 from typing import Final
 
 from contracts import drift as events
+from contracts.common import Weekday
+from contracts.driver import RowChange
+from contracts.meet import MeetPackage
 from contracts.station import DriverMessageKind
 
 DRIVER_EVENTS: Final = frozenset(
@@ -128,12 +131,12 @@ class DriverBook:
     on_line: set[str] = field(default_factory=set)
     # Ended with Framme at its last call.
     done: set[str] = field(default_factory=set)
-    # Framme said at these calls, per service.
-    framme: dict[str, set[str]] = field(default_factory=dict)
+    # Framme counted on this run, per driver and service. Other messages stay in Logg.
+    framme: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     checkins: dict[str, Checkin] = field(default_factory=dict)
     messages: list[Message] = field(default_factory=list)
-    # A train (driftändring) or a call (spårbyte) changed during the game: when (LOK-24).
-    changed: dict[str, Moment] = field(default_factory=dict)
+    # Latest effective change per visit and field, rebuilt from events (LOK-24, LOK-41).
+    changed: dict[str, dict[str, RowChange]] = field(default_factory=dict)
     # The services run after the paper, by their id (LOK-13).
     papers: dict[str, Paper] = field(default_factory=dict)
 
@@ -146,9 +149,54 @@ class DriverBook:
             if paper.train is not None and paper.status == events.PaperStatus.APPROVED
         }
 
-    def mark(self, ref: str | None, at: Moment) -> None:
-        if ref:
-            self.changed[ref] = at
+    def mark(self, call: str, change: RowChange) -> None:
+        self.changed.setdefault(call, {})[change.field] = change
+
+    def mark_plan(
+        self,
+        before: MeetPackage,
+        after: MeetPackage,
+        day: Weekday,
+        assigned: dict[str, str],
+        at: Moment,
+    ) -> None:
+        """Compare consecutive plans, including halts. Reverting an edit is a change too."""
+        old = {c.id: (t.id, c) for t in before.trains if day in t.days for c in t.calls}
+        seconds = int(at.seconds)
+        for train in after.trains:
+            if day not in train.days:
+                continue
+            for call in train.calls:
+                found = old.pop(call.id, None)
+                if found is None or found[0] != train.id or found[1].place != call.place:
+                    self.changed.pop(call.id, None)
+                    self.mark(call.id, RowChange(field="other", seconds=seconds))
+                    continue
+                prev = found[1]
+                if prev is call:
+                    continue
+                if prev.arrival != call.arrival:
+                    self.mark(
+                        call.id, RowChange(field="arrival", seconds=seconds, previous=prev.arrival)
+                    )
+                if prev.departure != call.departure:
+                    self.mark(
+                        call.id,
+                        RowChange(field="departure", seconds=seconds, previous=prev.departure),
+                    )
+                # The station's track overrides the planned one in the driver's view.
+                if prev.track != call.track and call.id not in assigned:
+                    self.mark(
+                        call.id, RowChange(field="track", seconds=seconds, previous=prev.track)
+                    )
+                if (prev.stops, prev.note, prev.day_offset) != (
+                    call.stops,
+                    call.note,
+                    call.day_offset,
+                ):
+                    self.mark(call.id, RowChange(field="other", seconds=seconds))
+        for removed in old:
+            self.changed.pop(removed, None)
 
     def apply(self, event: events.DriftEvent, at: Moment) -> None:
         match event.kind:
@@ -215,7 +263,11 @@ class DriverBook:
             case events.EventKind.DRIVER_ARRIVED:
                 arrived = events.DriverArrived.model_validate(event.data)
                 assert event.call is not None
-                self.framme.setdefault(key_of(arrived.service), set()).add(event.call)
+                if arrived.counted:
+                    reports = self.framme.setdefault(
+                        (arrived.driver, key_of(arrived.service)), set()
+                    )
+                    reports.add(event.call)
             case events.EventKind.PAPER_CREATED:
                 created = events.PaperCreated.model_validate(event.data)
                 self.papers[created.paper] = Paper(

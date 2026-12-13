@@ -1,0 +1,172 @@
+// LF5, LF6. A driver waiting for departure, on the line, and at Charlottendal.
+// Based on lok/korplan-{plan,linjen,ljust,klart,vantar}.jpg in trainmeet-spec.
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+// LF10 and LF12. A clock redraw must not move focus back to the first option.
+async function checkSheets(page, width) {
+  for (const [label, name, count] of [["Säg till trafikledningen","meddela",4], ["Släpp tjänsten","slapp",3]]) {
+    const open = page.getByRole("button", { name:label, exact:true });
+    await open.press("Enter");
+    const sheet = page.getByRole("dialog");
+    await sheet.waitFor();
+    const options = sheet.getByRole("radio");
+    assert.equal(await options.count(), count);
+    if (process.env.PROV_BILDER) {
+      await page.screenshot({path:join(process.env.PROV_BILDER,"plan-"+width+"-"+name+".png")});
+    }
+    await page.keyboard.press("ArrowDown");
+    const choice = options.nth(1);
+    assert.equal(await choice.getAttribute("aria-checked"), "true");
+    const active = el => el === document.activeElement;
+    for (const language of ["da", "nb", "de", "en", "sv"]) {
+      await page.evaluate(lang => window.lok.setLanguage(lang), language);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await choice.evaluate(active), name + " " + language);
+      assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+        el.scrollTop === 0 && el.querySelector(".lok-avbryt").getBoundingClientRect().bottom <= innerHeight),
+        "Hela valet på " + width + " " + name + " " + language);
+    }
+    await page.keyboard.press("ArrowUp");
+    assert.ok(await options.first().evaluate(active));
+    await page.keyboard.press("Tab");
+    assert.ok(await sheet.locator(".primar").evaluate(active));
+    await page.keyboard.press("Tab");
+    assert.ok(await sheet.locator(".lok-avbryt").evaluate(active));
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({state:"detached"});
+    assert.ok(await open.evaluate(active));
+    if (name === "slapp") {
+      await page.setViewportSize({width:844, height:320});
+      await open.press("Enter");
+      await sheet.waitFor();
+      await sheet.locator(".lok-avbryt").click();
+      await sheet.waitFor({state:"detached"});
+      await page.setViewportSize({width, height:844});
+    }
+  }
+}
+
+const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  for (const width of [390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    const errors = [];
+    page.setDefaultTimeout(5000);
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("request", r => { if (r.method() !== "GET") errors.push(r.method()); });
+    const panel = page.locator(".lok-nasta");
+    for (const mode of ["plan","linjen","ljust","klart","vantar","nej"]) {
+      await page.goto(server.resolvedUrls.local[0] + "apps/lokforaren/e2e/banbyte.html");
+      await page.evaluate(mode => {
+        const lok = window.lok;
+        const me = window.answer("a", "20");
+        const reality = mode !== "plan";
+        const line = mode === "linjen" || mode === "ljust";
+        const first = mode === "klart";
+        const seconds = first ? 18725 : line || !reality ? 19600 : 19990;
+        const clock = { ...me.clock, seconds, time: first ? "05:12" : line || !reality ? "05:26" : "05:33" };
+        const position = !reality ? null : {train:"r", train_number:"2231", state: line ? "on_the_way" : "at",
+          from_place:line?"p1":null, to_place:line?"p3":null, place:line?null:first?"p0":"p3", delay:first||line?2:1};
+        const stops = [
+          ["Särö", null, "05:10", "1", "Före avgång: vänd loket på vändskivan och koppla på spår 1."],
+          ["Gårdsjö", "05:21", "05:23", "2"],
+          ["Väster", null, "05:29", null],
+          ["Charlottendal", "05:32", "05:34", "3", "Möte med tåg 2236 här."],
+          ["Träkvista", "05:48", null, "2", "Ställ upp på spår 2 och koppla loss loket."],
+        ];
+        const current = first ? 0 : line ? 1 : 3;
+        const rows = stops.map(([place_name, arrival, departure, track, note], i) => ({
+          place_name, place:"p"+i, call:"c"+i, place_code:"P"+i, train:"r", train_number:"2231",
+          first_of_train:i===0, last:i===4, stops:i!==2, arrival, departure, track, note,
+          real: reality ? {passed:i<current || (line && i===current), here:!line && i===current,
+            departed:!first && i===0 ? "05:12" : !first && i===1 ? "05:25" : null,
+            arrived:!first && i===1 ? "05:23" : !first && !line && i===3 ? "05:33" : null} : null,
+          clearance: reality && i===current ? {status:first || line ? "approved" : mode==="nej" ? "rejected" : "waiting",
+            to_place:first ? "p1" : line ? "p3" : "p4", track:line ? "3" : null} : null,
+        }));
+        const checkin = reality ? {place:"p"+current, place_name:rows[current].place_name, train:"r",
+          model_time:first?"05:01":line?"05:23":"05:33"} : null;
+        me.service.trains = ["2231"];
+        me.clock = clock;
+        const korplan = { service:me.service.service, number:"20", clock, settings:{reality,clearances:reality}, rows, position, checkin };
+        document.documentElement.dataset.tema = mode === "ljust" ? "ljust" : "morkt";
+        lok.clock.accept(clock);
+        lok.clock.seconds = () => clock.seconds;
+        lok.state = { ...lok.state, phase:"app", me, korplan, papers:{"duty:d1":"34"} };
+        lok.navigate("korplan",true);
+      },mode);
+      await panel.waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const info = await panel.innerText();
+      if (mode === "plan") {
+        assert.match(info,/Ankomst Charlottendal/);
+        assert.match(info,/05:32/);
+        assert.equal(await page.locator(".lok-verklighet,.lok-klarering").count(),0);
+      } else if (mode === "klart") {
+        assert.match(info,/Checka in · Särö/);
+        assert.match(info,/Sträckan till Gårdsjö är klar/);
+        assert.match(info,/Avgång får du av tågklareraren/);
+        assert.match(info,/05:10/);
+        assert.equal(await page.locator(".lok-nu-tid").textContent(),"05:12:05");
+      } else if (mode === "linjen" || mode === "ljust") {
+        assert.match(info,/Ankomst Charlottendal/);
+        assert.match(info,/05:34/);
+        assert.match(info,/tas in på spår 3/);
+        assert.match(info,/Väster utan uppehåll/);
+      } else {
+        assert.match(info,/Checka in · Charlottendal/);
+        assert.match(info, mode === "vantar" ? /väntar på svar/ : /fick nej/);
+        assert.doesNotMatch(info,/är klar/);
+      }
+      const metrics = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector)?.getBoundingClientRect();
+        const times = [...document.querySelectorAll(".lok-verklig")];
+        return { width:document.documentElement.scrollWidth, top:Math.round(rect(".tm-sidhuvud").bottom),
+          line:Math.round(rect(".lok-nu").top), panel:Math.round(rect(".lok-nasta").top),
+          marker:Math.round(rect(".lok-verklighet")?.top ?? 0),
+          left:Math.floor(Math.min(0,...times.map(t=>t.getBoundingClientRect().left))) };
+      });
+      console.log(width,mode,JSON.stringify(metrics));
+      if (process.env.PROV_BILDER) {
+        mkdirSync(process.env.PROV_BILDER, {recursive:true});
+        await page.screenshot({path:join(process.env.PROV_BILDER,"plan-"+width+"-"+mode+".png")});
+      }
+      assert.equal(metrics.width,width);
+      assert.equal(metrics.left,0,"Verkligt klockslag utanför telefonen");
+      assert.ok(metrics.line>=metrics.top && metrics.line+36<=metrics.panel,"NU ska synas");
+      if (mode === "linjen") await checkSheets(page, width);
+      for (const language of ["sv", "da", "nb", "de", "en"]) {
+        await page.evaluate(lang => window.lok.setLanguage(lang),language);
+        const overlap = await page.evaluate(() => {
+          const errors = [];
+          for (const row of document.querySelectorAll(".lok-moment")) {
+            const time = row.querySelector(".lok-tid");
+            const point = row.querySelector(".lok-axel > *");
+            if (!point || !time?.firstChild) continue;
+            const r = document.createRange();
+            r.selectNodeContents(time.firstChild);
+            const rect = r.getBoundingClientRect();
+            const marker = point.getBoundingClientRect();
+            if (rect.left < 0 || rect.right > marker.left - 2) errors.push([time.textContent, Math.round(rect.right - marker.left)]);
+            const real = time.querySelector("small");
+            if (real && (real.getBoundingClientRect().left < 0 || real.getBoundingClientRect().right > marker.left - 2)) errors.push(real.textContent);
+          }
+          return errors;
+        });
+        assert.deepEqual(overlap, [], language + " " + mode);
+      }
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}

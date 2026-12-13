@@ -6368,6 +6368,15 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "destinations": {
+            "description": "Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
           }
         },
         "required": [
@@ -32159,6 +32168,17 @@
             "title": "Rows",
             "type": "array"
           },
+          "arrivals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.korplan.ArrivalReports"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "clock": {
             "$ref": "#/components/schemas/trainmeet.driver-1.korplan.Clock"
           },
@@ -32216,6 +32236,30 @@
           "revision"
         ],
         "title": "Korplan",
+        "type": "object"
+      },
+      "trainmeet.driver-1.korplan.ArrivalReports": {
+        "additionalProperties": true,
+        "description": "Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades.",
+        "properties": {
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "counted": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Counted",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "counted"
+        ],
+        "title": "ArrivalReports",
         "type": "object"
       },
       "trainmeet.driver-1.korplan.CheckedIn": {
@@ -32487,6 +32531,13 @@
             "title": "Changed",
             "type": "boolean"
           },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.korplan.RowChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
           "unreadable": {
             "default": false,
             "description": "Efter pappret: tiden stod på pappret men gick inte att läsa (LOK-29). Den visas som okänd, aldrig gissad.",
@@ -32566,6 +32617,49 @@
         ],
         "title": "PaperStatus",
         "type": "string"
+      },
+      "trainmeet.driver-1.korplan.RowChange": {
+        "additionalProperties": true,
+        "description": "Senaste ändringen av en uppgift vid just det här tågbesöket (LF11).",
+        "properties": {
+          "field": {
+            "enum": [
+              "arrival",
+              "departure",
+              "track",
+              "other"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Spelsekund då den nya uppgiften började gälla.",
+            "minimum": 0,
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Föregående tid eller spår, om känt.",
+            "title": "Previous"
+          }
+        },
+        "required": [
+          "field",
+          "seconds"
+        ],
+        "title": "RowChange",
+        "type": "object"
       },
       "trainmeet.driver-1.korplan.RowClearance": {
         "additionalProperties": true,
@@ -32842,12 +32936,27 @@
       },
       "trainmeet.driver-1.framme": {
         "additionalProperties": true,
-        "description": "Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten\nklar. Det räknas som ankomst bara när trafikspelet valt det och platsen är obemannad.",
+        "description": "Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten\nklar. Beskedet kan räknas som ankomst enligt LOK-39 och FR52.",
         "properties": {
           "call": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Call",
             "type": "string"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Från körplanens arrivals. Äldre telefoner skickar enbart tågbesöket.",
+            "title": "Context"
           }
         },
         "required": [
@@ -41422,6 +41531,15 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "destinations": {
+            "description": "Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
           }
         },
         "required": [
@@ -42316,6 +42434,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.StationChange"
+                },
+                {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft.YardChange"
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.InstructionsChange"
@@ -45079,6 +45200,15 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "destinations": {
+            "description": "Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
           }
         },
         "required": [
@@ -46310,6 +46440,38 @@
         "title": "Weekday",
         "type": "string"
       },
+      "trainmeet.planning-1.draft.YardChange": {
+        "additionalProperties": true,
+        "description": "Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).",
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "place",
+          "track",
+          "destinations"
+        ],
+        "title": "YardChange",
+        "type": "object"
+      },
       "trainmeet.planning-1.new-meet": {
         "additionalProperties": true,
         "description": "Ny träff: a name, the dates and the country. Someone logged in with TrainMeet ID makes it\nfrom a meet in ID, where they are the club's admin or the organizer (ID10, #78).",
@@ -46761,6 +46923,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.StationChange"
+                },
+                {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.changes.YardChange"
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.InstructionsChange"
@@ -47259,6 +47424,38 @@
         ],
         "title": "Weekday",
         "type": "string"
+      },
+      "trainmeet.planning-1.changes.YardChange": {
+        "additionalProperties": true,
+        "description": "Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).",
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "place",
+          "track",
+          "destinations"
+        ],
+        "title": "YardChange",
+        "type": "object"
       },
       "trainmeet.planning-1.clock-check": {
         "additionalProperties": true,
@@ -52042,6 +52239,9 @@
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.StationChange"
                 },
                 {
+                  "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.YardChange"
+                },
+                {
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.InstructionsChange"
                 },
                 {
@@ -53616,6 +53816,15 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "destinations": {
+            "description": "Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
           }
         },
         "required": [
@@ -54998,6 +55207,38 @@
         ],
         "title": "Weekday",
         "type": "string"
+      },
+      "trainmeet.sync-1.home-bundle.YardChange": {
+        "additionalProperties": true,
+        "description": "Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).",
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Destinations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "place",
+          "track",
+          "destinations"
+        ],
+        "title": "YardChange",
+        "type": "object"
       },
       "trainmeet.sync-1.sent-version": {
         "additionalProperties": true,

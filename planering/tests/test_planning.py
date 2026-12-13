@@ -38,6 +38,7 @@ from contracts.planning import (
     TrainChange,
     TrainDaysChange,
     TrainTypeRule,
+    YardChange,
 )
 from planering.check import check
 from planering.store import (
@@ -161,6 +162,59 @@ def test_the_planners_changes_carry_their_origin_and_survive_a_new_file(planning
     assert section.clearance_mode == ClearanceMode.DIRECT
     fact = next(f for f in again.facts if f.ref == "place:asn.phone")
     assert (fact.certainty, fact.origins[0].source) == (Certainty.CONFIRMED, "planner")
+
+
+def test_yard_destinations_follow_the_track_across_publication(planning: Planning) -> None:
+    meet = planning.create(NewMeet(name="Mål", first_date=MON, last_date=SUN)).meet
+    src = source()
+    initial = planning.add_source(meet.id, src, b"1", result(src))
+    one = YardChange(place="asn", track="1", destinations=["sjv", "mla"])
+    two = YardChange(place="asn", track="2", destinations=["nby"])
+    other = YardChange(place="nby", track="1", destinations=["asn"])
+    changed = planning.change(
+        meet.id, one, two, other, PlaceChange(place="asn", phone="321"), revision=initial.revision
+    )
+    with pytest.raises(StaleDraft):
+        planning.change(meet.id, one, revision=initial.revision)
+    assert len(changed.changes) == 4
+    assert any(f.ref == "place:asn.destinations" for f in changed.facts)
+    published = planning.freeze(meet.id)
+    by_id = {p.id: p for p in MeetPackage.model_validate_json(published.model_dump_json()).places}
+    assert by_id["asn"].phone == "321"
+    assert [t.destinations for t in by_id["asn"].tracks] == [["sjv", "mla"], ["nby"], []]
+    assert by_id["nby"].tracks[0].destinations == ["asn"]
+    new = source(digest="b")
+    planning.add_source(meet.id, new, b"2", result(new))
+    planning.change(meet.id, YardChange(place="asn", track="1", destinations=[]))
+    now = next(p for p in planning.freeze(meet.id).places if p.id == "asn")
+    assert [t.destinations for t in now.tracks] == [[], ["nby"], []]
+    assert "destinations" not in now.tracks[0].model_dump(mode="json")
+    assert by_id["asn"].tracks[0].destinations == ["sjv", "mla"]
+
+
+def test_invalid_yard_destinations_do_not_change_the_draft(planning: Planning) -> None:
+    meet = planning.create(NewMeet(name="Mål")).meet
+    src = source()
+    initial = planning.add_source(meet.id, src, b"1", result(src))
+    for track, goals in [
+        ("51", ["sjv"]),
+        ("1", ["missing"]),
+        ("1", ["asn"]),
+        ("1", ["sjv", "sjv"]),
+    ]:
+        with pytest.raises(PlanningError):
+            planning.change(
+                meet.id,
+                PlaceChange(place="asn", phone="000"),
+                YardChange(place="asn", track=track, destinations=goals),
+            )
+        assert planning.draft(meet.id).revision == initial.revision
+    for goals in [["missing"], ["asn"], ["sjv", "sjv"]]:
+        data = package().model_dump(mode="json")
+        place = next(p for p in data["places"] if p["id"] == "asn")
+        place["tracks"][0]["destinations"] = goals
+        with pytest.raises(ValueError, match="mål"):
+            MeetPackage.model_validate(data)
 
 
 def test_a_change_needs_a_draft_and_a_known_place(planning: Planning) -> None:

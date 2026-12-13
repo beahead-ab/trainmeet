@@ -3,6 +3,30 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.korplan.schema.json",
   "title": "trainmeet.driver-1.korplan",
   "$defs": {
+    "ArrivalReports": {
+      "additionalProperties": true,
+      "description": "Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades.",
+      "properties": {
+        "context": {
+          "title": "Context",
+          "type": "string"
+        },
+        "counted": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "title": "Counted",
+          "type": "array"
+        }
+      },
+      "required": [
+        "context",
+        "counted"
+      ],
+      "title": "ArrivalReports",
+      "type": "object"
+    },
     "CheckedIn": {
       "additionalProperties": true,
       "description": "Förarens senaste incheckning, så länge den syns: 10 spelminuter och sedan 5 till medan\nden tonar ut (A8).",
@@ -272,6 +296,13 @@
           "title": "Changed",
           "type": "boolean"
         },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/RowChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
         "unreadable": {
           "default": false,
           "description": "Efter pappret: tiden stod på pappret men gick inte att läsa (LOK-29). Den visas som okänd, aldrig gissad.",
@@ -351,6 +382,49 @@
       ],
       "title": "PaperStatus",
       "type": "string"
+    },
+    "RowChange": {
+      "additionalProperties": true,
+      "description": "Senaste ändringen av en uppgift vid just det här tågbesöket (LF11).",
+      "properties": {
+        "field": {
+          "enum": [
+            "arrival",
+            "departure",
+            "track",
+            "other"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "seconds": {
+          "description": "Spelsekund då den nya uppgiften började gälla.",
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "integer"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Föregående tid eller spår, om känt.",
+          "title": "Previous"
+        }
+      },
+      "required": [
+        "field",
+        "seconds"
+      ],
+      "title": "RowChange",
+      "type": "object"
     },
     "RowClearance": {
       "additionalProperties": true,
@@ -614,6 +688,17 @@
       },
       "title": "Rows",
       "type": "array"
+    },
+    "arrivals": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArrivalReports"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "clock": {
       "$ref": "#/$defs/Clock"

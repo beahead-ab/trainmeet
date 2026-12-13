@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
 import { clockText, timeSeconds } from "./clock";
-import { axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, wholeMinutes, type Moment, type NextStop } from "./korplan";
+import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
@@ -60,7 +60,7 @@ export function markIndex(moments: Moment[], position: TrainPosition | null | un
   if (!position) return null;
   const ofTrain = (moment: Moment) => moment.row.train === position.train;
   if (position.state === "on_the_way") {
-    const from = moments.findIndex((m) => ofTrain(m) && m.kind === "departure" && m.row.place === position.from_place);
+    const from = activeDeparture(moments, position);
     return from === -1 ? null : from + 1;
   }
   if (position.state === "done") {
@@ -71,8 +71,9 @@ export function markIndex(moments: Moment[], position: TrainPosition | null | un
   if (!here.length) return null;
   if (position.state === "planned") return here[0]! + 1;
   // Standing at a stop: between its arrival and departure, or after the place's one moment.
-  const last = here[here.length - 1]!;
-  return here.length > 1 && moments[last]!.kind === "departure" ? last : last + 1;
+  const departure = activeDeparture(moments, position);
+  if (departure < 0) return here[here.length - 1]! + 1;
+  return moments[departure - 1]?.row.call === moments[departure]!.row.call ? departure : departure + 1;
 }
 
 function TrainLine({ position, korplan, text }: { position: TrainPosition; korplan: Korplan; text: Text }) {
@@ -122,18 +123,34 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
   const touched = useRef(0);
   useEffect(() => {
     if (Date.now() - touched.current < 8000) return;
-    lineRef.current?.querySelector(".lok-nu")?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    const line = lineRef.current?.querySelector(".lok-nu");
+    if (!line) return;
+    const header = line.closest(".lok")?.querySelector(".tm-sidhuvud");
+    const panel = line.closest("main")?.querySelector(".lok-nasta");
+    const top = header?.getBoundingClientRect().bottom ?? 0;
+    const bottom = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? innerHeight);
+    if (bottom <= top) return;
+    // Keep the heading in view when the next pair of moments already fits.
+    const next = line.nextElementSibling;
+    const last = next?.nextElementSibling ?? next ?? line;
+    const y = line.getBoundingClientRect().top;
+    if (y >= top && last.getBoundingClientRect().bottom + 8 <= bottom) return;
+    const offset = y - top - (bottom - top) * 0.4;
+    if (offset > 0 || y < top) window.scrollBy({
+      top: offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
   }, [nu.index]);
   const items: ReactNode[] = [];
   const extra = (index: number) => {
     if (nu.index === index) items.push(<NuLine key={`nu-${index}`} now={now} fraction={nu.fraction} />);
     if (mark === index && position) items.push(<TrainLine key={`tag-${index}`} position={position} korplan={korplan} text={text} />);
   };
+  const severalTrains = moments.some(moment => moment.row.train !== moments[0]?.row.train);
   moments.forEach((moment, index) => {
     extra(index);
     const row = moment.row;
     const firstOfRow = index === 0 || moments[index - 1]!.row.call !== row.call;
-    if (row.first_of_train && firstOfRow) {
+    if (severalTrains && row.first_of_train && firstOfRow) {
       const ofTrain = rowsOf(korplan).filter((r) => r.train === row.train);
       items.push(
         <li key={`train-${row.call}`} className="lok-moment lok-tagbricka">
@@ -157,6 +174,7 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
 
 function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay, checkedHere, text }: { lok: Lok; state: LokState; korplan: Korplan; moment: Moment; firstOfRow: boolean; passed: boolean; now: number; delay: number; checkedHere: boolean; text: Text }) {
   const row = moment.row;
+  const arrived = moment.kind === "arrival" && reported(korplan, state.framme, row.call);
   const real = row.real;
   const changed = lok.marks.shows(row, now);
   const planned = moment.unknown ? null : moment.kind === "arrival" ? row.arrival ?? row.departure : row.departure ?? row.arrival;
@@ -182,7 +200,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
             <b>{row.place_name}</b> · {text.passes}
             {row.place === UNKNOWN_PLACE && ` · ${text.notInMeet}`}
           </span>
-          {changed && <Changed text={text} />}
+          {changed && <Changed text={text} lok={lok} moment={moment} first={firstOfRow} now={now} />}
         </span>
       </li>
     );
@@ -202,7 +220,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
           <span className="lok-plats">
             <b>{row.place_name}</b>
             {row.place === UNKNOWN_PLACE && <span className="lok-bricka">{text.notInMeet}</span>}
-            {korplan.settings.arrival && row.unmanned && moment.kind === "arrival" && <span className="lok-bricka">{text.unmanned}</span>}
+            {korplan.settings.arrival && row.unmanned && moment.kind === "arrival" && !arrived && <span className="lok-bricka">{text.unmanned}</span>}
             {checkin && <span className="lok-du">{text.you(checkin.model_time)}</span>}
           </span>
         )}
@@ -211,7 +229,7 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
           {row.track ? ` · ${text.track(row.track)}` : ""}
           {moment.unknown ? ` · ${text.unreadableTime}` : ""}
         </span>
-        {changed && <Changed text={text} />}
+        {changed && <Changed text={text} lok={lok} moment={moment} first={firstOfRow} now={now} />}
         {firstOfRow && row.note && <span className="lok-anmarkning">{row.note}</span>}
         {moment.kind === "departure" &&
           (row.real?.late_oncoming ?? []).map((late) => (
@@ -220,19 +238,41 @@ function MomentRow({ lok, state, korplan, moment, firstOfRow, passed, now, delay
             </span>
           ))}
         {moment.kind === "arrival" && row.last && <span className="lok-anmarkning">{text.serviceEnds}</span>}
-        {state.framme.includes(row.call) && moment.kind === "arrival" && <span className="lok-du">{text.framme(row.place_name)}</span>}
+        {arrived && <span className="lok-du">{text.framme(row.place_name)}</span>}
       </span>
     </li>
   );
 }
 
-function Changed({ text }: { text: Text }) {
-  return <span className="lok-andrat">{text.changed}</span>;
+function Changed({ text, lok, moment, first, now }: { text: Text; lok: Lok; moment: Moment; first: boolean; now: number }) {
+  const { row, kind } = moment;
+  const badge = <span className="lok-andrat">{text.changed}</span>;
+  if (!row.changes?.length) return badge;
+  const changes = lok.marks.details(row, now).filter(({ field }) => {
+    if (field === "arrival" || field === "departure") {
+      return kind === "pass" || field === kind || (!row[field] && first);
+    }
+    return first;
+  });
+  if (!changes.length) return null;
+  const labels = changes.flatMap(({ field, previous }) => {
+    if (field === "other") return [];
+    const current = row[field];
+    if (!current) return [];
+    const label = (value: string) => field === "track" ? text.track(value) : value;
+    return previous ? [text.previousValue(label(current), label(previous))] : [label(current)];
+  });
+  return <span className="lok-andrade-varden">{badge}{labels.join(" · ")}</span>;
 }
 
 /** Tågklareringens besked for the next stop (LOK-21): for a departure its own, for an arrival
  * the one for the section into it; with the row it was asked from. */
-export function clearanceFor(moments: Moment[], next: NextStop): { said: NonNullable<KorplanRow["clearance"]>; from: KorplanRow } | null {
+export function clearanceFor(moments: Moment[], next: NextStop, position?: TrainPosition | null): { said: NonNullable<KorplanRow["clearance"]>; from: KorplanRow } | null {
+  // A halt inside the section has its own times but no clearance of its own.
+  if (position?.state === "on_the_way") {
+    const from = moments[activeDeparture(moments, position)]?.row;
+    return from?.clearance && from.clearance.to_place === position.to_place ? { said: from.clearance, from } : null;
+  }
   if (next.moment.kind === "departure") return next.moment.row.clearance ? { said: next.moment.row.clearance, from: next.moment.row } : null;
   const index = moments.indexOf(next.moment);
   for (let i = index - 1; i >= 0; i -= 1) {
@@ -247,15 +287,17 @@ export function clearanceFor(moments: Moment[], next: NextStop): { said: NonNull
  * the clearance's word, check-in, Framme where it may be said, and the four messages. */
 export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number }) {
   const text = TEXT[state.language];
-  const next = nextStop(moments, now);
   const position = korplan.settings.reality ? korplan.position : null;
+  const next = nextStop(moments, now, position);
+  const trackChanged = next && lok.marks.details(next.moment.row, now).some(c => c.field === "track");
   const delay = next && position?.train === next.moment.row.train ? (position.delay ?? 0) : 0;
   const framme = frammeRow(moments, now, position);
-  const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !state.framme.includes(framme.call);
+  const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !reported(korplan, state.framme, framme.call);
   const lastRow = rowsOf(korplan)[rowsOf(korplan).length - 1];
-  const finishing = !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
+  const inProgress = position?.state === "on_the_way" || position?.state === "at";
+  const finishing = !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
   const place = next?.moment.row ?? lastRow;
-  const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next) : null;
+  const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next, position) : null;
   const placeName = (id: string) => rowsOf(korplan).find((row) => row.place === id)?.place_name ?? id;
   const towards = next?.moment.kind === "departure" ? moments.slice(moments.indexOf(next.moment) + 1).find((m) => m.kind !== "pass")?.row.place_name : null;
   const minutes = next ? wholeMinutes(next.moment.t + delay * 60 - now) : 0;
@@ -269,21 +311,21 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
         <>
           <div className="lok-nasta-rad">
             <span className="lok-overrubrik">{next.moment.kind === "departure" ? text.departure : text.next}</span>
-            <span className={delay > 0 ? "lok-sen" : undefined}>{unknown ? text.unreadableTime : delay > 0 ? text.late(delay) : text.inMinutes(minutes)}</span>
+            <span className={delay > 0 ? "lok-sen" : undefined}>{unknown ? text.unreadableTime : delay > 0 && next.moment.kind === "departure" ? text.late(delay) : text.inMinutes(minutes)}</span>
           </div>
           <div className="lok-nasta-rad stor">
             <b>{next.moment.kind === "arrival" ? text.arrivalAt(next.moment.row.place_name) : next.moment.row.place_name}</b>
-            <b className="tm-mono">{unknown ? "–" : hhmm(next.moment.t + delay * 60)}</b>
+            <b className="tm-mono">{unknown ? "–" : hhmm(next.moment.t + (next.moment.kind === "arrival" ? delay * 60 : 0))}</b>
           </div>
           <div className="lok-chips">
-            {next.moment.row.track && <span className={`lok-chip-liten${lok.marks.shows(next.moment.row, now) ? " andrat" : ""}`}>{text.track(next.moment.row.track)}</span>}
+            {next.moment.row.track && <span className={`lok-chip-liten${trackChanged ? " andrat" : ""}`}>{text.track(next.moment.row.track)}</span>}
             {towards && <span className="lok-chip-liten">{text.towards(towards)}</span>}
             {next.passes.map((pass) => (
               <span key={pass.row.call} className="lok-chip-liten gra">
                 {text.passesWithout(pass.row.place_name)}
               </span>
             ))}
-            {delay > 0 && <span className="lok-chip-liten sen">{text.plusMinutes(delay)}</span>}
+            {delay > 0 && next.moment.kind === "arrival" && <span className="lok-chip-liten sen">{text.plusMinutes(delay)}</span>}
             {lok.marks.shows(next.moment.row, now) && <span className="lok-chip-liten andrat">{text.changed}</span>}
           </div>
           {clearance && (
@@ -443,16 +485,17 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
   const afterPaper = Boolean(me.service.paper || korplan?.paper);
   const before = me.start && now !== null ? countdown(me.start, now, lok.clock.speed(), true).game : 0;
   const foreStart = before > OPENS_BEFORE && !state.showKorplan;
-  const anyChanged = korplan && at !== null && rowsOf(korplan).some((row) => lok.marks.shows(row, at));
+  const changedRows = at === null ? [] : rowsOf(korplan).filter(row => lok.marks.shows(row, at));
+  const stamps = at === null ? [] : changedRows.flatMap(row => lok.marks.details(row, at).map(c => c.seconds));
   return (
     <main className="lok-sida lok-korplan" id="innehall">
       <PageHead title={trains ? text.trainNumber(me.service.number) : text.serviceNumber(me.service.number)} chip={afterPaper ? text.afterPaper : paper && paper !== me.service.number ? text.paperChip(paper) : null} sub={headLine(korplan, text)} />
       <PaperBanner state={state} />
       <GivenCard lok={lok} state={state} now={now} />
-      {anyChanged && (
+      {changedRows.length > 0 && (
         <p className="lok-andrat-banner" role="status">
           {Icon.bell}
-          <span>{text.changedBanner}</span>
+          <span>{stamps.length ? text.changedAt(hhmm(Math.max(...stamps))) : text.changedBanner}</span>
         </p>
       )}
       {korplan && at !== null && foreStart && <ForeStart lok={lok} state={state} now={at} moments={moments} />}
@@ -473,6 +516,20 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
 
 // --- The sheets ----------------------------------------------------------------------------
 
+/** Tab reaches the selected choice, arrow keys move the selection in the group. */
+function chooseWithArrow(event: KeyboardEvent<HTMLDivElement>) {
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 :
+    event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const index = buttons.findIndex(button => button === event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = buttons[(index + step + buttons.length) % buttons.length]!;
+  next.focus();
+  next.click();
+}
+
 /** Säg till trafikledningen (LOK-23, meddela.jpg): four ready messages, one tap and Skicka. */
 export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
   const text = TEXT[state.language];
@@ -482,9 +539,9 @@ export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
   return (
     <Sheet title={text.messageTitle} onClose={() => lok.open(null)} text={text}>
       {sub && <p className="lok-ark-under">{sub}</p>}
-      <div className="lok-meddelanden" role="radiogroup" aria-label={text.messageTitle}>
+      <div className="lok-meddelanden" role="radiogroup" aria-label={text.messageTitle} onKeyDown={chooseWithArrow}>
         {MESSAGE_KINDS.map((choice) => (
-          <button key={choice} type="button" role="radio" aria-checked={kind === choice} className="lok-meddelande" onClick={() => setKind(choice)}>
+          <button key={choice} type="button" role="radio" tabIndex={kind === choice ? 0 : -1} aria-checked={kind === choice} className="lok-meddelande" onClick={() => setKind(choice)}>
             <b>{text.kinds[choice]}</b>
             <span>{text.kindNotes[choice]}</span>
           </button>
@@ -540,7 +597,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
         </p>
       )}
       <h3 className="lok-avsnitt">{text.whatThen}</h3>
-      <div className="lok-alternativ" role="radiogroup" aria-label={text.whatThen}>
+      <div className="lok-alternativ" role="radiogroup" aria-label={text.whatThen} onKeyDown={chooseWithArrow}>
         {(
           [
             ["pause", text.thenPause, text.thenPauseNote],
@@ -548,7 +605,7 @@ export function ReleaseSheet({ lok, state, now }: { lok: Lok; state: LokState; n
             ["leave", text.thenLeave, text.thenLeaveNote],
           ] as [Then, string, string][]
         ).map(([value, title, note]) => (
-          <button key={value} type="button" role="radio" aria-checked={then === value} className="lok-alternativ-val" onClick={() => setThen(value)}>
+          <button key={value} type="button" role="radio" tabIndex={then === value ? 0 : -1} aria-checked={then === value} className="lok-alternativ-val" onClick={() => setThen(value)}>
             <span className="lok-radio" aria-hidden="true" />
             <span>
               <b>{title}</b>

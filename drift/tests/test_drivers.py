@@ -22,7 +22,8 @@ import pytest
 
 from contracts import drift as events
 from contracts import station
-from contracts.meet import DriverLevel, Duty, MeetPackage
+from contracts.common import Weekday
+from contracts.meet import DefaultTrack, DriverLevel, Duty, MeetPackage
 from contracts.reasons import Reason
 from drift import drivers
 from drift.engine import Caller, Drift, Refused
@@ -345,6 +346,100 @@ def test_framme_counts_at_a_remote_station_that_cannot_see_the_train_come_in(
     )
 
 
+@pytest.mark.parametrize(
+    ("default", "unseen", "allowed"),
+    [
+        ("1", ["1"], True),
+        ("2", ["1"], False),
+        (None, ["1"], False),
+        (None, ["1", "2", "3"], True),
+        (None, [], False),
+    ],
+)
+def test_framme_and_korplan_use_the_same_arrival_track(
+    default: str | None, unseen: list[str], allowed: bool
+) -> None:
+    """LOK-39, DRIFT-42. A default is picked for arrival, never written into the timetable."""
+    plan = provbanan()
+    place = next(p for p in plan.places if p.id == "asn")
+    if default is not None:
+        place.default_tracks.append(DefaultTrack(track=default))
+    train = next(t for t in plan.trains if t.id == "t101")
+    train.calls[1] = train.calls[1].model_copy(update={"track": None})
+    drift = started(plan)
+    drivers.set_settings(drift, events.DriverSettings(arrival=True), at(1))
+    drivers.claim(drift, D1, "anna", at(1))
+    remote(drift, "asn", at(2), unseen)
+    out_on_the_line_to_afar(drift, at(3))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    row = drivers.korplan(drift, service, at(4), 1).rows[1]
+    assert row.call == "t101-asn" and row.track is None
+    assert row.unmanned is allowed
+    assert drivers.framme(drift, "anna", row.call, at(5)) is allowed
+    assert ("t101-nby" in drift.arrived) is allowed
+    if allowed:
+        assert drift.tracks.get("t101-nby") == default
+    assert train.calls[1].track is None
+
+
+def remote_action(drift: Drift, action: station.Action, now: datetime, **payload: object) -> None:
+    drift.command(
+        station.Command(
+            message_id=uuid4().hex,
+            client_id="fjarr-1",
+            place="asn",
+            context=drift.context,
+            action=action,
+            payload=payload,
+        ),
+        now,
+        caller=Caller(own=False, kind=station.ClientKind.REMOTE),
+    )
+
+
+def test_late_framme_uses_the_new_track_and_reserves_the_arrival_for_the_station(
+    drift: Drift,
+) -> None:
+    drivers.set_settings(drift, events.DriverSettings(arrival=True), at(1))
+    drivers.claim(drift, D1, "anna", at(1))
+    remote(drift, "asn", at(2), ["1"])
+    out_on_the_line_to_afar(drift, at(3))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    assert drivers.korplan(drift, service, at(4), 1).rows[1].unmanned
+    remote_action(drift, Action.TRAIN_TRACK_CHANGE, at(5), call="t101-asn", track="2")
+    assert not drivers.korplan(drift, service, at(6), 2).rows[1].unmanned
+    assert not drivers.framme(drift, "anna", "t101-asn", at(7))
+    assert "t101-nby" not in drift.arrived
+    remote_action(drift, Action.TRAIN_ARRIVED, at(8), call="t101-asn", track="2")
+    assert drift.tracks["t101-nby"] == "2"
+
+
+@pytest.mark.parametrize("driver_first", [False, True])
+def test_framme_and_remote_reserve_record_only_one_arrival(
+    drift: Drift, driver_first: bool
+) -> None:
+    drivers.set_settings(drift, events.DriverSettings(arrival=True), at(1))
+    drivers.claim(drift, D1, "anna", at(1))
+    remote(drift, "asn", at(2), ["1"])
+    out_on_the_line_to_afar(drift, at(3))
+    if driver_first:
+        assert drivers.framme(drift, "anna", "t101-asn", at(4))
+        with pytest.raises(Refused) as late:
+            remote_action(drift, Action.TRAIN_ARRIVED, at(4), call="t101-asn")
+        assert late.value.reason == Reason.INVALID_ARRIVAL
+    else:
+        remote_action(drift, Action.TRAIN_ARRIVED, at(4), call="t101-asn")
+    assert not drivers.framme(drift, "anna", "t101-asn", at(4))
+    assert not drivers.framme(drift, "anna", "t101-asn", at(5))
+    arrivals = [e for e in drift.history if e.kind == events.EventKind.TRAIN_ARRIVED]
+    assert len(arrivals) == 1
+    assert (arrivals[0].actor.kind == events.ActorKind.DRIVER) is driver_first
+    assert drift.active_case("t101-nby") is None
+    assert drift.tracks["t101-nby"] == "1"
+
+
 def test_framme_at_the_last_call_ends_the_service(drift: Drift) -> None:
     drivers.claim(drift, D1, "anna", at(1))
     drivers.framme(drift, "anna", "t104-nby", at(2))
@@ -415,6 +510,83 @@ def test_a_change_during_the_game_is_marked_for_ten_game_minutes(drift: Drift) -
     assert drivers.korplan(drift, service, at(11), 1).rows[1].departure == "06:15"
     assert marked(at(10 + 149))["t101-asn"], "9 game minutes 56 seconds later"
     assert not marked(at(10 + 151))["t101-asn"], "10 game minutes 4 seconds later"
+
+
+def test_restoring_a_track_is_a_new_change_only_for_that_call(drift: Drift) -> None:
+    drift.control_clock(events.ClockControl(action=events.ClockAction.START), at(0))
+    drivers.claim(drift, D1, "anna", at(1))
+
+    def marked(second: float) -> set[str]:
+        service = drivers.find(drift, D1)
+        assert service is not None
+        plan = drivers.korplan(drift, service, at(second), len(drift.history))
+        return {r.call for r in plan.rows if r.changed}
+
+    def new_track(call: str, second: int) -> None:
+        command = events.MakeChange(change=events.ChangeTrack(call=call, track="2"))
+        drift.make_change(command, at(second), call)
+
+    new_track("t101-asn", 5)
+    assert marked(5) == {"t101-asn"}
+    new_track("t101-mla", 100)
+    assert marked(154) == {"t101-asn", "t101-mla"}
+    assert marked(156) == {"t101-mla"}
+    drift.drop_change("t101-asn", at(170))
+    assert marked(171) == {"t101-asn", "t101-mla"}
+    assert marked(250) == {"t101-asn"}
+    assert marked(320) == set()
+
+
+def test_each_new_time_and_track_has_its_own_previous_value_and_deadline(drift: Drift) -> None:
+    drift.control_clock(events.ClockControl(action=events.ClockAction.START), at(0))
+    drivers.claim(drift, D1, "anna", at(1))
+    call = "t101-asn"
+
+    def changes(engine: Drift, second: int) -> dict[str, tuple[int, str | None]]:
+        service = drivers.find(engine, D1)
+        assert service is not None
+        plan = drivers.korplan(engine, service, at(second), len(engine.history))
+        row = next(r for r in plan.rows if r.call == call)
+        assert row.changed == bool(row.changes)
+        return {c.field: (c.seconds, c.previous) for c in row.changes}
+
+    times = events.ChangeTimes(train="t101", calls=[events.CallTime(call=call, departure="06:12")])
+    drift.make_change(events.MakeChange(change=times), at(10), "later")
+    send(drift, "asn", Action.TRAIN_TRACK_CHANGE, at(20), call=call, track="2")
+    assert changes(drift, 21) == {"departure": (21640, "06:10"), "track": (21680, "1")}
+    send(drift, "asn", Action.TRAIN_TRACK_CHANGE, at(130), call=call, track="3")
+    send(drift, "asn", Action.TRAIN_TRACK_CHANGE, at(140), call=call, track="3")
+    assert changes(drift, 160) == {"track": (22120, "2")}
+    # A planned track is hidden by the station's assignment.
+    drift.make_change(
+        events.MakeChange(change=events.ChangeTrack(call=call, track="2")), at(165), "plan"
+    )
+    drift.drop_change("later", at(170))
+    expected = {"departure": (22280, "06:12"), "track": (22120, "2")}
+    assert changes(drift, 171) == expected
+    replay = Drift(provbanan(), list(drift.history), now=at(173))
+    assert changes(replay, 173) == expected
+    assert changes(replay, 280) == {"departure": (22280, "06:12")}
+    assert changes(replay, 320) == {}
+
+
+def test_stopped_clock_holds_the_change_but_a_new_day_does_not() -> None:
+    package = provbanan()
+    both = [
+        train.model_copy(update={"days": [Weekday.MON, Weekday.TUE]}) for train in package.trains
+    ]
+    drift = started(package.model_copy(update={"trains": both}))
+    change = events.MakeChange(change=events.ChangeTrack(call="t101-asn", track="2"))
+    drift.make_change(change, at(1), "track")
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(900), len(drift.history))
+    assert plan.rows[1].changed
+    drift.new_day(events.NewDay(time="06:00"), at(901))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(902), len(drift.history))
+    assert not plan.rows[1].changed and not plan.rows[1].changes
 
 
 def test_the_clock_is_always_drifts(drift: Drift) -> None:
@@ -596,5 +768,20 @@ def test_the_korplan_says_where_nobody_works(drift: Drift) -> None:
     service = drivers.find(drift, D1)
     assert service is not None
     rows = drivers.korplan(drift, service, at(3), len(drift.history)).rows
-    assert {row.place for row in rows if not row.unmanned} == {"mla"}
-    assert any(row.unmanned and row.place == "asn" for row in rows)
+    assert {row.place for row in rows if not row.unmanned} == {"mla", "lvh"}
+    assert {row.place for row in rows if row.unmanned} == {"nby", "asn", "sjv"}
+
+
+@pytest.mark.parametrize("reality", [False, True])
+def test_framme_is_not_offered_for_a_halt_inside_the_section(drift: Drift, reality: bool) -> None:
+    drivers.claim(drift, D1, "anna", at(1))
+    drivers.set_settings(drift, events.DriverSettings(arrival=True, reality=reality), at(2))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(3), len(drift.history))
+    halt = next(r for r in plan.rows if r.call == "t101-lvh")
+    assert (halt.arrival, halt.departure) == ("06:14", "06:15")
+    assert not halt.unmanned
+    assert not drivers.framme(drift, "anna", halt.call, at(4))
+    assert not drift.arrived
+    assert next(r for r in plan.rows if r.call == "t101-mla").unmanned

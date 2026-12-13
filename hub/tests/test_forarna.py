@@ -89,9 +89,13 @@ def test_lokforaren_shows_what_the_version_has(planned: TestClient) -> None:
     assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
     assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
     looker = TestClient(planned.app)
-    shown = contract.Instructions.model_validate(looker.get(DRIFT + "/drivers/instructions").json())
+    response = looker.get(DRIFT + "/drivers/instructions")
+    revision = response.headers["X-TrainMeet-Revision"]
+    shown = contract.Instructions.model_validate(response.json())
     assert shown.text["en"] == "Drive gently." and shown.text["sv"]
     assert shown.pdf == DRIFT + "/drivers/instructions.pdf"
+    assert looker.get(shown.pdf, params={"revision": revision}).content == PDF
+    assert looker.get(shown.pdf, params={"revision": "earlier"}).status_code == 409
     read = looker.get(DRIFT + "/drivers/instructions.pdf")
     assert (read.status_code, read.content, read.headers["content-type"]) == (
         200,
@@ -108,3 +112,6 @@ def test_lokforaren_shows_what_the_version_has(planned: TestClient) -> None:
     listed = contract.ServiceList.model_validate(driver.get(DRIFT + "/drivers/services").json())
     assert listed.kind == "duty" and listed.services
     assert listed.services[0].level == "experienced"
+    # Even restarting the same version revokes a link from the previous run.
+    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert looker.get(shown.pdf, params={"revision": revision}).status_code == 409

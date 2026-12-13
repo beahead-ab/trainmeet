@@ -2,11 +2,21 @@
 // service in order, the NU-line between them on Drift's clock (LOK-12), the next stop, and the
 // marks that last a while on the meet clock (LOK-24, LOK-41). Ported from the old Lokföraren's
 // korplan.js: drawing only, no decisions about the traffic (LOK-11).
-import type { KorplanRow, Start, TrainPosition } from "./api";
-import { CHANGED_MINUTES, REMINDERS } from "./api";
+import type { Korplan, KorplanRow, Start, TrainPosition } from "./api";
+import { CHANGED_MINUTES, refKey, REMINDERS } from "./api";
 import { DAY, timeSeconds } from "./clock";
 
 export type MomentKind = "arrival" | "departure" | "pass";
+
+/** Older hubs report no counted arrivals. Never apply a bare visit id from an older app. */
+export function legacyArrivalKey(plan: Korplan, call: string): string {
+  return JSON.stringify([plan.clock.game_day, refKey(plan.service), call]);
+}
+
+export function reported(plan: Korplan, legacy: string[], call: string): boolean {
+  return plan.arrivals?.counted.includes(call) ?? legacy.includes(legacyArrivalKey(plan, call));
+}
+
 /** unknown: a time that stood on the paper but could not be read (LOK-29). It is shown as
  * unknown, never guessed; on the axis it stands just before the next time that was read, so it
  * counts as passed only once that one has. */
@@ -86,8 +96,46 @@ export function nuPosition(moments: Moment[], now: number): { index: number; fra
 
 export type NextStop = { moment: Moment; passes: Moment[] };
 
-/** The next arrival or departure after now, and the places passed on the way there. */
-export function nextStop(moments: Moment[], now: number): NextStop | null {
+/** Match the visit too: the same train can return to the same station. */
+export function activeDeparture(moments: Moment[], position: TrainPosition): number {
+  const place = position.state === "at" ? position.place : position.from_place;
+  const candidates = moments.flatMap((m, i) =>
+    m.kind === "departure" && m.row.train === position.train && m.row.place === place ? [i] : []);
+  if (position.state === "at") {
+    return candidates.find(i => moments[i]!.row.real?.here)
+      ?? candidates.find(i => !moments[i]!.row.real?.passed) ?? -1;
+  }
+  if (position.state !== "on_the_way") return -1;
+  const matching = candidates.filter(i => {
+    for (let j = i + 1; j < moments.length; j += 1) {
+      const m = moments[j]!;
+      if (m.row.train !== position.train || m.row.first_of_train) break;
+      if (m.kind === "arrival" && m.row.place === position.to_place) return true;
+      if (m.kind === "departure" && m.row.place === place) break;
+    }
+    return false;
+  });
+  return matching.filter(i => moments[i]!.row.real?.passed).at(-1) ?? matching[0] ?? -1;
+}
+
+/** Follow the confirmed leg when there is one. The yellow NU line always follows the clock. */
+export function nextStop(moments: Moment[], now: number, position?: TrainPosition | null): NextStop | null {
+  if (position?.state === "at" || position?.state === "on_the_way") {
+    const from = activeDeparture(moments, position);
+    if (from >= 0) {
+      if (position.state === "at") return { moment: moments[from]!, passes: [] };
+      const passes: Moment[] = [];
+      for (const moment of moments.slice(from + 1)) {
+        // A halt can have its own dwell inside a single cleared section. Only
+        // the receiving station reports arrival. Keep it until Drift confirms.
+        if (moment.kind === "arrival" && moment.row.place === position.to_place) return { moment, passes };
+        if (moment.kind === "pass") passes.push(moment);
+        else if (moment.unknown || moment.t + (position.delay ?? 0) * 60 > now) return { moment, passes };
+        else passes.length = 0;
+      }
+    }
+  }
+  if (position?.state === "done" && moments.at(-1)?.row.train === position.train) return null;
   const { index } = nuPosition(moments, now);
   const passes: Moment[] = [];
   for (const moment of moments.slice(index)) {
@@ -103,7 +151,9 @@ export function nextStop(moments: Moment[], now: number): NextStop | null {
 export function frammeRow(moments: Moment[], now: number, position: TrainPosition | null = null): KorplanRow | null {
   if (position) {
     if (position.state !== "on_the_way") return null;
-    return moments.find((m) => m.kind === "arrival" && m.row.train === position.train && m.row.place === position.to_place)?.row ?? null;
+    const next = nextStop(moments, now, position)?.moment;
+    if (next?.kind !== "arrival" || next.row.place !== position.to_place || next.row.train !== position.train) return null;
+    return activeDeparture(moments, position) >= 0 ? next.row : null;
   }
   const { index } = nuPosition(moments, now);
   const next = moments[index];
@@ -130,26 +180,42 @@ export function onLineByPlan(moments: Moment[], now: number): boolean {
   return before.kind !== "arrival" && next.kind !== "departure";
 }
 
-/** Ändrat stays for ten game minutes (LOK-41): from when the hub first said it, on the meet
- * clock. The hub's next answer has the last word. */
+type RowChange = NonNullable<KorplanRow["changes"]>[number];
+
+/** Ändrat stays for ten game minutes (LOK-41). A new hub timestamps the actual edit.
+ * Only an older hub needs a local record of the first observation. */
 export class ChangedMarks {
-  private seen = new Map<string, number>();
+  private seen = new Map<string, { since: number; value: string }>();
 
   clear(): void {
     this.seen.clear();
   }
 
   note(rows: KorplanRow[], now: number): void {
+    const active = new Set<string>();
     for (const row of rows) {
-      if (row.changed && !this.seen.has(row.call)) this.seen.set(row.call, now);
-      if (!row.changed) this.seen.delete(row.call);
+      if (!row.changed || row.changes?.length) continue;
+      active.add(row.call);
+      const value = JSON.stringify([row.train, row.place, row.arrival, row.departure, row.track, row.stops, row.note]);
+      if (this.seen.get(row.call)?.value !== value) this.seen.set(row.call, { since: now, value });
     }
+    for (const call of this.seen.keys()) if (!active.has(call)) this.seen.delete(call);
+  }
+
+  details(row: KorplanRow, now: number): RowChange[] {
+    if (!row.changed) return [];
+    return (row.changes ?? []).filter(change => this.recent(change.seconds, now));
+  }
+
+  private recent(since: number, now: number): boolean {
+    const elapsed = now - onAxis(since, now);
+    return elapsed >= 0 && elapsed < CHANGED_MINUTES * 60;
   }
 
   shows(row: KorplanRow, now: number): boolean {
     if (!row.changed) return false;
-    const since = this.seen.get(row.call) ?? now;
-    return now - since < CHANGED_MINUTES * 60;
+    if (row.changes?.length) return this.details(row, now).length > 0;
+    return this.recent(this.seen.get(row.call)?.since ?? now, now);
   }
 }
 

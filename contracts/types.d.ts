@@ -2988,6 +2988,11 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /**
+             * Destinations
+             * @description Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).
+             */
+            destinations?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -15654,6 +15659,8 @@ export interface components {
             number: string;
             /** Rows */
             rows?: components["schemas"]["trainmeet.driver-1.korplan.KorplanRow"][];
+            /** @default null */
+            arrivals: components["schemas"]["trainmeet.driver-1.korplan.ArrivalReports"] | null;
             clock: components["schemas"]["trainmeet.driver-1.korplan.Clock"];
             settings: components["schemas"]["trainmeet.driver-1.korplan.DriverSettings"];
             /**
@@ -15676,6 +15683,18 @@ export interface components {
              * @default null
              */
             paper: components["schemas"]["trainmeet.driver-1.korplan.PaperStatus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ArrivalReports
+         * @description Förarens egna godtagna ankomster i tjänsten sedan tågen senast placerades.
+         */
+        "trainmeet.driver-1.korplan.ArrivalReports": {
+            /** Context */
+            context: string;
+            /** Counted */
+            counted: string[];
         } & {
             [key: string]: unknown;
         };
@@ -15834,6 +15853,8 @@ export interface components {
              * @default false
              */
             changed: boolean;
+            /** Changes */
+            changes?: components["schemas"]["trainmeet.driver-1.korplan.RowChange"][];
             /**
              * Unreadable
              * @description Efter pappret: tiden stod på pappret men gick inte att läsa (LOK-29). Den visas som okänd, aldrig gissad.
@@ -15867,6 +15888,30 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.driver-1.korplan.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
+        /**
+         * RowChange
+         * @description Senaste ändringen av en uppgift vid just det här tågbesöket (LF11).
+         */
+        "trainmeet.driver-1.korplan.RowChange": {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "arrival" | "departure" | "track" | "other";
+            /**
+             * Seconds
+             * @description Spelsekund då den nya uppgiften började gälla.
+             */
+            seconds: number;
+            /**
+             * Previous
+             * @description Föregående tid eller spår, om känt.
+             * @default null
+             */
+            previous: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * RowClearance
          * @description Tågklareringens besked för avgången härifrån, när trafikspelet valt det (LOK-21): klart är
@@ -16013,11 +16058,17 @@ export interface components {
         /**
          * Framme
          * @description Framme vid ett tågbesök i tjänsten (LOK-04). Vid tjänstens sista tågbesök är tjänsten
-         *     klar. Det räknas som ankomst bara när trafikspelet valt det och platsen är obemannad.
+         *     klar. Beskedet kan räknas som ankomst enligt LOK-39 och FR52.
          */
         "trainmeet.driver-1.framme": {
             /** Call */
             call: string;
+            /**
+             * Context
+             * @description Från körplanens arrivals. Äldre telefoner skickar enbart tågbesöket.
+             * @default null
+             */
+            context: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -20488,6 +20539,11 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /**
+             * Destinations
+             * @description Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).
+             */
+            destinations?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -20949,7 +21005,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -22411,6 +22467,11 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /**
+             * Destinations
+             * @description Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).
+             */
+            destinations?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -23042,6 +23103,20 @@ export interface components {
          */
         "trainmeet.planning-1.draft.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /**
+         * YardChange
+         * @description Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).
+         */
+        "trainmeet.planning-1.draft.YardChange": {
+            /** Place */
+            place: string;
+            /** Track */
+            track: string;
+            /** Destinations */
+            destinations: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * NewMeet
          * @description Ny träff: a name, the dates and the country. Someone logged in with TrainMeet ID makes it
          *     from a meet in ID, where they are the club's admin or the organizer (ID10, #78).
@@ -23295,7 +23370,7 @@ export interface components {
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -23550,6 +23625,20 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.changes.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+        /**
+         * YardChange
+         * @description Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).
+         */
+        "trainmeet.planning-1.changes.YardChange": {
+            /** Place */
+            place: string;
+            /** Track */
+            track: string;
+            /** Destinations */
+            destinations: string[];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * ClockCheck
          * @description Vad en uppladdad fil innehåller, utan att något sparas.
@@ -26031,7 +26120,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -26854,6 +26943,11 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /**
+             * Destinations
+             * @description Driftplatser som rangeringsspåret betjänar enligt arrangören (LF27).
+             */
+            destinations?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -27547,6 +27641,20 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.sync-1.home-bundle.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+        /**
+         * YardChange
+         * @description Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41).
+         */
+        "trainmeet.sync-1.home-bundle.YardChange": {
+            /** Place */
+            place: string;
+            /** Track */
+            track: string;
+            /** Destinations */
+            destinations: string[];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * SentVersion
          * @description En version som Pi:n publicerade som hem, upp till molnet: info och byten (SYNK-10).

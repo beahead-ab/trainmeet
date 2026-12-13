@@ -8,21 +8,21 @@ import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
 // Received with the response, independent of the driver's event sequence number.
-type Plan = { planRevision?: string };
+type Plan = { planRevision?: string; assignment?: string };
 export type DriverMe = Schemas["trainmeet.driver-1.me"] & Plan;
 export type Driver = Schemas["trainmeet.driver-1.me.Driver"];
 export type ServiceOffer = Schemas["trainmeet.driver-1.services.ServiceOffer"];
 export type ServiceList = Schemas["trainmeet.driver-1.services"] & Plan;
 export type Start = Schemas["trainmeet.driver-1.me.Start"];
 export type CheckedIn = Schemas["trainmeet.driver-1.me.CheckedIn"];
-export type Korplan = Schemas["trainmeet.driver-1.korplan"];
+export type Korplan = Schemas["trainmeet.driver-1.korplan"] & Plan;
 export type KorplanRow = Schemas["trainmeet.driver-1.korplan.KorplanRow"];
 export type TrainPosition = Schemas["trainmeet.driver-1.train-position"];
 export type Clock = Schemas["trainmeet.driver-1.clock.Clock"];
 export type DriverClock = Schemas["trainmeet.driver-1.clock"];
 export type Presence = Schemas["trainmeet.driver-1.presence"];
 export type Wait = Schemas["trainmeet.driver-1.wait"];
-export type Instructions = Schemas["trainmeet.driver-1.instructions"];
+export type Instructions = Schemas["trainmeet.driver-1.instructions"] & Plan;
 export type DriverMessage = Schemas["trainmeet.driver-1.message"];
 export type Session = Schemas["trainmeet.driver-1.session"];
 type DriverJoin = Schemas["trainmeet.driver-1.join"];
@@ -70,13 +70,14 @@ export class Problem extends Error {
   }
 }
 
-type Send = { body?: unknown; raw?: Blob; form?: FormData; signal?: AbortSignal };
+type Send = { body?: unknown; raw?: Blob; form?: FormData; signal?: AbortSignal; assignment?: string };
 
 /** One call to the hub: GET without a body, POST with JSON, a picture's bytes or a form. A form
  * gets its Content-Type with the boundary from the browser. */
 export async function call<T>(path: string, send: Send = {}, onHeaders?: (headers: Headers) => void): Promise<T> {
   const posting = send.body !== undefined || send.raw !== undefined || send.form !== undefined;
   const headers: Record<string, string> = {};
+  if (send.assignment) headers["X-TrainMeet-Assignment"] = send.assignment;
   if (send.body !== undefined) headers["Content-Type"] = "application/json";
   if (send.raw !== undefined) headers["Content-Type"] = send.raw.type || "application/octet-stream";
   const response = await fetch(path, {
@@ -102,33 +103,38 @@ export async function call<T>(path: string, send: Send = {}, onHeaders?: (header
 }
 
 async function versioned<T extends object>(path: string, send?: Send): Promise<T & Plan> {
-  let planRevision: string | null = null;
-  const result = await call<T>(path, send, headers => { planRevision = headers.get("X-TrainMeet-Revision"); });
-  return planRevision ? { ...result, planRevision } : result;
+  const marks: Plan = {};
+  const result = await call<T>(path, send, headers => {
+    const revision = headers.get("X-TrainMeet-Revision");
+    const assignment = headers.get("X-TrainMeet-Assignment");
+    if (revision) marks.planRevision = revision;
+    if (assignment) marks.assignment = assignment;
+  });
+  return { ...result, ...marks };
 }
 
-const json = (body: unknown) => ({ body });
+const json = (body: unknown, assignment?: string) => ({ body, assignment });
 
 export const api = {
   join: (join: Join) => call<Session>(`${DRIVERS}/join`, json(join)),
   myCard: () => call<MyCard>(`${DRIVERS}/id-profile`),
   keepCard: (change: Schemas["trainmeet.driver-1.keep-profile"]) => call<MyCard>(`${DRIVERS}/id-profile`, json(change)),
   me: () => versioned<DriverMe>(`${DRIVERS}/me`),
-  profile: (profile: Profile) => versioned<DriverMe>(`${DRIVERS}/me`, json(profile)),
+  profile: (profile: Profile, assignment?: string) => versioned<DriverMe>(`${DRIVERS}/me`, json(profile, assignment)),
   photo: (picture: Blob) => versioned<DriverMe>(`${DRIVERS}/me/photo`, { raw: picture }),
   removePhoto: () => versioned<DriverMe>(`${DRIVERS}/me/photo/remove`, json({})),
   services: (query = "") => versioned<ServiceList>(`${DRIVERS}/services${query.trim() ? `?${new URLSearchParams({ q: query.trim() })}` : ""}`),
-  claim: (service: ServiceRef) => versioned<DriverMe>(`${DRIVERS}/claim`, json(service)),
-  release: () => versioned<DriverMe>(`${DRIVERS}/release`, json({})),
-  korplan: () => call<Korplan>(`${DRIVERS}/korplan`),
-  checkIn: (place: string, track: string | null) => versioned<DriverMe>(`${DRIVERS}/checkin`, json({ place, track })),
-  framme: (callId: string) => versioned<DriverMe>(`${DRIVERS}/framme`, json({ call: callId })),
-  send: (kind: MessageKind) => call<DriverMessage>(`${DRIVERS}/messages`, json({ kind })),
+  claim: (service: ServiceRef, assignment?: string) => versioned<DriverMe>(`${DRIVERS}/claim`, json(service, assignment)),
+  release: (assignment?: string) => versioned<DriverMe>(`${DRIVERS}/release`, json({}, assignment)),
+  korplan: () => versioned<Korplan>(`${DRIVERS}/korplan`),
+  checkIn: (place: string, track: string | null, assignment?: string) => versioned<DriverMe>(`${DRIVERS}/checkin`, json({ place, track }, assignment)),
+  framme: (callId: string, context?: string) => versioned<DriverMe>(`${DRIVERS}/framme`, json({ call: callId, context })),
+  send: (kind: MessageKind, assignment?: string) => call<DriverMessage>(`${DRIVERS}/messages`, json({ kind }, assignment)),
   clock: () => call<DriverClock>(`${DRIVERS}/clock`),
   trains: () => call<TrainPosition[]>(`${DRIVERS}/trains`),
   list: () => call<Presence[]>(`${DRIVERS}/list`),
   wait: (after: number, signal?: AbortSignal) => call<Wait>(`${DRIVERS}/wait?after=${after}`, { signal }),
-  instructions: () => call<Instructions>(`${DRIVERS}/instructions`),
+  instructions: (signal?: AbortSignal) => versioned<Instructions>(`${DRIVERS}/instructions`, { signal }),
   /** The package Drift goes by, open to anyone as Nu is (H72): the line for Topologi (LOK-28). */
   package: async (expected?: string, signal?: AbortSignal): Promise<DayPlan> => {
     let trafficDay: DayPlan["trafficDay"];
@@ -140,7 +146,7 @@ export const api = {
     });
     return { ...pkg, trafficDay };
   },
-  leave: () => call<void>(`${DRIVERS}/leave`, json({})),
+  leave: (assignment?: string) => call<void>(`${DRIVERS}/leave`, json({}, assignment)),
   /** The price before anything is read (LOK-33, TOKEN-14), and whether it can be read now. */
   paperPrice: (pages: number) => call<PaperPrice>(`${DRIVERS}/paper/price?pages=${pages}`),
   /** Kör efter pappret (LOK-29): the photos as a form, each part named pages, with the price the

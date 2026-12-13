@@ -229,6 +229,12 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
     <main className="lok-sida" id="innehall">
       <PageHead title={text.instructionsTitle} sub={state.meetName ?? ""} back onBack={() => lok.navigate(state.me?.service ? "korplan" : "jag")} backLabel={text.back} />
       <p className="lok-not">{text.instructionsNote}</p>
+      {state.instructionsUnavailable && (
+        <div role="status">
+          <p>{text.offline}</p>
+          <button type="button" className="lok-knapp" onClick={() => void lok.loadInstructions()}>{text.tryAgain}</button>
+        </div>
+      )}
       {said ? (
         <section className="lok-kort lok-instruktioner">
           {partsOf(said).map((part, index) => (
@@ -244,7 +250,7 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
       <ul className="lok-lankar">
         {instructions?.pdf && (
           <li>
-            <a href={instructions.pdf} target="_blank" rel="noopener">
+            <a href={instructions.planRevision ? instructions.pdf + "?revision=" + encodeURIComponent(instructions.planRevision) : instructions.pdf} target="_blank" rel="noopener">
               {Icon.paper}
               <span>
                 {text.pdf}

@@ -316,6 +316,7 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
   const places: [string, string][] = (now?.places ?? []).map((place) => [place.place, place.name]);
   const at = client.places ?? [];
   const [place, setPlace] = useState(at[0] ?? places[0]?.[0] ?? "");
+  const [others, setOthers] = useState(() => at.slice(1));
   const [side, setSide] = useState<Client["side"]>(client.side);
   const [language, setLanguage] = useState<string>(client.language ?? "sv");
   const [view, setView] = useState(client.view ?? "clock");
@@ -332,12 +333,32 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
       </>
     );
   } else if (client.kind === "tmbox" || client.kind === "tmbox_web") {
+    function firstPlace(next: string) {
+      // Selecting a place already in the list swaps it with the first place.
+      setOthers(selected => selected.map(key => key === next ? place : key));
+      setPlace(next);
+    }
     controls = (
       <>
-        <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={setPlace} />
+        <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={firstPlace} />
+        {places.length > 1 && (
+          <details className="boxplatser">
+            <summary>Fler driftplatser{others.length > 0 && ` (${others.length})`}</summary>
+            <div role="group" aria-label={`Fler driftplatser för ${client.name}`}>
+              <p className="liten">Boxen börjar i {placeName(now, place)}. Byt plats med C och D i översikten. A visar kön för alla valda platser.</p>
+              {places.filter(([key]) => key !== place).map(([key, title]) => (
+                <label key={key}>
+                  <input type="checkbox" checked={others.includes(key)}
+                    onChange={() => setOthers(selected => selected.includes(key) ? selected.filter(value => value !== key) : [...selected, key])} />
+                  {title}
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
         <Select label={`Sida för ${client.name}`} options={Object.entries(SIDES)} value={side} onChange={(value) => setSide(value as Client["side"])} />
         <Select label={`Språk för ${client.name}`} options={Object.entries(LANGUAGES)} value={language} onChange={setLanguage} />
-        <button type="button" disabled={!place} onClick={() => onChange({ action: "assign", client_id: id, places: [place], side, language })}>
+        <button type="button" disabled={!place} onClick={() => onChange({ action: "assign", client_id: id, places: [place, ...others], side, language })}>
           {at.length ? "Ändra" : "Tilldela"}
         </button>
       </>

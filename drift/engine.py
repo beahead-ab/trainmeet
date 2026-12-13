@@ -16,6 +16,7 @@ from typing import Any, Final
 from contracts import drift as events
 from contracts import station
 from contracts.common import Side, Weekday
+from contracts.driver import RowChange
 from contracts.meet import (
     Call,
     ClearanceMode,
@@ -449,6 +450,7 @@ class Drift:
         # while it can be undone (F6).
         self.held: set[str] = set()
         self.last_jump: events.DriftEvent | None = None
+        self.placement_seq = 0
         self.day_settings = events.DaySettings()
         # The places' game numbers changed during the meet (H30); the rest are the package's.
         self.phones: dict[str, str | None] = {}
@@ -908,6 +910,9 @@ class Drift:
             )
 
     def _apply(self, event: events.DriftEvent) -> None:
+        previous_package = self.package
+        if event.kind in _UNDOABLE or event.kind == events.EventKind.TIME_JUMP_UNDONE:
+            self.placement_seq = event.seq
         match event.kind:
             case events.EventKind.LEADER_TAKEN:
                 self.epoch = events.LeaderTaken.model_validate(event.data).epoch
@@ -930,6 +935,7 @@ class Drift:
                 self.last_jump = event
             case events.EventKind.DAY_CHANGED:
                 changed = events.DayChanged.model_validate(event.data)
+                self.drivers.changed.clear()
                 self._close_cases()
                 self._set_traffic_day(changed.traffic_day)
                 self.game_day = changed.game_day
@@ -982,7 +988,6 @@ class Drift:
                 )
                 if not made.waiting:
                     self._lay(made.change_id)
-                    self.drivers.mark(event.train, self._moment(event))
             case events.EventKind.CHANGE_APPLIED:
                 ref = events.ChangeRef.model_validate(event.data)
                 state = self.changes[ref.change_id]
@@ -992,14 +997,12 @@ class Drift:
                     forced=state.forced or ref.forced,
                 )
                 self._lay(ref.change_id)
-                self.drivers.mark(event.train, self._moment(event))
             case events.EventKind.CHANGE_DROPPED:
                 change_id = events.ChangeRef.model_validate(event.data).change_id
                 state = self.changes[change_id]
                 self.changes[change_id] = replace(state, status=events.ChangeStatus.DROPPED)
                 if change_id in self.applied:
                     self._relay()
-                    self.drivers.mark(event.train, self._moment(event))
             case events.EventKind.PLACE_PHONE:
                 assert event.place is not None
                 self.phones[event.place] = events.PhoneChanged.model_validate(event.data).phone
@@ -1102,11 +1105,20 @@ class Drift:
             case events.EventKind.TRAIN_TRACK_CHANGED:
                 assert event.call is not None
                 track = events.TrackChanged.model_validate(event.data).track
+                previous_track = self.assigned.get(event.call, self.calls[event.call][1].track)
                 self.assigned[event.call] = track
                 arriving = self.by_arrival.get(event.call)
                 if arriving is not None and arriving.departure.id in self.arrived:
                     self.tracks[arriving.departure.id] = track  # The train moves with it.
-                self.drivers.mark(event.call, self._moment(event))
+                if previous_track != track:
+                    self.drivers.mark(
+                        event.call,
+                        RowChange(
+                            field="track",
+                            seconds=int(self._moment(event).seconds),
+                            previous=previous_track,
+                        ),
+                    )
                 self._touch_call(event.call)
             case events.EventKind.TRAIN_POSITIONED | events.EventKind.TRAIN_CREW_READY:
                 assert event.call is not None
@@ -1271,6 +1283,10 @@ class Drift:
                     self._touch_places(*self.places_of_train_now(event.train))
             case _:
                 raise ValueError(f"Okänd händelse i Provbanans logg: {event.kind}")
+        if self.package is not previous_package and event.kind != events.EventKind.TIME_JUMP_UNDONE:
+            self.drivers.mark_plan(
+                previous_package, self.package, self.traffic_day, self.assigned, self._moment(event)
+            )
         self.history.append(event)
 
     def _moment(self, event: events.DriftEvent) -> Moment:
@@ -1951,6 +1967,7 @@ class Drift:
         has no clearance and waits at the departure place (held). One without a track gets a
         free standard track of its own. What was reported before is let go: the hand-set
         tracks, TKL's two declarations, the trains put away and ledig linje."""
+        self.drivers.framme.clear()
         self.arrived.clear()
         self.held.clear()
         self.tracks.clear()
@@ -2321,6 +2338,7 @@ class Drift:
             for case in before.cases.values()
         }
         self.arrived, self.tracks, self.set_aside = before.arrived, before.tracks, before.set_aside
+        self.drivers.framme = before.drivers.framme
         self.assigned, self.positioned = before.assigned, before.positioned
         self.crew_ready, self.lines, self.held = before.crew_ready, before.lines, before.held
         self.requested_at, self.departed_at = before.requested_at, before.departed_at

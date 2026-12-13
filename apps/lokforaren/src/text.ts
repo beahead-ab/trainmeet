@@ -99,6 +99,7 @@ const sv = {
   partOfStation: (name: string) => `Del av ${name}`,
   joinedTo: "Ihop med",
   yardTracks: (names: string) => `Spår ${names}`,
+  trackDestinations: (track: string, names: string) => `Spår ${track} till ${names}`,
   toKorplan: "Till körplanen",
   inMinutes: (minutes: number) => (minutes <= 0 ? "nu" : `om ${minutes} min`),
   beginsIn: (minutes: number) => (minutes <= 0 ? "har börjat" : `börjar om ${minutes} min`),
@@ -166,12 +167,14 @@ const sv = {
   clearTrack: (place: string, train: string, track: string) => `Tågklareraren i ${place}: ${train} tas in på spår ${track}.`,
   departureNote: "Avgång får du av tågklareraren eller signalen, inte av appen.",
   changed: "Ändrat",
+  changedAt: (time: string) => `Körplanen ändrades ${time}. Det nya är markerat.`,
+  previousValue: (current: string, previous: string) => `${current} (tidigare ${previous})`,
   changedBanner: "Trafikledningen har ändrat körplanen. Det nya är markerat.",
-  unmanned: "Obemannad",
+  unmanned: "Anmäl själv",
   checkIn: (place: string) => `Checka in · ${place}`,
   checkedIn: (place: string, time: string) => `Incheckad i ${place} ${time}`,
   framme: (place: string) => `Framme i ${place}`,
-  frammeNote: (place: string) => `${place} är obemannad. Anmäl ankomsten själv när hela tåget står innanför.`,
+  frammeNote: (place: string) => `Anmäl ankomsten i ${place} när hela tåget står innanför.`,
   finish: "Tjänsten är klar",
   finishNote: "Sista tågbesöket i tjänsten. Säg till när du är klar, så blir tjänsten klar.",
   sayToDispatch: "Säg till trafikledningen",
@@ -419,6 +422,7 @@ const en: Text = {
   partOfStation: (name: string) => `Part of ${name}`,
   joinedTo: "Connected to",
   yardTracks: (names: string) => `Tracks ${names}`,
+  trackDestinations: (track: string, names: string) => `Track ${track} to ${names}`,
   toKorplan: "To the plan",
   inMinutes: (minutes: number) => (minutes <= 0 ? "now" : `in ${minutes} min`),
   beginsIn: (minutes: number) => (minutes <= 0 ? "has begun" : `begins in ${minutes} min`),
@@ -484,12 +488,14 @@ const en: Text = {
   clearTrack: (place: string, train: string, track: string) => `The clearer at ${place}: ${train} is taken in on track ${track}.`,
   departureNote: "Departure is given by the clearer or the signal, not by the app.",
   changed: "Changed",
+  changedAt: (time: string) => `Plan changed at ${time}. Changes are highlighted.`,
+  previousValue: (current: string, previous: string) => `${current} (previously ${previous})`,
   changedBanner: "The dispatcher has changed the plan. What is new is marked.",
-  unmanned: "Unmanned",
+  unmanned: "Report arrival",
   checkIn: (place: string) => `Check in · ${place}`,
   checkedIn: (place: string, time: string) => `Checked in at ${place} ${time}`,
   framme: (place: string) => `Arrived at ${place}`,
-  frammeNote: (place: string) => `${place} is unmanned. Report the arrival yourself when the whole train is inside.`,
+  frammeNote: (place: string) => `Report your arrival at ${place} once the whole train is inside.`,
   finish: "The service is done",
   finishNote: "The service's last call. Say when you are done, and the service is done.",
   sayToDispatch: "Tell the dispatcher",
@@ -628,6 +634,7 @@ const en: Text = {
   offline: "The contact with the hub was lost. Trying again …",
   // contracts/reasons.py TEXT_EN: the reasons a driver can be told.
   reasons: {
+    stale_revision: "Your assignment changed. Check your current service.",
     unknown_service: "The service is not in today's meet.",
     service_taken: "The service is taken. Someone else was first.",
     one_service: "You already have a service. Release it first.",
@@ -656,7 +663,7 @@ const en: Text = {
   },
 };
 
-sv.reasons = { service_taken: sv.taken };
+sv.reasons = { service_taken: sv.taken, stale_revision: "Din tilldelning har ändrats. Kontrollera vilken tjänst du har." };
 
 export const TEXT: Record<Language, Text> = { sv, da, nb, en, de };
 
