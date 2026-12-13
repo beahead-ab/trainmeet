@@ -221,6 +221,29 @@ try {
   await bo.getByText("Anna").first().waitFor();
   await screenshot(bo, "forare");
 
+  // Sökningen efter en tagen tjänst får inte dölja övriga i Förare (#646, #648).
+  const tab = name => bo.getByRole("link", { name, exact: true }).last().click();
+  await tab("Tåg");
+  await search(bo, "1");
+  const setState = async data => {
+    const r = await anna.context().request.post(BASE + "/api/drift/1/drivers/me", { data });
+    check(r.ok(), "Kunde inte byta Annas läge.");
+  };
+  await setState({ state: "waiting_start" });
+  await tab("Förare");
+  const away = bo.locator("section").filter({ has: bo.getByRole("heading", { name: "Inte på banan" }) });
+  await away.locator("li").filter({ hasText: "Anna" }).getByText(/Inväntar start/).waitFor();
+  const available = bo.locator(".lok-lankar button").filter({ hasText: /Lediga tjänster/ });
+  await available.waitFor();
+  await tab("Tåg");
+  check(await bo.getByRole("searchbox").inputValue() === "1", "Sökningen nollställdes vid flikbyte.");
+  await setState({ state: "pause" });
+  await tab("Förare");
+  await away.locator("li").filter({ hasText: "Anna" }).getByText(/Paus/).waitFor();
+  await available.click();
+  check(await bo.getByRole("searchbox").inputValue() === "", "Lediga tjänster visade sökningen.");
+  await setState({ clear_state: true });
+
   // Håll kvar en riktig läsning från Bo tills han har lämnat träffen (#486).
   await bo.getByRole("link", { name: "Jag" }).last().click();
   await screenshot(bo, "jag");

@@ -70,7 +70,10 @@ export function Screen({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       {inApp && state.route === "tag" && <TagTab lok={lok} state={state} now={now} />}
       {inApp && state.route === "tjanst" && <TjanstKort lok={lok} state={state} now={now} />}
       {inApp && state.route === "papper" && <PapperSida lok={lok} state={state} now={now} />}
-      {inApp && state.route === "forare" && <ForareTab lok={lok} state={state} />}
+      {inApp && state.route === "forare" && (
+        <ForareTab lok={lok} state={state}
+          now={mode === "lost" || lok.clock.gameDay() !== state.me?.clock.game_day ? null : now} />
+      )}
       {inApp && state.route === "jag" && <JagTab lok={lok} state={state} />}
       {inApp && state.route === "instruktioner" && <Instruktioner lok={lok} state={state} instructions={state.instructions} />}
       {inApp && <Sheets lok={lok} state={state} now={now} />}
