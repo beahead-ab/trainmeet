@@ -724,6 +724,14 @@ def openapi() -> str:
                 {"name": name, "in": "query", "schema": {"type": "string"}}
                 for name in ("place", "number")
             )
+        if path == "/api/drift/1/package":
+            entry["responses"]["200"]["headers"] = {
+                "X-TrainMeet-Revision": {
+                    "schema": {"type": "string"},
+                    "description": "Banans revision. Jämför med switch_revision i Nu "
+                    "innan banan och tågen visas tillsammans.",
+                },
+            }
         if path in {"/api/drift/1/log", "/api/drift/1/refusals"}:
             params.append(
                 {
