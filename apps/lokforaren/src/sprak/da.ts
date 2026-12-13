@@ -123,6 +123,8 @@ export const da: Text = {
   noServiceNote: "Vælg en tjeneste under Tog, eller vent på, at trafikledelsen tildeler dig en.",
   toTrains: "Til Tog",
   beginsAt: (time: string, place: string) => `Tjenesten begynder ${time} i ${place}`,
+  trainDeparts: (time: string, place: string) => `Toget afgår ${time} fra ${place}`,
+  remindTrain: (minutes: number, number: string, time: string, real: string) => `${minutes} min til tog ${number} · afgår ${time}${real}`,
   minutesLeft: (minutes: number) => `${minutes} min`,
   leftOnClock: "tilbage på træffets ur",
   realTime: (minutes: number, speed: string) => `≈ ${minutes} min i realtid · uret går ×${speed}`,
