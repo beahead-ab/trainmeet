@@ -95,6 +95,20 @@
       "default": null,
       "description": "Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
       "title": "Own Ai"
+    },
+    "ai_revision": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Vilken AI och vilket pris förhandsbeskedet gäller.",
+      "title": "Ai Revision"
     }
   },
   "required": [

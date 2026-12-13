@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 from contracts import planning
 from contracts.tokens import (
+    TRAINMEET_AI_REVISION,
     MeterAnswer,
     TokenBalance,
     TokenOwner,
@@ -56,6 +57,9 @@ class PretendIdMeter(PretendIdApi):
     failing: bool = False
 
     own_ai: str | None = None
+    revision: str = "egen-a"
+    change_before: str = ""
+    returned: list[str] = field(default_factory=list)
 
     def balance(self, owner: TokenOwner) -> TokenBalance:
         key = f"{owner.kind}:{owner.id}"
@@ -71,6 +75,9 @@ class PretendIdMeter(PretendIdApi):
             available=left,
             month="2026-11",
             own_ai=self.own_ai if owner.kind == "club" else None,
+            ai_revision=self.revision
+            if self.own_ai and owner.kind == "club"
+            else TRAINMEET_AI_REVISION,
         )
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -84,12 +91,25 @@ class PretendIdMeter(PretendIdApi):
             kind, _, ident = request.url.params["owner"].partition(":")
             owner = TokenOwner.model_validate({"kind": kind, "id": ident})
             return httpx.Response(200, json=self.balance(owner).model_dump(mode="json"))
+        if path.endswith("/return"):
+            ident = path.split("/")[-2]
+            if ident not in self.returned:
+                self.returned.append(ident)
+                order = self.reserved[-1]
+                payer = TokenOwner.model_validate(order["owner"])
+                self.available[f"{payer.kind}:{payer.id}"] += order["amount"]
+            return httpx.Response(200, json={})
         asked: dict[str, Any] = json.loads(request.content)
+        if self.change_before and path.endswith("/" + self.change_before):
+            self.own_ai = "ny-modell"
+            return httpx.Response(409, json={"message": "Villkoren har ändrats."})
         if path.endswith("/reservations"):
             self.reserved.append(asked)
             owner = TokenOwner.model_validate(asked["owner"])
             self.available[f"{owner.kind}:{owner.id}"] -= asked["amount"]
-            return httpx.Response(201, json=self.reservation(owner, asked["amount"]))
+            held = self.reservation(owner, asked["amount"])
+            held["ai_revision"] = asked.get("ai_revision")
+            return httpx.Response(201, json=held)
         if path.endswith("/meter"):
             self.reads.append(asked)
             if self.failing:
@@ -221,6 +241,91 @@ def test_price_and_recipient_follow_the_format_and_require_new_consent(tmp_path:
     for kind in ("graph", "picture"):
         fresh = send(person, meet, kind=kind).json()
         assert fresh["saved"] == 0 and fresh["trainmeet_ai"]["price"] == 12
+
+
+def test_id_stops_a_change_after_the_hubs_check(tmp_path: Any) -> None:
+    for stop in ("reservations", "meter"):
+        pretend = PretendIdMeter(change_before=stop)
+        pretend.roles = {str(AUTUMN): ["organizer"]}
+        _, person = hub_with(pretend, tmp_path / stop)
+        meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
+        fresh = send(person, meet, "trainmeet")
+        assert fresh.status_code == 202
+        assert fresh.json()["trainmeet_ai"]["own_ai"] == "ny-modell"
+        assert fresh.json()["trainmeet_ai"]["price"] == 0
+        assert pretend.reads == [] and pretend.available[f"club:{CLUB}"] == 300
+        assert len(pretend.reserved) == len(pretend.returned) == int(stop == "meter")
+
+
+def test_payer_identity_and_price_are_part_of_the_consent(tmp_path: Any) -> None:
+    pretend = PretendIdMeter()
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
+    before = send(person, meet)
+    old = before.headers["X-TrainMeet-Quote"]
+    info = pretend.meet
+    # Same title and balance on a different club are not the same payer.
+    with patch.object(
+        pretend, "meet", side_effect=lambda m: {**info(m), "club": str(uuid.UUID(int=2))}
+    ):
+        changed = send(person, meet, "trainmeet", quote=old)
+        assert changed.status_code == 202 and changed.json() == before.json()
+        assert changed.headers["X-TrainMeet-Quote"] != old
+    with patch("hub.planering_api.TOKENS_PER_PAGE", 15):
+        different = send(person, meet, "trainmeet", quote=old)
+        assert different.status_code == 202 and different.json()["trainmeet_ai"]["price"] == 15
+    assert not pretend.reserved and not pretend.reads
+
+
+def test_different_recipient_same_model_needs_consent_again(tmp_path: Any) -> None:
+    pretend = PretendIdMeter(own_ai="modellen", text=transcript(varnamo_plan(), "Lek", "Lek Lekby"))
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
+    first = send(person, meet)
+    pretend.revision = "egen-b"
+    other = send(person, meet, "trainmeet", quote=first.headers["X-TrainMeet-Quote"])
+    assert other.status_code == 202
+    assert (
+        first.json() == other.json()
+        and first.headers["X-TrainMeet-Quote"] != other.headers["X-TrainMeet-Quote"]
+    )
+    assert not pretend.reserved and not pretend.reads
+    assert (
+        send(person, meet, "trainmeet", quote=other.headers["X-TrainMeet-Quote"]).status_code == 201
+    )
+    assert [r["ai_revision"] for r in pretend.reserved] == ["egen-b"]
+
+
+def test_new_terms_halfway_only_quote_the_remaining_page(tmp_path: Any) -> None:
+    pretend = PretendIdMeter(own_ai="modellen", text=transcript(varnamo_plan(), "Lek", "Lek Lekby"))
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = hub_with(pretend, tmp_path)
+    meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
+    pages = [scanned.pages(drawn(str(i)), "bild.png")[0] for i in (1234, 5678)]
+    balance = pretend.balance
+
+    def changed(owner: TokenOwner) -> TokenBalance:
+        if pretend.reads:
+            pretend.own_ai = None
+        return balance(owner)
+
+    with (
+        patch.object(scanned, "pages", return_value=pages),
+        patch.object(pretend, "balance", side_effect=changed),
+    ):
+        original = send(person, meet).headers["X-TrainMeet-Quote"]
+        second = send(person, meet, "trainmeet", quote=original)
+        assert second.status_code == 202, second.text
+        quote = planning.AiPages.model_validate(second.json())
+        assert (quote.saved, quote.pages) == (1, 2)
+        assert quote.trainmeet_ai is not None and quote.trainmeet_ai.price == 12
+        assert send(person, meet, "trainmeet", quote=original).status_code == 202
+        assert len(pretend.reads) == 1 and [r["amount"] for r in pretend.reserved] == [0]
+        send(person, meet, "trainmeet", quote=second.headers["X-TrainMeet-Quote"])
+        assert len(pretend.reads) == 2
+        assert [r["amount"] for r in pretend.reserved] == [0, 12]
 
 
 def test_the_club_pays_for_trainmeets_ai_after_being_told(tmp_path: Any) -> None:
