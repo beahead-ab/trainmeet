@@ -287,13 +287,22 @@ export const KIND_TEXT: Record<string, string> = {
   halt: "hållplats",
 };
 
+export const KIND_ENGLISH: Record<string, string> = {
+  manned: "staffed",
+  remote: "remote control",
+  unmanned: "unstaffed · automatic",
+  shadow_yard: "fiddle yard",
+  halt: "halt",
+};
+
 /** A section's short name: the plan's number for it, as the stations know it. */
 /** The plan's number for the section; a section derived from the station lists has none. */
 export const sectionLabel = (section: Section) => (section.source_ids as Record<string, string> | undefined)?.["planning_json"] ?? "";
 
 /** What the section is: begärd or direkt, and dubbel when it is double track. */
-export function sectionNote(section: Section, pkg: Package): string {
+export function sectionNote(section: Section, pkg: Package, language: "sv" | "en" = "sv"): string {
   const mode = section.clearance_mode ?? (pkg.meet as Schemas["trainmeet.meet-1"]["meet"]).clearance_mode;
+  if (language === "en") return [mode === "direct" ? "direct" : "on request", section.tracks === "double" ? "double" : null].filter(Boolean).join(" · ");
   return [mode === "direct" ? "direkt" : "begärd", section.tracks === "double" ? "dubbel" : null].filter(Boolean).join(" · ");
 }
 
