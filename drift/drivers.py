@@ -33,7 +33,7 @@ from contracts import driver as contract
 from contracts import station
 from contracts.meet import Call, DriverLevel, TrackKind, Train
 from contracts.reasons import Reason
-from drift.driver_book import Checkin, Message, Moment, Paper, key_of
+from drift.driver_book import Checkin, Message, Paper, key_of
 from drift.engine import SECONDS_PER_DAY, Drift, Leg, Refused, leg_times, model_time, parse_time
 
 CHANGED_SECONDS: Final = contract.CHANGED_MINUTES * 60
@@ -399,23 +399,13 @@ def positions(drift: Drift, now: datetime) -> list[contract.TrainPosition]:
 # --- The körplan ---------------------------------------------------------------------------
 
 
-def _recent(at: Moment | None, drift: Drift, seconds: float) -> bool:
-    """Within the last ten game minutes of the same game day (LOK-24, LOK-41)."""
-    if at is None or at.game_day != drift.game_day:
-        return False
-    return 0 <= seconds - at.seconds <= CHANGED_SECONDS
-
-
-def _differs(drift: Drift, train: Train, call: Call) -> bool:
-    """Has the call changed from the version that runs: its times, track, stop or note."""
-    base = next((t for t in drift.base.trains if t.id == train.id), None)
-    if base is None:
-        return True
-    before = next((c for c in base.calls if c.id == call.id), None)
-    if before is None:
-        return True
-    fields = ("arrival", "departure", "track", "stops", "note")
-    return any(getattr(before, name) != getattr(call, name) for name in fields)
+def _recent(drift: Drift, call: str, seconds: float) -> list[contract.RowChange]:
+    """The meet clock sets a separate ten-minute deadline for each field (LOK-41)."""
+    return [
+        change
+        for change in drift.drivers.changed.get(call, {}).values()
+        if 0 <= seconds - change.seconds < CHANGED_SECONDS
+    ]
 
 
 def _late_oncoming(drift: Drift, leg: Leg, at: float) -> list[contract.LateOncoming]:
@@ -511,10 +501,7 @@ def korplan(drift: Drift, service: Service, now: datetime, revision: int) -> con
         ahead = part is current
         for index, call in enumerate(part.calls):
             place = places[call.place]
-            changed = _recent(drift.drivers.changed.get(call.id), drift, at) or (
-                _recent(drift.drivers.changed.get(part.train.id), drift, at)
-                and _differs(drift, part.train, call)
-            )
+            changes = _recent(drift, call.id, at)
             rows.append(
                 contract.KorplanRow(
                     call=call.id,
@@ -533,7 +520,8 @@ def korplan(drift: Drift, service: Service, now: datetime, revision: int) -> con
                     unmanned=drift.framme_counts(
                         call.place, drift.assigned.get(call.id, call.track)
                     ),
-                    changed=changed,
+                    changed=bool(changes),
+                    changes=changes,
                     real=_reality(drift, call, at, ahead)
                     if settings.reality and call.id in drift.calls
                     else None,
@@ -573,6 +561,8 @@ def _paper_korplan(
         call = next(known, None) if known is not None and place is not None else None
         call_id = call.id if call is not None else f"{paper.id}-{index}"
         ours = call if call is not None and call_id in drift.calls else None
+        # Paper times are the driver's original reading. Only the live track follows Drift.
+        changes = [c for c in _recent(drift, call_id, at) if c.field == "track"] if ours else []
         rows.append(
             contract.KorplanRow(
                 call=call_id,
@@ -588,7 +578,8 @@ def _paper_korplan(
                 note=row.note,
                 first_of_train=index == 0,
                 last=index == last,
-                changed=ours is not None and _recent(drift.drivers.changed.get(call_id), drift, at),
+                changed=bool(changes),
+                changes=changes,
                 unreadable=row.unreadable,
                 real=_reality(drift, ours, at, True) if ours and settings.reality else None,
                 clearance=_clearance(drift, ours) if ours and settings.clearances else None,

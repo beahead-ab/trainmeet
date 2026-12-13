@@ -15839,6 +15839,8 @@ export interface components {
              * @default false
              */
             changed: boolean;
+            /** Changes */
+            changes?: components["schemas"]["trainmeet.driver-1.korplan.RowChange"][];
             /**
              * Unreadable
              * @description Efter pappret: tiden stod på pappret men gick inte att läsa (LOK-29). Den visas som okänd, aldrig gissad.
@@ -15872,6 +15874,30 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.driver-1.korplan.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
+        /**
+         * RowChange
+         * @description Senaste ändringen av en uppgift vid just det här tågbesöket (LF11).
+         */
+        "trainmeet.driver-1.korplan.RowChange": {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "arrival" | "departure" | "track" | "other";
+            /**
+             * Seconds
+             * @description Spelsekund då den nya uppgiften började gälla.
+             */
+            seconds: number;
+            /**
+             * Previous
+             * @description Föregående tid eller spår, om känt.
+             * @default null
+             */
+            previous: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * RowClearance
          * @description Tågklareringens besked för avgången härifrån, när trafikspelet valt det (LOK-21): klart är
