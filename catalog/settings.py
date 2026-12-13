@@ -4,6 +4,7 @@ CATALOG_DATABASE_URL   PostgreSQL, for example postgresql://catalog@catalog-db/c
                        Required. Never written to the log.
 CATALOG_MIGRATE        "check" (default): refuse to start if the database is behind.
                        "auto": bring the database up to date at start (local and CI).
+                       "init": create a new database schema or check an existing one (Centrera).
                        The test environment migrates as a step of its own, after the
                        backup (CAT-39).
 CATALOG_TRIAL_LOGIN    "on" turns on the trial login, only in the test environment (CAT-214).
@@ -66,7 +67,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 from urllib.parse import urlsplit
 
 from contracts.catalog import CatalogVersion
@@ -133,10 +134,13 @@ class S3Settings:
         return f"{parts.scheme}://{parts.netloc}"
 
 
+MigrationMode = Literal["check", "auto", "init"]
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
-    migrate: Literal["check", "auto"] = "check"
+    migrate: MigrationMode = "check"
     trial_login: bool = False
     web_dir: Path = DEFAULT_WEB_DIR
     tag_base: str = "https://trainmeet.app/t/"
@@ -296,8 +300,8 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
     if not database_url:
         raise SettingsError("CATALOG_DATABASE_URL saknas.")
     migrate = source.get("CATALOG_MIGRATE", "check").strip() or "check"
-    if migrate not in ("check", "auto"):
-        raise SettingsError('CATALOG_MIGRATE ska vara "check" eller "auto".')
+    if migrate not in ("check", "auto", "init"):
+        raise SettingsError('CATALOG_MIGRATE ska vara "check", "init" eller "auto".')
     web_dir = source.get("CATALOG_WEB_DIR", "").strip()
     pictures_dir = source.get("CATALOG_PICTURES_DIR", "").strip()
     background_model = source.get("CATALOG_BACKGROUND_MODEL", "").strip()
@@ -306,7 +310,7 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
         raise SettingsError("CATALOG_TAG_BASE ska vara en https-adress som slutar på /t/.")
     return Settings(
         database_url=database_url,
-        migrate="auto" if migrate == "auto" else "check",
+        migrate=cast(MigrationMode, migrate),
         trial_login=_switch(source, "CATALOG_TRIAL_LOGIN"),
         web_dir=Path(web_dir) if web_dir else DEFAULT_WEB_DIR,
         tag_base=tag_base.rstrip("/") + "/",
