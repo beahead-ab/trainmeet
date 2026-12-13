@@ -29,6 +29,7 @@ from fastapi.responses import (
 )
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from contracts.driver_card import SavedDriver, SaveDriver
 from contracts.id import (
     Access,
     AccountExport,
@@ -85,8 +86,8 @@ from contracts.tokens import (
     TokenSettings,
     TokenShop,
 )
+from id import driver_cards, migrate
 from id import login as id_login
-from id import migrate
 from id.accounts import Accounts
 from id.db import Database
 from id.help import HelpDesk, HelpMailer
@@ -432,6 +433,21 @@ def create_app(
         return roles.withdraw(person, invitation)
 
     # --- The apps (KONTO-34) ------------------------------------------------------------------
+
+    def card_owner(authorization: Annotated[str | None, Header()] = None) -> UUID:
+        return driver_cards.owner(login, authorization)
+
+    CardOwner = Annotated[UUID, Depends(card_owner)]
+
+    @app.get(API + "/apps/driver-profile")
+    def read_card(person: CardOwner, response: Response) -> SavedDriver:
+        response.headers["Cache-Control"] = "no-store"
+        return driver_cards.read(db, person)
+
+    @app.post(API + "/apps/driver-profile")
+    def keep_card(person: CardOwner, body: SaveDriver, response: Response) -> SavedDriver:
+        response.headers["Cache-Control"] = "no-store"
+        return driver_cards.keep(db, person, body)
 
     @app.get(API + "/apps/access")
     def access(person: UUID, resource: str, _: App) -> Access:

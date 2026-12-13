@@ -1703,6 +1703,138 @@
         }
       }
     },
+    "/api/id/1/apps/driver-profile": {
+      "get": {
+        "operationId": "readDriverCard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.driver-profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "app": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "saveDriverCard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.driver-profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.id-1.save-driver"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "app": []
+          }
+        ]
+      }
+    },
     "/api/id/1/apps/tickets": {
       "post": {
         "operationId": "appTicket",
@@ -4518,6 +4650,182 @@
         "title": "TicketRequest",
         "type": "object"
       },
+      "trainmeet.id-1.driver-profile": {
+        "additionalProperties": true,
+        "description": "GET without a saved profile returns two nulls. A write compares the version.",
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Version"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.id-1.driver-profile.DriverCard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "SavedDriver",
+        "type": "object"
+      },
+      "trainmeet.id-1.driver-profile.DriverCard": {
+        "additionalProperties": true,
+        "description": "No meet, train, position, state, login data or service belongs in this card.",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/trainmeet.id-1.driver-profile.DriverLevel"
+          },
+          "language": {
+            "$ref": "#/components/schemas/trainmeet.id-1.driver-profile.Language"
+          },
+          "photo_base64": {
+            "anyOf": [
+              {
+                "maxLength": 131072,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo Base64"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "language"
+        ],
+        "title": "DriverCard",
+        "type": "object"
+      },
+      "trainmeet.id-1.driver-profile.DriverLevel": {
+        "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+        "enum": [
+          "easy",
+          "medium",
+          "experienced"
+        ],
+        "title": "DriverLevel",
+        "type": "string"
+      },
+      "trainmeet.id-1.driver-profile.Language": {
+        "enum": [
+          "sv",
+          "en",
+          "da",
+          "nb",
+          "de"
+        ],
+        "title": "Language",
+        "type": "string"
+      },
+      "trainmeet.id-1.save-driver": {
+        "additionalProperties": true,
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/trainmeet.id-1.save-driver.DriverCard"
+          }
+        },
+        "required": [
+          "version",
+          "profile"
+        ],
+        "title": "SaveDriver",
+        "type": "object"
+      },
+      "trainmeet.id-1.save-driver.DriverCard": {
+        "additionalProperties": true,
+        "description": "No meet, train, position, state, login data or service belongs in this card.",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/trainmeet.id-1.save-driver.DriverLevel"
+          },
+          "language": {
+            "$ref": "#/components/schemas/trainmeet.id-1.save-driver.Language"
+          },
+          "photo_base64": {
+            "anyOf": [
+              {
+                "maxLength": 131072,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo Base64"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "language"
+        ],
+        "title": "DriverCard",
+        "type": "object"
+      },
+      "trainmeet.id-1.save-driver.DriverLevel": {
+        "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+        "enum": [
+          "easy",
+          "medium",
+          "experienced"
+        ],
+        "title": "DriverLevel",
+        "type": "string"
+      },
+      "trainmeet.id-1.save-driver.Language": {
+        "enum": [
+          "sv",
+          "en",
+          "da",
+          "nb",
+          "de"
+        ],
+        "title": "Language",
+        "type": "string"
+      },
       "trainmeet.id-1.ticket": {
         "additionalProperties": true,
         "description": "Biljetten: signed by ID, checked by the Pi against ID's public keys, fetched before\n(KONTO-11). It lasts 30 days and holds the roles as they were (KONTO-37).",
@@ -6908,6 +7216,17 @@
             "title": "Hubs",
             "type": "array"
           },
+          "driver_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.id-1.account-export.DriverCard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "catalog": {
             "anyOf": [
               {
@@ -7110,6 +7429,54 @@
         ],
         "title": "DccFunction",
         "type": "object"
+      },
+      "trainmeet.id-1.account-export.DriverCard": {
+        "additionalProperties": true,
+        "description": "No meet, train, position, state, login data or service belongs in this card.",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/trainmeet.id-1.account-export.DriverLevel"
+          },
+          "language": {
+            "$ref": "#/components/schemas/trainmeet.id-1.account-export.Language"
+          },
+          "photo_base64": {
+            "anyOf": [
+              {
+                "maxLength": 131072,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo Base64"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "language"
+        ],
+        "title": "DriverCard",
+        "type": "object"
+      },
+      "trainmeet.id-1.account-export.DriverLevel": {
+        "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+        "enum": [
+          "easy",
+          "medium",
+          "experienced"
+        ],
+        "title": "DriverLevel",
+        "type": "string"
       },
       "trainmeet.id-1.account-export.EvnParts": {
         "additionalProperties": true,
@@ -7376,6 +7743,17 @@
           "declined"
         ],
         "title": "InvitationState",
+        "type": "string"
+      },
+      "trainmeet.id-1.account-export.Language": {
+        "enum": [
+          "sv",
+          "en",
+          "da",
+          "nb",
+          "de"
+        ],
+        "title": "Language",
         "type": "string"
       },
       "trainmeet.id-1.account-export.Lending": {

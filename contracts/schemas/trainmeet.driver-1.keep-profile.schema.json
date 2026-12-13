@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.keep-profile.schema.json",
+  "title": "trainmeet.driver-1.keep-profile",
+  "$defs": {
+    "Language": {
+      "enum": [
+        "sv",
+        "en",
+        "da",
+        "nb",
+        "de"
+      ],
+      "title": "Language",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "properties": {
+    "driver": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Driver",
+      "type": "string"
+    },
+    "profile_key": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Profile Key",
+      "type": "string"
+    },
+    "language": {
+      "$ref": "#/$defs/Language"
+    },
+    "photo_changed": {
+      "default": false,
+      "title": "Photo Changed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "driver",
+    "profile_key",
+    "language"
+  ],
+  "type": "object"
+}

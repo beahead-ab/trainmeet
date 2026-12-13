@@ -10,14 +10,16 @@ import { ClockPill, Problem } from "./ui";
 // elsewhere the hub asks for it, and the code field shows.
 
 export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
-  const [name, setName] = useState(state.hub?.person ?? "");
+  const saved = state.card?.profile;
+  const photo = saved?.photo_base64;
+  const [name, setName] = useState(saved?.name ?? state.hub?.person ?? "");
   // Logged in with TrainMeet ID: the name comes from there, as long as the driver has typed none.
   const person = state.hub?.person ?? null;
   useEffect(() => {
     if (person) setName((typed) => typed || person);
   }, [person]);
   const language = state.language;
-  const [level, setLevel] = useState<Level>("easy");
+  const [level, setLevel] = useState<Level>(saved?.level ?? "easy");
   const [code, setCode] = useState(state.code ?? "");
   const text = TEXT[language];
   const mode = lok.clock.mode();
@@ -44,6 +46,12 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
         }}
       >
         <h1>{text.whatsYourName}</h1>
+        {state.hub?.person && (
+          <div className="lok-jag-rad">
+            {photo && <img className="lok-ikon stor" src={`data:image/${photo.startsWith("/9j") ? "jpeg" : photo.startsWith("UklG") ? "webp" : "png"};base64,${photo}`} alt="" />}
+            <span>{text.idLoggedIn(state.hub.person)}</span>
+          </div>
+        )}
         <label className="lok-falt">
           <span>{text.name}</span>
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} autoComplete="given-name" required />
@@ -72,6 +80,7 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
           </label>
         )}
         <Problem text={state.problem} />
+        {state.hub?.person && <p className="lok-not">{state.cardError ? text.localOnly : text.cardNote}</p>}
         <button type="submit" className="lok-knapp primar stor" disabled={state.busy || !name.trim()}>
           {text.start}
         </button>
@@ -80,8 +89,7 @@ export function Kom({ lok, state, now }: { lok: Lok; state: LokState; now: numbe
             {text.idLogin}
           </a>
         )}
-        {state.hub?.person && <p className="lok-not">{text.idLoggedIn(state.hub.person)}</p>}
-        <p className="lok-not">{text.joinNote}</p>
+        {!state.hub?.person && <p className="lok-not">{text.joinNote}</p>}
       </form>
     </main>
   );
