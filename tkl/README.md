@@ -2,6 +2,18 @@
 
 TKL är stationens eget ställverk: en liten server i `tkl/` och webbappen i `apps/tkl`. Hur TKL startas och provas står i repots README under *TKL på egen dator*. Här står det som gäller TKL särskilt.
 
+## Uppdatera programmet på en station
+
+I **Inställningar → Uppdatering** ser du vilken TKL du kör och vilket bygge som finns i TrainMeets utgåva `pi-senaste`. En ändring av stationens utsida i Studio är en separat åtgärd.
+
+- På Pi:n med den nya ställverkstjänsten har varje station en egen programstart. Även fjärrställverket har en egen start.
+- Från källkod på Linux eller macOS kan du bygga webben enligt README och starta med `uv run python -m tkl --uppdateringar`. Använd samma startkommando nästa gång. Det byter aldrig filer i ditt Git-repo. Vanlig utvecklingsstart och egen container visar information om manuell uppdatering.
+- Moln-TKL följer sin publicering från main. Den lokala knappen finns bara för lokala stationer.
+
+Lås upp stationen med PIN och koppla från träffen. En pågående ansökan spärrar också knappen. När du trycker på **Uppdatera nu** gäller det bara den visade versionen. Ingen annan station eller Hubben startas om. Om du tappar kontakten, öppna samma adress igen och jämför byggnumret under Uppdatering.
+
+Startprogrammet hämtar Pi-paketet från projektets utgåva på GitHub och kontrollerar kontrollsumma och byggnummer. Stationens program installeras utan administratörsrättigheter i en egen Python-miljö under `.program` i stationens datamapp. Den körande versionen finns kvar under hämtningen. När stationen är frånkopplad tas en lokal säkerhetskopia av stationens databaser före bytet. Om den nya servern inte kan öppna stationen, visa webbsidan och svara med rätt bygge inom en minut återgår stationen till föregående program och data. Efter ett strömavbrott under bytet görs återgången vid nästa start. En ny fullständig Pi-installation blir stationens nya grundversion.
+
 ## TKL i molnet
 
 TKL i molnet (`TKL_MODE=cloud` med `TKL_ID_ISSUER` och `TKL_KONTO=on`) har inget eget lager (TKL5, TKLMOLN-05, TKLMOLN-07). Stationen hör till kontot i TrainMeet ID och ligger som stationspaket i Hubbens Synk, i molnhubben (`TKL_MOLNHUBB`, annars den första i `TKL_HUBBAR`).

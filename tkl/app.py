@@ -301,6 +301,7 @@ from fastapi import Path as PathPart
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import ValidationError
+from starlette.middleware.base import RequestResponseEndpoint
 
 from contracts import station
 from contracts.cad import (
@@ -408,6 +409,7 @@ from contracts.tkl import (
     TklTrainPut,
     TklTrainRef,
     TklUnlock,
+    TklUpdate,
     TklUpload,
     TklView,
     TklWait,
@@ -422,6 +424,7 @@ from tkl import (
     manover,
     matbilder,
     moln,
+    program,
     prova,
     track_plan,
 )
@@ -600,6 +603,7 @@ def create_app(
     internet = [a.rstrip("/") for a in (over_internet or [])]
     here = [a.rstrip("/") for a in (local_hubs or []) if a.strip()]
     cloud = mode == TklMode.CLOUD
+    software = program.Program(data_dir, store, cloud)
     # TKL i molnet with TrainMeet ID (#88, TKL5): the station belongs to the account.
     bound = cloud and id_settings is not None and account
     cloud_hub = id_settings.cloud.rstrip("/") if id_settings and id_settings.cloud else None
@@ -626,6 +630,25 @@ def create_app(
         title="TrainMeet TKL", version=VERSION, docs_url=None, redoc_url=None, lifespan=lifespan
     )
     app.state.store = store
+    if software.managed and program.read(software.directory).get("state") == "testing":
+        # A candidate must actually open the old station and its roles before it can
+        # pass the launcher's version probe. No user writes during the rollback window.
+        if store.station_of(LOCAL) is None:
+            raise RuntimeError("Den tidigare stationen gick inte att läsa.")
+        roles.role(LOCAL)
+        verified = False
+
+        @app.middleware("http")
+        async def hold_during_probe(
+            request: Request, call_next: RequestResponseEndpoint
+        ) -> Response:
+            nonlocal verified
+            if not verified and request.url.path not in {"/", "/api/version", "/healthz"}:
+                if program.read(software.directory).get("state") == "testing":
+                    return Response(status_code=503, headers={"Cache-Control": "no-store"})
+                verified = True
+            return await call_next(request)
+
     routes = APIRouter(prefix="/api/tkl/1")
     client = http()
 
@@ -693,6 +716,28 @@ def create_app(
     ) -> dict[str, Any]:
         no_store(response)
         return state(slot_of(slot), session)
+
+    @routes.get("/program")
+    def installed_program(
+        response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> dict[str, Any]:
+        no_store(response)
+        return software.status(unlocked(slot, session)).model_dump(mode="json")
+
+    @routes.post("/program")
+    def update_program(
+        given: TklUpdate,
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        same_site(request)
+        no_store(response)
+        unlocked(slot, session)
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            raise HTTPException(403, "Uppdatera från TKL:s egen sida.")
+        return software.request(given).model_dump(mode="json")
 
     @routes.post("/setup", status_code=201)
     def set_up(change: TklSetUp, request: Request, response: Response) -> dict[str, Any]:
@@ -2131,6 +2176,10 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
+        with software.connecting():
+            return join_meet(found, given)
+
+    def join_meet(found: str, given: TklConnect) -> dict[str, Any]:
         address = checked(given.address)
         own = store.station_of(found)
         assert own is not None
@@ -4753,6 +4802,10 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
+        with software.connecting():
+            return join_remote(found, given)
+
+    def join_remote(found: str, given: TklRemoteConnect) -> dict[str, Any]:
         asked = fjarr.connect_request(remote_of(found), given, f"TKL {VERSION}")
         address = checked(given.address)
         reaching = HubClient(client, address)
@@ -4878,7 +4931,9 @@ def create_app(
     def version(response: Response) -> dict[str, Any]:
         """What runs, for the deploy's check: the version and the change it was built from."""
         no_store(response)
-        commit = os.environ.get("TRAINMEET_COMMIT", "").strip() or None
+        commit = software.build
+        if software.managed:
+            response.headers["X-TrainMeet-TKL-Launcher"] = "1"
         return Version(
             product="TrainMeet TKL",
             version=VERSION,
