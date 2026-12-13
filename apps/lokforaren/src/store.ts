@@ -64,6 +64,7 @@ export type LokState = {
   me: DriverMe | null;
   korplan: Korplan | null;
   services: (ServiceList & { pending?: true }) | null;
+  serviceFilters: { from?: string; station?: string; level?: Level | "all" | "" };
   query: string;
   /** The number on the driver's paper, when it did not match the plan's (LOK-19). */
   paper: string | null;
@@ -147,6 +148,7 @@ export class Lok {
       me: null,
       korplan: null,
       services: null,
+      serviceFilters: {},
       query: "",
       paper: null,
       presence: null,
@@ -197,7 +199,9 @@ export class Lok {
     }
     // Never combine a selected offer or an old list with another revision of
     // the same duty. The open card falls back to the driver's current offer.
-    if (change.me && this.state.me && change.me.planRevision !== this.state.me.planRevision) {
+    if (change.me && this.state.me && (change.me.planRevision !== this.state.me.planRevision ||
+        change.me.clock.game_day !== this.state.me.clock.game_day)) {
+      change = { ...change, serviceFilters: {}, paper: null };
       this.planAsked++;
       this.instructionsAsked++;
       change = {
@@ -209,6 +213,7 @@ export class Lok {
     // different number. A new search for the same number is separate too.
     if (change.query !== undefined && change.query !== this.state.query) {
       this.searchChanged++;
+      change = { ...change, serviceFilters: {} };
       if (change.services === undefined && this.state.services) {
         change = { ...change, services: { ...this.state.services, services: [], pending: true } };
       }
@@ -247,7 +252,7 @@ export class Lok {
     this.marks.clear();
     this.set({
       phase, sessionLost, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
-      services: null, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
+      services: null, serviceFilters: {}, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
       papers: {}, seen: [], framme: [], pages: [], price: null, reading: false, busy: false,
       notice: null, sent: null, problem: null,
     });
@@ -920,6 +925,10 @@ export class Lok {
   select(offer: ServiceOffer | null): void {
     this.set({ selected: offer, problem: null });
     if (offer) this.navigate("tjanst");
+  }
+
+  filterServices(serviceFilters: LokState["serviceFilters"]): void {
+    this.set({ serviceFilters });
   }
 
   dismiss(): void {

@@ -262,6 +262,27 @@ describe("the sheets: the four messages and releasing on the line (LOK-23, LOK-2
 });
 
 describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
+  it("includes the first time on level matches and never replaces an operator with a warning", () => {
+    const list = services([offer("20", { matches_level: true }), offer("24", { operator:"Green Cargo", level:"experienced" })]);
+    const { html } = draw({ me: me({ service: null }), services: list, route: "tag" });
+    const rows = html.split('<button type="button" class="lok-tjanst').slice(1).map(row => row.split("</button>")[0]);
+    expect(rows[0]).toContain("06:00");
+    expect(rows[1]).toContain("Green Cargo");
+    expect(rows[1]).toContain("över din nivå");
+    expect(rows[1]).toContain("07:34");
+  });
+
+  it("offers a train instead of a paper duty on meets with only timetables", () => {
+    const train = offer("2231",{ service:{kind:"train",id:"t1"}, level:null, trains:["2231"], exact:true });
+    const render = (found:boolean) => draw({
+      me: me({ service: null }), services: { ...services(found ? [train] : []), kind:"train" }, query:"2231", route:"tag",
+    }).html;
+    expect(render(true)).toContain("Ta tåget");
+    expect(render(true)).not.toContain("framsidan på ditt papper");
+    expect(render(false)).toContain("Inget tåg har numret 2231");
+    expect(render(false)).not.toContain('type="file"');
+  });
+
   it("lists the services on the driver's level first, the rest in start order, and who drives", () => {
     const list = services([offer("1", { matches_level: true }), offer("2", { level: "easy", start: { time: "06:05", place: "sjv", place_name: "Sjövik" }, taken: true, driver: "forare-b", driver_name: "Bo" }), offer("3", { level: "experienced", start: { time: "06:35", place: "nby", place_name: "Norrby" } })]);
     const { html } = draw({ me: me({ service: null }), services: list, route: "tag" });

@@ -35,9 +35,9 @@ export type Groups = { fits: ServiceOffer[]; released: ServiceOffer[]; rest: { s
 /** The list as the tab shows it: released on the line and free first (LOK-40), then the free
  * ones on the driver's level (LOK-32), then all the others in start order under their start
  * time, as the paper's front would be found (LOK-19). */
-export function groupServices(offers: ServiceOffer[]): Groups {
+export function groupServices(offers: ServiceOffer[], prioritize = true): Groups {
   const released = offers.filter((o) => o.released_on_line && !o.taken && !o.done);
-  const fits = offers.filter((o) => o.matches_level && !o.taken && !o.done && !released.includes(o));
+  const fits = prioritize ? offers.filter((o) => o.matches_level && !o.taken && !o.done && !released.includes(o)) : [];
   const others = offers.filter((o) => !released.includes(o) && !fits.includes(o));
   const startOf = (o: ServiceOffer) => timeSeconds(o.start.time) ?? Number.MAX_SAFE_INTEGER;
   others.sort((a, b) => startOf(a) - startOf(b) || a.number.localeCompare(b.number, "sv", { numeric: true }));
@@ -71,14 +71,14 @@ export function Row({ lok, state, offer, now, text, withStart = false, onChoose 
   const minutes = minutesTo(offer.start.time, now);
   const detail = trains
     ? `${offer.start.time ?? ""}${minutes !== null && minutes > 0 ? ` · ${text.inMinutes(minutes)}` : ""}`
-    : `${text.until(offer.end.time ?? "")}${over ? ` · ${text.overLevel}` : offer.operator ? ` · ${offer.operator}` : ""}`;
+    : [text.until(offer.end.time ?? "–"), offer.operator, over && text.overLevel].filter(Boolean).join(" · ");
   return (
     <li>
       <button type="button" className={`lok-tjanst${offer.taken || offer.done ? " upptagen" : ""}`} onClick={() => (onChoose ? onChoose(offer) : lok.select(offer))}>
         <span className="lok-nummer tm-mono">{offer.number}</span>
         <span className="lok-vag">
           <b>
-            {withStart && offer.start.time ? `${offer.start.time} · ` : ""}
+            {withStart && !trains && offer.start.time ? `${offer.start.time} · ` : ""}
             {offer.start.place_name} → {offer.end.place_name}
           </b>
           <span className={over ? "over" : undefined}>{detail}</span>
@@ -166,6 +166,54 @@ function Camera({ lok, state, text }: { lok: Lok; state: LokState; text: Text })
   );
 }
 
+/** LF4. Filters use the full list and place IDs. A filter never sends a
+ * request, changes the driver's level or hides a train waiting on the line. */
+function ServiceFilters({ lok, state, offers, trains }: { lok: Lok; state: LokState; offers: ServiceOffer[]; trains: boolean }) {
+  const text = TEXT[state.language];
+  const filters = state.serviceFilters;
+  const times = [...new Set(offers.flatMap(o => o.start.time ? [o.start.time] : []))]
+    .sort((a,b) => (timeSeconds(a) ?? 0) - (timeSeconds(b) ?? 0));
+  const stations = [...new Map(offers.map(o => [o.start.place, o.start.place_name])).entries()]
+    .sort((a,b) => a[1].localeCompare(b[1], state.language));
+  const level = LEVELS.find(l => l === filters.level);
+  const active = [
+    filters.from && `${text.startFrom} ${filters.from}`,
+    stations.find(([id]) => id === filters.station)?.[1],
+    level ? text.levels[level] : filters.level === "all" ? text.allByTime : null,
+  ].filter(Boolean);
+  if (offers.length < 2 && !active.length) return null;
+  return (
+    <div className="lok-filter">
+      <div className="lok-filter-val">
+        <select aria-label={text.startFrom} value={filters.from ?? ""}
+          onChange={event => lok.filterServices({ ...filters, from:event.target.value })}>
+          <option value="">{text.startFrom}</option>
+          {times.map(time => <option key={time} value={time}>{time}</option>)}
+        </select>
+        <select aria-label={text.startStation} value={filters.station ?? ""}
+          onChange={event => lok.filterServices({ ...filters, station:event.target.value })}>
+          <option value="">{text.anyStation}</option>
+          {stations.map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        {!trains && (
+          <select aria-label={text.levelFilter} title={filters.level ? text.levelFilter : text.myLevelFirst} value={filters.level ?? ""}
+            onChange={event => lok.filterServices({ ...filters, level:event.target.value as typeof filters.level })}>
+            <option value="">{text.levelFilter}</option>
+            <option value="all">{text.allLevels}</option>
+            {LEVELS.map(key => <option key={key} value={key}>{text.levels[key]}</option>)}
+          </select>
+        )}
+      </div>
+      {active.length > 0 && (
+        <div className="lok-filter-svar">
+          <span>{active.join(" · ")}</span>
+          <button type="button" className="lok-lank" onClick={() => lok.filterServices({})}>{text.resetFilters}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
   const text = TEXT[state.language];
   const query = state.query;
@@ -177,13 +225,22 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
   const searching = query.trim() !== "";
   const pending = searching && (!state.services || state.services.pending) && !state.problem;
   const exact = searching ? offers.find((o) => o.exact) : undefined;
-  const groups = groupServices(searching && exact ? offers.filter((o) => o !== exact) : offers);
+  const filters = state.serviceFilters;
+  const from = timeSeconds(filters.from);
+  const filtered = !searching && Boolean(filters.from || filters.level || filters.station);
+  const visible = offers.filter(o => o !== exact && (!filtered || (
+    (from === null || (timeSeconds(o.start.time) ?? -1) >= from) &&
+    (!filters.station || o.start.place === filters.station) &&
+    (!filters.level || filters.level === "all" || o.level === filters.level)
+  )));
+  const groups = groupServices(visible, !filters.level);
+  const pinned = filtered ? groupServices(offers).released : groups.released;
   const level = state.me?.driver.level;
   const search = (value: string) => {
     void lok.loadServices(value);
   };
   const lookByStart = () => {
-    lok.paperHint(query.trim());
+    lok.paperHint(trains ? null : query.trim());
     search("");
   };
   return (
@@ -211,7 +268,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           </button>
         </section>
       )}
-      {groups.released.map((offer) => (
+      {pinned.map((offer) => (
         <section key={refKey(offer.service)} className="lok-utan-forare">
           <p className="lok-overrubrik">{text.standsWithout}</p>
           <div className="lok-utdelad-rad">
@@ -237,7 +294,9 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
         </label>
         {!trains && <Camera lok={lok} state={state} text={text} />}
       </div>
-      {state.paper && !searching && (
+      {!searching && <ServiceFilters lok={lok} state={state} offers={offers} trains={trains} />}
+      {filtered && visible.length === 0 && <p className="lok-not" role="status">{text.noFiltered}</p>}
+      {state.paper && !trains && !searching && (
         <p className="lok-upplysning">
           {text.paperChip(state.paper)} · {text.wrongNumber}{" "}
           <button type="button" className="lok-lank" onClick={() => lok.paperHint(null)}>
@@ -246,34 +305,34 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
         </p>
       )}
       {searching && exact && (
-        <section aria-label={text.hitOnNumber(query.trim())}>
+        <section className="lok-nummertraff" aria-label={text.hitOnNumber(query.trim())}>
           <h2 className="lok-avsnitt">{text.hitOnNumber(query.trim())}</h2>
           {exact.done && <p className="lok-upplysning" role="status">{text.done}</p>}
           <Front offer={exact} text={text} paper={null} now={now} />
-          <p className="lok-varning">
+          {!trains && <p className="lok-varning">
             {Icon.warning}
             <span>
               <b>{text.compare}</b> {text.compareNote}
             </span>
-          </p>
+          </p>}
           <Problem text={state.problem} />
           <div className="lok-knappar staplade">
             {!exact.done && (
               <button type="button" className="lok-knapp primar stor" disabled={state.busy || exact.taken || blocked} onClick={() => void lok.claim(exact)}>
-                {exact.taken ? (exact.driver_name ? text.drives(exact.driver_name) : text.someoneDrives) : exact.released_on_line ? text.takeOver : text.thatsMine}
+                {exact.taken ? (exact.driver_name ? text.drives(exact.driver_name) : text.someoneDrives) : exact.released_on_line ? text.takeOver : trains ? text.takeTrain : text.thatsMine}
               </button>
             )}
             <button type="button" className="lok-knapp stor" onClick={lookByStart}>
-              {text.notIt}
+              {trains ? text.showTrains : text.notIt}
             </button>
           </div>
         </section>
       )}
       {searching && !exact && state.services && !state.services.pending && (
         <p className="lok-upplysning">
-          {text.noHit(query.trim())}{" "}
+          {trains ? text.noTrainHit(query.trim()) : text.noHit(query.trim())}{" "}
           <button type="button" className="lok-lank" onClick={lookByStart}>
-            {text.notIt}
+            {trains ? text.showTrains : text.notIt}
           </button>
           {!trains && !mine && (
             <>
@@ -290,7 +349,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           <h2 className="lok-avsnitt">{text.fitsLevel(text.levels[level])}</h2>
           <ul className="lok-lista">
             {groups.fits.map((offer) => (
-              <Row key={refKey(offer.service)} lok={lok} state={state} offer={offer} now={now} text={text} />
+              <Row key={refKey(offer.service)} lok={lok} state={state} offer={offer} now={now} text={text} withStart />
             ))}
           </ul>
         </section>
@@ -298,7 +357,9 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       {groups.rest.length > 0 && (
         <section>
           <h2 className="lok-avsnitt">
-            {offers.length === 1 ? (trains ? text.train : text.service) : (trains ? text.allTrains(offers.length) : text.allServices(offers.length))}
+            {exact ? text.otherMatches : filtered
+              ? `${text.showing} ${visible.length} / ${offers.length}`
+              : offers.length === 1 ? (trains ? text.train : text.service) : (trains ? text.allTrains(offers.length) : text.allServices(offers.length))}
           </h2>
           <div className="lok-lista-ram">
             {groups.rest.map((group) => (

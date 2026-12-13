@@ -169,6 +169,33 @@ describe("the list and the search (LOK-17, LOK-18, LOK-32)", () => {
     expect(lok.state.services?.services).toEqual([]);
   });
 
+  it("keeps local filters for a card and a refresh but clears them on number, plan or day changes", async () => {
+    const filter = {from:"06:05", station:"sjv", level:"easy"} as const;
+    for (const change of ["search", "version", "day"]) {
+      const current = me({ service:null });
+      const lok = lokWith({ me:current, route:"tag" });
+      lok.filterServices(filter);
+      lok.select(offer("2"));
+      lok.navigate("tag");
+      const { calls } = hub({
+        "GET /api/drift/1/drivers/services": { body:services() },
+        "GET /api/drift/1/drivers/me": { body:{...current,clock:{...current.clock,game_day:current.clock.game_day+1}} },
+      });
+      await lok.loadServices();
+      expect(lok.state.serviceFilters).toEqual(filter);
+      expect(calls).toHaveLength(1);
+      if (change === "search") await lok.loadServices("1");
+      else {
+        if (change === "version") {
+          lok.state.me = {...current, planRevision:"previous"};
+          hub({"GET /api/drift/1/drivers/me":{body:current}});
+        }
+        await lok.refresh();
+      }
+      expect(lok.state.serviceFilters).toEqual({});
+    }
+  });
+
   it("reads the list, and searches on the paper's number", async () => {
     const lok = lokWith({ me: me({ service: null }) });
     const { calls } = hub({
