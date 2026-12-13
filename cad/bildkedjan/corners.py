@@ -57,6 +57,7 @@ from typing import Any
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+from PIL import Image
 
 from cad.bildkedjan.camera import Array, distort, fit_line, focal_from_35mm, intersect, undistort
 
@@ -1064,12 +1065,39 @@ def find(
     curve module's long sides may be arcs (curve): a side its outline shows bent is followed
     along its bow. A straight module's sides are lines, however the lens bends them. aspect: a
     straight module's length over its width, when the owner has given them."""
+    # A small change in the coarse mask can put corners on a track instead of the
+    # frame. For straight boards try a second mask only when the first is uncertain
+    # and we know the aspect ratio to check it against. Never relax the tolerances.
+    first = _find(pixels, curve, aspect, bend, smooth=curve)
+    if curve or not aspect or (first is not None and first.certain):
+        return first
+    other = _find(pixels, curve, aspect, bend, smooth=True)
+    if other is None or len(other.sides) != 4:
+        return first
+    if first is None or len(first.sides) != 4:
+        return other
+    return min((first, other), key=lambda f: (not f.certain, f.misfit, sum(f.residuals)))
+
+
+def _find(
+    pixels: NDArray[Any],
+    curve: bool,
+    aspect: float | None,
+    bend: Bend | None,
+    *,
+    smooth: bool,
+) -> Found | None:
     h, w = pixels.shape[:2]
     factor = WORK_SIZE / max(h, w)
     size = (round(w * factor), round(h * factor))
     # The rough outline from the photo as sent; the edges are looked for with the chat's red
     # marks painted out (painted out, the border's colours GrabCut learns from change too).
-    small = cv2.resize(pixels, size, interpolation=cv2.INTER_AREA)
+    # Pillow filters the three channels independently, so BGR order is preserved.
+    small = (
+        np.asarray(Image.fromarray(pixels).resize(size, Image.Resampling.BILINEAR))
+        if smooth
+        else cv2.resize(pixels, size, interpolation=cv2.INTER_AREA)
+    )
     mask, _ = _mask(small)
     pixels = unmarked(pixels)
     quad = _quad(mask)
