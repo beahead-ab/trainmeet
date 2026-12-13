@@ -1217,3 +1217,85 @@ svg.rita-rutnat .forslag-punkt {
   text-align: right;
   color: #5f6458;
 }
+
+/* The station console (bild 02). Leave the SVG and its skin palette alone. */
+main.tkl:has(.stv-svart) {
+  max-width: none;
+  padding: 8px clamp(8px, 1vw, 18px) 24px;
+  min-height: calc(100dvh - 60px);
+  background: #000;
+  color: #edf0f3;
+  --tm-text: #edf0f3;
+  --tm-mute: #b6bdc5;
+  --tm-line: #43474b;
+  --tm-panel: #111315;
+  --tm-panel-2: #1b1e21;
+  --tm-blue-text: #91c6ff;
+  --tm-blue-soft: #172433;
+  color-scheme: dark;
+}
+main.tkl:has(.stv-svart) > .notis { padding: 5px 10px; margin: 0 0 6px; }
+main.tkl:has(.stv-svart) .prov-rad { padding: 4px 8px; margin-bottom: 5px; font-size: 13px; }
+.stv-svart :focus-visible { outline: 2px solid #9ed5ff; outline-offset: 2px; }
+.stv-svart :is(button, input, select) { border-color: #676d74; }
+.stv-svart :is(.begaran, .fragor) :focus-visible { outline-color: #174987; }
+.stv-svart .stv-station { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 6px; }
+.stv-svart .driftform, .stv-svart .stationsrad { flex: auto; margin: 0; padding: 2px 6px; background: #000; min-width: 0; }
+.stv-svart .driftform { font-size: 14px; border: 0; }
+.stv-svart .driftform :is(button, select), .stv-svart .sd-oppna { padding: 4px 8px; }
+.stv-svart .driftform-lamna { max-width: 100%; }
+.stv-svart .driftform-lamna select { max-width: 100%; }
+.stv-svart .niva {
+  background: #000;
+  border: none;
+  padding: 0;
+  gap: 5px 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.stv-svart .stv-skarm { min-width: 0; max-width: 100%; }
+.stv-svart .stv-ruta { background: #000; border: 0; padding: 0; margin-bottom: 8px; }
+.stv-svart .stv-ram:not(.skal-59) { border: 1px solid var(--tm-line); }
+.stv-nyckel { color: var(--tm-mute); font-size: 13px; margin-top: 4px; }
+.stv-nyckel summary { width: fit-content; cursor: pointer; line-height: 24px; }
+.stv-svart .stv-valet { display: inline-flex; margin-right: 14px; }
+.stv-svart .stv-vagar { display: inline-flex; margin-top: 0; }
+.stv-svart .stv-funktioner { margin-top: 4px; }
+.stv-svart button.fara, .stv-svart .stv-svar.nej, .stv-svart .stv-handelser li.nej { color: #ff958e; }
+.stv-svart .stv-svar.ja { color: #72df9c; }
+.stv-svart .kolumner { gap: 10px; align-items: stretch; }
+.stv-svart .kolumn { background: #000; padding: 8px 12px; overflow-wrap: anywhere; }
+.stv-svart .kolumn h2 { font-size: 15px; }
+.stv-svart .kolumn h3 { margin-top: 7px; }
+.stv-svart .kolumn .kort:not(.begaran) {
+  background: #000;
+  border-radius: 0;
+  border-width: 1px 0 0;
+  margin: 0;
+  padding: 6px 2px;
+}
+.stv-svart .kolumn .kort:is(.kommer, .klart) { border-left-width: 3px; padding-left: 8px; }
+.stv-linjer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 14px;
+}
+.stv-linjer li { border: 1px solid var(--tm-line); padding: 6px 12px; border-radius: 9px; overflow-wrap: anywhere; }
+.stv-linjer header, .stv-linjer li div span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.stv-linjer li div span { border-top: 1px solid #303236; margin-top: 4px; padding-top: 4px; }
+.stv-linjer .fri-linje { color: #72df9c; }
+.stv-linjer .pa-vag { color: #ffda53; }
+@media (min-width: 981px) {
+  .stv-svart { --stv-controls: 320px; }
+  .stv-svart .kolumn { min-height: 30vh; }
+  .stv-svart .stv-nyckel:not([open]) { float: right; margin-left: 12px; }
+}
+@media (max-width: 600px) {
+  .stv-svart .stv-skarm, .stv-svart .stv-skarm label { flex-wrap: wrap; max-width: 100%; }
+  .stv-svart .stv-skarm select { max-width: 100%; }
+  .stv-svart .stv-ram svg.stv-panel { min-width: 780px; }
+}

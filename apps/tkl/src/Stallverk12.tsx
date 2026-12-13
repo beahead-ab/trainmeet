@@ -26,6 +26,7 @@ import { arrowsOf, controlled, specsOf } from "./fjarrstation";
 import { Foto, FotoGreyed } from "./Foto.tsx";
 import { hasRealForm } from "./foto";
 import type { Happening } from "./handelser";
+import { Linjer } from "./Linjer";
 import { trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
 import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
@@ -262,12 +263,18 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
   const chosen = state.routes.find((r) => r.id === valet.route) ?? null;
   const put = (work: () => Promise<InterlockingAnswer>) => void run(() => trainCall(valet, work));
 
-  const panelHeight = settings.view === "panel" ? "84vh" : `${settings.proportion}vh`;
+  const darkPanel = settings.skin !== "foto" && settings.view !== "row";
+  const combined = darkPanel && settings.view === "all";
+  const showLines = combined && snapshot && !view?.stale && !hubNote && snapshot.sections.length > 0;
+  // With the line strip visible the slider divides the space left below the controls.
+  const panelHeight = showLines
+    ? `calc((100dvh - var(--stv-controls, 0px)) * ${settings.proportion / 100})`
+    : settings.view === "panel" ? "84vh" : `${settings.proportion}vh`;
   return (
-    <div className="stv" lang={language}>
+    <div className={darkPanel ? "stv stv-svart" : "stv"} lang={language}>
       <div className="niva">
         <span className="niva-chip">{say("level", { n: state.level })}</span>
-        <span>{say("levelText")}</span>
+        {!combined && <span>{say("levelText")}</span>}
         <span className="tm-fyll" />
         <ScreenBar screen={screen} settings={settings} say={say} fotoReady={fotoReady} symbols={symbols} onChange={change} onLanguage={() => {
           const next: Language = language === "sv" ? "en" : "sv";
@@ -288,19 +295,21 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
           {say("deck")}
         </button>
       </div>
-      <DriftformBar snapshot={snapshot} busy={busy} onSend={onSend} />
-      <Stationsrad
-        name={snapshot?.place.name ?? plan.summary.name}
-        signature={snapshot?.place.code ?? state.station_id.toUpperCase()}
-        specs={automats}
-        state={raw.fjarr}
-        functions={state.functions}
-        snapshot={snapshot}
-        working={working}
-        onAutomat={(code, on) => void run(() => trainCall(valet, () => api.stationAutomat(code, on)))}
-        onLocal={(fn, on) => operate({ function: fn, action: on ? "on" : "off", value: null, confirm: false })}
-        onAsk={onSend}
-      />
+      <div className="stv-station">
+        <DriftformBar snapshot={snapshot} busy={busy} onSend={onSend} />
+        <Stationsrad
+          name={snapshot?.place.name ?? plan.summary.name}
+          signature={snapshot?.place.code ?? state.station_id.toUpperCase()}
+          specs={automats}
+          state={raw.fjarr}
+          functions={state.functions}
+          snapshot={snapshot}
+          working={working}
+          onAutomat={(code, on) => void run(() => trainCall(valet, () => api.stationAutomat(code, on)))}
+          onLocal={(fn, on) => operate({ function: fn, action: on ? "on" : "off", value: null, confirm: false })}
+          onAsk={onSend}
+        />
+      </div>
       <PartPlaces parts={raw.parts ?? []} connection={connection} />
       <PartBox state={raw} say={say} working={working} onWork={(work) => void run(() => trainCall(valet, work))} />
       {deckOpen ? <DeckPanel screen={screen} plan={{ panel, drawn }} /> : null}
@@ -353,7 +362,12 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
               onTable={turn}
             />
           )}
-          <Legend skin={skin} say={say} chosen={settings.skin} turntable={drawn.tables.length > 0} derailers={drawn.derailers.length > 0} />
+          {showLines && <Linjer snapshot={snapshot} outside={outside} say={say} />}
+          <details className="stv-nyckel" open={!combined}>
+            <summary>{say("keyAndHelp")}</summary>
+            {combined && <p>{say("levelText")}</p>}
+            <Legend skin={skin} say={say} chosen={settings.skin} turntable={drawn.tables.length > 0} derailers={drawn.derailers.length > 0} />
+          </details>
           <div className="stv-valet">
             <p className="stv-hjalp" aria-live="polite">
               {guidance(valet, say, lamps)}
