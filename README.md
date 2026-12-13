@@ -147,7 +147,7 @@ Under [Planering](https://hub.trainmeet.se/planering) skapar man en träff, läg
 - **Inställningar** (valfria, under *Settings → Secrets and variables → Actions → Variables*): `TESTHUB_DOMAIN` (förval hub.trainmeet.se), `TESTCATALOG_DOMAIN` (förval catalog.trainmeet.se), `TESTID_DOMAIN` (förval id.trainmeet.se), `TESTPI_DOMAIN` (förval pi.trainmeet.se), `TESTTKL_DOMAIN` (förval tkl.trainmeet.se), `TESTCAD_DOMAIN` (förval cad.trainmeet.se), `TESTTAGS_DOMAIN` (förval trainmeet.app, taggarnas adress) och `TESTMILJO_TYPE` (förval DEV1-S; STARDUST1-S är billigast).
 - **Kvoten:** Scaleway låter ett konto skapa servrar först när betalsättet är verifierat, och fler typer när identiteten är verifierad. Säger jobbet att kvoten är slut, listar det vilka servertyper kontot får skapa (om applikationen har behörigheten `IAMReadOnly`), annars se *Organization → Quotas* i Scaleways konsol.
 
-Före publicering måste alla sex appnamnen i `trainmeet.se` peka på den gemensamma servern. De tidigare adresserna under `test.*.trainmeet.app` ska varken svara eller skicka vidare. Uppdatera bokmärken och sparade adresser på anslutna enheter. Logga in med e-postkod på den nya ID-adressen och registrera eventuell ny åtkomstnyckel där.
+Före publicering måste alla sex appnamnen i `trainmeet.se` peka på den gemensamma servern. De tidigare adresserna under `test.*.trainmeet.app` ska varken svara eller skicka vidare. Vid bytet får Låtsas-Pi och TKL på den gemensamma servern den nya hubbadressen även för sparade anslutningar till samma Hubb. Uppdatera bokmärken och sparade adresser på egna enheter. Logga in med e-postkod på den nya ID-adressen och registrera eventuell ny åtkomstnyckel där.
 
 ### Engångsuppsättningen
 

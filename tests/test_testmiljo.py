@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -20,8 +21,12 @@ from scaleway.instance.v1.custom_api import InstanceUtilsV1API
 from scaleway.instance.v1.types import Server, ServerAction, ServerState
 from scaleway_core.api import ScalewayException
 
+from contracts.station import ApprovalStatus
+from contracts.sync import Hello
 from deploy import testmiljo
 from deploy.testmiljo import Keys, cloud_init, known_hosts_line
+from synk.link import Links, Reach
+from tkl.store import Connection, TklStore
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -153,6 +158,71 @@ def test_only_the_original_hosted_name_changes_once(tmp_path: Path) -> None:
         db.commit()
         run("hub.trainmeet.se")
         assert db.execute("SELECT name FROM hub").fetchone() == ("Klubbens station",)
+
+
+def test_hosted_links_keep_the_same_meet_and_relay_after_the_move(tmp_path: Path) -> None:
+    folder = ROOT / "deploy" / "testmiljo"
+    up = (folder / "up.sh").read_text()
+    migration = up[up.index("if [ ! -f .hub-links-w27") :].split("\nfi", 1)[0] + "\nfi\n"
+    shutil.copyfile(folder / "flytta_lankar.py", tmp_path / "flytta_lankar.py")
+    script = (
+        migration.replace("docker compose exec -T pi python", '"$1"')
+        .replace("docker compose exec -T tkl python", '"$1"')
+        .replace("/data/", "./")
+    )
+
+    def run(domain: str, tkl: str = "tkl.trainmeet.se") -> None:
+        subprocess.run(
+            ["sh", "-ec", script, "up", sys.executable],
+            env={"DOMAIN": domain, "PI_DOMAIN": "pi.trainmeet.se", "TKL_DOMAIN": tkl},
+            cwd=tmp_path,
+            check=True,
+        )
+
+    old, new = "https://test.hub.trainmeet.app", "https://hub.trainmeet.se"
+    relay = "/relay/tur-15.1"
+    keep = [old + ".example.org", old + "/relay/x/y", old + "/annan", "http://hub:8080"]
+    pi = Links(tmp_path / "planering.sqlite3")
+    cloud = Hello(hub_id="molnet", hub_name="Hubben", software="1")
+    pi.lead(old, "pi-key", "tur", "Träffen", cloud)
+    pi.lead(keep[-1], "local-key", "lokal", "Klubben", cloud)
+    tkl = TklStore(tmp_path / "tkl.sqlite3")
+    direct = Connection(
+        old,
+        old + relay,
+        "Hubben",
+        "client",
+        ApprovalStatus.APPROVED,
+        ["norrby"],
+        7,
+        None,
+        key="key",
+    )
+    via = replace(direct, address=old + relay, relay=None, key="relay-key")
+    original = [direct, via, *(replace(via, address=u) for u in keep)]
+    for i, link in enumerate(original):
+        tkl.set_up(str(i), f"station-{i}", "Norrby", "3210")
+        tkl.connected(str(i), link)
+    run("localhost")
+    run("hub.trainmeet.se", "lokal")
+    assert Reach("tur", old, "pi-key") in pi.reaches()
+    assert tkl.connection("0") == direct
+
+    run("hub.trainmeet.se")
+    assert set(pi.reaches()) == {Reach("lokal", keep[-1], "local-key"), Reach("tur", new, "pi-key")}
+    after = [
+        replace(direct, address=new, relay=new + relay),
+        replace(via, address=new + relay),
+        *original[2:],
+    ]
+    assert [tkl.connection(str(i)) for i in range(len(original))] == after
+    # A partial run can safely start over. A later deployment leaves user changes alone.
+    (tmp_path / ".hub-links-w27").unlink()
+    run("hub.trainmeet.se")
+    assert tkl.connection("0") == after[0]
+    pi.lead(old, "pi-key", "tur", "Träffen", cloud)
+    run("hub.trainmeet.se")
+    assert Reach("tur", old, "pi-key") in pi.reaches()
 
 
 def test_only_the_new_app_names_are_published() -> None:

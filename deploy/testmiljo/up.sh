@@ -205,6 +205,15 @@ PY
   touch .hub-name-w25
 fi
 
+# W27. Existing links use SQLite even after Compose has switched the public URLs.
+# Only the shared installation, after both new services have opened their databases.
+if [ ! -f .hub-links-w27 ] && [ "$DOMAIN" = hub.trainmeet.se ] &&
+   [ "$PI_DOMAIN" = pi.trainmeet.se ] && [ "$TKL_DOMAIN" = tkl.trainmeet.se ]; then
+  docker compose exec -T pi python - pi /data/planering.sqlite3 < flytta_lankar.py
+  docker compose exec -T tkl python - tkl /data/tkl.sqlite3 < flytta_lankar.py
+  touch .hub-links-w27
+fi
+
 for image in trainmeet-hub trainmeet-catalog trainmeet-id trainmeet-idapi trainmeet-tkl trainmeet-cad; do
   docker images "$image" --format '{{.CreatedAt}}\t{{.Tag}}' | sort -r | tail -n +4 | cut -f2 |
     while read -r old; do

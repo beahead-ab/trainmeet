@@ -2156,6 +2156,7 @@ jobs:
           cat deploy/testmiljo/Caddyfile | $SSH "$TARGET" 'cat > /srv/trainmeet/Caddyfile'
           cat deploy/testmiljo/catalog-backup.sh | $SSH "$TARGET" 'cat > /srv/trainmeet/catalog-backup.sh'
           cat deploy/testmiljo/cad-backup.sh | $SSH "$TARGET" 'cat > /srv/trainmeet/cad-backup.sh'
+          cat deploy/testmiljo/flytta_lankar.py | $SSH "$TARGET" 'cat > /srv/trainmeet/flytta_lankar.py'
           # Catalogs hemligheter går direkt från Secret Manager till servern och skrivs aldrig ut.
           $SSH "$TARGET" 'umask 077; cat > /srv/trainmeet/catalog.env' < "$CATALOG_ENV"
           $SSH "$TARGET" 'umask 077; cat > /srv/trainmeet/id.env' < "$ID_ENV"
