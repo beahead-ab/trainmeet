@@ -387,7 +387,11 @@ def router(
         timetable is no secret, so anyone who looks may read it, like Nu."""
         response.headers["Cache-Control"] = "no-store"
         try:
-            return running.store.state(running.store.current()).package.model_dump(mode="json")
+            store = running.store
+            run_id = store.current()
+            state = store.state(run_id)
+            response.headers["X-TrainMeet-Revision"] = switch_revision(run_id, state)
+            return state.package.model_dump(mode="json")
         except MissingRun as error:
             _error(error)
 
