@@ -177,6 +177,8 @@ try {
   await anna.getByRole("button", { name: "Tjänstens kort" }).click();
   await anna.locator("#topologi").getByText("Norrby").waitFor();
   await anna.locator("#topologi").getByText("Sjövik").waitFor();
+  await anna.locator(".lok-tidtabell").getByText("Norrby").first().waitFor();
+  await anna.locator(".lok-tidtabell").getByText("Sjövik").first().waitFor();
   await screenshot(anna, "tjanstens-kort");
   await anna.locator("#topologi").evaluate(el => el.scrollIntoView({ block: "center" }));
   await screenshot(anna, "tjanstens-bana");

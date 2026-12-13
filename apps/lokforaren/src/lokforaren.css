@@ -1815,3 +1815,44 @@ b + .lok-olaslig {
     bottom: 12px;
   }
 }
+
+/* Hela tjänsten (LOK-28): the plan can be read before taking the duty. */
+.lok-framsida + .lok-kort { margin-top: 12px; }
+.lok-tidtabell { padding: 14px 0 4px; }
+.lok-tidtabell h2 { margin-inline: 14px; }
+.lok-tidtabell table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.lok-tidtabell caption {
+  padding: 6px 14px;
+  text-align: left;
+  font-weight: 650;
+}
+.lok-tidtabell th, .lok-tidtabell td {
+  text-align: left;
+  padding: 9px 4px;
+  vertical-align: baseline;
+}
+.lok-tidtabell th {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--tm-mute);
+  padding-block: 4px;
+}
+.lok-tidtabell td { border-top: 1px solid var(--tm-line); }
+.lok-tidtabell .lok-tidslag, .lok-tidtabell td span { color: var(--tm-mute); }
+.lok-tidtabell .lok-tidslag { font-size: 12px; }
+.lok-tidtabell :is(th,td):first-child { width: 16%; padding-left: 12px; }
+.lok-tidtabell :is(th,td):nth-child(3) { width: 17%; text-align: center; }
+.lok-tidtabell :is(th,td):nth-child(4) { width: 4.8rem; text-align: right; padding-right: 12px; }
+.lok-tidtabell small { color: var(--tm-mute); margin-left: 3px; }
+.lok-tidtabell .lok-besoksnot td {
+  padding: 0 14px 10px;
+  border-top: none;
+  color: var(--tm-mute);
+  line-height: 1.45;
+}

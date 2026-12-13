@@ -2,6 +2,8 @@
 // contracts: nothing here is typed by hand. The phone's key is the HttpOnly cookie the join
 // sets, limited to /api/drift/1/drivers; the app never sees it after the join and never writes
 // it anywhere. Lokföraren owns nothing (LOK-06): Drift says, the app shows.
+import { WEEK } from "@trainmeet/hubben";
+import type { DayPlan } from "./tjanst";
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
@@ -72,7 +74,7 @@ type Send = { body?: unknown; raw?: Blob; form?: FormData; signal?: AbortSignal 
 
 /** One call to the hub: GET without a body, POST with JSON, a picture's bytes or a form. A form
  * gets its Content-Type with the boundary from the browser. */
-export async function call<T>(path: string, send: Send = {}, onRevision?: (revision: string | null) => void): Promise<T> {
+export async function call<T>(path: string, send: Send = {}, onHeaders?: (headers: Headers) => void): Promise<T> {
   const posting = send.body !== undefined || send.raw !== undefined || send.form !== undefined;
   const headers: Record<string, string> = {};
   if (send.body !== undefined) headers["Content-Type"] = "application/json";
@@ -95,13 +97,13 @@ export async function call<T>(path: string, send: Send = {}, onRevision?: (revis
     const said = (answer as { detail?: unknown } | null)?.detail;
     throw new Problem(typeof said === "string" ? said : "", response.status, response.headers.get("X-Reason"));
   }
-  onRevision?.(response.headers.get("X-TrainMeet-Revision"));
+  onHeaders?.(response.headers);
   return answer as T;
 }
 
 async function versioned<T extends object>(path: string, send?: Send): Promise<T & Plan> {
   let planRevision: string | null = null;
-  const result = await call<T>(path, send, value => { planRevision = value; });
+  const result = await call<T>(path, send, headers => { planRevision = headers.get("X-TrainMeet-Revision"); });
   return planRevision ? { ...result, planRevision } : result;
 }
 
@@ -128,12 +130,16 @@ export const api = {
   wait: (after: number, signal?: AbortSignal) => call<Wait>(`${DRIVERS}/wait?after=${after}`, { signal }),
   instructions: () => call<Instructions>(`${DRIVERS}/instructions`),
   /** The package Drift goes by, open to anyone as Nu is (H72): the line for Topologi (LOK-28). */
-  package: (expected?: string, signal?: AbortSignal) =>
-    call<Schemas["trainmeet.meet-1"]>("/api/drift/1/package", { signal }, revision => {
+  package: async (expected?: string, signal?: AbortSignal): Promise<DayPlan> => {
+    let trafficDay: DayPlan["trafficDay"];
+    const pkg = await call<Schemas["trainmeet.meet-1"]>("/api/drift/1/package", { signal }, headers => {
       // Some old hubs only marked /package. Without a marked service we
       // cannot check its plan and must fetch the line on every opening.
-      if (expected && revision !== expected) throw new Problem("", 409);
-    }),
+      if (expected && headers.get("X-TrainMeet-Revision") !== expected) throw new Problem("", 409);
+      trafficDay = WEEK.find(day => day === headers.get("X-TrainMeet-Traffic-Day"));
+    });
+    return { ...pkg, trafficDay };
+  },
   leave: () => call<void>(`${DRIVERS}/leave`, json({})),
   /** The price before anything is read (LOK-33, TOKEN-14), and whether it can be read now. */
   paperPrice: (pages: number) => call<PaperPrice>(`${DRIVERS}/paper/price?pages=${pages}`),

@@ -7,6 +7,7 @@ import { paperStatusText, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState } from "./store";
 import { TEXT, type Text } from "./text";
 import { Bangardar, Fordon } from "./OmTjansten";
+import { Tidtabell } from "./Tidtabell";
 import { Topologi, usePackage } from "./Topologi";
 import { Icon, PageHead, Problem } from "./ui";
 
@@ -352,6 +353,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
       <Problem text={state.problem} />
       <Front offer={offer} text={text} paper={paper} now={now} />
       <Fordon pkg={pkg} offer={offer} text={text} />
+      <Tidtabell pkg={pkg} offer={offer} paper={isMine ? me?.paper : null} text={text} />
       <Topologi pkg={pkg} offer={offer} text={text} />
       <Bangardar pkg={pkg} text={text} />
       <ul className="lok-lankar">
