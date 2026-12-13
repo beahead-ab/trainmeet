@@ -63,6 +63,13 @@ try {
     await sheet.waitFor();
     assert.equal(await sheet.locator("img").count(), 2);
     await shot("dela");
+    // Close and reopen before the browser delivers its asynchronous close event.
+    await page.evaluate(async () => {
+      document.querySelector("dialog > .knapprad button").click();
+      await Promise.resolve();
+      document.querySelector("#dela-traffen").click();
+    });
+    await sheet.waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
     assert.ok(await share.evaluate(b => b === document.activeElement));

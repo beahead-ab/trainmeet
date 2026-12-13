@@ -417,15 +417,24 @@ function Sheet({ title, subtitle, close, onClose, children }: { title: string; s
     const dialog = ref.current;
     if (dialog && !dialog.open && typeof dialog.showModal === "function") dialog.showModal();
   }, []);
+  const dismiss = () => {
+    // Let the browser return focus before unmounting. Its queued close event
+    // can otherwise arrive after the participant has opened another sheet.
+    ref.current?.close();
+    onClose();
+  };
   return (
-    <dialog ref={ref} className="blad" aria-labelledby="blad-rubrik" onClose={onClose}>
+    <dialog ref={ref} className="blad" aria-labelledby="blad-rubrik" onCancel={(event) => {
+      event.preventDefault();
+      dismiss();
+    }}>
       <header>
         <h2 id="blad-rubrik">{title}</h2>
         <p className="liten">{subtitle}</p>
       </header>
       {children}
       <p className="knapprad">
-        <button type="button" className="tm-knapp" onClick={() => ref.current?.close()}>
+        <button type="button" className="tm-knapp" onClick={dismiss}>
           {close}
         </button>
       </p>
