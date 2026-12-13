@@ -37,7 +37,7 @@ main.loggsida {
   gap: 12px;
 }
 .log-filters { padding-right: 320px; }
-.log-filters > input, .log-filters label, .log-export, .log-panels button, .loggsida .chip {
+.log-search input, .log-filters label, .log-export, .log-panels button, .loggsida .chip {
   color: var(--tm-text);
   background: var(--tm-panel-2);
   border: 1px solid #363d45;
@@ -46,15 +46,50 @@ main.loggsida {
   font-size: 17px;
   line-height: 1.4;
 }
-.log-filters > input { width: min(386px, 100%); padding-block: 13px; }
-.log-filters > input::placeholder { color: var(--tm-mute); }
-.log-filters label { gap: 12px; }
-.log-filters select {
-  max-width: 220px;
+.log-search { position: relative; width: min(386px, 100%); }
+.log-search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--tm-mute);
+}
+.log-search input { width: 100%; padding: 13px 10px 13px 32px; }
+.log-search input::placeholder { color: var(--tm-mute); }
+.log-filters label {
+  position: relative;
+  gap: 16px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 46px;
+}
+/* Keep the native picker and its keyboard support. Show a wrapping copy of
+   the current value because a single-line select can truncate station names. */
+.log-value {
+  min-width: 0;
+  max-width: 24em;
   font-weight: 650;
-  background: var(--tm-panel-2);
-  border: 0;
-  padding: 0;
+  overflow-wrap: anywhere;
+}
+.log-filters label::after {
+  content: "";
+  border: 5px solid transparent;
+  border-top: 7px solid var(--tm-mute);
+  border-bottom: 0;
+}
+.log-filters select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.log-filters label:focus-within { outline: 3px solid var(--tm-focus); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .log-value, .log-filters label::after { display: none; }
+  .log-filters select { position: static; opacity: 1; min-width: 0; width: auto; }
 }
 .log-status { float: right; margin-top: -51px; }
 .log-export { text-decoration: none; font-weight: 600; }
@@ -112,6 +147,13 @@ main.loggsida {
 .log-list th:nth-child(4) { width: 5.5%; }
 .log-list th:nth-child(5) { width: 10.5%; }
 .log-list th:last-child { width: 20.5%; }
+@media (min-width: 1551px) {
+  main.loggsida { padding-top: 30px; }
+  .loggsida .chips { margin-top: 22px; }
+  .log-list th:first-child, .log-list th:nth-child(2) { width: 115px; }
+  .log-list th:nth-child(3) { width: 8.85%; }
+  .log-list th:last-child { width: 20.35%; }
+}
 .log-list th, .log-list td { border-top: 1px solid var(--tm-line); }
 .log-list td {
   padding: 13px 15px;
@@ -155,9 +197,9 @@ main.loggsida {
 }
 @media (max-width: 640px) {
   .log-filters { gap: 8px; }
-  .log-filters > input { width: 100%; }
-  .log-filters label { max-width: 100%; font-size: 15px; padding: 10px; }
-  .log-filters select { max-width: 46vw; }
+  .log-search input::placeholder { font-size: 15px; }
+  .log-filters label { gap: 10px; font-size: 15px; padding: 10px; }
+  .log-filters select { font-size: 16px; }
   .loggsida .chips { gap: 6px; margin-top: 12px; }
   .loggsida .chip { font-size: 14px; padding: 8px 11px; }
   .log-list header, .log-list footer { padding: 14px; gap: 5px; font-size: 14px; }
