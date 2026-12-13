@@ -94,14 +94,14 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
   };
 
   // A format switch asks only for the price. It must never start the AI.
-  const price = async (kind: Avskrift) => {
+  const price = async (kind: Avskrift, rewrite?: number[]) => {
     if (read?.state !== "ai" || !read.file) return;
     const request = ++latest.current;
     const { name, file } = read;
     setRead({ name, state: "reading" });
     setProblem("");
     try {
-      const answer = await planning.read(meet, file, undefined, "own", kind);
+      const answer = await planning.read(meet, file, undefined, "own", kind, undefined, rewrite);
       if (request !== latest.current) return;
       if (!("pages" in answer) || answer.pages.format !== kind) throw new Error("Kunde inte bekräfta priset för valt underlag.");
       setRead({ name, state: "ai", pages: answer.pages, file });
@@ -120,7 +120,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     setRead({ name, state: "writing", pages });
     setProblem("");
     try {
-      const answer = await planning.read(meet, file, kind, by, undefined, pages.quote);
+      const answer = await planning.read(meet, file, kind, by, undefined, pages.quote, pages.rewrite);
       if (request !== latest.current) return;
       if ("pages" in answer) {
         setProblem("Villkoren för avskriften har ändrats. Kontrollera pris, mottagare och betalare och välj på nytt.");
@@ -192,7 +192,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
                   <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Tellurians plan"}</div>
                 </div>
                 {read.state === "reading" && <span className="pill likely">Läser …</span>}
-                {read.state === "ai" && <span className="pill unsure">Behöver AI</span>}
+                {read.state === "ai" && <span className="pill unsure">{read.pages.saved === read.pages.pages ? "Avskriven" : "Behöver AI"}</span>}
                 {read.state === "writing" && <span className="pill likely">Skriver av …</span>}
                 {read.state === "read" && <span className="pill sure">Läst</span>}
                 {read.state === "failed" && <span className="pill conflict">Gick inte</span>}
@@ -255,7 +255,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
               )}
             </div>
           )}
-          {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind) => void price(kind)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
+          {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind, rewrite) => void price(kind, rewrite)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
         </div>
         <footer>
           <button id="apply" type="button" className="primar" disabled={!preview || busy} onClick={() => void apply()}>
@@ -356,7 +356,7 @@ export type AiBy = "own" | "trainmeet";
 /** 12 400 as Swedish writes it, with a space that does not break. */
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 
-export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; onPrice?: (kind: Avskrift) => void; writing: boolean; onWrite: (kind: Avskrift, by: AiBy) => void }) {
+export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; onPrice?: (kind: Avskrift, rewrite?: number[]) => void; writing: boolean; onWrite: (kind: Avskrift, by: AiBy) => void }) {
   const left = pages.pages - pages.saved;
   const chosen = pages.format ?? "lists";
   // Egen AI is the first choice; TrainMeets AI is chosen by the planner, after being told
@@ -364,7 +364,9 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
   const offer = pages.trainmeet_ai ?? null;
   const enough = offer !== null && offer.available >= offer.price;
   const [by, setBy] = useState<AiBy | null>(pages.model ? "own" : null);
-  const ready = !left || (by === "own" && Boolean(pages.model)) || (by === "trainmeet" && enough);
+  const [page, setPage] = useState(1);
+  const expired = pages.expired ?? [];
+  const ready = !expired.length && (!left || (by === "own" && Boolean(pages.model)) || (by === "trainmeet" && enough));
   const write = (kind: Avskrift) => {
     if (kind === chosen) onWrite(kind, by ?? "own");
     else onPrice?.(kind);
@@ -378,8 +380,10 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
   return (
     <div id="ai-pages">
       <div className="andras">
-        <b>Filen är skannad och behöver AI</b>
+        <b>{expired.length ? "Den betalda avskriften har gått ut" : pages.rewrite?.length ? "Ny avskrift för sida " + pages.rewrite.join(", ") : left ? "Filen är skannad och behöver AI" : "Avskriften finns redan"}</b>
         <p>Pris för {names[chosen]}. {chosen === "picture" ? "Bara första sidan läses." : "Varje unik sida räknas en gång."}</p>
+        {!!pages.rewrite?.length && <p>Du får granska ändringarna innan du lägger in dem i utkastet.</p>}
+        {!!expired.length && <p role="alert">ID sparar svaret i ett dygn. Sida {expired.join(", ")} saknas i Hubben. Inget mer har dragits. En ny avskrift kräver ett nytt godkännande.</p>}
         <p id="ai-count">
           {`${plural(pages.pages, "sida", "sidor")} att skriva av`}
           {/* The price before the AI starts (IMPORT-05): TrainMeets AI's tokens, 12 a page,
@@ -395,8 +399,8 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
         </p>
         <p className="liten">AI:n skriver bara av vad som står, och koden läser det. Allt blir osäkert tills du bekräftar det. Välj vad filen är: en stationslista (det som står om fordonen i tåget skrivs inte av), en bild av banan, som blir bakgrunden i Bana, eller grafen, där linjernas stationer skrivs av.</p>
       </div>
-      <div className="kostnad">
-        {offer && left ? (
+      {!left ? <p>Inget skickas till AI:n.</p> : !expired.length && <div className="kostnad">
+        {offer ? (
           <label className="val">
             <input type="radio" name="ai-by" value="own" checked={by === "own"} disabled={writing || !pages.model} onChange={() => setBy("own")} /> <b>Egen AI</b>
           </label>
@@ -404,7 +408,7 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
           <b>Egen AI</b>
         )}
         {pages.model ? (
-          <span>{left ? `${plural(left, "sida", "sidor")} betalas av din AI-tjänst (${pages.model}).` : "Allt är redan avskrivet. Inget skickas till AI:n."}</span>
+          <span>{plural(left, "sida", "sidor")} betalas av din AI-tjänst ({pages.model}).</span>
         ) : (
           <span>
             Ingen egen AI är inkopplad än. Koppla in den under{" "}
@@ -414,8 +418,8 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
             och tryck sedan Skriv av.
           </span>
         )}
-      </div>
-      {offer && left ? (
+      </div>}
+      {offer && left && !expired.length ? (
         <div className="kostnad" id="trainmeet-ai">
           <label className="val">
             <input type="radio" name="ai-by" value="trainmeet" checked={by === "trainmeet"} disabled={writing || !enough} onChange={() => setBy("trainmeet")} />{" "}
@@ -440,6 +444,17 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
           {label("graph", "Skriv av som graf")}
         </button>
       </div>
+      {onPrice && pages.pageCount && !pages.rewrite?.length && (!left || !!expired.length) ? (
+        <div className="knapprad">
+          {!expired.length && pages.pageCount > 1 && <label>Sida{" "}
+            <select id="rewrite-page" value={page} disabled={writing} onChange={event => setPage(Number(event.target.value))}>
+              {Array.from({ length: pages.pageCount }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            </select>
+          </label>}
+          <button type="button" className="sekundar" id="rewrite-price" disabled={writing} onClick={() => onPrice(chosen, expired.length ? expired : [page])}>Visa pris för ny avskrift</button>
+        </div>
+      ) : null}
+      {onPrice && !!pages.rewrite?.length && <button type="button" className="sekundar" id="keep-transcript" disabled={writing} onClick={() => onPrice(chosen)}>Tillbaka till tidigare avskrift</button>}
     </div>
   );
 }

@@ -6,9 +6,11 @@ draft (freeze); Synk keeps the versions, frozen, with their checksums (SYNK-08, 
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import re
+import secrets
 import sqlite3
 import unicodedata
 from collections.abc import Iterator, Mapping
@@ -98,6 +100,17 @@ CREATE TABLE IF NOT EXISTS source_file (
 );
 CREATE TABLE IF NOT EXISTS transcript (
     digest TEXT PRIMARY KEY, model TEXT NOT NULL, text TEXT NOT NULL, made REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS transcript_attempt (
+    work TEXT PRIMARY KEY, request_key TEXT NOT NULL, reservation TEXT
+);
+CREATE TABLE IF NOT EXISTS transcript_page (
+    meet_id TEXT NOT NULL REFERENCES meet(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL, page TEXT NOT NULL, basis TEXT NOT NULL, work TEXT NOT NULL,
+    PRIMARY KEY (meet_id, source_id, page)
+);
+CREATE TABLE IF NOT EXISTS transcript_choice (
+    basis TEXT PRIMARY KEY, work TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pending (
     meet_id TEXT PRIMARY KEY REFERENCES meet(id) ON DELETE CASCADE,
@@ -202,12 +215,74 @@ class Planning:
             row = db.execute("SELECT text FROM transcript WHERE digest=?", (digest,)).fetchone()
         return str(row[0]) if row else None
 
-    def keep_transcript(self, digest: str, model: str, text: str) -> None:
+    @contextmanager
+    def writing_page(self, work: str) -> Iterator[None]:
+        """One request at a time for the same work, also across processes. The kernel
+        releases the lock on crash. Bounded lock files, no SQLite lock across network I/O."""
+        folder = self.path.parent / ".transcription-locks"
+        folder.mkdir(exist_ok=True, mode=0o700)
+        with (folder / hashlib.sha256(work.encode()).hexdigest()[:2]).open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+    def chosen_transcript(self, basis: str) -> str:
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT work FROM transcript_choice WHERE basis=?", (basis,)
+            ).fetchone()
+        return str(row[0]) if row else basis
+
+    def source_transcript(self, meet: str, source: str, page: str) -> str | None:
+        """An applied file keeps its exact pages. Legacy keys are only used to read
+        already applied sources, never to offer another owner's text on a new upload."""
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT work FROM transcript_page WHERE meet_id=? AND source_id=? AND page=?",
+                (meet, source, page),
+            ).fetchone()
+        return self.transcript(str(row[0]) if row else page)
+
+    def page_request(self, work: str) -> str:
+        with self._transaction() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO transcript_attempt VALUES (?, ?, NULL)",
+                (work, "hub-import-" + secrets.token_hex(24)),
+            )
+            row = db.execute(
+                "SELECT request_key FROM transcript_attempt WHERE work=?", (work,)
+            ).fetchone()
+            assert row is not None
+            return str(row[0])
+
+    def page_reservation(self, work: str) -> str | None:
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT reservation FROM transcript_attempt WHERE work=?", (work,)
+            ).fetchone()
+        return str(row[0]) if row and row[0] else None
+
+    def reserve_page(self, work: str, key: str, reservation: str) -> None:
+        with self._transaction() as db:
+            if not db.execute(
+                "UPDATE transcript_attempt SET reservation=? WHERE work=? AND request_key=?",
+                (reservation, work, key),
+            ).rowcount:
+                raise PlanningError("Sidan har ändrats. Hämta priset igen.")
+
+    def release_page(self, work: str) -> None:
+        with self._transaction() as db:
+            db.execute("DELETE FROM transcript_attempt WHERE work=?", (work,))
+
+    def keep_transcript(self, digest: str, model: str, text: str) -> str:
         with self._transaction() as db:
             db.execute(
                 "INSERT OR IGNORE INTO transcript VALUES (?, ?, ?, ?)",
                 (digest, model, text, datetime.now(UTC).timestamp()),
             )
+            db.execute("DELETE FROM transcript_attempt WHERE work=?", (digest,))
+            kept = db.execute("SELECT text FROM transcript WHERE digest=?", (digest,)).fetchone()
+            assert kept is not None
+            return str(kept[0])
 
     def sources(self, meet_id: str) -> list[tuple[Source, bytes]]:
         """Every source of the draft as it came, for Underlaget som ZIP (PLAN-07)."""
@@ -332,12 +407,25 @@ class Planning:
             return draft
 
     def preview(
-        self, meet_id: str, source: Source, body: bytes, result: ImportResult
+        self,
+        meet_id: str,
+        source: Source,
+        body: bytes,
+        result: ImportResult,
+        pages: Mapping[str, tuple[str, str]] | None = None,
     ) -> ImportPreview:
         """Lägg till underlag, first step: what the source would change. Nothing changes in the
         draft; the source waits until it is laid in (one per meet, the newest)."""
         with self._transaction() as db:
             draft = self._draft(db, meet_id)
+            if pages:
+                db.executemany(
+                    "INSERT OR IGNORE INTO transcript_page VALUES (?, ?, ?, ?, ?)",
+                    (
+                        (meet_id, source.id, page, basis, work)
+                        for page, (basis, work) in pages.items()
+                    ),
+                )
             db.execute(
                 "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
                 (meet_id, source.model_dump_json(), body, result.model_dump_json()),
@@ -427,6 +515,13 @@ class Planning:
                 layout = AssemblyLayout.model_validate_json(found[0])
                 return self._add_assembly(db, meet_id, source, bytes(row[1]), layout)
             result = ImportResult.model_validate_json(row[2])
+            # Only applying a reviewed preview makes an explicit new transcription
+            # the default for later imports. Previewing it never changes the draft.
+            db.execute(
+                "INSERT OR REPLACE INTO transcript_choice SELECT basis, work FROM transcript_page "
+                "WHERE meet_id=? AND source_id=?",
+                (meet_id, source_id),
+            )
             return self._add(db, meet_id, source, bytes(row[1]), result)
 
     def _add_station(
