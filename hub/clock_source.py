@@ -84,6 +84,25 @@ class ClockSource:
         except (Refused, MissingRun):
             return  # Drift is locked, or the meet just changed: the next round tries again.
 
+    def screen_stop(self, run_id: str) -> str | None:
+        """A clock screen can belong to a different run. Do not copy connection
+        errors, free-form messages or another meet's reason to the display."""
+        leading = self.leading()
+        if leading is None or leading[0] != run_id:
+            return None
+        status = self.clock.status(scope=leading[1])
+        if status is None:
+            return None
+        if not status.available:
+            return "Väntar på FastClock"
+        if status.speed > DRIFT_MAX_SPEED:
+            return TOO_FAST
+        if status.running:
+            return None
+        if status.completed:
+            return "Dagens spel är slut"
+        return status.stopped_reason or None
+
     def now(self) -> events.ExternalClockNow | None:
         """FastClock in Nu, if it is the meet's clock."""
         if self.leading() is None:

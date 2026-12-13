@@ -97,6 +97,13 @@ class ScreenPicture(Contract):
     meet: Text
     traffic_day: Weekday
     clock: Clock
+    stop_reason: str | None = Field(
+        default_factory=lambda: None,
+        min_length=1,
+        max_length=160,
+        exclude_if=lambda value: value is None,
+        description="Paus eller avbrott på den tilldelade klockan, om orsaken är känd.",
+    )
     now: Now | None = Field(
         default=None,
         description="Träffen som den går, för vyerna som ritar banan (SKARM-09). Inte för klockan.",
