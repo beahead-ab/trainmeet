@@ -58,7 +58,7 @@ from hub.local import PERSON, LocalLogin
 from hub.network_api import _same_site
 from hub.paper_reading import NoPayer, PaperReadings, Payment, short_of
 from hub.rights import Rights
-from hub.running import PROVBANAN, Running
+from hub.running import Running
 from integrationer import ai
 from integrationer import paper as reader
 from integrationer.scanned import MAX_PICTURE
@@ -1009,16 +1009,11 @@ def router(
         same_site(request)
         found, run_id, runs = leading(session, authorization)
         running_it(runs)
-        made: list[events.ExtraTrain] = []
-        drift = act(
+        act(
             found,
             run_id,
-            lambda d, now: made.append(papers.approve(d, paper_id, given.train_number, now)),
+            lambda d, now: papers.approve(d, paper_id, given.train_number, now),
         )
-        if running.meet != PROVBANAN and running.home_here(running.meet):
-            running.planning.propose(
-                running.meet, drift.version, papers.change_id_of(paper_id), made[0], None
-            )
         return overview(found, run_id, runs)
 
     @routes.post("/paper/{paper_id}/reject")
