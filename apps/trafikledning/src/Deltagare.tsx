@@ -33,6 +33,7 @@ export const TEXT = {
     share: "Dela träffen",
     onTheLine: "På banan nu",
     swipe: "svep i sidled",
+    noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
     wholeLine: "hela banan",
     nothing: "Inget händer de närmaste tre timmarna.",
@@ -47,7 +48,7 @@ export const TEXT = {
     again: (name: string) => `Logga in igen som ${name}`,
     againNote: "Utan internet: biljetten från TrainMeet ID gäller i 30 dagar på den här Pi:n. En roll som tas bort i TrainMeet ID gäller här tills biljetten går ut eller Pi:n får internet.",
     usePin: "Jag har hubbens PIN-kod",
-    toDrift: "Till driften →",
+    toDrift: "Till driften",
     close: "Stäng",
     shareHint: "Visa koden för den som står bredvid.",
     wifiQr: "1 · Wi-Fi",
@@ -83,6 +84,7 @@ export const TEXT = {
     share: "Share the meet",
     onTheLine: "On the line now",
     swipe: "swipe sideways",
+    noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
     wholeLine: "the whole line",
     nothing: "Nothing happens in the next three hours.",
@@ -97,7 +99,7 @@ export const TEXT = {
     again: (name: string) => `Log in again as ${name}`,
     againNote: "Without internet: the ticket from TrainMeet ID holds for 30 days on this Pi. A role taken away in TrainMeet ID holds here until the ticket runs out or the Pi has internet.",
     usePin: "I have the hub's PIN",
-    toDrift: "To operations →",
+    toDrift: "To operations",
     close: "Close",
     shareHint: "Show the code to the one next to you.",
     wifiQr: "1 · Wi-Fi",
@@ -147,16 +149,22 @@ export type DeltagareProps = {
 
 /** The key that says when the package Drift goes by has changed: the version and the
  * driftändringar on top of it. */
-const packageKey = (now: Now) => `${now.meet_id}:${now.version}:${(now.changes ?? []).map((change) => `${change.change_id}:${change.status}`).join(",")}`;
+const packageKey = (now: Now) => JSON.stringify([now.meet_id, now.version, now.switch_revision, (now.changes ?? []).map((change) => [change.change_id, change.status])]);
 
 /** Only the newest access read may change the page. A response started before login must not
  * put the participant back in the anonymous state (#488). */
 export class ParticipantReads {
   private latest = 0;
 
-  async read(read: () => Promise<Participant>, write: (participant: Participant) => void): Promise<void> {
+  async read(read: () => Promise<Participant>, write: (participant: Participant) => void, unavailable: () => void = () => {}): Promise<void> {
     const request = ++this.latest;
-    const found = await read();
+    let found: Participant;
+    try {
+      found = await read();
+    } catch {
+      if (request === this.latest) unavailable();
+      return;
+    }
     if (request === this.latest) write(found);
   }
 
@@ -165,31 +173,79 @@ export class ParticipantReads {
   }
 }
 
-export function DeltagarePage({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, accessKey = null, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
+export function DeltagarePage(props: DeltagareProps) {
+  // Drop the open sheet and its contents on the very render that changes access or meet.
+  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} />;
+}
+
+function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
-  const [pkg, setPkg] = useState<Package | null>(initial?.pkg ?? null);
+  const [loaded, setLoaded] = useState<{ key: string; pkg: Package } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   // Back from ID with a login that did not go through: the login is open, with the reason.
   const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
   const key = now ? packageKey(now) : null;
-  const participantReads = useRef(new ParticipantReads());
+  const pkg = initial ? initial.pkg : loaded && loaded.key === key ? loaded.pkg : null;
 
   useEffect(() => {
     if (initial) return;
-    const read = () => void participantReads.current.read(() => hub.participant(), setParticipant).catch(() => undefined);
+    const reads = new ParticipantReads();
+    const hide = () => {
+      reads.cancel();
+      setParticipant(null);
+      setSheet(null);
+    };
+    const read = () => {
+      // A local Pi can still answer on the meet network without internet.
+      if (document.hidden) return hide();
+      void reads.read(() => hub.participant(), (found) => {
+        setParticipant(found);
+        if (!found.full) setSheet(null);
+      }, hide);
+    };
     read();
     const timer = window.setInterval(read, 30000);
+    window.addEventListener("offline", hide);
+    window.addEventListener("online", read);
+    document.addEventListener("visibilitychange", read);
     return () => {
       window.clearInterval(timer);
-      participantReads.current.cancel();
+      window.removeEventListener("offline", hide);
+      window.removeEventListener("online", read);
+      document.removeEventListener("visibilitychange", read);
+      reads.cancel();
     };
-  }, [initial, accessKey]);
+  }, [initial]);
 
   useEffect(() => {
     if (initial || !key) return;
-    void api.package().then((found) => setPkg(found as Package), () => undefined);
-  }, [initial, key]);
+    let active = true;
+    let timer: number;
+    setLoaded(null);
+    setFailed(null);
+    const read = async () => {
+      try {
+        const found = await api.package();
+        if (!active) return;
+        if (found.meet.id === now?.meet_id) {
+          setLoaded({ key, pkg: found });
+          setFailed(null);
+          return;
+        }
+      } catch {
+        if (!active) return;
+      }
+      setFailed(key);
+      timer = window.setTimeout(read, 10000);
+    };
+    void read();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [initial, key, now?.meet_id]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -228,6 +284,7 @@ export function DeltagarePage({ now, elapsedMs, message, language = languageOf(t
       </section>
 
       {now && pkg && <Line now={now} pkg={pkg} t={t} />}
+      {now && !pkg && key === failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} />}
 
       <section className="kort deltagare-anslut">
@@ -254,7 +311,7 @@ export function DeltagarePage({ now, elapsedMs, message, language = languageOf(t
         )}
       </section>
 
-      {sheet && participant && (
+      {sheet && participant?.full && (
         <Sheet title={sheet === "share" ? t.share : t.connect} subtitle={sheet === "share" ? t.shareHint : t.connectOrder} close={t.close} onClose={() => setSheet(null)}>
           {sheet === "share" ? <Share participant={participant} t={t} /> : <Connect participant={participant} t={t} />}
         </Sheet>
@@ -360,15 +417,24 @@ function Sheet({ title, subtitle, close, onClose, children }: { title: string; s
     const dialog = ref.current;
     if (dialog && !dialog.open && typeof dialog.showModal === "function") dialog.showModal();
   }, []);
+  const dismiss = () => {
+    // Let the browser return focus before unmounting. Its queued close event
+    // can otherwise arrive after the participant has opened another sheet.
+    ref.current?.close();
+    onClose();
+  };
   return (
-    <dialog ref={ref} className="blad" aria-labelledby="blad-rubrik" onCancel={onClose} onClose={onClose}>
+    <dialog ref={ref} className="blad" aria-labelledby="blad-rubrik" onCancel={(event) => {
+      event.preventDefault();
+      dismiss();
+    }}>
       <header>
         <h2 id="blad-rubrik">{title}</h2>
         <p className="liten">{subtitle}</p>
       </header>
       {children}
       <p className="knapprad">
-        <button type="button" className="tm-knapp" onClick={onClose}>
+        <button type="button" className="tm-knapp" onClick={dismiss}>
           {close}
         </button>
       </p>

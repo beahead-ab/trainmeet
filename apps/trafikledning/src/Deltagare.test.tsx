@@ -106,6 +106,24 @@ describe("Swedish and English first (DELT-14)", () => {
 
 
 describe("Deltagarna: access changes without stale answers (#488, DELT-05)", () => {
+  it("discards errors from an old request but clears the sheet on a current error", async () => {
+    const reads = new ParticipantReads();
+    const seen: (Participant | null)[] = [];
+    const fail = async () => { throw new Error("offline"); };
+    const show = (value: Participant) => seen.push(value);
+    const hide = () => seen.push(null);
+    const first = reads.read(fail, show, hide);
+    await reads.read(async () => onSite, show, hide);
+    await first;
+    expect(seen).toEqual([onSite]);
+    await reads.read(fail, show, hide);
+    expect(seen).toEqual([onSite, null]);
+    const last = reads.read(async () => onSite, show, hide);
+    reads.cancel();
+    await last;
+    expect(seen).toEqual([onSite, null]);
+  });
+
   it("uses the newest participant answer after login", async () => {
     const reads = new ParticipantReads();
     let firstResolve: ((value: Participant) => void) | undefined;
