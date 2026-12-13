@@ -462,6 +462,7 @@ jobs:
             sleep 1
           done
           npm ci --no-audit --no-fund
+          node apps/tkl/e2e/ljud.mjs
           node apps/tkl/e2e/stallverk.mjs
 
       # Fjärrstyrning (#36): tre TKL ur bilden mot samma hubb med Provbanan: stationen Åsen med
