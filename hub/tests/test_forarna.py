@@ -17,6 +17,7 @@ from contracts import driver as contract
 from contracts import planning
 from contracts.common import Language
 from contracts.meet import AttachmentKind
+from hub.tests.test_driver_api import phone
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, new_hub, save, upload
 
 PDF = b"%PDF-1.7\n" + b"0" * 2048 + b"\n%%EOF\n"
@@ -35,6 +36,53 @@ def planned(tmp_path: Path) -> TestClient:
 
 def draft(hub: TestClient) -> planning.Draft:
     return planning.Draft.model_validate(hub.get(f"{API}/meets/{MEET}").json())
+
+
+def test_original_is_private_and_bound_to_the_actual_assignment(planned: TestClient) -> None:
+    meet = f"{API}/meets/{MEET}"
+    public = TestClient(planned.app)
+    draft = planned.get(meet).json()
+    duty = draft["package"]["duties"][0]["id"]
+    path = f"{meet}/duties/{duty}/original.pdf"
+    revision = draft["revision"]
+    query = {"revision": revision}
+    assert public.post(path, params=query, content=PDF).status_code == 401
+    assert planned.post(path, params=query, content=b"not a pdf").status_code == 415
+    assert planned.post(path.replace(duty, "missing"), params=query, content=PDF).status_code == 404
+    saved = planned.post(path, params=query, content=PDF)
+    assert saved.status_code == 200, saved.text
+    assert planned.post(path, params=query, content=OTHER_PDF).status_code == 412
+    data = saved.json()
+    assert planned.get(path).content == PDF
+    assert public.get(path).status_code == 401
+    assert data["package"]["attachments"] == draft["package"]["attachments"]
+    assert planned.post(meet + "/versions").status_code == 201
+    second = planned.post(path, params={"revision": data["revision"]}, content=OTHER_PDF)
+    assert second.status_code == 200
+    assert planned.post(meet + "/versions").status_code == 201
+    assert planned.get(path).content == OTHER_PDF
+    removed = planned.post(path, params={"revision": second.json()["revision"], "remove": "true"})
+    assert removed.status_code == 200
+    assert "original_sha256" not in removed.json()["package"]["duties"][0]
+    assert planned.get(path).status_code == 404
+    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    anna = phone(planned.app, planned, "Anna")
+    bo = phone(planned.app, planned, "Bo")
+    api = DRIFT + "/drivers"
+    claimed = anna.post(api + "/claim", json={"kind": "duty", "id": duty})
+    assert claimed.status_code == 200, claimed.text
+    marker = claimed.headers["X-TrainMeet-Assignment"]
+    url = f"{api}/original.pdf?assignment={marker}"
+    assert public.get(url).status_code == 401
+    assert bo.get(url).status_code in (404, 409)
+    received = anna.get(url)
+    assert received.status_code == 200 and received.content == PDF
+    assert received.headers["cache-control"] == "no-store"
+    assert received.headers["content-type"] == "application/pdf"
+    assert anna.post(api + "/release", json={}).status_code == 200
+    assert anna.get(url).status_code in (404, 409)
+    assert anna.post(api + "/claim", json={"kind": "duty", "id": duty}).status_code == 200
+    assert anna.get(url).status_code == 409
 
 
 def test_the_instructions_are_text_or_a_pdf_in_the_package(planned: TestClient) -> None:

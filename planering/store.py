@@ -126,6 +126,10 @@ CREATE TABLE IF NOT EXISTS proposal (
 CREATE TABLE IF NOT EXISTS attachment_file (
     sha256 TEXT PRIMARY KEY, media_type TEXT NOT NULL, body BLOB NOT NULL, kept REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS duty_original (
+    meet_id TEXT NOT NULL, duty_id TEXT NOT NULL, sha256 TEXT NOT NULL, body BLOB NOT NULL,
+    PRIMARY KEY (meet_id, duty_id, sha256)
+);
 CREATE TABLE IF NOT EXISTS pending_assembly (
     meet_id TEXT PRIMARY KEY REFERENCES meet(id) ON DELETE CASCADE, layout TEXT NOT NULL
 );
@@ -855,6 +859,49 @@ class Planning:
             )
         return digest
 
+    # Originals never go into the public attachment store. A checksum alone cannot
+    # address a document. Keep older editions for published versions and linked hubs.
+    def original(self, meet: str, duty: str, digest: str) -> bytes | None:
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT body FROM duty_original WHERE meet_id=? AND duty_id=? AND sha256=?",
+                (meet, duty, digest),
+            ).fetchone()
+        if row is None:
+            return None
+        data = bytes(row[0])
+        return data if hashlib.sha256(data).hexdigest() == digest else None
+
+    def keep_original(self, meet: str, duty: str, data: bytes) -> None:
+        """A checked original arriving beside a version or draft, also before the Pi is home."""
+        with self._transaction() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO duty_original VALUES (?, ?, ?, ?)",
+                (meet, duty, hashlib.sha256(data).hexdigest(), data),
+            )
+
+    def set_original(self, meet_id: str, duty_id: str, revision: int, data: bytes | None) -> Draft:
+        with self._transaction() as db:
+            draft = self._draft(db, meet_id)
+            if draft.revision != revision:
+                raise StaleDraft("Utkastet har ändrats. Välj tjänst och kontrollera filen igen.")
+            package = draft.package
+            if package is None or sum(d.id == duty_id for d in package.duties) != 1:
+                raise UnknownMeet("Tjänsten finns inte i utkastet.")
+            digest = None
+            if data is not None:
+                digest = hashlib.sha256(data).hexdigest()
+                db.execute(
+                    "INSERT OR REPLACE INTO duty_original VALUES (?, ?, ?, ?)",
+                    (meet_id, duty_id, digest, data),
+                )
+            duties = [
+                d.model_copy(update={"original_sha256": digest}) if d.id == duty_id else d
+                for d in package.duties
+            ]
+            changed = package.model_copy(update={"duties": duties})
+            return self._save(db, draft.model_copy(update={"package": changed}))
+
     def remember_clock(
         self, meet_id: str, face: str, name: str, filename: str, actor: str, warnings: list[str]
     ) -> None:
@@ -1207,7 +1254,32 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         stations=draft.stations,
         assembly=draft.assembly,
     )
-    return _lay_taken(_replay(fresh, answers))
+    changed = _lay_taken(_replay(fresh, answers))
+    # Keep originals only across an identical duty and its exact referenced trains.
+    # Never trust a checksum from a new source or infer a match by the printed number.
+    if changed.package is None:
+        return changed
+    previous = {d.id: d for d in draft.package.duties} if draft.package else {}
+    old_trains = {t.id: t for t in draft.package.trains} if draft.package else {}
+    trains = {t.id: t for t in changed.package.trains}
+    duties = []
+    for duty in changed.package.duties:
+        clean = duty.model_copy(update={"original_sha256": None})
+        old = previous.get(duty.id)
+        if (
+            old
+            and old.original_sha256
+            and old.model_copy(update={"original_sha256": None}) == clean
+            and all(
+                leg.train in trains and old_trains.get(leg.train) == trains[leg.train]
+                for leg in duty.legs
+            )
+        ):
+            clean = old
+        duties.append(clean)
+    return changed.model_copy(
+        update={"package": changed.package.model_copy(update={"duties": duties})}
+    )
 
 
 def _with_assembly(draft: Draft, source: Source, layout: AssemblyLayout) -> Draft:

@@ -11,6 +11,7 @@ planning.draft = async () => {
   d.meet = { ...d.meet, name: "Höstträffen", id: "host", start: "2026-11-13", end: "2026-11-15" };
   d.package.about = { sv: { instructions: text }, en: { instructions: window.same ? text : "Read first." } };
   d.package.duties = Array.from({ length: 48 }, (_, i) => ({ id: "d"+i, name: "Tjänst "+(i+1), level: "medium", legs: [] }));
+  d.package.duties[0] = {id:"d0",name:"1",level:"easy",legs:[{train:"t0",from_call:"0-0",to_call:"0-4"}]};
   d.package.attachments = [{ kind: "instructions", id: "i", filename: "Allmänna instruktioner.pdf", size: 124532 }];
   return d;
 };
