@@ -88,8 +88,10 @@ export const api = {
   refusals: (headers?: (value: Headers) => void) => call<Refusal[]>(`${DRIFT}/refusals`, undefined, {}, headers),
   // Förare (TRAFIK-33, LOK-30): the drivers, hand out and take back, and the game's settings.
   drivers: () => call<DriverOverview>(`${DRIFT}/drivers/overview`),
-  handOut: (driver: string, service: ServiceRef) => call<DriverOverview>(`${DRIFT}/drivers/hand-out`, { driver, service }),
-  takeBack: (driver: string) => call<DriverOverview>(`${DRIFT}/drivers/take-back`, { driver }),
+  handOut: (driver: string, service: ServiceRef, expected_service: ServiceRef | null, expected_paper_status?: PaperService["status"] | null) =>
+    call<DriverOverview>(`${DRIFT}/drivers/hand-out`, { driver, service, expected_service, expected_paper_status }),
+  takeBack: (driver: string, expected_service: ServiceRef, expected_paper_status?: PaperService["status"] | null) =>
+    call<DriverOverview>(`${DRIFT}/drivers/take-back`, { driver, expected_service, expected_paper_status }),
   driverSettings: (settings: DriverSettings) => call<DriverOverview>(`${DRIFT}/drivers/settings`, settings),
   clearAlarm: (service: ServiceRef) => call<DriverOverview>(`${DRIFT}/drivers/alarms/clear`, service),
   /** Godkänn: the paper becomes an extra train the stations see, marked (LOK-13). */

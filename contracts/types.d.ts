@@ -15553,9 +15553,22 @@ export interface components {
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.driver-1.hand-out.ServiceRef"];
+            /**
+             * @description Om angiven måste tjänsten vara ledig och förarens uppdrag oförändrat. Null betyder att föraren var ledig. Utelämna vid uttrycklig omfördelning.
+             * @default null
+             */
+            expected_service: components["schemas"]["trainmeet.driver-1.hand-out.ServiceRef"] | null;
+            /** @default null */
+            expected_paper_status: components["schemas"]["trainmeet.driver-1.hand-out.PaperStatus"] | null;
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PaperStatus
+         * @description Var en tjänst efter pappret står.
+         * @enum {string}
+         */
+        "trainmeet.driver-1.hand-out.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
         /**
          * ServiceKind
          * @enum {string}
@@ -15579,6 +15592,32 @@ export interface components {
         "trainmeet.driver-1.take-back": {
             /** Driver */
             driver: string;
+            /** @default null */
+            expected_service: components["schemas"]["trainmeet.driver-1.take-back.ServiceRef"] | null;
+            /** @default null */
+            expected_paper_status: components["schemas"]["trainmeet.driver-1.take-back.PaperStatus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaperStatus
+         * @description Var en tjänst efter pappret står.
+         * @enum {string}
+         */
+        "trainmeet.driver-1.take-back.PaperStatus": "waiting" | "approved" | "rejected" | "withdrawn";
+        /**
+         * ServiceKind
+         * @enum {string}
+         */
+        "trainmeet.driver-1.take-back.ServiceKind": "duty" | "train" | "paper";
+        /**
+         * ServiceRef
+         * @description En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.
+         */
+        "trainmeet.driver-1.take-back.ServiceRef": {
+            kind: components["schemas"]["trainmeet.driver-1.take-back.ServiceKind"];
+            /** Id */
+            id: string;
         } & {
             [key: string]: unknown;
         };

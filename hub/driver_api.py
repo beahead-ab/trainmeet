@@ -41,7 +41,7 @@ from contracts.meet import AttachmentKind
 from contracts.reasons import TEXT_SV, Reason
 from drift import drivers
 from drift import paper as papers
-from drift.driver_book import Paper
+from drift.driver_book import Paper, key_of
 from drift.engine import Drift, Refused, now_utc
 from drift.store import (
     PHOTO_MAX_BYTES,
@@ -233,7 +233,9 @@ def router(
         found: PreviewStore, run_id: str, drift: Drift, kept: Paper, names: dict[str, str | None]
     ) -> contract.PaperService:
         pages = found.paper_pages(run_id, kept.id)
-        photos = [f"/api/drift/1/drivers/paper/{kept.id}/pages/{n}" for n in range(1, pages + 1)]
+        photos = [
+            f"/api/drift/1/drivers/paper/{kept.id}/pages/{n}?v=2" for n in range(1, pages + 1)
+        ]
         return papers.view(drift, kept, names=names, photos=photos)
 
     def me_view(drift: Drift, record: DriverRecord) -> dict[str, Any]:
@@ -732,7 +734,7 @@ def router(
         return Response(
             photo[0],
             media_type=photo[1],
-            headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
 
     # --- Open like Nu: the clock, the trains and the drivers -----------------------------------
@@ -920,6 +922,26 @@ def router(
         except UnknownDriver as error:
             raise HTTPException(404, "Föraren finns inte i träffen.") from error
 
+    def unchanged(d: Drift, given: contract.HandOut | contract.TakeBack) -> None:
+        # Compare inside the same Drift transaction as the assignment. A click on a
+        # vacant row must never silently become an explicit reassignment (LOK-30).
+        if "expected_service" not in given.model_fields_set:
+            return
+        current = d.drivers.service_of(given.driver)
+        ref = current.service if current else None
+        if ref != given.expected_service:
+            raise HTTPException(409, "Förarens tjänst har ändrats. Kontrollera listan igen.")
+        if given.expected_paper_status is not None:
+            paper = (
+                d.drivers.papers.get(ref.id)
+                if ref and ref.kind == events.ServiceKind.PAPER
+                else None
+            )
+            if not paper or paper.status != given.expected_paper_status:
+                raise HTTPException(409, "Papperstjänsten har ändrats. Kontrollera beslutet igen.")
+        if isinstance(given, contract.HandOut) and key_of(given.service) in d.drivers.holders:
+            raise HTTPException(409, "Tjänsten har redan en förare. Kontrollera listan igen.")
+
     @routes.post("/hand-out")
     def hand_out(
         given: contract.HandOut,
@@ -935,9 +957,12 @@ def router(
         found, run_id, runs = leading(session, authorization)
         known(found, run_id, given.driver)
         who = by(runs)
-        act(
-            found, run_id, lambda d, now: drivers.claim(d, given.service, given.driver, now, by=who)
-        )
+
+        def assign(d: Drift, now: datetime) -> None:
+            unchanged(d, given)
+            drivers.claim(d, given.service, given.driver, now, by=who)
+
+        act(found, run_id, assign)
         return overview(found, run_id, runs)
 
     @routes.post("/take-back")
@@ -953,7 +978,12 @@ def router(
         found, run_id, runs = leading(session, authorization)
         known(found, run_id, given.driver)
         who = by(runs)
-        act(found, run_id, lambda d, now: drivers.take_back(d, given.driver, now, by=who))
+
+        def recall(d: Drift, now: datetime) -> None:
+            unchanged(d, given)
+            drivers.take_back(d, given.driver, now, by=who)
+
+        act(found, run_id, recall)
         return overview(found, run_id, runs)
 
     def running_it(runs: bool) -> None:
