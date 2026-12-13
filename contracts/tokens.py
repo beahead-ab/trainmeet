@@ -57,6 +57,11 @@ TOKENS_PER_SEARCH = 24
 """En webbsökning efter förebildsfakta i Catalog (CAT-172, C22). De kommer tillbaka när
 förebilden godkänns."""
 
+# Public terms, never a service address, key or key digest. A new recipient, region
+# or price requires a new quote. An own AI gets a new random id on each connection.
+TRAINMEET_AI_REVISION = f"anthropic-tk18-{TOKENS_PER_PAGE}"
+AiRevision = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,64}$")]
+
 
 class TokenOwnerKind(StrEnum):
     """Vems saldo (TK1): personens, för egna fordon och moduler, eller klubbens, för
@@ -94,6 +99,9 @@ class TokenBalance(Contract):
         default=None,
         description="Modellen i kontots egen AI, om den är inkopplad: då dras inga AI-tokens.",
     )
+    ai_revision: AiRevision | None = Field(
+        default=None, description="Vilken AI och vilket pris förhandsbeskedet gäller."
+    )
 
 
 class TokenReservationState(StrEnum):
@@ -123,6 +131,9 @@ class TokenReserve(Contract):
         description="Personen som arbetar. null bara för appens egen debitering av lagring."
     )
     owner: TokenOwner
+    ai_revision: AiRevision | None = Field(
+        default=None, description="AI-villkoren som personen har godkänt för arbetet."
+    )
     amount: int = Field(
         ge=0,
         le=100_000,
@@ -145,6 +156,7 @@ class TokenDraw(Contract):
 class TokenReservation(Contract):
     id: UUID
     owner: TokenOwner
+    ai_revision: AiRevision | None = None
     amount: int = Field(description="Det reserverade.")
     drawn: int = Field(default=0, description="Det dragna, när reservationen är dragen.")
     state: TokenReservationState

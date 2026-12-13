@@ -190,6 +190,56 @@ def test_with_hold_and_own_ai_the_cost_is_nothing_even_when_it_is_disconnected(
     assert own.claude.calls == []
 
 
+@pytest.mark.parametrize("change", ["connect", "disconnect", "same-model"])
+@pytest.mark.parametrize("moment", ["before-reserve", "before-meter"])
+def test_new_recipient_needs_a_new_yes(own: OwnWorld, change: str, moment: str) -> None:
+    """TOKEN-31. The meter must check the actual destination, not just model and price."""
+    kim, me = logged_in(own)
+    path = f"/api/id/1/tokens/own-ai?owner=person:{kim.id}"
+
+    def connect(address: str) -> None:
+        body = {**CONNECT, "key": KEY, "address": address}
+        assert me.put(path, json=body).status_code == 200
+
+    if change != "connect":
+        connect(CONNECT["address"])
+    offer = me.get("/api/id/1/tokens").json()[0]
+    revision = offer["ai_revision"]
+    assert revision and KEY not in revision and "example.test" not in revision
+    order = {
+        "owner": offer["owner"],
+        "person": kim.id,
+        "amount": 0 if offer["own_ai"] else 12,
+        "key": "offert-1",
+        "what": "En sida",
+        "ai_revision": revision,
+    }
+    if moment == "before-meter":
+        held = own.app_post("tokens/reservations", order)
+        assert held.status_code == 201
+    if change == "disconnect":
+        assert me.delete(path).status_code == 200
+    else:
+        connect("https://ai.example.test/other")
+    before = len(own.service.asked)
+    if moment == "before-meter":
+        refused = own.app_post(
+            "meter",
+            {
+                "reservation": held.json()["id"],
+                "prompt": "Läs sidan.",
+                "images": [{"media_type": "image/png", "data": PICTURE}],
+            },
+        )
+    else:
+        refused = own.app_post("tokens/reservations", order)
+    assert refused.status_code == 409 and "godkänn igen" in refused.text
+    after = me.get("/api/id/1/tokens").json()[0]
+    assert after["ai_revision"] != revision
+    assert after["available"] == 100 and after["reserved"] == 0
+    assert own.claude.calls == [] and len(own.service.asked) == before
+
+
 def test_only_the_clubs_admin_connects_the_clubs_own_ai(own: OwnWorld) -> None:
     kim, club, people = club_with(own.world, ("Sara Holm", "sara@example.com"))
     sara = own.as_(people["Sara Holm"])
