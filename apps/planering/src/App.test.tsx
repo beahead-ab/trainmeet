@@ -107,6 +107,8 @@ describe("Versioner (S6)", () => {
     expect(html).toContain(">Underlaget som ZIP<");
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={check} versions={versions} />);
     expect(looking).toContain(">Köruppdragen<");
+    expect(looking).toContain("Körpapper som PDF");
+    expect(looking).toContain("En PDF per tjänst");
     expect(looking).not.toContain("Underlaget som ZIP");
   });
 
