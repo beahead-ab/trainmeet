@@ -71,6 +71,9 @@ export type LokState = {
   /** The number on the driver's paper, when it did not match the plan's (LOK-19). */
   paper: string | null;
   presence: Presence[] | null;
+  /** The full list paired with Förare. Tåg may be showing only a search result. */
+  presenceServices: ServiceList | null;
+  presenceProblem: string | null;
   instructions: Instructions | null;
   instructionsUnavailable: boolean;
   /** The service whose card is open (taget.jpg). */
@@ -114,6 +117,7 @@ export class Lok {
   private refreshAsked = 0;
   private planAsked = 0;
   private instructionsAsked = 0;
+  private presenceRequest: AbortController | null = null;
   private priceAsked = 0;
   private searchChanged = 0;
   private reminders: ReminderHistory | null = null;
@@ -155,6 +159,8 @@ export class Lok {
       query: "",
       paper: null,
       presence: null,
+      presenceServices: null,
+      presenceProblem: null,
       instructions: null,
       instructionsUnavailable: false,
       selected: null,
@@ -196,7 +202,16 @@ export class Lok {
   }
 
   private set(change: Partial<LokState>): void {
-    if (change.me && this.state.me && !this.sameAssignment(this.state.me, change.me)) {
+    const previous = this.state.me;
+    const changedPlan = change.me && previous && (change.me.planRevision !== previous.planRevision ||
+      change.me.clock.game_day !== previous.clock.game_day);
+    const changedAssignment = change.me && previous && !this.sameAssignment(previous, change.me);
+    if (changedPlan || changedAssignment || change.me === null || (change.route && change.route !== "forare")) {
+      this.presenceRequest?.abort();
+      this.presenceRequest = null;
+      change = { ...change, presence: null, presenceServices: null, presenceProblem: null };
+    }
+    if (changedAssignment) {
       this.planAsked++;
       this.marks.clear();
       this.priceAsked++;
@@ -205,8 +220,7 @@ export class Lok {
     }
     // Never combine a selected offer or an old list with another revision of
     // the same duty. The open card falls back to the driver's current offer.
-    if (change.me && this.state.me && (change.me.planRevision !== this.state.me.planRevision ||
-        change.me.clock.game_day !== this.state.me.clock.game_day)) {
+    if (changedPlan) {
       change = { ...change, serviceFilters: {}, paper: null };
       this.planAsked++;
       this.instructionsAsked++;
@@ -461,7 +475,8 @@ export class Lok {
   private currentList(list: ServiceList): boolean {
     if (list.planRevision !== this.state.me?.planRevision) return false;
     if (list.revision == null) return true; // Older hub.
-    return list.revision >= Math.max(this.state.me?.revision ?? 0, this.state.services?.revision ?? 0);
+    return list.revision >= Math.max(this.state.me?.revision ?? 0, this.state.services?.revision ?? 0,
+      this.state.presenceServices?.revision ?? 0);
   }
 
   async loadServices(query = this.state.query): Promise<void> {
@@ -487,15 +502,48 @@ export class Lok {
 
   async loadPresence(): Promise<void> {
     const session = this.session;
+    this.presenceRequest?.abort();
+    const request = new AbortController();
+    this.presenceRequest = request;
+    const current = () => session === this.session && this.presenceRequest === request;
+    const timer = setTimeout(() => request.abort(), 10000);
     try {
-      const [presence, services] = await Promise.all([api.list(), api.services()]);
-      if (session === this.session) this.set({
-        presence,
-        services: !this.state.query && this.currentList(services) ? services : this.state.services,
-      });
+      // One retry if an event falls between the two reads. Older Hubs send
+      // no list headers, but still have the ordinary service revision checks.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [list, services] = await Promise.all([api.list(request.signal), api.services("", request.signal)]);
+        if (!current()) return;
+        if (request.signal.aborted || !Array.isArray(list.drivers)) throw new Error();
+        if (!this.currentList(services)) break;
+        const paired = (list.planRevision === null || list.planRevision === services.planRevision) &&
+          (list.revision === null || list.revision === String(services.revision));
+        if (!paired) continue;
+        const own = list.drivers.find(p => p.me);
+        if (own && own.driver.id !== this.state.me?.driver.id) throw new Error();
+        this.set({
+          presence: list.drivers, presenceServices: services, presenceProblem: null,
+          ...(!this.state.query ? { services } : {}),
+        });
+        return;
+      }
+      this.set({ presence: null, presenceServices: null, presenceProblem: this.text.failed });
     } catch (error) {
-      if (session === this.session) this.set({ problem: this.say(error) });
+      if (!current()) return;
+      const denied = error instanceof Problem && [401, 403, 404].includes(error.status);
+      this.set({ presence: null, presenceServices: null,
+        ...(denied ? { services: null, selected: null } : {}),
+        presenceProblem: request.signal.aborted ? this.text.offline : this.say(error) });
+    } finally {
+      clearTimeout(timer);
+      request.abort();
+      if (current()) this.presenceRequest = null;
     }
+  }
+
+  /** Only the explicit link resets the Tåg filters. Switching tabs preserves the search. */
+  showAvailable(): void {
+    this.set({ query: "", serviceFilters: {}, services: this.state.presenceServices, selected: null });
+    this.navigate("tag");
   }
 
   async loadInstructions(): Promise<void> {
@@ -769,6 +817,7 @@ export class Lok {
     return this.act(() => api.profile(change, assignment), async (me) => {
       if (this.superseded(me)) await this.refresh();
       else this.set({ me });
+      if (this.state.route === "forare" && (change.state || change.clear_state)) await this.loadPresence();
       if (change.name || change.level) await this.keepCard();
     });
   }

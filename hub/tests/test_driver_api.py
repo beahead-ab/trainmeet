@@ -262,6 +262,11 @@ def test_names_and_photos_only_on_the_meets_network_or_logged_in(
     the meet's network, or logged in, the name and the photo. One's own always."""
     anna = phone(made, admin, "Anna Ek")
     assert anna.post(API + "/me/photo", content=PNG).status_code == 200
+    listed = anna.get(API + "/list")
+    offered = anna.get(API + "/services")
+    assert listed.headers["X-TrainMeet-Revision"] == offered.headers["X-TrainMeet-Revision"]
+    assert int(listed.headers["X-TrainMeet-Driver-Revision"]) == offered.json()["revision"]
+    assert listed.headers["Cache-Control"] == "no-store"
     me = contract.DriverMe.model_validate(anna.get(API + "/me").json())
     assert me.driver.photo is not None
     photo = me.driver.photo

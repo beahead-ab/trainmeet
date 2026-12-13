@@ -231,6 +231,13 @@ class ServiceEnd(Contract):
     """Där tjänsten startar eller slutar, som på framsidan: tid och driftplats."""
 
     time: TimeOfDay | None = None
+    day_offset: int = Field(
+        default_factory=int,
+        ge=0,
+        le=8,
+        exclude_if=lambda value: value == 0,
+        description="Antal dygn efter speldygnets början. Utelämnat betyder samma dygn.",
+    )
     place: Id
     place_name: Text
 
