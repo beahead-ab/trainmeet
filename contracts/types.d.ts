@@ -1316,6 +1316,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/screen/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["screenEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/screen/package": {
         parameters: {
             query?: never;
@@ -33407,10 +33423,32 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description 1 om skärmen kan följa samma bild på /api/screen/events. */
+                    "X-TrainMeet-Events"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.screen-1.picture"];
+                };
+            };
+        };
+    };
+    screenEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
         };
