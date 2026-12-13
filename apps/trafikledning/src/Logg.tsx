@@ -250,16 +250,24 @@ function Logg(props: LoggProps & {archive?: History}) {
       <h1 className="log-title">Logg</h1>
       {accessError && <p role="alert">{accessError}</p>}
       <div className="log-filters">
-        <input type="search" aria-label="Sök i loggen" placeholder="Tågnummer, driftplats eller text" value={search}
-          onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }} />
+        <div className="log-search">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5" />
+            <path d="M12 12 18 18" />
+          </svg>
+          <input type="search" aria-label="Sök i loggen" placeholder="Tågnummer, driftplats eller text" value={search}
+            onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }} />
+        </div>
         <label>Driftplats
-          <select value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
+          <span aria-hidden="true" className="log-value">{places.get(place) ?? (place || "Alla")}</span>
+          <select aria-label="Driftplats" value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
             <option value="">Alla</option>
             {[...places].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
         <label>Tåg
-          <select id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
+          <span aria-hidden="true" className="log-value">{number || "Alla"}</span>
+          <select aria-label="Tåg" id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
             <option value="">Alla</option>
             {numbers.map((n) => <option key={n}>{n}</option>)}
           </select>
@@ -383,8 +391,10 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
           <ul>
             <li>Speltiden följer träffens klocka. Verklig tid visas i din tidszon.</li>
             <li>{archive ? "Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte." : "Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen."}</li>
-            <li>En obesvarad klarering får en påminnelse efter tre minuter i verklig tid.</li>
+            <li>När klockan går påminner Drift om en obesvarad begäran var tredje minut i verklig tid.</li>
+            <li>På en automatisk slutstation kan automatiken ställa undan tåget. Då frigörs spåret.</li>
             <li>Avvisade kommandon visas med skälet. De ändrar inget i trafiken.</li>
+            {!archive && <li>Efter träffen kan arrangören öppna och exportera den avslutade körningen.</li>}
           </ul>
           <h2 id="log-export" tabIndex={-1}>Export</h2>
           <details>
