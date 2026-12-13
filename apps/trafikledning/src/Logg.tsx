@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { hub, Problem, type Client, type ClockControl, type DriftEvent, type Now, type Package, type Refusal, type TellurianLogEntry } from "./api";
-import { logFile, placeName, trainId } from "./drift";
+import { logFile } from "./drift";
+import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 import { canUndo, entries, exportText, groups, readLog, selectEntries, type Group, type Journal, type LogEntry } from "./logEntries";
 import { Chip, Chips, LoginFirst } from "./ui";
 import "./logg.css";
@@ -41,7 +42,7 @@ type Snapshot = { data: Journal | null; status: "loading" | "live" | "offline" |
 
 /** Read the two streams together. Only the latest successful read is live. A stalled request
  * times out, and a late response from an old filter can never replace the new result. */
-function useLog(place: string | null, train: string | null, given?: LogRows) {
+function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], given?: LogRows) {
   const [snapshot, setSnapshot] = useState<Snapshot>({ data: null, status: "loading" });
   useEffect(() => {
     if (given) return;
@@ -54,9 +55,13 @@ function useLog(place: string | null, train: string | null, given?: LogRows) {
       });
       try {
         const data = await Promise.race([readLog(place, train), timeout]);
-        if (active) setSnapshot({ data, status: "live" });
+        if (active) {
+          observe(data, !!(place || train));
+          setSnapshot({ data, status: "live" });
+        }
       } catch (error) {
         const denied = error instanceof Problem && (error.status === 401 || error.status === 403 || error.status === 409);
+        if (active && denied) observe(null, false);
         if (active) setSnapshot((prev) => ({ data: denied ? null : prev.data, status: "offline" }));
       } finally {
         window.clearTimeout(deadline);
@@ -74,7 +79,7 @@ function useLog(place: string | null, train: string | null, given?: LogRows) {
       window.clearTimeout(timer);
       window.clearTimeout(deadline);
     };
-  }, [place, train, given]);
+  }, [place, train, given, observe]);
   if (!given) return snapshot;
   return { status: "sample", data: { events: given.kind === "events" ? given.events : [], refusals: given.kind === "refusals" ? given.refusals : [] } } satisfies Snapshot;
 }
@@ -88,11 +93,23 @@ function Logg(props: LoggProps) {
   const { now, tellurian } = props;
   const [place, setPlace] = useState("");
   const [number, setNumber] = useState("");
-  const numbers = [...new Set((now?.legs ?? []).map((leg) => leg.train_number))].sort((a, b) => a.localeCompare(b, "sv", { numeric: true }));
+  const [history, setHistory] = useState(emptyOptions);
+  const { numbers, places } = optionsFor(now, history);
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState<Group>("all");
   const [limit, setLimit] = useState(pageSize);
-  const train = number ? trainId(now, number) : null;
+  const run = useRef<string | undefined>(undefined);
+  const observe = useCallback((data: Journal | null, filtered: boolean) => {
+    if (run.current && run.current !== data?.run) {
+      setPlace("");
+      setNumber("");
+      setSearch("");
+      setGroup("all");
+      setLimit(pageSize);
+    }
+    run.current = data?.run;
+    setHistory((prev) => data ? remember(prev, data, filtered) : emptyOptions);
+  }, []);
   return (
     <>
       <h1 className="log-title">Logg</h1>
@@ -102,7 +119,7 @@ function Logg(props: LoggProps) {
         <label>Driftplats
           <select value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
             <option value="">Alla</option>
-            {now?.places?.map((p) => <option key={p.place} value={p.place}>{p.name}</option>)}
+            {[...places].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
         <label>Tåg
@@ -112,7 +129,8 @@ function Logg(props: LoggProps) {
           </select>
         </label>
       </div>
-      <LogResults key={JSON.stringify([place, train])} {...props} place={place || null} train={train}
+      <LogResults key={JSON.stringify([place, number])} {...props} place={place || null} train={number || null}
+        observe={observe} station={places.get(place) ?? place}
         search={search} group={group} choose={(next) => { setGroup(next); setLimit(pageSize); }}
         limit={limit} more={() => setLimit(limit + pageSize)} />
       {now?.tellurian && <TellurianLog entries={tellurian} />}
@@ -121,13 +139,15 @@ function Logg(props: LoggProps) {
 }
 
 type ResultsProps = LoggProps & {
+  observe: (data: Journal | null, filtered: boolean) => void;
+  station: string;
   place: string | null; train: string | null; search: string; group: Group;
   choose: (group: Group) => void; limit: number; more: () => void;
 };
 
-function LogResults({ now, pkg = null, clients, place, train, search, group, choose, limit, more, onClock, rows }: ResultsProps) {
-  const { data, status } = useLog(place, train, rows);
-  const { selected, counts } = selectEntries(data ? entries(data, now, clients, pkg) : [], search, group);
+function LogResults({ now, pkg = null, clients, place, train, observe, station, search, group, choose, limit, more, onClock, rows }: ResultsProps) {
+  const { data, status } = useLog(place, train, observe, rows);
+  const { selected, counts } = selectEntries(data ? numbered(entries(data, now, clients, pkg), train) : [], search, group);
   const visible = selected.slice(0, limit);
   const filtered = !!(search.trim() || place || train || group !== "all");
   const live = status === "live";
@@ -152,11 +172,11 @@ function LogResults({ now, pkg = null, clients, place, train, search, group, cho
       if (!active.current) return;
       if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Error("Träffen har bytts. Läs om loggen.");
       const all = entries(journal, now, clients, pkg);
-      const list = selection ? selectEntries(all, search, group).selected : all;
+      const list = selection ? selectEntries(numbered(all, train), search, group).selected : all;
       if (!list.length) throw new Error("Det finns inga rader att exportera.");
       if (format === "pdf" && place) {
         const { stationPdf } = await import("./stationPdf");
-        const pdf = await stationPdf(list, place, placeName(now, place), now?.name ?? "Träffen");
+        const pdf = await stationPdf(list, place, station, now?.name ?? "Träffen");
         if (!active.current) return;
         const check = await readLog(place, null);
         if (check.run !== data.run) throw new Error("Körningen har bytts. Läs om loggen.");
@@ -220,7 +240,7 @@ function LogResults({ now, pkg = null, clients, place, train, search, group, cho
           </details>
           <details>
             <summary>PDF per driftplats</summary>
-            <p>{place ? "Bara poster registrerade på " + placeName(now, place) + ", oavsett övriga filter." : "Välj en driftplats ovanför loggen."}</p>
+            <p>{place ? "Bara poster registrerade på " + station + ", oavsett övriga filter." : "Välj en driftplats ovanför loggen."}</p>
             <button type="button" disabled={busy || !live || !place} onClick={() => void complete("pdf")}>Hämta PDF</button>
           </details>
           {busy && <p role="status">Skapar fil …</p>}

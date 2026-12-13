@@ -2203,21 +2203,38 @@ class PreviewStore:
             ]
 
     def log(
-        self, run_id: str, place: str | None = None, train: str | None = None
+        self,
+        run_id: str,
+        place: str | None = None,
+        train: str | None = None,
+        *,
+        number: str | None = None,
     ) -> list[events.DriftEvent]:
-        """The Drift events of the run, newest first, for one place or train if asked."""
+        """Keep train (id or number) for older clients. Logg selects by displayed number only."""
         drift = self.state(run_id)
+        ids = {t.id for t in drift.package.trains if t.number == number} if number else set()
         found = [
             event
             for event in drift.history
             if (place is None or event.place == place or self._touches(drift, event, place))
             and (train is None or event.train == train or self._numbered(drift, event, train))
+            and (number is None or self._matches_number(drift, event, number, ids))
         ]
         return list(reversed(found))
 
     @staticmethod
+    def _matches_number(drift: Drift, event: events.DriftEvent, number: str, ids: set[str]) -> bool:
+        leg = event.data.get("leg_at_event")
+        if isinstance(leg, dict) and leg.get("train_number"):
+            return bool(leg["train_number"] == number)
+        return event.version == drift.version and event.train in ids
+
+    @staticmethod
     def _touches(drift: Drift, event: events.DriftEvent, place: str) -> bool:
-        if event.call is None:
+        snapshot = event.data.get("leg_at_event")
+        if isinstance(snapshot, dict):
+            return place in (snapshot.get("from_place"), snapshot.get("to_place"))
+        if event.call is None or event.version != drift.version:
             return False
         leg = drift.legs.get(event.call) or drift.by_arrival.get(event.call)
         return leg is not None and place in {leg.departure.place, leg.arrival.place}

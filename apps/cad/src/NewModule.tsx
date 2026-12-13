@@ -1,10 +1,12 @@
 // Ny modul: four ways in (CAD-01): Fota med mobilen with a QR code (#90), Ladda upp ett foto, Från
-// en skiss and Bara mått; and a file: AnyRail (#91, TKL16).
+// en skiss and Bara mått; and a file: TrainMeet, DXF and AnyRail (#91, TKL16).
 import { linkClick, type Navigate } from "@trainmeet/design";
+import { useEffect, useRef, useState } from "react";
+import { api, SCALES, type Scale } from "./api";
 import { MobileHandoffPanel } from "./Mobilkod";
-import { ANYRAIL_PATH, formPath, PATHS, SKETCH_PATH, UPLOAD_PATH } from "./routes";
+import { ANYRAIL_PATH, formPath, modulePath, PATHS, SKETCH_PATH, UPLOAD_PATH } from "./routes";
 
-export function NewModulePage({ tokens, navigate }: { tokens?: number | null; navigate?: Navigate }) {
+export function NewModulePage({ tokens, navigate, scale = "H0" }: { tokens?: number | null; navigate?: Navigate; scale?: Scale }) {
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
       <nav className="cad-brodsmulor" aria-label="Var du är">
@@ -81,25 +83,104 @@ export function NewModulePage({ tokens, navigate }: { tokens?: number | null; na
           </div>
         </article>
       </div>
-      <div className="cad-kort cad-filrad">
-        <span className="cad-overrubrik">Har du redan en fil?</span>
-        <div className="cad-knapprad">
-          <button type="button" className="tm-knapp" disabled>
-            TrainMeet-modul från Exportera
-          </button>
-          <button type="button" className="tm-knapp" disabled>
-            DXF-ritning
-          </button>
-          <a className="tm-knapp" href={ANYRAIL_PATH} onClick={linkClick(navigate, ANYRAIL_PATH)}>
-            AnyRail
-          </a>
-        </div>
-        <p className="cad-dampad">
-          TrainMeet-modul och DXF kommer med exporten och anläggningarna (del d). DXF läses in med modulramen och spårmitten på ett
-          eget lager, som i FREMO:s ritningar. AnyRail läses här i CAD: AnyRails egen fil eller exporten som XML blir moduler och en
-          anläggning, och filen stannar i CAD.
-        </p>
-      </div>
+      <ModuleFiles scale={scale} navigate={navigate} />
     </section>
+  );
+}
+
+function ModuleFiles({ scale, navigate }: { scale: Scale; navigate?: Navigate }) {
+  const [picked, setPicked] = useState<{ file: File; dxf: boolean } | null>(null);
+  const [name, setName] = useState("");
+  const [chosen, setChosen] = useState(scale);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const active = useRef(false);
+  const json = useRef<HTMLInputElement>(null);
+  const dxf = useRef<HTMLInputElement>(null);
+  const review = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useEffect(() => { if (picked) review.current?.focus(); }, [picked]);
+
+  function choose(input: HTMLInputElement, drawing: boolean) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || sending.current) return;
+    setError("");
+    setPicked(null);
+    if (!file.size || file.size > 4 * 1024 * 1024) {
+      setError("Välj en fil med innehåll, högst 4 MB.");
+      return;
+    }
+    setName(file.name.replace(/\.dxf$/i, "").slice(0, 80));
+    setChosen(scale);
+    setPicked({ file, dxf: drawing });
+  }
+
+  async function create() {
+    if (!picked || sending.current || (picked.dxf && !name.trim())) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const made = await api.importFile(picked.file, picked.dxf ? { name: name.trim(), scale: chosen } : undefined);
+      if (!active.current) return;
+      const path = modulePath(made.id, "ritning");
+      if (navigate) navigate(path);
+      else window.location.assign(path);
+    } catch (failure) {
+      if (active.current) setError(failure instanceof Error ? failure.message : "Det gick inte att läsa filen.");
+    } finally {
+      sending.current = false;
+      if (active.current) setBusy(false);
+    }
+  }
+
+  return (
+    <div className="cad-kort cad-filrad">
+      <h2 className="cad-overrubrik">Har du redan en fil?</h2>
+      <div className="cad-knapprad">
+        <input hidden type="file" ref={json} accept=".json" onChange={(e) => choose(e.currentTarget, false)} />
+        <input hidden type="file" ref={dxf} accept=".dxf" onChange={(e) => choose(e.currentTarget, true)} />
+        <button type="button" className="tm-knapp" disabled={busy} onClick={() => json.current?.click()}>TrainMeet-modul från Exportera</button>
+        <button type="button" className="tm-knapp" disabled={busy} onClick={() => dxf.current?.click()}>DXF-ritning</button>
+        <a className="tm-knapp" href={ANYRAIL_PATH} onClick={linkClick(navigate, ANYRAIL_PATH)}>AnyRail</a>
+      </div>
+      {picked ? (
+        <div className="cad-formular" tabIndex={-1} ref={review} aria-busy={busy}>
+          <strong><bdi>{picked.file.name}</bdi></strong>
+          {picked.dxf && (
+            <div className="cad-rad">
+              <label className="cad-falt">Modulnamn
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required disabled={busy} />
+              </label>
+              <label className="cad-falt">Modellskala
+                <select value={chosen} onChange={(e) => setChosen(e.target.value as Scale)} disabled={busy}>
+                  {SCALES.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+          <p>Du får en ny modul i ditt eget bibliotek. Version 1 är ett privat utkast. Granska ritningen och gavlarna innan du godkänner. Importen är gratis.</p>
+          {picked.dxf && <p className="cad-dampad">CAD läser modulram och spårmitt i millimeter. Kontrollera växlarna. Modellskalan ändrar inte måtten.</p>}
+          <div className="cad-knapprad">
+            <button type="button" className="tm-knapp primar" onClick={create} disabled={busy || (picked.dxf && !name.trim())}>
+              {busy ? "Läser filen …" : "Skapa privat utkast"}
+            </button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => { setPicked(null); setError(""); }}>Avbryt</button>
+          </div>
+        </div>
+      ) : (
+        <p className="cad-dampad">
+          Välj en TrainMeet-modul (.tm-modul.json) eller en DXF i millimeter med ram på MODUL och spårmitt på SPARMITT. Högst 4 MB.
+          Med AnyRail kan du skapa flera moduler och en anläggning. Filen stannar i CAD.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }

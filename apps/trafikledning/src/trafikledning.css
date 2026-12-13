@@ -833,29 +833,238 @@ tr.skiljer td {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-#efter-pappret .papper {
-  border-top: 1px solid var(--linje, rgba(255, 255, 255, 0.12));
-  padding: 0.75rem 0;
+/* TRAFIK-33, LF16: one row per service. The selected paper stays alongside it. */
+main:has(> #forare) {
+  max-width: 1920px;
+  padding-inline: clamp(12px, 1.7vw, 32px);
 }
-#efter-pappret .papper.waiting {
-  border-left: 3px solid var(--gul);
-  padding-left: 0.75rem;
+#forare {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
-#efter-pappret .framsida {
+.forargrid {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.2rem 1rem;
-  margin: 0.5rem 0;
+  grid-template-columns: minmax(0, 1.9fr) minmax(340px, 1fr);
+  grid-template-areas: "list options";
+  align-items: start;
+  gap: 0 clamp(16px, 1.6vw, 30px);
 }
-#efter-pappret .framsida dd {
+.forargrid.granskar {
+  grid-template-columns: minmax(0, 1.45fr) minmax(380px, 1fr);
+  grid-template-areas: "list paper" "list options";
+  grid-template-rows: auto 1fr;
+}
+.forarlista { grid-area: list; container-type: inline-size; }
+.forarval { grid-area: options; }
+#efter-pappret { grid-area: paper; scroll-margin-block: 80px; }
+#efter-pappret.granskar { border-color: var(--gul); }
+#forare :is(.kort, .kontroller, .vem, input, select, label) { min-width: 0; max-width: 100%; }
+#forare :is(h1, h2), #forar-val legend { margin: 0; font-size: clamp(17px, 1.2vw, 22px); }
+#forare .kort > h2 { margin-bottom: 12px; }
+#forare .kort { margin-inline: 0; margin-bottom: 20px; }
+#forare summary { cursor: pointer; color: var(--tm-blue-text); font-weight: 600; padding-block: 5px; }
+#forare .uppsikt { color: var(--gul); }
+#forare .framme { color: var(--gron); }
+#forare .forarhuvud {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+#forare .forarhuvud .liten { font-size: inherit; margin: 0; }
+#forare .forarlista .kort:first-child { padding: 18px 0 0; }
+.forarlista .forarhuvud { padding: 0 20px 14px; }
+#tjanster, #forare :is(.avlast, .alternativ) { list-style: none; margin: 0; padding: 0; }
+#tjanster > li { position: relative; border-top: 1px solid var(--tm-line); padding: 15px 20px; }
+#tjanster > li:last-child { border-radius: 0 0 12px 12px; }
+#tjanster > li.vald { background: #2c2414; box-shadow: inset 4px 0 var(--gul); }
+.tjanstrad {
+  display: grid;
+  grid-template-columns: max(9%, 76px) 27% 10% 18% 1fr;
+  align-items: center;
+  font-size: clamp(15px, 1.6cqi, 19px);
+}
+.tjanstrad > * { min-width: 0; padding-right: 10px; }
+.tjanstrad > :last-child { padding: 0; }
+.tjanstrad.kolumner, #efter-pappret h3 {
+  letter-spacing: .055em;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--tm-mute);
+  text-transform: uppercase;
+}
+.tjanstrad.kolumner { padding: 4px 20px 10px; }
+#tjanster button.nummer {
+  color: var(--tm-blue-text);
+  font-size: 1.1em;
+  font-weight: 700;
+  text-align: left;
+  padding: 4px 4px 4px 0;
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--tm-mute);
+}
+.tjanstrad time { font-weight: 650; }
+.tjanstrad small { display: block; }
+.namn, .initialer { display: inline-flex; align-items: center; gap: 8px; }
+.initialer {
+  border-radius: 50%;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  font-size: 12px;
+  background: #26537c;
+  justify-content: center;
+  font-weight: 700;
+}
+.initialer img { border-radius: inherit; width: 100%; height: 100%; object-fit: cover; }
+#tjanster > li:nth-child(3n+2) .initialer { background: #236053; }
+#tjanster > li:nth-child(3n+3) .initialer { background: #674497; }
+#tjanster .ledig, #tjanster .pappersrad {
+  font-size: .88em;
+  font-weight: 650;
+  color: var(--gul);
+  background: #302614;
+  padding: 5px 10px;
+  border-radius: 15px;
+  justify-self: start;
+}
+#tjanster .pappersrad { border: 1px solid var(--gul); white-space: normal; }
+.tjanstval { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.tjanstval details[open], .tjanstval .uppdrag { flex: 1 1 100%; min-width: 0; margin-top: 8px; }
+#tjanster .dela summary { list-style: none; }
+@container (min-width: 811px) {
+  #tjanster .dela summary { position: absolute; top: 20px; right: 16px; }
+  #tjanster > li:has(.dela) .tjanstrad > :last-child { padding-right: 100px; }
+}
+#forare .dela summary { background: var(--tm-blue-soft); border-radius: 8px; padding: 7px 12px; }
+#forare .dela button { margin: 6px 6px 0 0; }
+#forare :is(#forarna, #forar-meddelanden, .tjanstval) .lista,
+#forare :is(#forarna, #forar-meddelanden) { margin: 0; }
+#forare :is(#forarna, #forar-meddelanden, .tjanstval) li {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--tm-line);
+  border-radius: 0;
+  padding: 12px 0;
   margin: 0;
 }
-#efter-pappret .beslut {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+#forar-val label.val {
+  padding: 12px 0;
+  margin: 0;
+  border-bottom: 1px solid var(--tm-line);
   align-items: center;
-  margin-top: 0.5rem;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 15px;
+}
+#forar-val input[type=checkbox] {
+  order: 1;
+  cursor: pointer;
+  appearance: none;
+  width: 46px;
+  height: 27px;
+  border-radius: 20px;
+  padding: 3px;
+  background: var(--tm-line);
+  flex-shrink: 0;
+}
+#forar-val input[type=checkbox]::before {
+  content: "";
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: white;
+}
+#forar-val input:checked { background: var(--gron); border-color: var(--gron); }
+#forar-val input:checked::before { transform: translateX(19px); }
+#forar-val input:disabled { opacity: 0.65; cursor: default; }
+@media (forced-colors: active) {
+  #forar-val input[type=checkbox] { appearance: auto; }
+  #forar-val input[type=checkbox]::before { display: none; }
+}
+#forar-qr img { width: 130px; height: auto; margin: 12px 14px 0 0; }
+#forare .pappersval { display: flex; margin-bottom: 10px; }
+#forare .pappersval select { flex: 1; }
+.pappershuvud, .foton, .alternativ li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--tm-line);
+  padding-top: 12px;
+}
+.pappershuvud > b { color: var(--gul); max-width: 32%; font-size: clamp(16px, 1.2vw, 22px); }
+#efter-pappret .framsida {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 0;
+}
+.framsida dt { color: var(--tm-mute); }
+.framsida dd { margin: 0; text-align: right; font-weight: 600; }
+.foton { flex-wrap: wrap; gap: 8px; }
+.foton a, .foton .saknas { width: 58px; font-size: 13px; text-align: center; }
+.foton img { display: block; width: 100%; height: 76px; object-fit: contain; background: var(--tm-bg); border-radius: 5px; }
+.foton p { flex: 1 1 145px; }
+.pappersfoto {
+  color: var(--tm-text);
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  padding: 0 12px 12px;
+  max-width: 96vw;
+  max-height: 95dvh;
+}
+.pappersfoto::backdrop { background: #000c; }
+.pappersfoto .rad { justify-content: center; gap: 6px; }
+.bildyta { overflow: auto; width: min(86vw, 1100px); height: 70dvh; }
+.bildyta img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bildyta img.stor { width: max(180%, 900px); max-width: none; height: auto; }
+#efter-pappret h3 { margin: 14px 0 4px; }
+.avlast li { padding: 7px 0; border-bottom: 1px solid var(--tm-line); }
+.alternativ li { background: var(--tm-panel-2); border: none; border-radius: 8px; padding: 10px; margin: 4px 0; }
+.alternativ li span:first-child { flex: 1; }
+.alternativ li button { max-width: 47%; }
+#efter-pappret .beslut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(115px, 42%);
+  gap: 8px;
+  align-items: end;
+  margin-top: 12px;
+}
+#efter-pappret .beslut label { display: grid; gap: 4px; }
+#efter-pappret .beslut :is(input, button) { font-size: 16px; min-height: 42px; padding: 6px; }
+#efter-pappret .beslut p { grid-column: 1 / -1; }
+@container (max-width: 810px) {
+  .tjanstrad { grid-template-columns: 14% 1fr 18%; gap: 6px 0; }
+  .tjanstrad.kolumner { display: none; }
+  .tjanstrad time { text-align: right; padding: 0; }
+  .tjanstrad > :nth-child(4) { grid-column: 1 / 3; }
+  .tjanstrad > :last-child { grid-column: 1 / -1; }
+  #tjanster .dela { margin-top: 8px; }
+}
+@media (max-width: 930px) {
+  .forargrid, .forargrid.granskar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "paper" "list" "options"; }
+  #forare .kort { padding: 12px; margin-bottom: 12px; }
+  #forare .forarhuvud, #tjanster > li { padding-inline: 12px; }
+  #efter-pappret .forarhuvud { padding: 0; }
+  #forare .forarhuvud .liten, .framsida, .alternativ, .avlast { font-size: 14px; }
+  #forare summary { padding-block: 9px; }
+  #forare .foton img { height: 49px; }
+  .foton a, .foton .saknas { width: 48px; }
+  .pappershuvud, .foton { padding-top: 8px; margin-top: 8px; }
+  #efter-pappret h3 { margin-top: 8px; }
+  #efter-pappret .beslut button { font-size: 14px; }
+  #forare .kontroller { flex-wrap: wrap; }
+  #forare :is(.dela summary, button) { min-height: 40px; }
 }
 
 /* Belagd enligt detekteringen (section.occupancy från en station på nivå 3, DRIFT-16). */

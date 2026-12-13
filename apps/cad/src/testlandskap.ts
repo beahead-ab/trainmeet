@@ -74,10 +74,12 @@ export const EXPORT: ModuleExport = {
     ["database", "Moduldatabasen (CSV)", "moduldatabas.csv", "text/csv; charset=utf-8"],
     ["mmm", "MMM-måtten (CSV)", "mmm.csv", "text/csv; charset=utf-8"],
     ["dxf", "DXF", "modul.dxf", "application/dxf"],
+    ["module", "TrainMeet-modul", "tm-modul.json", "application/vnd.trainmeet.module+json"],
   ].map(([kind, name, file, media]) => ({
     kind: kind as ModuleExport["files"][number]["kind"],
     name: name as string,
-    file: file === "modul.dxf" ? "M-001-exempelstation-v4.dxf" : `M-001-exempelstation-v4-${file}`,
+    file: file === "modul.dxf" ? "M-001-exempelstation-v4.dxf" :
+      file === "tm-modul.json" ? "M-001-exempelstation-v4.tm-modul.json" : `M-001-exempelstation-v4-${file}`,
     url: `${URL}/4/${file}`,
     media_type: media as string,
   })),

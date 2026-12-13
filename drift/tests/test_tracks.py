@@ -165,6 +165,17 @@ def test_a_train_that_ended_here_is_put_away_and_frees_its_track(drift: Drift) -
     assert refused.value.reason == Reason.INVALID_ARRIVAL
 
 
+def test_log_records_the_track_actually_freed_even_after_a_change(drift: Drift) -> None:
+    send(drift, "nby", station.Action.TRAIN_ARRIVED, call="t102-nby", track="2")
+    arrival = drift.history[-1]
+    send(drift, "nby", station.Action.TRAIN_TRACK_CHANGE, call="t102-nby", track="3")
+    send(drift, "nby", station.Action.TRAIN_SET_ASIDE, call="t102-nby")
+    assert arrival.data["track"] == "2"
+    assert drift.history[-1].data["track"] == "3"
+    assert arrival.data["leg_at_event"] == drift.history[-1].data["leg_at_event"]
+    assert Drift(drift.package, drift.history, now=NOW).history[-1].data["track"] == "3"
+
+
 def test_a_train_that_goes_on_cannot_be_put_away(drift: Drift) -> None:
     send(drift, "asn", station.Action.TRAIN_ARRIVED, call="t101-asn")
     with pytest.raises(Refused) as refused:
