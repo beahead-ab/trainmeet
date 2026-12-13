@@ -8,23 +8,45 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  for (const width of [1920, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1152 } });
+  for (const width of [1920, 390, 320, 768]) {
+    const page = await browser.newPage({ viewport: { width, height: width < 768 ? 844 : 1152 }, colorScheme: width === 768 ? "light" : "dark" });
     page.setDefaultTimeout(5000);
     page.on("pageerror", console.error);
     await page.route("**/connect.svg?*", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/><text x="20" y="90">QR · test</text></svg>' }));
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/anslut.html");
+    if (width === 768) await page.evaluate(() => document.body.classList.remove("kontrollrummet"));
     const open = () => page.locator("#connect").click();
     const panel = page.locator("#connect-panel");
     await open();
     await page.waitForFunction(() => window.count() === 1);
-    await page.evaluate(() => window.answer("4827"));
+    await page.evaluate(() => window.answer("482715"));
     await page.locator("#connect-qr").waitFor();
     const src = await page.locator("#connect-qr").getAttribute("src");
     assert.equal(new URL(src, page.url()).searchParams.get("run"), "a".repeat(64));
     await page.evaluate(() => document.fonts.ready.then(() => true));
     if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "anslut-" + width + ".png") });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    if (width === 768) assert.ok((await page.locator(".hubbhuvud").boundingBox()).height < 130);
+    assert.ok((await page.locator("#connect-screen").boundingBox()).y < 740);
+    assert.equal(await panel.locator("#connect-code").innerText(), "482715");
+    assert.equal(await panel.locator("#connect-screen").innerText(), "https://example.invalid/skarm#kod=482715");
+    assert.equal(await panel.locator("#connect-url").innerText(), "https://example.invalid/box#kod=482715");
+    for (const text of ["Fysisk TMBox", "TKL", "TMBox iPhone", "Lokföraren", "Förare", "Webbläsarbox", "Skärm"]) {
+      assert.ok((await panel.innerText()).includes(text), text);
+    }
+    assert.equal(await panel.getByRole("link",{name:"Förare"}).getAttribute("href"),"/drift/forare");
+    assert.equal(await panel.getByRole("link",{name:"Klienter"}).getAttribute("href"),"/drift/klienter");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({state:"detached"});
+    assert.ok(await page.locator("#connect").evaluate(el=>el===document.activeElement));
+    await open();
+    await page.evaluate(() => window.answer("482715"));
+    await page.locator("#connect-qr").waitFor();
+    await panel.getByRole("button",{name:"Stäng"}).click();
+    assert.equal(await panel.count(),0);
+    await open();
+    await page.evaluate(() => window.answer("482715"));
+    await page.locator("#connect-qr").waitFor();
     await page.evaluate(() => window.switchMeet("Ny träff"));
     await page.getByText(/Ny träff/).first().waitFor();
     await panel.waitFor({ state: "detached" });
@@ -69,7 +91,7 @@ try {
     await open();
     await page.evaluate(() => window.answer("5555"));
     await page.locator("#connect-qr").waitFor({state:"attached"});
-    assert.ok(!(await panel.innerText()).includes("5555"));
+    assert.ok(!(await panel.textContent()).includes("5555"));
     await page.evaluate(() => window.access(false));
     await panel.waitFor({state:"detached"});
     release();
@@ -79,7 +101,7 @@ try {
     await page.evaluate(() => window.answer("5555"));
     await panel.getByText(/Koden kunde inte bekräftas/).waitFor();
     assert.equal(await panel.locator("img").count(), 0);
-    assert.ok(!(await panel.innerText()).includes("5555"));
+    assert.ok(!(await panel.textContent()).includes("5555"));
     await page.close();
   }
 } finally {
