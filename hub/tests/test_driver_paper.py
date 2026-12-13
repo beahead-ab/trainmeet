@@ -273,6 +273,102 @@ def test_the_meets_tokens_pay_and_the_driver_needs_no_account(cloud: Cloud) -> N
     assert pretend.draws == [12]
 
 
+def test_no_reading_on_a_different_balance_even_at_the_same_price(cloud: Cloud) -> None:
+    driver = cloud.phone("Provare Ett", cloud.person)
+    quote = driver.get(API + "/paper/price?pages=1").json()
+    assert (quote["paid_by"], quote["price"]) == ("driver", 12)
+    changed = cloud.person.post(f"{PLAN}/meets/{cloud.meet}/paper-reading", json={"payer": "meet"})
+    assert changed.is_success
+    headers = {"X-TrainMeet-Paper-Terms": quote.get("terms", "")}
+    request = driver.post(API + "/paper?price=12", files=form(page()), headers=headers)
+    assert request.status_code == 409
+    assert not cloud.pretend.reserved and not cloud.pretend.reads
+    assert not cloud.pretend.draws
+
+
+def test_price_goes_with_the_phone_and_page_count(cloud: Cloud) -> None:
+    assert cloud.person.post(
+        f"{PLAN}/meets/{cloud.meet}/paper-reading", json={"payer": "meet"}
+    ).is_success
+    driver, other = cloud.phone("Ett"), cloud.phone("Två")
+    quote = driver.get(API + "/paper/price?pages=1").json()
+    headers = {"X-TrainMeet-Paper-Terms": quote["terms"]}
+    assert (
+        other.post(API + "/paper/front?price=12", files=form(page()), headers=headers).status_code
+        == 409
+    )
+    assert (
+        driver.post(
+            API + "/paper?price=24", files=form(page(), page()), headers=headers
+        ).status_code
+        == 409
+    )
+    cloud.pretend.change_before = "reservations"
+    changed = driver.post(API + "/paper/front?price=12", files=form(page()), headers=headers)
+    assert changed.status_code == 409 and changed.headers["X-Reason"] == "paper_terms"
+    assert not cloud.pretend.reserved and not cloud.pretend.reads and not cloud.pretend.draws
+
+
+@pytest.mark.parametrize("route", ["/paper/front", "/paper"])
+def test_no_charge_or_service_if_the_driver_left_during_reading(
+    cloud: Cloud, monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    from hub.id_tokens import IdTokens
+
+    driver = cloud.phone("Ett", cloud.person)
+    quote = driver.get(API + "/paper/price?pages=1").json()
+    headers = {"X-TrainMeet-Paper-Terms": quote["terms"]}
+    original = IdTokens.read
+
+    def leave(*args: Any, **kwargs: Any) -> MeterAnswer:
+        read = original(*args, **kwargs)
+        assert driver.post(API + "/leave").status_code == 204
+        return read
+
+    monkeypatch.setattr(IdTokens, "read", leave)
+    cloud.pretend.text = answer()
+    response = driver.post(API + route + "?price=12", files=form(page()), headers=headers)
+    # A missing session at comparison, a vanished driver at the atomic write.
+    assert response.status_code == (401 if route.endswith("/front") else 404), response.text
+    assert not cloud.owner.get(API + "/overview").json()["papers"]
+    assert len(cloud.pretend.reads) == 1
+    assert (cloud.pretend.draws, cloud.pretend.returns) == ([], 1)
+
+
+def test_compare_just_the_front_without_creating_a_service(cloud: Cloud) -> None:
+    driver = cloud.phone("Provare Ett", cloud.person)
+    quote = driver.get(API + "/paper/price?pages=1").json()
+    meter = cloud.pretend
+    meter.text = answer(
+        number="34",
+        start={"time": "06:44", "place": "Munkerød"},
+        end={"time": "?", "place": "Gårdsjö"},
+        rows=[],
+    )
+    headers = {"X-TrainMeet-Paper-Terms": quote.get("terms", "")}
+    url = API + "/paper/front?price=12"
+    compared = driver.post(url, files=form(page()), headers=headers)
+    assert compared.status_code == 200, compared.text
+    assert compared.headers["cache-control"] == "no-store"
+    assert (
+        compared.headers["X-TrainMeet-Revision"]
+        == driver.get(API + "/me").headers["X-TrainMeet-Revision"]
+    )
+    result = compared.json()
+    assert result["number"] == "34" and result["end"]["unreadable"]
+    assert "photos" not in result and "rows" not in result
+    assert (meter.draws, meter.returns) == ([12], 0)
+    assert CAMERA not in sent_bytes(meter.reads[0])
+    assert driver.get(API + "/me").json()["service"] is None
+    assert not cloud.owner.get(API + "/overview").json()["papers"]
+    assert driver.post(url, files=form(page(), page()), headers=headers).status_code == 422
+    assert driver.post(url, files=form(page())).status_code == 409
+    assert len(meter.reads) == 1
+    meter.text = '{"number":"34","start":{"time":"??"}}'
+    assert driver.post(url, files=form(page()), headers=headers).status_code == 422
+    assert (meter.draws, meter.returns) == ([12], 1)
+
+
 def test_reserved_drawn_on_success_and_given_back_on_failure(cloud: Cloud) -> None:
     """TOKEN-24, TOKEN-04: a reading that cannot be used is given back, as is one the AI did
     not answer; a short balance or a higher price than shown reads nothing; nothing is read for
@@ -355,6 +451,26 @@ def own_ai(admin: TestClient, fake: FakeAi) -> None:
 
 def overview(admin: TestClient) -> contract.DriverOverview:
     return contract.DriverOverview.model_validate(admin.get(API + "/overview").json())
+
+
+def test_change_of_local_reader_at_zero_price_requires_another_choice(
+    made: Any, admin: TestClient
+) -> None:
+    anna = phone(made, admin, "Anna")
+    with serving(fake := FakeAi()):
+        own_ai(admin, fake)
+        quote = anna.get(API + "/paper/price?pages=1").json()
+        assert quote["price"] == 0
+        given = {"format": "chat", "address": fake.address, "model": "annan-modell", "key": KEY}
+        assert admin.post("/api/hub/ai", json=given).is_success
+        asked = len(fake.asked)
+        read = anna.post(
+            API + "/paper/front?price=0",
+            files=form(page()),
+            headers={"X-TrainMeet-Paper-Terms": quote["terms"]},
+        )
+        assert read.status_code == 409 and read.headers["X-Reason"] == "paper_terms"
+        assert len(fake.asked) == asked
 
 
 def test_the_hubs_own_ai_reads_and_no_station_sees_it_until_approved(

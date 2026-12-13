@@ -16,8 +16,8 @@ happen; a driver's phone waits for the next event on /wait (a long poll) and rea
 Efter pappret (LOK-13, LOK-29, LOK-33): the driver photographs a duty missing from the plan. The
 photos are cleaned of their metadata before anything is sent, the price is told first, and the
 hub's own AI reads them, or TrainMeets AI through the meter in ID on the meet's tokens or the
-driver's own (hub/paper_reading.py): reserved, read, and drawn only when the reading became the
-driver's service, else given back. Trafikledningen approves or rejects it in Förare.
+driver's own (hub/paper_reading.py). A separate front comparison never creates a service or
+stores a picture. Only a usable comparison or a created service consumes tokens.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ from hub.deltagare import on_meet_network
 from hub.driver_cards import CardAccess, changed
 from hub.hubben import Authorization, SessionCookie, _secure, service_of, session_of
 from hub.id_login import IdLogin
-from hub.id_tokens import IdTokens
+from hub.id_tokens import IdTokens, NewQuoteNeeded
 from hub.local import PERSON, LocalLogin
 from hub.network_api import _same_site
 from hub.paper_reading import NoPayer, PaperReadings, Payment, short_of
@@ -688,11 +688,17 @@ def router(
         do when it cannot be read: log in, or ask Trafikledningen."""
         response.headers["Cache-Control"] = "no-store"
         found, record = me(cookie, header)
-        meet = state(found, record.run_id).package.meet
+        drift = state(found, record.run_id)
+        meet = drift.package.meet
         return readings.price(
-            meet.id, meet.id_meet, person_of(session, authorization), pages
+            meet.id,
+            meet.id_meet,
+            person_of(session, authorization),
+            pages,
+            assignment(drift, record),
         ).model_dump(mode="json")
 
+    @routes.post("/paper/front")
     @routes.post("/paper", status_code=201)
     async def read_paper(
         request: Request,
@@ -707,7 +713,8 @@ def router(
         each part named pages. They are cleaned, read by AI and compared with the plan; the
         reading becomes the driver's service, waiting for Trafikledningen (LOK-13), and the
         planned services nearest its start come with it (LF16). With price, the price the
-        driver was shown: a higher one is not paid without asking again."""
+        driver was shown: a higher one is not paid without asking again. The separate /front
+        route compares one photo only (LOK-19), without taking a service."""
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = await run_in_threadpool(me, cookie, header)
@@ -724,7 +731,15 @@ def router(
             raise HTTPException(422, BAD_FORM)
         photos = [body for _, body in parts]
         token = session_of(session, authorization)
-        return await run_in_threadpool(read_the_paper, found, record, photos, price, token)
+        terms = request.headers.get("X-TrainMeet-Paper-Terms")
+        front = request.url.path.endswith("/front")
+        if front and len(photos) != 1:
+            raise HTTPException(422, "Välj ett foto av framsidan.")
+        if front and (not terms or price is None):
+            raise HTTPException(409, "Hämta priset för framsidan först.")
+        return await run_in_threadpool(
+            read_the_paper, found, record, photos, price, token, terms, front, response
+        )
 
     def read_the_paper(
         found: PreviewStore,
@@ -732,6 +747,9 @@ def router(
         photos: list[bytes],
         price: int | None,
         token: str | None,
+        terms: str | None,
+        front: bool,
+        response: Response,
     ) -> dict[str, Any]:
         drift = state(found, record.run_id)
         try:
@@ -748,48 +766,79 @@ def router(
         except NoPayer as error:
             raise HTTPException(error.status, error.message) from error
         cost = payment.price(len(images))
+        context = assignment(drift, record)
+        changed = "Villkoren för läsningen har ändrats. Kontrollera priset och vem som betalar."
+        if terms is not None and terms != payment.terms(context, len(images)):
+            raise HTTPException(409, changed, headers={"X-Reason": "paper_terms"})
         if price is not None and cost > price:
             raise HTTPException(409, f"Läsningen kostar nu {cost} tokens. Se priset och läs igen.")
         if payment.available is not None and payment.available < cost:
             raise HTTPException(402, short_of(payment.available, cost))
         paper_id = f"papper-{secrets.token_hex(5)}"
+        prompt = reader.FRONT_PROMPT if front else reader.PROMPT
+        limit = reader.FRONT_TOKENS if front else reader.MAX_TOKENS
+
+        def result(text: str, amount: int) -> dict[str, Any]:
+            if front:
+                try:
+                    reading = reader.front(text)
+                    found.driver(record.run_id, record.id)
+                    current_drift = state(found, record.run_id)
+                    if (
+                        current(found) != record.run_id
+                        or assignment(current_drift, record) != context
+                    ):
+                        _refused(Refused(Reason.STALE_REVISION))
+                    response.headers["X-TrainMeet-Revision"] = switch_revision(
+                        record.run_id, current_drift
+                    )
+                    return papers.compare_front(current_drift, reading).model_dump(mode="json")
+                except UnknownDriver as error:
+                    raise HTTPException(401, NOT_IN) from error
+                except reader.PaperError as error:
+                    raise HTTPException(422, str(error)) from error
+            updated = become(found, record, paper_id, text, len(images), payment, amount, context)
+            found.keep_paper_pages(
+                record.run_id, paper_id, [(image.data, image.media_type) for image in images]
+            )
+            names: dict[str, str | None] = {record.id: record.name}
+            kept = updated.drivers.papers[paper_id]
+            return paper_view(found, record.run_id, updated, kept, names).model_dump(mode="json")
+
         if payment.paid_by == events.PaperPayer.HUB:
-            setting = login.ai()
+            setting = payment.own
             assert setting is not None
             try:
-                text = ai.ask(
-                    service_of(setting), reader.PROMPT, images, max_tokens=reader.MAX_TOKENS
-                )
+                text = ai.ask(service_of(setting), prompt, images, max_tokens=limit)
             except ai.AiError as error:
                 raise HTTPException(502, f"Läsningen stannade: {error}") from None
-            drift = become(found, record, paper_id, text, len(images), payment, 0)
+            return result(text, 0)
         else:
             assert tokens is not None and payment.person and payment.owner is not None
-            answer = tokens.read(
-                payment.person,
-                payment.owner,
-                reader.PROMPT,
-                images,
-                f"Ett köruppdrag efter pappret, {len(images)} sidor",
-                reader.MAX_TOKENS,
-                amount=cost,
-                hold=True,
-            )
             try:
-                drift = become(
-                    found, record, paper_id, answer.text, len(images), payment, answer.cost
+                answer = tokens.read(
+                    payment.person,
+                    payment.owner,
+                    prompt,
+                    images,
+                    "Jämför köruppdragets framsida"
+                    if front
+                    else f"Ett köruppdrag efter pappret, {len(images)} sidor",
+                    limit,
+                    amount=cost,
+                    hold=True,
+                    ai_revision=payment.ai_revision,
                 )
+            except NewQuoteNeeded:
+                raise HTTPException(409, changed, headers={"X-Reason": "paper_terms"}) from None
+            try:
+                used = result(answer.text, answer.cost)
             except HTTPException:
                 # Not used: nothing is drawn (TOKEN-24).
                 tokens.give_back(answer.reservation.id)
                 raise
             tokens.draw(payment.person, answer.reservation.id, answer.cost)
-        found.keep_paper_pages(
-            record.run_id, paper_id, [(image.data, image.media_type) for image in images]
-        )
-        names: dict[str, str | None] = {record.id: record.name}
-        kept = drift.drivers.papers[paper_id]
-        return paper_view(found, record.run_id, drift, kept, names).model_dump(mode="json")
+            return used
 
     def become(
         found: PreviewStore,
@@ -799,16 +848,18 @@ def router(
         pages: int,
         payment: Payment,
         cost: int,
+        context: str,
     ) -> Drift:
         """What the AI wrote, read with code and made the driver's service after the paper."""
         try:
             reading = reader.reading(text)
         except reader.PaperError as error:
             raise HTTPException(422, str(error)) from error
-        return act(
-            found,
-            record.run_id,
-            lambda d, now: papers.create(
+
+        def create(d: Drift, now: datetime) -> None:
+            if assignment(d, record) != context:
+                _refused(Refused(Reason.STALE_REVISION))
+            papers.create(
                 d,
                 record.id,
                 paper_id,
@@ -817,8 +868,9 @@ def router(
                 paid_by=payment.paid_by,
                 cost=cost,
                 now=now,
-            ),
-        )
+            )
+
+        return act(found, record.run_id, create, driver_id=record.id)
 
     @routes.get("/paper/{paper_id}/pages/{page}")
     def paper_page(

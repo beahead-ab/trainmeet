@@ -137,6 +137,86 @@ def _apart(one: int, other: int) -> int:
     return min(gap, SECONDS_PER_DAY - gap)
 
 
+def _compare_text(left: str | None, right: str | None) -> contract.FieldMatch:
+    if not left or not right:
+        return "unknown"
+    return (
+        "same"
+        if " ".join(left.casefold().split()) == " ".join(right.casefold().split())
+        else "different"
+    )
+
+
+def _compare_end(given: events.PaperEnd, planned: contract.ServiceEnd) -> contract.FieldMatch:
+    if given.time and planned.time and given.time != planned.time:
+        return "different"
+    if given.place and given.place != planned.place:
+        return "different"
+    if given.unreadable or not given.place or not given.time or not planned.time:
+        return "unknown"
+    return "same"
+
+
+def compare_front(drift: Drift, reading: events.PaperReading) -> contract.PaperComparison:
+    """LOK-19. Compare with today's plan, not with other drivers' photos.
+    A printed number is a clue, not proof: it may have changed after printing.
+    Never confirm a place on the strength of a guessed prefix."""
+
+    def endpoint(end: events.PaperEnd) -> events.PaperEnd:
+        name = _plain(end.place_name or "")
+        found = [
+            p.id for p in drift.package.places if name and name in (_plain(p.name), _plain(p.code))
+        ]
+        return end.model_copy(update={"place": found[0] if len(found) == 1 else None})
+
+    start, end = endpoint(reading.start), endpoint(reading.end)
+    kind, services = drivers.services(drift)
+    number = reading.number if kind == events.ServiceKind.DUTY else reading.train_number
+    ranked: list[tuple[tuple[int, ...], contract.PaperMatch]] = []
+    for service in services:
+        if key_of(service.ref) in drift.drivers.done:
+            continue
+        offer = drivers.offer(drift, service)
+        match = contract.PaperMatch(
+            offer=offer,
+            number=_compare_text(number, offer.number),
+            start=_compare_end(start, offer.start),
+            end=_compare_end(end, offer.end),
+            operator=_compare_text(reading.operator, offer.operator),
+        )
+        same_place = start.place == offer.start.place
+        gap = (
+            _apart(parse_time(start.time), parse_time(offer.start.time))
+            if start.time and offer.start.time
+            else SECONDS_PER_DAY
+        )
+        close = gap <= (SAME_PLACE_WINDOW if same_place else ELSEWHERE_WINDOW)
+        if not close and match.end != "same" and match.number != "same":
+            continue
+        # A true start, finish and company match wins even if that service is
+        # taken. Show that fact rather than substituting a free, different duty.
+        score = (
+            int(match.start != "same") + int(match.end != "same"),
+            int(match.start != "same"),
+            int(not same_place),
+            gap,
+            int(match.operator != "same"),
+            int(match.operator == "different"),
+            int(match.number != "same"),
+            int(offer.taken),
+        )
+        ranked.append((score, match))
+    ranked.sort(key=lambda pair: pair[0])
+    return contract.PaperComparison(
+        number=reading.number,
+        train_number=reading.train_number,
+        operator=reading.operator,
+        start=start,
+        end=end,
+        matches=[item for _, item in ranked[:NEAREST]],
+    )
+
+
 def nearest(drift: Drift, paper: Paper) -> list[drivers.Service]:
     """The planned services that start nearest the paper's start: at the same place within an
     hour first, then elsewhere within half an hour; free before taken, none that is done."""
