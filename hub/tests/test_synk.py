@@ -325,11 +325,21 @@ def count(client: TestClient) -> int:
     return len(store.events_after(store.current(), 0))
 
 
-def test_the_cloud_follows_the_pis_run_live(cloud: TestClient, tmp_path: Path) -> None:
+def test_the_cloud_follows_the_pis_run_live(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Under träffen (SYNK-04, SYNK-14, DRIFT-12): the Pi leads and sends its drift events; the
     cloud keeps them as they came, shows the same Nu, decides nothing and never ticks."""
+    from datetime import UTC, datetime, timedelta
+
     pi = started(pi_for(cloud, tmp_path), cloud)
     assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).status_code == 200
+    instant = datetime.now(UTC)
+    monkeypatch.setattr("drift.store.now_utc", lambda: instant)
+    assert pi.post(DRIFT + "/clock", json={"action": "speed", "speed": 4}).is_success
+    assert pi.post(DRIFT + "/clock", json={"action": "start"}).is_success
+    instant += timedelta(seconds=1)
+    assert pi.post(DRIFT + "/clock", json={"action": "stop"}).is_success
     ack = follower(pi).push()
     assert ack == count(pi) > 1
     # Byt träff in the cloud follows the run the Pi leads; it starts no run of its own.
@@ -338,6 +348,9 @@ def test_the_cloud_follows_the_pis_run_live(cloud: TestClient, tmp_path: Path) -
     down = drift.Now.model_validate(pi.get(DRIFT + "/now").json())
     assert (up.clock.time, up.legs, up.version) == (down.clock.time, down.legs, down.version)
     assert up.leader is not None and up.leader.hub_name == "Pi:n hemma" and down.leader is None
+    original = pi.get(DRIFT + "/log").json()
+    assert [row["model_second"] for row in original[:2]] == [4, 0]
+    assert cloud.get(DRIFT + "/log").json() == original
     refused = cloud.post(DRIFT + "/clock", json={"action": "start"})
     assert refused.status_code == 409 and "leder träffen" in refused.json()["detail"]
     from hub.app import tick_once

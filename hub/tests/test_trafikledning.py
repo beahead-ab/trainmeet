@@ -63,6 +63,7 @@ def test_a_box_refused_a_press_is_in_the_log(hub: TestClient) -> None:
     assert response.json()["status"] == "rejected"
     (refusal,) = [drift.Refusal.model_validate(r) for r in hub.get(API + "/refusals").json()]
     assert (refusal.client_id, refusal.place, refusal.what) == (box.client_id, "nby", "knapp #")
+    assert refusal.model_second == 0
     assert refusal.message.startswith("Läget ändrades")
     assert TestClient(hub.app).get(API + "/refusals").status_code == 401
 
@@ -77,6 +78,7 @@ def test_a_tkl_refused_a_command_is_in_the_log_with_the_reason(hub: TestClient) 
     tkl.command(station.Action.TRAIN_DEPARTED, call="t101-nby")
     (refusal,) = hub.get(API + "/refusals").json()
     assert (refusal["what"], refusal["reason"]) == ("train.departed", "departure_not_reserved")
+    assert refusal["model_second"] == 0
     assert refusal["message"] == "Tåget saknar beviljad klarering."
 
 

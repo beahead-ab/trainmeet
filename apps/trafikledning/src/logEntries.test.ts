@@ -18,6 +18,18 @@ const refusal = {
 } as Refusal;
 
 describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
+  it("preserves sequence across jumps and keeps unknown seconds distinct from zero", () => {
+    const events = [{ ...event(3, "clock.started"), model_second: 4 }, { ...event(2, "clock.started"), model_second: 0 }, event(1, "clock.started")];
+    const refusals = [{ ...refusal, model_second: 9 }, refusal];
+    const rows = entries({ events, refusals }, now, [], null);
+    expect(selectEntries(rows, "15:00:00", "all").selected.map(r => r.event?.seq)).toEqual([2]);
+    expect(selectEntries(rows, "15:00:09", "refused").selected).toHaveLength(1);
+    expect(exportText(rows, "csv", now, [], null)).toContain(";06:00:04;");
+    expect(exportText(rows.filter(r => r.refusal), "csv", now, [], null)).toContain("15:00:09;");
+    expect(exportText(rows.filter(r => r.event), "csv", now, [], null)).toMatch(/;15:00;[\s\S]*;15:00:00;[\s\S]*;06:00:04;/);
+    expect(JSON.parse(exportText(rows, "json", now, [], null)).filter((r: DriftEvent) => r.seq)).toEqual([...events].reverse());
+  });
+
   it("counts the matches across categories and recomputes when a new reminder arrives", () => {
     const events = ["clearance.requested", "train.arrived", "change.dropped", "client.approved", "clock.started", "version.switched"]
       .map((kind, i) => event(9 - i, kind));

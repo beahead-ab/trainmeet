@@ -432,13 +432,18 @@ const cell = (value: string) => {
 };
 export const csv = (rows: string[][]) => "\uFEFF" + rows.map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n";
 
+/** Older log entries know only the minute. A recorded zero is a real second. */
+export function logTime({ model_time, model_second }: DriftEvent | Refusal) {
+  return model_second == null ? model_time : model_time + ":" + String(model_second).padStart(2, "0");
+}
+
 export function eventRows(events: DriftEvent[], now: Now | null, clients: Client[], pkg: Package | null = null): string[][] {
   const oldest = [...events].sort((a, b) => a.seq - b.seq);
   return [
     ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag"],
     ...oldest.map((event) => {
       const { train, place } = logLocation(event, now);
-      return [String(event.seq), String(event.game_day), event.model_time, describe(event, pkg, clients), train, place, actorName(event.actor, clients), event.wall_time];
+      return [String(event.seq), String(event.game_day), logTime(event), describe(event, pkg, clients), train, place, actorName(event.actor, clients), event.wall_time];
     }),
   ];
 }
@@ -446,7 +451,7 @@ export function eventRows(events: DriftEvent[], now: Now | null, clients: Client
 export function refusalRows(refusals: Refusal[], now: Now | null): string[][] {
   return [
     ["Tid", "Vad", "Svar", "Driftplats", "Klient", "Klockslag"],
-    ...[...refusals].reverse().map((refusal) => [refusal.model_time, refusal.what, refusal.message, refusal.place ? placeName(now, refusal.place) : "", refusal.client_id, refusal.wall_time]),
+    ...[...refusals].reverse().map((refusal) => [logTime(refusal), refusal.what, refusal.message, refusal.place ? placeName(now, refusal.place) : "", refusal.client_id, refusal.wall_time]),
   ];
 }
 

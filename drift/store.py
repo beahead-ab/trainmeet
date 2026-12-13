@@ -21,7 +21,7 @@ from contracts.meet import DriverLevel, MeetPackage, PlaceKind
 from contracts.reasons import TEXT_SV, Reason
 from contracts.station_outside import ReceiverKind, StationOutside
 from contracts.terminal import DisplaySize
-from core.sqlite import connect, prepare, reading
+from core.sqlite import add_columns, connect, prepare, reading
 from drift.automatik import Automatik
 from drift.copy import EventCopy
 from drift.drivers import messages_here, release
@@ -371,6 +371,7 @@ class PreviewStore:
         self._automatik: dict[str, Automatik] = {}
         # Ready before any thread uses the file (core/sqlite.py).
         prepare(path, _SCHEMA)
+        add_columns(path, "drift_refusal", [("model_second", "INTEGER")])
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -803,7 +804,7 @@ class PreviewStore:
         result = operation(boxes)
         self._save(db, run_id, drift.history[size:])
         for client_id, place, key, message in boxes.refusals:
-            self._refused(db, run_id, drift, client_id, place, f"knapp {key}", None, message)
+            self._refused(db, run_id, drift, now, client_id, place, f"knapp {key}", None, message)
         for cid, box in boxes.boxes.items():
             state = box.to_json()
             if state != stored[cid][1]:
@@ -1948,6 +1949,7 @@ class PreviewStore:
                     db,
                     run_id,
                     drift,
+                    now,
                     client_id,
                     command.place,
                     command.action.value,
@@ -2251,6 +2253,7 @@ class PreviewStore:
         db: sqlite3.Connection,
         run_id: str,
         drift: Drift,
+        now: datetime,
         client_id: str,
         place: str | None,
         what: str,
@@ -2258,13 +2261,16 @@ class PreviewStore:
         message: str,
     ) -> None:
         """What a client was told no, and why. Kept beside the events, never as one."""
-        now = now_utc()
+        stamp = drift.clock.at(now)
         db.execute(
-            "INSERT INTO drift_refusal VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO drift_refusal "
+            "(run_id, at, model_time, model_second, client_id, place, what, reason, message) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run_id,
                 now.timestamp(),
-                model_time(drift.clock.at(now)),
+                model_time(stamp),
+                int(stamp) % 60,
                 client_id,
                 place,
                 what,
@@ -2274,28 +2280,29 @@ class PreviewStore:
         )
         db.execute(
             "DELETE FROM drift_refusal WHERE run_id=? AND rowid NOT IN (SELECT rowid FROM "
-            "drift_refusal WHERE run_id=? ORDER BY at DESC LIMIT ?)",
+            "drift_refusal WHERE run_id=? ORDER BY at DESC, rowid DESC LIMIT ?)",
             (run_id, run_id, MAX_REFUSALS),
         )
 
     def refusals(self, run_id: str) -> list[events.Refusal]:
         with self._reading() as db:
             rows = db.execute(
-                "SELECT at, model_time, client_id, place, what, reason, message "
-                "FROM drift_refusal WHERE run_id=? ORDER BY at DESC",
+                "SELECT at, model_time, model_second, client_id, place, what, reason, message "
+                "FROM drift_refusal WHERE run_id=? ORDER BY at DESC, rowid DESC",
                 (run_id,),
             ).fetchall()
         return [
             events.Refusal(
                 wall_time=datetime.fromtimestamp(at, UTC),
                 model_time=model,
+                model_second=second,
                 client_id=client,
                 place=place,
                 what=what,
                 reason=reason,
                 message=message,
             )
-            for at, model, client, place, what, reason, message in rows
+            for at, model, second, client, place, what, reason, message in rows
         ]
 
     # --- Lokföraren (LOK-01, LOK-16, LOK-40, LOK-41): the drivers of a run ---------------------

@@ -2,12 +2,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { PDFDocument } from "pdf-lib";
+import { decodePDFRawStream, PDFDocument } from "pdf-lib";
+import { example } from "./logg-exempel.mjs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const events = Array.from({ length: 30 }, (_, i) => ({
   seq: 30 - i, meet_id: "test", version: i ? 1 : 2, game_day: 1, model_time: "14:32",
+  ...(i === 1 ? { model_second: 4 } : i === 2 ? { model_second: 0 } : {}),
   wall_time: new Date(Date.UTC(2026, 11, 12, 16, 42, 59 - i)).toISOString(),
   place: i ? "mb" : "ob", train: i ? "a" : "b", kind: "clearance.reminded",
   data: i ? { count: 1, interval_seconds: 195, leg_at_event: {
@@ -16,7 +18,7 @@ const events = Array.from({ length: 30 }, (_, i) => ({
   } } : { count: 1 }, actor: { kind: "system" },
 }));
 const refusal = { place: "mb", what: "Avgång", message: "Klarering saknas.", client_id: "box",
-  model_time: "14:31", wall_time: "2026-12-12T16:41:00Z" };
+  model_time: "14:31", model_second: 52, wall_time: "2026-12-12T16:41:00Z" };
 
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -80,15 +82,26 @@ try {
     assert.deepEqual(filtered.map((row) => row.seq), events.slice(1).reverse().map((e) => e.seq));
     const csv = (await download("Exportera CSV")).toString();
     assert.ok(csv.includes("Mellby") && !csv.includes("Östby"));
+    assert.match(csv, /;14:32;[\s\S]*;14:32:00;[\s\S]*;14:32:04;/);
     await summary("CSV och JSON för hela träffen");
     const whole = JSON.parse(await download("Hela träffen som JSON"));
     assert.deepEqual(whole, [refusal, ...events.slice().reverse()]);
     const allCsv = (await download("Hela träffen som CSV")).toString();
     assert.ok(allCsv.includes("Östby") && allCsv.includes(refusal.message));
+    assert.ok(allCsv.includes(";14:31:52;") && allCsv.includes(";14:32:04;"));
     await summary("PDF per driftplats");
     const pdf = await PDFDocument.load(await download("Hämta PDF"));
     assert.match(pdf.getTitle(), /Mellby/);
     assert.ok(pdf.getPageCount() >= 1);
+    // Read the printed field itself in the WinAnsi text streams of this station PDF.
+    const printed = pdf.getPages().flatMap(p => {
+      const streams = p.node.Contents();
+      return Array.from({length:streams.size()}, (_, i) =>
+        Buffer.from(decodePDFRawStream(streams.lookup(i)).decode()).toString("latin1"));
+    }).join("");
+    for (const stamp of ["14:31:52", "14:32:00", "14:32:04", "14:32 Dag"]) {
+      assert.ok(printed.includes(Buffer.from(stamp).toString("hex").toUpperCase()), stamp);
+    }
 
     // Revoked after reading the station but before the PDF can leave the browser.
     revokeAfterRead = true;
@@ -122,6 +135,54 @@ try {
     assert.deepEqual(JSON.parse(await download("Exportera JSON")), [refusal]);
     assert.deepEqual(errors, []);
     console.log("Logg", width, "filter, export, återkallelse, byte och återhämtning OK");
+    await page.close();
+  }
+  for (const width of [1920, 1366, 390]) {
+    const page = await browser.newPage({ timezoneId:"Europe/Stockholm", viewport:{width, height:width === 1920 ? 1363 : 844} });
+    page.setDefaultTimeout(6000);
+    const sample = example();
+    const url = server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html";
+    await page.route("**/api/drift/1/**", route => route.fulfill({
+      json: route.request().url().includes("/refusals") ? sample.refusals : sample.events,
+      headers: { "X-TrainMeet-Run": "example" },
+    }));
+    const counts = async numbers => {
+      const counters = page.locator('[aria-label="Händelseslag"] .antal');
+      await page.getByText("Live", {exact:true}).waitFor();
+      assert.deepEqual((await counters.allTextContents()).map(Number), numbers);
+    };
+    const totals = [1087,412,598,6,14,43,5,9];
+    await page.goto(url);
+    await counts(totals);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const cells = page.locator("#log td:first-child");
+    assert.deepEqual(await cells.allTextContents(), sample.times);
+    if (width === 1920) {
+      const time = await cells.first().boundingBox();
+      const detail = await page.locator("#log td:nth-child(6)").first().boundingBox();
+      assert.ok(time.width <= 120 && detail.width > 550);
+    }
+    assert.deepEqual((await page.locator("#log time").allTextContents()).slice(0,2), ["17:42:11","17:42:10"]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.ok(await cells.evaluateAll(items => items.every(td => {
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      return range.getClientRects().length === 1 && td.scrollWidth <= td.clientWidth;
+    })));
+    if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER, "sekunder-"+width+".png")});
+    await page.getByRole("button", {name:"Visa fler"}).click();
+    assert.equal(await cells.count(), 26);
+    await counts(totals);
+    await page.reload();
+    await counts(totals);
+    await page.getByRole("searchbox").fill("14:32:04");
+    await counts([1,1,0,0,0,0,0,0]);
+    await page.getByRole("searchbox").fill("");
+    await counts(totals);
+    sample.events.unshift({ ...sample.events[0], seq:1079, model_second:8, wall_time:"2026-12-12T16:42:12Z" });
+    await page.getByText("14:32:08", {exact:true}).waitFor({timeout:12000});
+    await counts([1088,413,598,6,14,43,5,9]);
+    console.log("Logg", width, "13 tider, 1 087 rader, Visa fler, omläsning, fritext och nästa händelse OK");
     await page.close();
   }
 } finally {

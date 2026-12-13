@@ -154,6 +154,14 @@ def test_by_hand_nu_says_it_is_time_and_starta_ny_dag_starts_the_next_day() -> N
     assert not drift.day_status(at(real(change + 700))).due
 
 
+def test_the_log_records_the_second_before_changing_days() -> None:
+    drift = started()
+    drift.new_day(events.NewDay(time="05:10"), at(real(parse_time("22:00") + 59)))
+    changed = last(drift, events.EventKind.DAY_CHANGED)
+    assert (changed.game_day, changed.model_time, changed.model_second) == (1, "22:00", 59)
+    assert (drift.history[-1].model_time, drift.history[-1].model_second) == ("05:10", 0)
+
+
 def test_before_midnight_starta_ny_dag_suggests_the_time_of_the_change() -> None:
     drift = started()
     assert drift.day_status(at(real(parse_time("22:00")))).suggested == "05:00"
