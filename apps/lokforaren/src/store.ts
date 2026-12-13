@@ -31,6 +31,7 @@ import { Memory } from "./memory";
 import { redrawPage, type Page } from "./photo";
 import { beep, browserNotifier, type Notifier } from "./remind";
 import { guessLanguage, languageOf, TEXT, type Language, type Text } from "./text";
+import { driverText } from "./trainText";
 
 export type Route = "korplan" | "tag" | "forare" | "jag" | "instruktioner" | "tjanst" | "papper";
 export const ROUTES: Route[] = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper"];
@@ -173,7 +174,7 @@ export class Lok {
   }
 
   get text(): Text {
-    return TEXT[this.state.language];
+    return driverText(this.state);
   }
 
   subscribe = (listener: () => void) => {
@@ -612,7 +613,8 @@ export class Lok {
     this.memory.set("aviserat", this.reminders);
     const text = this.text;
     const real = left.real !== null ? text.remindReal(wholeMinutes(left.real)) : "";
-    const body = text.remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
+    const remind = me.service.service.kind === "train" ? text.remindTrain : text.remind;
+    const body = remind(due, me.service.number, me.start.time, real) + (due === 10 ? ` ${text.remindOpens}` : "");
     this.sound();
     if (this.notifier.allowed()) this.notifier.show(text.app, body);
     else this.set({ sent: null, notice: body });
