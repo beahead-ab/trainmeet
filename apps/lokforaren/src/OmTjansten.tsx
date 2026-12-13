@@ -1,5 +1,6 @@
 import type { Package } from "@trainmeet/hubben";
-import { trainsOf, type ServiceOffer } from "./api";
+import type { ServiceOffer } from "./api";
+import { partsOf } from "./tjanst";
 import type { Text } from "./text";
 
 // The rest of the service (LOK-28, LF15): the vehicles and the yards, from the package the
@@ -31,14 +32,7 @@ export type Yard = {
 
 /** The trains the service runs: the duty's legs, the train itself, or the numbers it names. */
 export function serviceTrainIds(pkg: Package, offer: ServiceOffer): string[] {
-  const trains = pkg.trains ?? [];
-  const known = new Set(trains.map((train) => train.id));
-  const duty = offer.service.kind === "duty" ? (pkg.duties ?? []).find((found) => found.id === offer.service.id) : undefined;
-  const fromDuty = [...new Set((duty?.legs ?? []).map((leg) => leg.train).filter((id) => known.has(id)))];
-  if (fromDuty.length) return fromDuty;
-  if (known.has(offer.service.id)) return [offer.service.id];
-  const numbers = new Set(trainsOf(offer));
-  return trains.filter((train) => numbers.has(train.number)).map((train) => train.id);
+  return [...new Set(partsOf(pkg, offer).map(part => part.train.id))];
 }
 
 function asTrain(pkg: Package, id: string): ServiceTrain | null {
