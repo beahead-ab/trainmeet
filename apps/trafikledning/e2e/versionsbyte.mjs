@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
+const plan = JSON.parse(readFileSync("contracts/examples/provbanan.meet.json", "utf8"));
 await server.listen();
 let browser;
 try {
@@ -11,6 +13,12 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(5000);
     const errors = [];
+    let packageRevision;
+    await page.route("**/api/drift/1/package", route => {
+      if (!packageRevision) return route.fulfill({ status: 404, json: {} });
+      return route.fulfill({ headers: { "X-TrainMeet-Revision": packageRevision },
+        json: { ...plan, meet: { ...plan.meet, id: "a" } } });
+    });
     page.on("pageerror", error => { errors.push(error.message); console.error(error.message); });
     const load = async () => {
       await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/versionsbyte.html");
@@ -92,6 +100,23 @@ try {
     await release("preview");
     assert.equal(await page.locator("#switch").count(), 0);
     await release("logout");
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+
+    // Same plan, different run. Do not retain the map or accept a stale response.
+    packageRevision = "a1";
+    await load();
+    const map = page.locator(".nu-bana .banoversikt");
+    await map.waitFor();
+    const outdated = page.waitForResponse("**/api/drift/1/package");
+    await visit("a2");
+    await (await outdated).finished();
+    await settle();
+    assert.equal(await map.count(), 0);
+    packageRevision = "a3";
+    await visit("a3");
+    await map.waitFor();
+    await page.evaluate(() => window.access(false, true));
+    await map.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => window.sent), []);
     assert.deepEqual(errors, []);
     console.log("Versionsbyte", width, "poll, sena svar, omstart, väntande byte, rättigheter och utloggning OK");
