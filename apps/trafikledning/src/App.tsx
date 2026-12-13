@@ -9,7 +9,7 @@ import { LoggPage } from "./Logg";
 import { NuPage } from "./Nu";
 import { SwitchPanel } from "./SwitchPanel";
 import { ProvbananPage } from "./Provbanan";
-import { DeltagarePage } from "./Deltagare";
+import { DeltagarePage, languageOf, TEXT } from "./Deltagare";
 import { ForarePage } from "./Forare";
 import { StartPage } from "./StartPage";
 
@@ -190,16 +190,20 @@ export function App() {
   };
 
   const bottom = isDrift(page) ? { label: "Drift", items: DRIFT_TABS.map(([label, href]) => ({ label, href, current: href === ADDRESS[page] })) } : undefined;
+  const participant = page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in);
+  const language = participant ? languageOf(navigator.languages ?? [navigator.language]) : undefined;
 
   return (
     <>
-      <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived} />
+      <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived} clockMessages={language && TEXT[language]} />
       <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
-        {(page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in)) && (
+        {participant && (
           <DeltagarePage
             now={now}
+            language={language}
             elapsedMs={hubState.elapsedMs}
+            nowStatus={hubState.nowStatus}
             message={hubState.message}
             accessKey={JSON.stringify([info?.logged_in, info?.person, info?.meet_role])}
             onLogIn={(pin) => void act(() => hub.logIn(pin)).then((done) => (done ? readInfo() : undefined))}
@@ -209,7 +213,7 @@ export function App() {
             onLogInAgain={() => void act(() => hub.logInAgain()).then((done) => (done ? readInfo() : undefined))}
           />
         )}
-        {page === "start" && !(info?.set_up && !info.logged_in) && (
+        {page === "start" && !participant && (
           <StartPage
             info={info}
             version={hubState.version}

@@ -26,6 +26,9 @@ export const TEXT = {
   sv: {
     title: "Träffen",
     live: "Live",
+    loading: "Hämtar träffen",
+    reconnecting: "Återansluter",
+    last: "Senast bekräftad tid",
     noMeet: "Ingen träff körs just nu.",
     noMeetHint: "Sidan visar träffen så fort den har startat.",
     running: (speed: number) => `Går · ×${speed}`,
@@ -79,6 +82,9 @@ export const TEXT = {
   en: {
     title: "The meet",
     live: "Live",
+    loading: "Loading the meet",
+    reconnecting: "Reconnecting",
+    last: "Last confirmed time",
     noMeet: "No meet is running just now.",
     noMeetHint: "The page shows the meet as soon as it has started.",
     running: (speed: number) => `Running · ×${speed}`,
@@ -135,6 +141,7 @@ type Text = (typeof TEXT)["sv"];
 
 export type DeltagareProps = {
   now: Now | null;
+  nowStatus?: "loading" | "ready" | "stale";
   elapsedMs: number;
   message: string;
   language?: Language;
@@ -183,7 +190,7 @@ export function DeltagarePage(props: DeltagareProps) {
   return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} />;
 }
 
-function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
+function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [loaded, setLoaded] = useState<{ key: string; pkg: Package } | null>(null);
@@ -260,9 +267,11 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
   return (
     <div className="deltagarsida" lang={language}>
       <section className="kort deltagare-klocka" aria-labelledby="deltagare-traff">
-        <p className="liten deltagare-live">
-          <span className="prick" aria-hidden="true" /> {t.live}
-        </p>
+        {(now || nowStatus !== "ready") && (
+          <p className="liten deltagare-live" role="status">
+            {nowStatus === "stale" ? t.reconnecting : nowStatus === "loading" ? t.loading : <><span className="prick" aria-hidden="true" /> {t.live}</>}
+          </p>
+        )}
         <h1 id="deltagare-traff">{now?.name ?? t.title}</h1>
         {now ? (
           <>
@@ -270,10 +279,10 @@ function ParticipantView({ now, elapsedMs, message, language = languageOf(typeof
               {clockText(now, elapsedMs)}
             </p>
             <p className="liten">
-              {now.clock.running ? t.running(now.clock.speed) : t.stopped} · {t.day(DAYS[language][now.traffic_day], now.game_day)}
+              {nowStatus === "stale" ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped} · {t.day(DAYS[language][now.traffic_day], now.game_day)}
             </p>
           </>
-        ) : (
+        ) : nowStatus === "ready" && (
           <>
             <p id="deltagare-ingen">{t.noMeet}</p>
             <p className="liten">{t.noMeetHint}</p>

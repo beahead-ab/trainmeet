@@ -58,6 +58,16 @@ describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () =
   it("says when no meet runs", () => {
     const html = renderToStaticMarkup(<DeltagarePage now={null} elapsedMs={0} message="" language="sv" initial={{ participant: outside, pkg: null }} onLogIn={() => undefined} />);
     expect(html).toContain("Ingen träff körs just nu.");
+    expect(html).not.toContain("Live");
+  });
+
+  it("distinguishes the first read and a failed read from a confirmed empty meet", () => {
+    for (const nowStatus of ["loading", "stale"] as const) {
+      const html = renderToStaticMarkup(<DeltagarePage now={null} nowStatus={nowStatus} elapsedMs={0} message="" language="en" initial={{ participant: outside, pkg: null }} onLogIn={() => undefined} />);
+      expect(html).toContain(nowStatus === "loading" ? "Loading the meet" : "Reconnecting");
+      expect(html).not.toContain("No meet");
+      expect(html).not.toContain("Live");
+    }
   });
 });
 
