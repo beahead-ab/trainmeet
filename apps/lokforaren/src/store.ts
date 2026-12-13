@@ -177,7 +177,23 @@ export class Lok {
 
   getState = () => this.state;
 
+  // An older hub has no assignment marker. Still close the sheet on a change of duty.
+  private sameAssignment(before: DriverMe, after: DriverMe): boolean {
+    const ref = (m: DriverMe) => m.service ? refKey(m.service.service) : null;
+    return before.driver.id === after.driver.id && before.assignment === after.assignment && ref(before) === ref(after);
+  }
+
+  private superseded(me: DriverMe): boolean {
+    const current = this.state.me;
+    return !!current && current.driver.id === me.driver.id && current.revision > me.revision;
+  }
+
   private set(change: Partial<LokState>): void {
+    if (change.me && this.state.me && !this.sameAssignment(this.state.me, change.me)) {
+      this.planAsked++;
+      this.marks.clear();
+      change = { ...change, sheet: null, korplan: null, sent: null, notice: null, showKorplan: false };
+    }
     // Never combine a selected offer or an old list with another revision of
     // the same duty. The open card falls back to the driver's current offer.
     if (change.me && this.state.me && change.me.planRevision !== this.state.me.planRevision) {
@@ -355,12 +371,11 @@ export class Lok {
       if (session !== this.session || asked !== this.refreshAsked) return;
     }
     if (previous !== driver) this.memory.set("deltagande", driver);
+    if (this.superseded(me)) return;
     this.clock.accept(me.clock);
-    const serviceOf = (found: DriverMe | null) => (found?.service ? refKey(found.service.service) : null);
-    const sameService = serviceOf(me) === serviceOf(this.state.me);
     const first = this.state.phase !== "app";
     const decided = first ? null : paperDecided(this.state.me?.paper, me.paper);
-    this.set({ me, phase: "app", showKorplan: sameService && this.state.showKorplan });
+    this.set({ me, phase: "app" });
     if (decided) this.set({ sent: null, notice: decided.status === "approved" ? this.text.noticeApproved(decided.train_number ?? "") : this.text.noticeRejected(decided.reason) });
     if (first) {
       this.navigate(this.initial ?? (me.service ? "korplan" : "tag"), true);
@@ -381,7 +396,8 @@ export class Lok {
     try {
       const korplan = await api.korplan();
       if (!current() || !this.state.me?.service || refKey(korplan.service) !== refKey(this.state.me.service.service)) return;
-      if (korplan.planRevision !== this.state.me.planRevision) {
+      if (korplan.planRevision !== this.state.me.planRevision ||
+          (this.state.me.assignment && korplan.arrivals?.context !== this.state.me.assignment)) {
         this.set({ korplan: null });
         return;
       }
@@ -401,7 +417,7 @@ export class Lok {
     const session = this.session;
     try {
       const linked = await api.profile({});
-      if (session === this.session && linked.driver.id === me.driver.id) this.set({ me: linked });
+      if (session === this.session && linked.driver.id === me.driver.id && !this.superseded(linked)) this.set({ me: linked });
     } catch {
       /* the link waits for the next time */
     }
@@ -582,6 +598,11 @@ export class Lok {
       return true;
     } catch (error) {
       if (session !== this.session) return false;
+      if (error instanceof Problem && error.reason === "stale_revision") {
+        this.set({ busy: false, sheet: null, problem: this.say(error) });
+        await this.refresh();
+        return false;
+      }
       if (error instanceof Problem && error.status === 401) {
         this.set({ busy: false });
         await this.refresh();
@@ -604,14 +625,16 @@ export class Lok {
    * the paper is let go (LF16). */
   async claim(offer: ServiceOffer, paper: string | null = null): Promise<boolean> {
     const session = this.session;
-    const done = await this.act(() => api.claim(offer.service), async (me) => {
+    const done = await this.act(() => api.claim(offer.service, this.state.me?.assignment), async (me) => {
+      const current = this.superseded(me) ? this.state.me : me;
+      if (!current || !this.sameAssignment(current, me)) return;
       const key = refKey(offer.service);
       if (paper && paper.trim() && paper.trim() !== offer.number) {
         this.remember("papers", "papper", { ...this.state.papers, [key]: paper.trim() });
       }
       this.remember("seen", "sedda", [...this.state.seen.filter((k) => k !== key), key]);
-      this.clock.accept(me.clock);
-      this.set({ me, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null });
+      if (current === me) this.clock.accept(me.clock);
+      this.set({ me: current, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null });
       await this.loadKorplan();
     });
     if (session !== this.session) return false;
@@ -636,16 +659,19 @@ export class Lok {
 
   /** Släpp tjänsten, anywhere (LOK-25). On the line, the dispatcher gets the alarm (LOK-35). */
   async release(then: Then | null = null): Promise<boolean> {
+    if (then === "leave") return this.leave();
     const session = this.session;
-    const done = await this.act(api.release, async (me) => {
-      this.set({ me, korplan: null, sheet: null, showKorplan: false });
+    let released = false;
+    const done = await this.act(() => api.release(this.state.me?.assignment), async (me) => {
+      if (this.superseded(me) && this.state.me?.service) return;
+      released = true;
+      if (!this.superseded(me)) this.set({ me, korplan: null, sheet: null, showKorplan: false });
       if (then === "pause") {
-        const paused = await api.profile({ state: "pause" });
-        if (session === this.session) this.set({ me: paused });
+        const paused = await api.profile({ state: "pause" }, me.assignment);
+        if (session === this.session && !this.superseded(paused)) this.set({ me: paused });
       }
     });
-    if (!done) return false;
-    if (then === "leave") return this.leave();
+    if (!done || !released || this.state.me?.service) return false;
     this.navigate(then === "pause" ? "forare" : "tag");
     if (then !== "pause") await this.loadServices();
     return true;
@@ -653,7 +679,8 @@ export class Lok {
 
   async checkIn(place: string, track: string | null): Promise<boolean> {
     const session = this.session;
-    return this.act(() => api.checkIn(place, track?.trim() || null), async (me) => {
+    return this.act(() => api.checkIn(place, track?.trim() || null, this.state.me?.assignment), async (me) => {
+      if (this.superseded(me)) return;
       this.set({ me, sheet: null });
       await this.loadKorplan();
       if (session === this.session && this.state.route === "forare") await this.loadPresence();
@@ -667,7 +694,7 @@ export class Lok {
     if (!plan) return false;
     const context = plan.arrivals?.context;
     return this.act(() => api.framme(call, context), async (me) => {
-      if (context && context !== this.state.korplan?.arrivals?.context) {
+      if (this.superseded(me) || (context && context !== this.state.korplan?.arrivals?.context)) {
         await this.refresh();
         return;
       }
@@ -680,14 +707,18 @@ export class Lok {
 
   /** Försenad, Står på linjen, Behöver hjälp or Loket krånglar (LOK-23). */
   async send(kind: MessageKind): Promise<boolean> {
-    return this.act(() => api.send(kind), (sent) => {
+    const before = this.state.me;
+    return this.act(() => api.send(kind, before?.assignment), (sent) => {
+      if (before && (!this.state.me || !this.sameAssignment(before, this.state.me))) return;
       this.set({ sent, sheet: null, notice: this.text.sent(this.text.kinds[kind], sent.model_time) });
     });
   }
 
   async profile(change: Profile): Promise<boolean> {
-    return this.act(() => api.profile(change), async (me) => {
-      this.set({ me });
+    const assignment = change.state || change.clear_state ? this.state.me?.assignment : undefined;
+    return this.act(() => api.profile(change, assignment), async (me) => {
+      if (this.superseded(me)) await this.refresh();
+      else this.set({ me });
       if (change.name || change.level) await this.keepCard();
     });
   }
@@ -720,8 +751,9 @@ export class Lok {
     return this.keepCard();
   }
 
-  private updatePhoto(me: DriverMe): Promise<void> {
-    this.set({ me });
+  private async updatePhoto(me: DriverMe): Promise<void> {
+    if (this.superseded(me)) await this.refresh();
+    else this.set({ me });
     return this.keepCard(true);
   }
 
@@ -740,7 +772,7 @@ export class Lok {
    * forgets the driver. The code stays, to come in again. */
   async leave(): Promise<boolean> {
     this.nextSession();
-    if (!(await this.act(api.leave))) return false;
+    if (!(await this.act(() => api.leave(this.state.me?.assignment)))) return false;
     this.nextSession();
     // Leaving the meet does not sign out of the other apps. Hide the profile until
     // the person chooses to come back, and offer a way to sign out on a shared device.
