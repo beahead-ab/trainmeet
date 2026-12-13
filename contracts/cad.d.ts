@@ -12258,8 +12258,8 @@ export interface components {
         /**
          * AnyRailSwitch
          * @description A row of the switch list (ANYRAIL-05): numbered from the west, with AnyRail's id kept as
-         *     its origin; an assumed one has none, and confirm is the module's Att kolla key that confirms
-         *     it (AR3).
+         *     its origin. For an assumed switch, confirm is an opaque key specific to this import,
+         *     revision, module and switch (AR3).
          */
         "trainmeet.cad-1.anyrail-import.AnyRailSwitch": {
             /** Number */
@@ -13040,7 +13040,7 @@ export interface components {
         /**
          * AnyRailCreate
          * @description Skapa modulerna: the approved proposals of revision base, the assumed switches confirmed
-         *     (their Att kolla keys), and the assembly's name.
+         *     (confirm values from this reading), and the assembly's name.
          */
         "trainmeet.cad-1.anyrail-create": {
             /** Base */

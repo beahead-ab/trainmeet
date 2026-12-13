@@ -28,7 +28,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "Skapa modulerna: the approved proposals of revision base, the assumed switches confirmed\n(their Att kolla keys), and the assembly's name.",
+  "description": "Skapa modulerna: the approved proposals of revision base, the assumed switches confirmed\n(confirm values from this reading), and the assembly's name.",
   "properties": {
     "base": {
       "minimum": 1,
