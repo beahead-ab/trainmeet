@@ -258,6 +258,8 @@ jobs:
           node apps/planering/e2e/data.mjs
           node apps/planering/e2e/import.mjs
           node apps/planering/e2e/bana.mjs
+          docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
+          node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
           node apps/hubben/e2e/byt-traff.mjs
 
       - name: Bilder av Data

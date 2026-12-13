@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import type { Draft, Finding } from "./api";
 import { plural, trainName, type Package } from "./data";
 import { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, trafficDays, type Line, type Mark } from "./graf";
@@ -9,6 +9,26 @@ import { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, traf
 
 const DAY_FULL: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
 const ZOOM = [1, 2, 3, 4, 6, 8];
+const endTime = (minute: number) => minute >= DAY ? "24:00" : clock(minute);
+
+function VisiblePeriod({ area, scale }: { area: RefObject<HTMLDivElement | null>; scale: number }) {
+  const [period, setPeriod] = useState("");
+  // The graph is the following sibling. Its ref and initial scroll offset must be set first.
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    const show = () => {
+      const start = Math.max(0, node.scrollLeft / scale);
+      setPeriod(`${clock(Math.floor(start))}–${endTime(Math.ceil(start + node.clientWidth / scale))}`);
+    };
+    const observer = new ResizeObserver(show);
+    observer.observe(node);
+    node.addEventListener("scroll", show);
+    show();
+    return () => { observer.disconnect(); node.removeEventListener("scroll", show); };
+  }, [area, scale]);
+  return <span className="graf-tid" title="Synligt tidsintervall">{period}</span>;
+}
 
 type SheetProps = { pkg: Package; line: Line; day: string; kinds: Map<string, string | null>; marks: Mark[]; perMinute: number; compact?: boolean; height?: number };
 
@@ -45,6 +65,35 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
 export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> }) {
   const { line, marks, perMinute, compact = false } = props;
   const { names, top, inner, height, rows, rowY, left, width, x, trains } = sheet(props);
+  // Place the number alongside its own run. If two departures are close, try the
+  // opposite side or move on along the path. Do not move either train's times.
+  const occupied: { x: number; y: number; width: number }[] = [];
+  function labelAt(points: [number, number][], number: string) {
+    const w = Math.max(10, number.length * 8 + 4);
+    for (let i = 1; i < points.length; i++) {
+      const [x0, y0] = points[i - 1]!;
+      const [x1, y1] = points[i]!;
+      if (x1 < left || x0 > left + width) continue;
+      const start = x0 < left && x1 > x0 ? (left - x0) / (x1 - x0) : 0;
+      for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+        const t = start + fraction * (1 - start);
+        const px = x0 + t * (x1 - x0);
+        const py = y0 + t * (y1 - y0);
+        if (px < left || px > left + width) continue;
+        const down = y1 >= y0;
+        for (const dy of down ? [14, -5] : [-5, 14]) {
+          for (const dx of [4, -w]) {
+            const x = px + dx, y = py + dy;
+            if (x < left || x + w > left + width || y < top + 8 || y > top + inner + 4) continue;
+            if (occupied.some((b) => Math.abs(b.y - y) < 15 && b.x < x + w && x < b.x + b.width)) continue;
+            occupied.push({ x, y, width: w });
+            return { x, y };
+          }
+        }
+      }
+    }
+    return null;
+  }
   const step = perMinute >= 3 ? 10 : 30;
   const ticks: number[] = [];
   for (let minute = 0; minute <= DAY; minute += step) ticks.push(minute);
@@ -53,6 +102,53 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       {names.get(place)?.name ?? place}
     </text>
   ));
+  const findings = (
+    <g className="fyndlager">
+      {marks.map((mark) => {
+        if (!onLine(mark, line)) return null;
+        if (mark.from !== undefined) {
+          const a = rows.get(mark.from);
+          const b = rows.get(mark.to ?? "");
+          if (a === undefined || b === undefined) return null;
+          const [y1, y2] = [rowY[a] ?? 0, rowY[b] ?? 0].sort((p, q) => p - q) as [number, number];
+          if (mark.intervals) {
+            return mark.intervals.filter((p) => p.day === props.day).map(({ start, end }, i) => {
+              const cx = x((start + end) / 2);
+              const cy = (y1 + y2) / 2;
+              const labelX = Math.min(left + width - 10, Math.max(left + 10, cx));
+              occupied.push({ x: labelX - 11, y: cy + 4, width: 22 });
+              return (
+                <g key={`${mark.number}-${i}`} className="intervall" data-fynd={mark.number}>
+                  <title>{`${mark.number}. ${mark.message} · ${clock(start)}–${endTime(end)}`}</title>
+                  <rect x={x(start)} y={y1} width={x(end) - x(start)} height={y2 - y1} className={`band ${mark.severity}`} />
+                  <circle cx={labelX} cy={cy} r={10} className={`ring ${mark.severity}`} />
+                  <text x={labelX} y={cy + 4} className={`nummer ${mark.severity}`}>{mark.number}</text>
+                </g>
+              );
+            });
+          }
+          return (
+            <g key={mark.number}>
+              <rect x={x(0)} y={y1} width={width} height={Math.max(y2 - y1, 2)} className={`band ${mark.severity}`} />
+              <text x={x(0) + 6} y={(y1 + y2) / 2 + 4} className={`nummer ${mark.severity}`}>
+                {String(mark.number)}
+              </text>
+            </g>
+          );
+        }
+        const row = rows.get(mark.place ?? "");
+        if (row === undefined || mark.minute === null || mark.minute === undefined) return null;
+        return (
+          <g key={mark.number}>
+            <circle cx={x(mark.minute)} cy={rowY[row]} r={11} className={`ring ${mark.severity}`} />
+            <text x={x(mark.minute)} y={(rowY[row] ?? 0) - 16} className={`nummer ${mark.severity}`}>
+              {String(mark.number)}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
   const blad = (
     <svg className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={`Tågdiagram ${line.name}`}>
       <g className="rutnat">
@@ -79,34 +175,6 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
         ))}
       </g>
       {compact && placeLabels}
-      <g className="fyndlager">
-        {marks.map((mark) => {
-          if (mark.from !== undefined) {
-            const a = rows.get(mark.from);
-            const b = rows.get(mark.to ?? "");
-            if (a === undefined || b === undefined) return null;
-            const [y1, y2] = [rowY[a] ?? 0, rowY[b] ?? 0].sort((p, q) => p - q) as [number, number];
-            return (
-              <g key={mark.number}>
-                <rect x={x(0)} y={y1} width={width} height={Math.max(y2 - y1, 2)} className={`band ${mark.severity}`} />
-                <text x={x(0) + 6} y={(y1 + y2) / 2 + 4} className={`nummer ${mark.severity}`}>
-                  {String(mark.number)}
-                </text>
-              </g>
-            );
-          }
-          const row = rows.get(mark.place ?? "");
-          if (row === undefined || mark.minute === null || mark.minute === undefined) return null;
-          return (
-            <g key={mark.number}>
-              <circle cx={x(mark.minute)} cy={rowY[row]} r={11} className={`ring ${mark.severity}`} />
-              <text x={x(mark.minute)} y={(rowY[row] ?? 0) - 16} className={`nummer ${mark.severity}`}>
-                {String(mark.number)}
-              </text>
-            </g>
-          );
-        })}
-      </g>
       <g className="tag">
         {trains.flatMap(({ train, found, kind, label }) =>
           found.map((points, index) => {
@@ -117,19 +185,18 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
             const path = points.map(([minute, row], i) => `${i ? "L" : "M"}${x(minute).toFixed(1)},${(rowY[row] ?? 0).toFixed(1)}`).join(" ");
             const from = names.get(first[2].place)?.name ?? "";
             const to = names.get(last[2].place)?.name ?? "";
-            const down = (rowY[second[1]] ?? 0) >= (rowY[first[1]] ?? 0);
+            const at = labelAt(points.map(([minute, row]) => [x(minute), rowY[row] ?? 0]), train.number);
             return (
               <g key={`${train.id}-${index}`} className={`tagg ${kind}`}>
                 <title>{`${label} · ${from} ${clock(first[0])} – ${to} ${clock(last[0])}`}</title>
                 <path d={path} />
-                <text x={x(first[0]) + 3} y={(rowY[first[1]] ?? 0) + (down ? 14 : -6)} className="nr">
-                  {train.number}
-                </text>
+                {at && <text x={at.x} y={at.y} className="nr">{train.number}</text>}
               </g>
             );
           }),
         )}
       </g>
+      {findings}
     </svg>
   );
   if (compact) return blad;
@@ -155,14 +222,14 @@ export function GrafPage({ draft, findings }: GrafProps) {
   const days = pkg ? trafficDays(pkg) : [];
   const [lineId, setLineId] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(3);
+  const [zoom, setZoom] = useState(() => typeof window === "undefined" ? 3 : window.innerWidth >= 1600 ? 4 : window.innerWidth < 700 ? 2 : 3);
   const [printing, setPrinting] = useState<Line[] | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const drawnZoom = useRef<number | null>(null);
   const keep = useRef<number | null>(null);
 
   const line = all.find((item) => item.id === lineId) ?? all[0];
-  const shownDay = day ?? days[0] ?? "mon";
+  const shownDay = day && days.includes(day) ? day : days[0] ?? "mon";
   const kinds = new Map((draft?.rulebook?.train_types ?? []).map((rule) => [rule.code, rule.content ?? null]));
   const marks = pkg ? marksOf(pkg, findings) : [];
   const dayMarks = marks.filter((mark) => !mark.days || mark.days.includes(shownDay));
@@ -213,6 +280,21 @@ export function GrafPage({ draft, findings }: GrafProps) {
     setZoom(Math.max(0, Math.min(next, ZOOM.length - 1)));
   };
 
+  const pointTo = (minute: number, number: number) => {
+    const area = scroller.current;
+    if (!area) return;
+    area.scrollLeft = minute * (ZOOM[zoom] ?? 3) - area.clientWidth / 2;
+    area.focus({ preventScroll: true });
+    const header = document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().height ?? 0;
+    const view = area.getBoundingClientRect();
+    const badge = Array.from(area.querySelectorAll(`[data-fynd="${number}"] circle`))
+      .map((el) => el.getBoundingClientRect()).find((r) => r.right > view.left && r.left < view.right);
+    // Keep the selected finding below the sticky Hub header, including phones where
+    // the whole sheet cannot fit. Leave room for the visible hours above the grid.
+    const top = view.top - header - 54;
+    window.scrollBy(0, badge ? Math.max(top, badge.bottom - window.innerHeight + 20) : top);
+  };
+
   if (!draft) return <p className="liten">Hämtar träffen …</p>;
   const heading = (
     <div className="sidrubrik">
@@ -258,11 +340,12 @@ export function GrafPage({ draft, findings }: GrafProps) {
               </select>
             </label>
             <span className="fyll" />
+            <VisiblePeriod area={scroller} scale={ZOOM[zoom] ?? 3} />
             <div className="segment" role="group" aria-label="Skala">
-              <button type="button" id="zoom-out" aria-label="Visa mer av dygnet" onClick={() => rezoom(zoom - 1)}>
+              <button type="button" id="zoom-out" disabled={zoom === 0} aria-label="Visa mer av dygnet" onClick={() => rezoom(zoom - 1)}>
                 −
               </button>
-              <button type="button" id="zoom-in" aria-label="Visa mindre av dygnet" onClick={() => rezoom(zoom + 1)}>
+              <button type="button" id="zoom-in" disabled={zoom === ZOOM.length - 1} aria-label="Visa mindre av dygnet" onClick={() => rezoom(zoom + 1)}>
                 +
               </button>
             </div>
@@ -289,8 +372,15 @@ export function GrafPage({ draft, findings }: GrafProps) {
                 <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
                   <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
                   <p>{mark.message}</p>
-                  {!onLine(mark, line) && <p className="liten">Inte på den här linjen.</p>}
+                  {!mark.place && !(mark.from && mark.to) ? <p className="liten">Platsen i grafen är okänd.</p> :
+                    !onLine(mark, line) ? <p className="liten">Inte på den här linjen.</p> :
+                    mark.intervals?.length === 0 ? <p className="liten">Tid saknas i kontrollsvaret. Kör trafikkontrollen igen.</p> : null}
                   {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">Inte den här dagen.</p>}
+                  {onLine(mark, line) && mark.intervals?.filter((p) => p.day === shownDay).map(({ start, end }, i) => (
+                    <button className="lank" key={i} type="button" onClick={() => pointTo((start + end) / 2, mark.number)}>
+                      Visa {clock(start)}–{endTime(end)}
+                    </button>
+                  ))}
                 </li>
               ))
             ) : (
