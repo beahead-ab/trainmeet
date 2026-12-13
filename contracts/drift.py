@@ -461,6 +461,15 @@ class Assign(Contract):
 class Client(Contract):
     client_id: Id
     name: Text
+    contact_seconds: int | None = Field(
+        default_factory=lambda: None,
+        ge=0,
+        description="Verkliga sekunder sedan kontakt. Saknas tills klienten hörts efter omstart.",
+    )
+    in_contact: bool | None = Field(
+        default_factory=lambda: None,
+        description="Kontakt inom Driftens närvarogräns. Skilt från godkännande och bemanning.",
+    )
     kind: Literal["tkl", "tmbox_app", "dispatch", "remote", "tmbox_web", "tmbox", "screen"]
     status: ApprovalStatus
     places: list[Id] = Field(default_factory=list)
@@ -1234,6 +1243,9 @@ class AutomationTrain(Contract):
 class AutomationStatus(Contract):
     settings: AutomationSettings
     places: list[AutomationPlaceStatus] = Field(default_factory=list)
+    halts: dict[Id, Text] = Field(
+        default_factory=dict, description="Hållplatser utan egen klarering, id till namn."
+    )
     trains: list[AutomationTrain] = Field(
         default_factory=list, description="Tåg som automatiken väntar med, och varför."
     )

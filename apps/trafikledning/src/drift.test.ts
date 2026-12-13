@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from "vitest";
 import type { Client, DriftEvent, Now } from "./api";
 import { waitingCount } from "@trainmeet/hubben";
-import { actorName, clientDetails, clockAt, csv, dayDue, dayNote, describe, eventRows, hhmm, jumpNote, jumpText, logFile, minuteOf, modeText, refusalRows } from "./drift";
+import { actorName, clientDetails, clockAt, contactAge, csv, dayDue, dayNote, describe, eventRows, hhmm, jumpNote, jumpText, logFile, lostContact, minuteOf, modeText, refusalRows } from "./drift";
 
 const now = {
   meet_id: "provbanan",
@@ -21,6 +21,15 @@ const now = {
 const client = (change: Partial<Client>) => ({ client_id: "c1", name: "Box 12", kind: "tmbox_web", status: "approved", places: [], side: "both", language: null, display: null, view: null, ...change }) as Client;
 
 group("Klienter and Logg (TRAFIK-04, TRAFIK-07)", () => {
+  it("only calls an observed loss of contact missing, even after restart or revocation", () => {
+    expect(contactAge(client({}))).toBe("Okänt");
+    expect(lostContact(client({}))).toBe(false);
+    expect(lostContact(client({ status: "revoked", in_contact: false }))).toBe(false);
+    expect(lostContact(client({ in_contact: true, contact_seconds: 45 }))).toBe(false);
+    expect(lostContact(client({ in_contact: false, contact_seconds: 46 }))).toBe(true);
+    expect([0, 5, 65, 3700].map(contact_seconds => contactAge(client({ contact_seconds })))).toEqual(["nu", "5 s sedan", "1 min sedan", "1 tim sedan"]);
+  });
+
   it("says what a client is, where it works and how", () => {
     expect(clientDetails(client({ places: ["nby"], side: "left", display: { rows: 4, cols: 20 } as Client["display"], language: "en" }), now)).toBe("Webbox · Godkänd · Norrby · vänster · 20×4 · English");
     expect(clientDetails(client({ kind: "screen", status: "approved" }), now)).toBe("Skärm · Väntar på en vy");
