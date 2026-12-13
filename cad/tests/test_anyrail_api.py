@@ -9,7 +9,7 @@ from collections import Counter
 from typing import Any
 
 from cad import dxf
-from cad.tests.anyrail_syntetisk import station_xml
+from cad.tests.anyrail_syntetisk import station_xml, two_assumed_xml
 from cad.tests.conftest import API, A, B, World
 from cad.tests.test_assemblies_api import tkl_token
 
@@ -83,6 +83,61 @@ def test_other_measures_read_the_same_file_again_as_the_next_revision(world: Wor
         json={"base": 2, "scale": "H0", "measures": found["defaults"]},
     )
     assert back.json()["modules"] == found["modules"]  # the same measures, the same answer
+
+
+def test_only_the_chosen_switch_is_confirmed_when_two_modules_have_the_same_id(
+    world: World,
+) -> None:
+    client = world.as_(A.id)
+    found = upload(world, data=two_assumed_xml()).json()
+    first, second = found["switches"]
+    assert first["assumed"] and second["assumed"] and first["module"] != second["module"]
+    # Att kolla keys are local to the module. Both drawings issue the same key.
+    local = [
+        c["key"] for m in found["modules"] for c in m["checks"] if c["kind"] == "switch_assumed"
+    ]
+    assert len(local) == 2 and local[0] == local[1]
+    create = f"{ANYRAIL}/{found['id']}/create"
+    choices = [{"key": m["key"], "name": m["name"]} for m in found["modules"]]
+    ask = {"base": 1, "modules": choices, "confirmed": [first["confirm"]]}
+    response = client.post(create, json=ask)
+    assert response.status_code == 200, response.text
+    one, two = response.json()["modules"]
+    checks = [
+        next(
+            c
+            for c in client.get(f"{API}/modules/{m['id']}").json()["checks"]
+            if c["kind"] == "switch_assumed"
+        )
+        for m in (one, two)
+    ]
+    assert checks[0]["answer"] is not None
+    assert checks[1]["answer"] is None
+    assert first["confirm"] != second["confirm"]
+    blocked = client.post(f"{API}/modules/{two['id']}/approve", json={"version": 1})
+    assert blocked.status_code == 422, blocked.text
+
+
+def test_confirmations_expire_on_reread_and_cannot_cross_imports(world: World) -> None:
+    client = world.as_(A.id)
+    found = upload(world, data=two_assumed_xml()).json()
+    url = f"{ANYRAIL}/{found['id']}"
+    old = found["switches"][0]["confirm"]
+    assert client.get(url).json()["switches"][0]["confirm"] == old
+    other = upload(world, data=two_assumed_xml()).json()
+    foreign = other["switches"][0]["confirm"]
+    assert old != foreign
+    change = {"base": 1, "scale": "H0", "measures": found["measures"]}
+    fresh = client.put(url, json=change).json()
+    current = fresh["switches"][0]["confirm"]
+    assert old != current and current == client.get(url).json()["switches"][0]["confirm"]
+    choices = [{"key": m["key"], "name": m["name"]} for m in fresh["modules"]]
+    for key in (old, foreign, "switch_assumed:anyrail:v8"):
+        ask = {"base": 2, "modules": choices, "confirmed": [current, key]}
+        assert client.post(f"{url}/create", json=ask).status_code == 409
+        assert not client.get(url).json()["created"]
+    ask = {"base": 2, "modules": choices, "confirmed": [current]}
+    assert client.post(f"{url}/create", json=ask).status_code == 200
 
 
 def test_the_exports_are_dxf_and_csv(world: World) -> None:
