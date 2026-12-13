@@ -3,6 +3,26 @@ main.loggsida {
   max-width: 1920px;
   padding: 24px clamp(14px, 1.67vw, 32px) 36px;
 }
+.log-archive {
+  display: flex;
+  gap: 12px 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.log-archive label { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.log-archive select {
+  min-width: 0;
+  max-width: min(100%, 520px);
+  padding: 11px 14px;
+  border: 1px solid #363d45;
+  border-radius: 10px;
+  background: var(--tm-panel-2);
+  color: var(--tm-text);
+  font: inherit;
+}
+.log-archive strong { color: var(--tm-blue-text); overflow-wrap: anywhere; }
+.log-status .archived { background: var(--tm-blue-soft); color: var(--tm-blue-text); }
 .log-title {
   position: absolute;
   width: 1px;
