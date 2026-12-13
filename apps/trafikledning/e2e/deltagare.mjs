@@ -146,10 +146,14 @@ try {
     await page.keyboard.press("Enter");
     await sheet.waitFor();
     assert.equal(await sheet.locator("img").count(), 2);
+    const close = sheet.getByRole("button", { name: "Stäng" });
+    assert.ok(await close.evaluate(el => el === document.activeElement && el.getBoundingClientRect().top >= 0));
+    assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok(await sheet.locator("img").evaluateAll(images => images.every(img => img.clientWidth >= 180)));
     await shot("dela");
     // Close and reopen before the browser delivers its asynchronous close event.
     await page.evaluate(async () => {
-      document.querySelector("dialog > .knapprad button").click();
+      document.querySelector("dialog header button").click();
       await Promise.resolve();
       document.querySelector("#dela-traffen").click();
     });
@@ -161,6 +165,8 @@ try {
     await sheet.waitFor();
     assert.match(await text(), /provkod-fiktiv/);
     assert.equal(await sheet.locator("ol > li").count(), 3);
+    assert.ok(await close.evaluate(el => el === document.activeElement));
+    assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await sheet.locator("a").getAttribute("href"), "/box");
     await sheet.getByRole("button", { name: "Stäng" }).click();
     await sheet.waitFor({ state: "detached" });
@@ -271,6 +277,22 @@ try {
     await page.locator("#deltagare-ingen").waitFor();
     assert.equal(await page.locator(".deltagare-bana, .handelser").count(), 0);
     assert.ok(await fits());
+    await page.evaluate(participant => window.bildprov(participant), inside);
+    await pan.locator("text.tagnummer").filter({ hasText: "8042" }).first().waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const counts = page.locator("#deltagare-tal");
+    assert.deepEqual(await counts.locator("b").allTextContents(), ["1", "9", "1"]);
+    assert.ok(await counts.evaluate(el => el.getBoundingClientRect().top >= document.querySelector(".bana-svep").getBoundingClientRect().bottom));
+    if (width <= 390) {
+      assert.equal(await rows.count(), 2);
+      assert.match(await rows.last().innerText(), /41.*väntar på svar/s);
+      assert.ok(await counts.evaluate(el => new Set(Array.from(el.children, li => li.offsetTop)).size === 1));
+    }
+    await pan.locator(".strecka text.tagnummer").filter({ hasText: "8042" }).evaluate(el =>
+      el.scrollIntoView({ block: "nearest", inline: "center" }));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.ok(await fits());
+    await shot("grimslov");
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
     console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy OK");
