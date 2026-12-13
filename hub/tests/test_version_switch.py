@@ -45,7 +45,7 @@ def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> 
         assert package.headers["cache-control"] == "no-store"
         assert package.json()["meet"]["id"] == current["meet_id"] == MEET
         assert package.headers.get("X-TrainMeet-Revision") == current["switch_revision"]
-        for path in ("/drivers/me", "/drivers/services"):
+        for path in ("/drivers/me", "/drivers/services", "/drivers/instructions"):
             result = driver.get(DRIFT + path)
             assert result.status_code == 200
             assert result.headers.get("X-TrainMeet-Revision") == current["switch_revision"]
