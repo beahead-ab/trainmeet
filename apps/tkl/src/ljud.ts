@@ -1,25 +1,44 @@
 // Ljud (TKL33, KLAR-07): for a request, a train on its way here and an alarm, each of which can
-// be turned off per screen. A screen is this browser tab's device, so the choice is kept in the
-// browser. Made with WebAudio, without sound files, as the old TKL did (feedback.js).
+// be turned off per numbered screen and station in this browser. Made with WebAudio.
 import type { Sound } from "./handelser";
 
 export type Sounds = Record<Sound, boolean>;
 export const SOUND_NAMES: Record<Sound, string> = { request: "Begäran", coming: "Tåg på väg hit", alarm: "Larm" };
-const STORED = "tkl-ljud";
+const LEGACY = "tkl-ljud";
 const ALL_ON: Sounds = { request: true, coming: true, alarm: true };
 
-export function readSounds(storage: Pick<Storage, "getItem"> | null = globalThis.localStorage ?? null): Sounds {
+export function soundKey(station: string, screen: number) {
+  return `tkl.ljud.${screen}.${encodeURIComponent(station)}`;
+}
+
+function local(): Storage | null {
   try {
-    const found = JSON.parse(storage?.getItem(STORED) ?? "null") as Partial<Sounds> | null;
-    return { ...ALL_ON, ...(found ?? {}) };
+    return globalThis.localStorage ?? null;
   } catch {
-    return ALL_ON;
+    // The getter itself can throw when storage is disabled.
+    return null;
   }
 }
 
-export function saveSounds(sounds: Sounds) {
+// Each new combination starts with the old common choices. The old key is read-only
+// so the first screen to change its settings cannot change another screen's defaults.
+export function readSounds(key: string, storage: Pick<Storage, "getItem"> | null = local()): Sounds {
+  const sounds = { ...ALL_ON };
   try {
-    globalThis.localStorage?.setItem(STORED, JSON.stringify(sounds));
+    const found = JSON.parse(storage?.getItem(key) ?? storage?.getItem(LEGACY) ?? "null") as Partial<Sounds> | null;
+    for (const kind of Object.keys(ALL_ON) as Sound[]) {
+      const choice = found?.[kind];
+      if (typeof choice === "boolean") sounds[kind] = choice;
+    }
+  } catch {
+    // Unreadable settings must not silence an alarm.
+  }
+  return sounds;
+}
+
+export function saveSounds(key: string, sounds: Sounds, storage: Pick<Storage, "setItem"> | null = local()) {
+  try {
+    storage?.setItem(key, JSON.stringify(sounds));
   } catch {
     // A browser without storage keeps the choice until the page closes.
   }

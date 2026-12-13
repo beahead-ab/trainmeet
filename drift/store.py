@@ -24,7 +24,7 @@ from contracts.terminal import DisplaySize
 from core.sqlite import connect, prepare, reading
 from drift.automatik import Automatik
 from drift.copy import EventCopy
-from drift.drivers import messages_here
+from drift.drivers import messages_here, release
 from drift.engine import OFFER_SECONDS, Caller, Drift, Outcome, Refused, model_time, now_utc
 from drift.exits import ExitMemory, couple
 from drift.notices import notices
@@ -2390,6 +2390,36 @@ class PreviewStore:
                 (data, kind, driver_id),
             )
             return self._driver(db, run_id, driver_id)
+
+    def linked_profiles(
+        self, person: str
+    ) -> list[tuple[str, str, str | None, float, str | None, bytes | None]]:
+        """Only export the person's own profile and photo, never a phone or run key."""
+        with self._reading() as db:
+            return db.execute(
+                "SELECT name, level, state, created, photo_type, photo FROM driver "
+                "WHERE person=? ORDER BY created",
+                (person,),
+            ).fetchall()
+
+    def remove_linked_drivers(self, person: str) -> None:
+        """Leave as on the phone, releasing active duties before forgetting the keys."""
+        with self._transaction() as db:
+            now = now_utc()
+            for run_id, driver_id in db.execute(
+                "SELECT run_id, driver_id FROM driver WHERE person=?", (person,)
+            ).fetchall():
+                if _mirrored(db, run_id):
+                    continue  # only the leader writes traffic events
+                try:
+                    drift = self._load(db, run_id, now, restart=False)
+                except MissingRun:
+                    continue  # expired run, still erase the profile below
+                if drift.drivers.service_of(driver_id) is not None:
+                    size = len(drift.history)
+                    release(drift, driver_id, now)
+                    self._save(db, run_id, drift.history[size:])
+            db.execute("DELETE FROM driver WHERE person=?", (person,))
 
     def remove_driver(self, run_id: str, driver_id: str) -> None:
         """The driver leaves the meet: the name, the photo and the key's hash go. What the

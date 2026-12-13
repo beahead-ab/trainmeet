@@ -19,6 +19,7 @@ const PARTS: [Part, string][] = [
 const STATUS: Record<string, string> = { waiting: "Väntar", approved: "Godkänd", refused: "Nekad", revoked: "Återkallad" };
 
 type Props = {
+  screen: number;
   part: Part;
   state: State;
   connection: Connection | null;
@@ -54,7 +55,7 @@ export function Installningar(props: Props) {
       <div className="innehall">
         {part === "anslutning" ? <Anslutning {...props} /> : null}
         {part === "molnet" ? <Molnet /> : null}
-        {part === "ljud" ? <Ljud sounds={props.sounds} onSounds={props.onSounds} /> : null}
+        {part === "ljud" ? <Ljud screen={props.screen} sounds={props.sounds} onSounds={props.onSounds} /> : null}
         {part === "pin" ? <Pin onPin={props.onPin} /> : null}
       </div>
     </div>
@@ -415,17 +416,17 @@ export function Molnet({ initial }: { initial?: IdState }) {
   );
 }
 
-function Ljud({ sounds, onSounds }: { sounds: Sounds; onSounds: (sounds: Sounds) => void }) {
+function Ljud({ screen, sounds, onSounds }: Pick<Props, "screen" | "sounds" | "onSounds">) {
   return (
     <section className="ruta">
-      <h2>Ljud på den här skärmen</h2>
+      <h2>Ljud på skärm {screen}</h2>
       {(Object.keys(SOUND_NAMES) as (keyof Sounds)[]).map((sound) => (
         <label key={sound} className="kryss">
           <input type="checkbox" checked={sounds[sound]} onChange={(e) => onSounds({ ...sounds, [sound]: e.target.checked })} />
           {SOUND_NAMES[sound]}
         </label>
       ))}
-      <p className="liten">Skärmarna sparas i webbläsaren. Varje flik eller platta väljer sitt eget ljud. Ett byte skickar aldrig några order.</p>
+      <p className="liten">Ljudvalen sparas i den här webbläsaren för varje station och skärmnummer. En ny skärm börjar med dina tidigare gemensamma val.</p>
     </section>
   );
 }
