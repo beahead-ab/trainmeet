@@ -322,6 +322,29 @@ describe("Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-30)", () => {
     expect(html).toContain("Ta över och kör vidare");
   });
 
+  it("shows the real section and next stops only while the offer is current and the meet permits it", () => {
+    const released = offer("1", { released_on_line:true, handover:{
+      train_number:"101", from_name:"Norrby", to_name:"Åsen", released_at:"06:02",
+      next_stops:[{place:"asn", place_name:"Åsen", time:"06:08"}, {place:"lvh",place_name:"Lövhult",time:"06:14"}],
+    }});
+    const card = (reality:boolean, revision:number, query = "") => draw({
+      me:me({ service:null, settings:{reality,arrival:false,clearances:false}, revision }),
+      services:{...services([{ ...released, exact:!!query }]),revision:8}, query, route:"tag",
+    }).html;
+    for (const query of ["","1"]) {
+      const current = card(true,8,query);
+      expect(current).toContain("mellan Norrby och Åsen");
+      expect(current).toContain("Släppt 06:02");
+      expect(current).toContain("Åsen 06:08");
+      expect(current).toContain("Lövhult 06:14");
+      expect(current).toContain("Ta över och kör vidare");
+      for (const hidden of [card(false,8,query), card(true,9,query)]) {
+        expect(hidden).not.toContain("Åsen");
+        expect(hidden).not.toContain("Släppt 06:02");
+      }
+    }
+  });
+
   it("shows a service handed out as given by the dispatcher (LOK-30)", () => {
     const { html } = draw({ me: me({ claimed_by: "dispatcher" }), services: services(), route: "tag" });
     expect(html).toContain("Från trafikledningen");

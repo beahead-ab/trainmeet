@@ -237,6 +237,36 @@ def start_seconds(service: Service) -> int:
     return found if found is not None else SECONDS_PER_DAY * 8
 
 
+def _handover(drift: Drift, service: Service) -> contract.Handover | None:
+    # The alarm may already be acknowledged, or may still refer to an earlier
+    # section. Only Drift's current train position can tell us where to take over.
+    if not drift.drivers.settings.reality:
+        return None
+    leg = on_line(drift, service)
+    if leg is None:
+        return None
+    alarm = drift.drivers.alarms.get(key_of(service.ref))
+    released_at = None
+    if (
+        alarm
+        and alarm.seq > drift.placement_seq
+        and alarm.train == leg.train.id
+        and alarm.from_place == leg.departure.place
+        and alarm.to_place == leg.arrival.place
+    ):
+        released_at = alarm.at.model_time
+    calls = service.calls
+    start = next(i for i, call in enumerate(calls) if call.id == leg.departure.id)
+    stops = [call for call in calls[start + 1 :] if call.stops][:2]
+    return contract.Handover(
+        train_number=leg.train.number,
+        from_name=_end(drift, leg.departure, arrival=False).place_name,
+        to_name=_end(drift, leg.arrival, arrival=True).place_name,
+        released_at=released_at,
+        next_stops=[_end(drift, call, arrival=True) for call in stops],
+    )
+
+
 def offer(
     drift: Drift,
     service: Service,
@@ -269,6 +299,7 @@ def offer(
         driver=held.driver if held else None,
         driver_name=(names or {}).get(held.driver) if held else None,
         released_on_line=key in drift.drivers.on_line,
+        handover=_handover(drift, service) if key in drift.drivers.on_line else None,
         matches_level=level is not None and service.level == level,
         exact=query is not None and service.number.casefold() == query.casefold(),
         done=key in drift.drivers.done,
@@ -310,7 +341,9 @@ def service_list(
             _number_key(pair[0].number),
         )
     )
-    return contract.ServiceList(kind=kind, services=[made for _, made in offers])
+    return contract.ServiceList(
+        kind=kind, services=[made for _, made in offers], revision=len(drift.history)
+    )
 
 
 # --- Where the trains are ------------------------------------------------------------------

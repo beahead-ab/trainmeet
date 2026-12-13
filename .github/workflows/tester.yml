@@ -176,6 +176,7 @@ jobs:
           node apps/lokforaren/e2e/tjansteval.mjs
           node apps/lokforaren/e2e/startlista.mjs
           node apps/lokforaren/e2e/trafiklage.mjs
+          node apps/lokforaren/e2e/taover.mjs
           node apps/lokforaren/e2e/tva-forare.mjs
           node apps/lokforaren/e2e/banbyte.mjs
 

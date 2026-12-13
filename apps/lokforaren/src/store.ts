@@ -437,6 +437,14 @@ export class Lok {
     }
   }
 
+  // The driver list and the search both read offers. A delayed response must
+  // not put a train that someone already took back on the handover card.
+  private currentList(list: ServiceList): boolean {
+    if (list.planRevision !== this.state.me?.planRevision) return false;
+    if (list.revision == null) return true; // Older hub.
+    return list.revision >= Math.max(this.state.me?.revision ?? 0, this.state.services?.revision ?? 0);
+  }
+
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
     if (query !== this.state.query) this.set({ query, problem: null });
@@ -444,7 +452,7 @@ export class Lok {
     const current = () => session === this.session && search === this.searchChanged;
     try {
       const services = await api.services(query);
-      if (current() && services.planRevision === this.state.me?.planRevision) {
+      if (current() && this.currentList(services)) {
         // A driver may still be comparing the selected card with a photo
         // when a claim is refused. Refresh that card as well as the list.
         const selected = this.state.selected;
@@ -464,7 +472,7 @@ export class Lok {
       const [presence, services] = await Promise.all([api.list(), api.services()]);
       if (session === this.session) this.set({
         presence,
-        services: this.state.query || services.planRevision !== this.state.me?.planRevision ? this.state.services : services,
+        services: !this.state.query && this.currentList(services) ? services : this.state.services,
       });
     } catch (error) {
       if (session === this.session) this.set({ problem: this.say(error) });

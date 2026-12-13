@@ -214,6 +214,27 @@ function ServiceFilters({ lok, state, offers, trains }: { lok: Lok; state: LokSt
   );
 }
 
+function currentHandover(offer: ServiceOffer, state: LokState) {
+  const revision = state.services?.revision;
+  if (!offer.released_on_line || offer.done || !state.me?.settings.reality || revision == null || revision < state.me.revision) return null;
+  return offer.handover;
+}
+
+function Handover({ details, text, showTrain }: { details: ServiceOffer["handover"]; text: Text; showTrain?: boolean }) {
+  if (!details) return null;
+  const stops = details.next_stops.map(stop => [stop.place_name, stop.time].filter(Boolean).join(" "));
+  return (
+    <div className="lok-byte">
+      <p>
+        {showTrain && <b>{text.trainNumber(details.train_number)} · </b>}
+        {text.between(details.from_name, details.to_name)}
+        {details.released_at && ` ${text.releasedAt(details.released_at)}`}
+      </p>
+      {!!stops.length && <p>{text.plannedStops} · {stops.join(" · ")}</p>}
+    </div>
+  );
+}
+
 export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
   const text = TEXT[state.language];
   const query = state.query;
@@ -268,24 +289,33 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           </button>
         </section>
       )}
-      {pinned.map((offer) => (
-        <section key={refKey(offer.service)} className="lok-utan-forare">
-          <p className="lok-overrubrik">{text.standsWithout}</p>
-          <div className="lok-utdelad-rad">
-            <b>
-              {trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
-              {!trains && trainsOf(offer).length ? ` · ${text.trains(trainsOf(offer).join(", "))}` : ""}
-            </b>
-            {offer.level && <span className={`lok-niva niva-${offer.level}`}>{text.levels[offer.level]}</span>}
-          </div>
-          <p>
-            {offer.start.place_name} → {offer.end.place_name} · {text.until(offer.end.time ?? "")}
-          </p>
-          <button type="button" className="lok-knapp primar" disabled={state.busy || blocked} onClick={() => void lok.claim(offer, state.paper)}>
-            {text.takeOver}
-          </button>
-        </section>
-      ))}
+      {pinned.map((offer) => {
+        const active = currentHandover(offer, state);
+        const numbers = active ? [active.train_number] : trainsOf(offer);
+        return (
+          <section key={refKey(offer.service)} className="lok-utan-forare">
+            <p className="lok-overrubrik">{text.standsWithout}</p>
+            <div className="lok-utdelad-rad">
+              <b>
+                {trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
+                {!trains && numbers.length ? ` · ${text.trains(numbers.join(", "))}` : ""}
+              </b>
+              {offer.level && <span className={`lok-niva niva-${offer.level}`}>{text.levels[offer.level]}</span>}
+            </div>
+            {active ? (
+              <>
+                <Handover details={active} text={text} />
+                <p>{text.endsLine} {offer.end.time ?? "–"} {text.at} {offer.end.place_name}</p>
+              </>
+            ) : (
+              <p>{offer.start.place_name} → {offer.end.place_name}{offer.end.time && ` · ${text.until(offer.end.time)}`}</p>
+            )}
+            <button type="button" className="lok-knapp primar" disabled={state.busy || blocked} onClick={() => void lok.claim(offer, state.paper)}>
+              {text.takeOver}
+            </button>
+          </section>
+        );
+      })}
       <div className="lok-sok">
         <label className="lok-sokfalt">
           {Icon.search}
@@ -309,6 +339,7 @@ export function TagTab({ lok, state, now }: { lok: Lok; state: LokState; now: nu
           <h2 className="lok-avsnitt">{text.hitOnNumber(query.trim())}</h2>
           {exact.done && <p className="lok-upplysning" role="status">{text.done}</p>}
           <Front offer={exact} text={text} paper={null} now={now} />
+          <Handover details={currentHandover(exact, state)} text={text} showTrain={!trains} />
           {!trains && <p className="lok-varning">
             {Icon.warning}
             <span>
