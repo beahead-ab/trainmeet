@@ -4,7 +4,7 @@ import type { CallHere, Outside, Snapshot } from "./api";
 import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
-import { readSounds } from "./ljud";
+import { readSounds, saveSounds, soundKey } from "./ljud";
 import { blocks, clockAt, driverSaid, revisionOf, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
 import { Stallverket } from "./Stallverket";
@@ -95,7 +95,7 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
 
   it("draws Ankommit, the track and the clearance view (TKLAPP 02)", () => {
     const html = renderToStaticMarkup(
-      <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+      <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(html).toContain("Nivå 0");
     expect(html).toContain("Klarering utan spårplan.");
@@ -116,7 +116,7 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
 
   it("is level 0's page as before for a station without a model, never the panel (#84)", () => {
     const view = { snapshot: base, stale: false, heard: null, message: null };
-    const props = { view, outside, journal: [], sounds: readSounds(null), busy: false, onSend: () => undefined, onExit: () => undefined };
+    const props = { view, outside, journal: [], sounds: readSounds("screen", null), busy: false, onSend: () => undefined, onExit: () => undefined };
     const plain = renderToStaticMarkup(<Stallverket {...props} />);
     expect(plain).toContain("Klarering utan spårplan.");
     expect(plain).not.toContain("Stationen har en spårplan");
@@ -136,7 +136,7 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
 
   it("says the hub could not be reached and keeps the last good picture", () => {
     const html = renderToStaticMarkup(
-      <Stallverket view={{ snapshot: base, stale: true, heard: null, message: "Ingen kontakt med hubben." }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+      <Stallverket view={{ snapshot: base, stale: true, heard: null, message: "Ingen kontakt med hubben." }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(html).toContain("Ingen kontakt med hubben. Det här är det senaste TKL fick");
   });
@@ -147,7 +147,7 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
       questions: [{ station_id: "mellana", place: "mla", section: "s-asn-mla", other_place: "asn", other_name: "Åsen", side: "left", alternatives: [{ exit: "AU", side: "left", name: "Åsen uppspår" }, { exit: "AN", side: "left", name: null }] }],
     };
     const html = renderToStaticMarkup(
-      <Stallverket view={{ snapshot: asked, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+      <Stallverket view={{ snapshot: asked, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(html).toContain("Vilken utfart går mot Åsen?");
     expect(html).toContain(">AU · Åsen uppspår<");
@@ -171,13 +171,13 @@ describe("Förarnas meddelanden (KLAR-27, LF10)", () => {
     expect(driverSaid(told, "4501")).toBeUndefined();
     expect(driverSaid(told, null)).toBeUndefined();
     const html = renderToStaticMarkup(
-      <Stallverket view={{ snapshot: told, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+      <Stallverket view={{ snapshot: told, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(html).toContain(">Föraren 06:11: Behöver hjälp<");
     expect(html).toContain(">Föraren 06:09: Loket krånglar<");
     expect(html).not.toContain("Försenad");
     const plain = renderToStaticMarkup(
-      <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds(null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+      <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(plain).not.toContain("Föraren");
   });
@@ -216,9 +216,28 @@ describe("Händelser (KLAR-05) and the sounds (TKL33)", () => {
   });
 
   it("keeps each screen's sounds, all on to begin with", () => {
-    expect(readSounds(null)).toEqual({ request: true, coming: true, alarm: true });
-    expect(readSounds({ getItem: () => JSON.stringify({ coming: false }) })).toEqual({ request: true, coming: false, alarm: true });
-    expect(readSounds({ getItem: () => "inte json" })).toEqual({ request: true, coming: true, alarm: true });
+    expect(readSounds("screen", null)).toEqual({ request: true, coming: true, alarm: true });
+    expect(readSounds("screen", { getItem: () => '{"request":false,"alarm":0,"coming":"false"}' })).toEqual({ request: false, coming: true, alarm: true });
+    expect(readSounds("screen", { getItem: () => { throw new Error("blocked"); } }).alarm).toBe(true);
+    expect(readSounds("screen", { getItem: () => JSON.stringify({ coming: false }) })).toEqual({ request: true, coming: false, alarm: true });
+    expect(readSounds("screen", { getItem: () => "inte json" })).toEqual({ request: true, coming: true, alarm: true });
+  });
+
+  it("uses the old sound choices as each station and screen's independent defaults", () => {
+    const data = new Map([["tkl-ljud", '{"alarm":false}']]);
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+    };
+    const key = soundKey("asen", 1);
+    const previous = readSounds(key, storage);
+    expect(previous).toEqual({ request: true, coming: true, alarm: false });
+    const changed = { request: false, coming: false, alarm: true };
+    saveSounds(key, changed, storage);
+    expect(readSounds(key, storage)).toEqual(changed);
+    expect(readSounds(soundKey("asen", 2), storage)).toEqual(previous);
+    expect(readSounds(soundKey("mellana", 1), storage)).toEqual(previous);
+    expect(() => saveSounds(key, changed, { setItem: () => { throw new Error("quota"); } })).not.toThrow();
   });
 });
 

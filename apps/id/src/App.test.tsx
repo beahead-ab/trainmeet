@@ -341,7 +341,9 @@ describe("removing the account (KONTO-31, ID7, ID13)", () => {
     expect(html).toContain("Ta bort mitt konto");
     expect(html).toContain('href="/api/id/1/account/export" download=""');
     expect(html).toContain("Klubbarna där du är ensam tas också bort, med sina träffar och sin vagnpark: Kims egen bana.");
-    expect(html).toContain("avgörs i frågan om GDPR");
+    expect(html).toContain("länkade förarprofiler med foton");
+    expect(html).toContain("Du loggas ut från anslutna Hubbar");
+    expect(html).toContain("Trafikhändelser finns kvar i körloggen");
     expect(html).toContain("Skriv TA BORT för att bekräfta");
     expect(html.match(/<button[^>]*type="submit"[^>]*>Ta bort mitt konto/)?.[0]).toContain("disabled");
   });
@@ -365,6 +367,9 @@ describe("removing the account (KONTO-31, ID7, ID13)", () => {
     expect(html).toContain('aria-label="Gör Sara Holm till administratör"');
     expect(html).not.toContain("Gör Kim Ek");
     const gone = render({ session: { account: null, logout_url: null, apps: [], owner: false }, search: "?borttaget=1" });
+    const pending = render({ session: { account: null, logout_url: null, apps: [], owner: false }, search: "?borttaget=vantar" });
+    expect(pending).toContain("försöker igen automatiskt");
+    expect(pending).not.toContain("har tagits bort");
     expect(gone).toContain("Ditt konto är borttaget");
   });
 });

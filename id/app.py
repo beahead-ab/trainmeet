@@ -10,6 +10,7 @@ under /api/id/1 (contracts/id.py) and the web app's pages (apps/id).
 import logging
 import os
 import re
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -53,6 +54,7 @@ from contracts.id import (
     RemovalPlan,
     RemoveAccount,
     Removed,
+    RemovedSession,
     Resource,
     ResourceKind,
     ReviewerGrant,
@@ -199,10 +201,17 @@ def create_app(
             names = ", ".join(f"{m.version:04d}_{m.name}" for m in missing)
             raise migrate.MigrationError(f"Databasen saknar migrationer: {names}.")
         db.open()
+        stop = threading.Event()
+        worker = threading.Thread(target=accounts.retry, args=(stop,), daemon=True)
+        if settings.hubs:
+            worker.start()
         LOGGER.info("ID:s API startar.")
         try:
             yield
         finally:
+            stop.set()
+            if worker.is_alive():
+                worker.join(timeout=8)
             db.close()
 
     app = FastAPI(
@@ -394,10 +403,10 @@ def create_app(
         )
 
     @app.post(API + "/account/remove")
-    def remove_account(body: RemoveAccount, response: Response, person: Person) -> Session:
-        accounts.remove(person)
+    def remove_account(body: RemoveAccount, response: Response, person: Person) -> RemovedSession:
+        pending = accounts.remove(person)
         response.delete_cookie(id_login.COOKIE, path="/")
-        return Session()
+        return RemovedSession(hub_removal_pending=pending)
 
     # --- Hjälp och fel (KONTO-06, ID9) ---------------------------------------------------------
 

@@ -19,10 +19,11 @@ import { Installningar, type Part } from "./Installningar";
 import { DinaStationer, Inloggning, Kontorad, STATIONER } from "./Konto";
 import { KopplaIn } from "./KopplaIn.tsx";
 import { Rita } from "./Rita.tsx";
-import { play, readSounds, saveSounds, type Sounds } from "./ljud";
+import { play, readSounds, saveSounds, soundKey, type Sounds } from "./ljud";
 import { clockAt, revisionOf } from "./niva0";
 import { Prova } from "./Prova";
 import { ProvChip, ProvRad } from "./Provmarkering";
+import { screenNumber } from "./skal";
 import { Sparplan } from "./Sparplan.tsx";
 import { StallverketSida } from "./Stallverk12";
 import { StudioInstallningar } from "./StreamDeckStudio";
@@ -51,10 +52,20 @@ const REFRESH_MS = 10_000;
 const FOLLOW_MS = 15_000;
 const REQUEST_AGAIN_MS = 30_000;
 
+// A visit to Inställningar and a reload must keep the same numbered screen.
+function onScreen(href: string) {
+  const target = new URL(href, location.origin);
+  if (new URLSearchParams(location.search).has("skarm")) {
+    target.searchParams.set("skarm", String(screenNumber(location.search)));
+  }
+  return target.pathname + target.search + target.hash;
+}
+
 export function App() {
   const [state, setState] = useState<State | null>(null);
   const [page, setPage] = useState<Page>(pageOf(location.pathname));
   const [path, setPath] = useState(location.pathname);
+  const [screen, setScreen] = useState(() => screenNumber(location.search));
   const [message, setMessage] = useState("");
   // A working copy read in anew from the cloud (#88): every page starts over with it.
   const [copy, setCopy] = useState(0);
@@ -64,6 +75,7 @@ export function App() {
       .then(setState)
       .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
     const back = () => {
+      setScreen(screenNumber(location.search));
       setPage(pageOf(location.pathname));
       setPath(location.pathname);
     };
@@ -71,9 +83,9 @@ export function App() {
     return () => removeEventListener("popstate", back);
   }, []);
   const navigate = (href: string) => {
-    history.pushState(null, "", href);
-    setPage(pageOf(href));
-    setPath(href);
+    history.pushState(null, "", onScreen(href));
+    setPage(pageOf(location.pathname));
+    setPath(location.pathname);
   };
   if (!state) return <p className="tom">{message || "Startar TKL …"}</p>;
   // TKL in the cloud with TrainMeet ID (#88): the login first, one for everything (TKLMOLN-10).
@@ -122,7 +134,8 @@ export function App() {
   if (part) return <PartScreen state={state} part={decodeURIComponent(part[1] ?? "")} />;
   return (
     <Unlocked
-      key={copy}
+      key={JSON.stringify([copy, state.station?.station_id, screen])}
+      screen={screen}
       state={state}
       page={page}
       path={path}
@@ -159,10 +172,11 @@ function Frame({ state, page, navigate, connection, clock, onLock, remote = fals
         { href: PAGES.installningar, label: "Inställningar", current: page === "installningar" },
       ]
     : [];
+  const links = tabs.map((tab) => ({ ...tab, href: onScreen(tab.href) }));
   const approved = connection?.connected && connection.status === "approved";
   return (
     <>
-      <Header product="TKL" productLabel="TKL" place={state.station?.name ?? "Ny station"} home="/" navLabel="TKL" tabs={tabs} navigate={navigate}>
+      <Header product="TKL" productLabel="TKL" place={state.station?.name ?? "Ny station"} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
         {connection?.connected ? (
           <span className={`tm-chip ${approved ? "gron" : "gul"}`}>
             {connection.hub_name ?? "Hubben"} · {approved ? "godkänd" : connection.status === "waiting" ? "väntar" : "inte godkänd"}
@@ -177,19 +191,21 @@ function Frame({ state, page, navigate, connection, clock, onLock, remote = fals
         ) : null}
       </Header>
       <main className="tkl">{children}</main>
-      {open ? <BottomNav items={tabs} label="TKL" navigate={navigate} /> : null}
+      {open ? <BottomNav items={links} label="TKL" navigate={navigate} /> : null}
     </>
   );
 }
 
-function Unlocked({ state, page, path, navigate, onLocked, onOpened }: { state: State; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
+function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [studio, setStudio] = useState<StudioData | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
   const [hubs, setHubs] = useState<FoundHub[] | null>(null);
-  const [sounds, setSounds] = useState<Sounds>(readSounds());
+  const key = soundKey(state.station?.station_id ?? "", screen);
+  const [sounds, setSounds] = useState<Sounds>(() => readSounds(key));
+  useEffect(() => saveSounds(key, sounds), [key, sounds]);
   const [part, setPart] = useState<Part>("anslutning");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -397,6 +413,7 @@ function Unlocked({ state, page, path, navigate, onLocked, onOpened }: { state: 
   } else if (page === "installningar") {
     body = (
       <Installningar
+        screen={screen}
         part={part}
         state={state}
         connection={connection}
@@ -421,10 +438,7 @@ function Unlocked({ state, page, path, navigate, onLocked, onOpened }: { state: 
           setHubs(null);
         }}
         onExit={(section, exit) => void answerExit(section, exit)}
-        onSounds={(next) => {
-          setSounds(next);
-          saveSounds(next);
-        }}
+        onSounds={setSounds}
         onPin={async (old, pin) => api.changePin(old, pin)}
       />
     );

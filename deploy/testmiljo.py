@@ -41,6 +41,7 @@ created, och pictures_key när hinken finns.
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import os
 import secrets as random_secrets
@@ -211,7 +212,10 @@ class IdHubSecrets:
         return cls(**{field: str(data[field]) for field in cls.__dataclass_fields__})
 
     def env_file(self) -> str:
-        return f"ID_HUB_SECRET={self.hub_secret}\n"
+        # A separate purpose-bound key for the Hub callback. Existing installations
+        # can derive it too, without sharing Keycloak's client secret with ID's API.
+        key = hmac.digest(self.hub_secret.encode(), b"trainmeet-hub-account-v1", "sha256").hex()
+        return f"ID_HUB_SECRET={self.hub_secret}\nID_HUB_ACCOUNT_KEY={key}\n"
 
 
 @dataclass(frozen=True)
