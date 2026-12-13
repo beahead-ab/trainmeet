@@ -1032,6 +1032,12 @@ def openapi() -> str:
     paths["/api/screen/clock/{face}/{layer}"]["get"]["responses"] = {
         "200": {
             "description": "Ett lager i urtavlan, som bild",
+            "headers": {
+                "X-TrainMeet-Clock": {
+                    "schema": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                    "description": "Klockpaketets sha256, samma för alla lager.",
+                },
+            },
             "content": {
                 "image/svg+xml": {"schema": {"type": "string", "format": "binary"}},
                 "image/png": {"schema": {"type": "string", "format": "binary"}},

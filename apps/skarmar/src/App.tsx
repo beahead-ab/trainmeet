@@ -190,25 +190,30 @@ export function App() {
     if (fetched.picture.view === "clock") {
       const shown = await fetchClock(key);
       if (!current()) return;
-      const mark = shown?.style.startsWith("custom:") ? shown.sha256 : null;
+      const mark = shown?.style?.startsWith("custom:") ? shown.sha256 : null;
+      if (mark !== faceKey.current) {
+        faceKey.current = null;
+        setFace(null);
+      }
       if (shown?.id && shown.motion && mark && mark !== faceKey.current) {
+        // Do not display or remember an incomplete pack. A later poll retries it.
+        const names = shown.layers;
+        if (!Array.isArray(names) || !["dial", "hour", "minute"].every((name) => names.includes(name))) return;
+        if (shown.dark && !Array.isArray(shown.dark)) return;
         const layers: Record<string, string> = {};
         const dark: Record<string, string> = {};
-        for (const name of shown.layers ?? []) {
-          const url = await fetchLayer(key, shown.id, name);
-          if (!current()) return;
-          if (url) layers[name] = url;
+        for (const name of names) {
+          const url = await fetchLayer(key, shown.id, name, mark);
+          if (!current() || !url) return;
+          layers[name] = url;
         }
         for (const name of shown.dark ?? []) {
-          const url = await fetchLayer(key, shown.id, `dark-${name}`);
-          if (!current()) return;
-          if (url) dark[name] = url;
+          const url = await fetchLayer(key, shown.id, `dark-${name}`, mark);
+          if (!current() || !url) return;
+          dark[name] = url;
         }
         faceKey.current = mark;
         setFace({ id: shown.id, name: shown.name ?? shown.id, motion: shown.motion, layers, dark });
-      } else if (!mark) {
-        faceKey.current = null;
-        setFace(null);
       }
     } else if (faceKey.current) {
       faceKey.current = null;

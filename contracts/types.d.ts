@@ -33470,6 +33470,8 @@ export interface operations {
             /** @description Ett lager i urtavlan, som bild */
             200: {
                 headers: {
+                    /** @description Klockpaketets sha256, samma för alla lager. */
+                    "X-TrainMeet-Clock"?: string;
                     [name: string]: unknown;
                 };
                 content: {

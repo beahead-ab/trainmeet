@@ -182,10 +182,14 @@ def router(
         """One layer of the chosen face, as an image. A script in it cannot run."""
         _, _, drift, _ = shown(authorization)
         shown_face = _show(drift, files)
-        if shown_face.id != face or not LAYER.fullmatch(layer) or files is None:
+        if (
+            shown_face.id != face
+            or not shown_face.sha256
+            or not LAYER.fullmatch(layer)
+            or files is None
+        ):
             raise HTTPException(404, "Lagret finns inte.")
-        attachment = next((a for a in drift.package.attachments if a.id == face), None)
-        kept = files(attachment.sha256) if attachment is not None else None
+        kept = files(shown_face.sha256)
         try:
             pack = read_pack(kept[1]) if kept is not None else None
         except ClockPackError:
@@ -198,6 +202,7 @@ def router(
             media_type=found.content_type,
             headers={
                 "Cache-Control": "private, no-store",
+                "X-TrainMeet-Clock": shown_face.sha256,
                 "Content-Security-Policy": SANDBOX,
                 "X-Content-Type-Options": "nosniff",
             },

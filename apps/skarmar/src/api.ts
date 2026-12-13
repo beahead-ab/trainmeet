@@ -83,20 +83,27 @@ export async function join(login: ScreenLogin): Promise<{ key: string } | { prob
 export async function fetchClock(key: string): Promise<ClockFaceShow | null> {
   const response = await fetch("/api/screen/clock", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!response?.ok) return null;
-  return (await response.json()) as ClockFaceShow;
+  return (await response.json().catch(() => null)) as ClockFaceShow | null;
 }
 
 /** One layer of the face, as a data address. An object address is not drawn inside the
  * clock's own SVG. The key stays in the header. */
-export async function fetchLayer(key: string, id: string, layer: string): Promise<string | null> {
+export async function fetchLayer(key: string, id: string, layer: string, sha: string): Promise<string | null> {
   const path = `/api/screen/clock/${encodeURIComponent(id)}/${encodeURIComponent(layer)}`;
   const response = await fetch(path, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!response?.ok) return null;
-  const type = (response.headers.get("content-type") ?? "image/svg+xml").split(";")[0];
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const mark = response.headers.get("X-TrainMeet-Clock");
+  if (mark !== null && mark !== sha) return null;
+  const type = response.headers.get("content-type")?.split(";")[0];
+  if (type !== "image/svg+xml" && type !== "image/png") return null;
+  const body = await response.arrayBuffer().catch(() => null);
+  if (!body?.byteLength) return null;
+  const bytes = new Uint8Array(body);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return `data:${type};base64,${btoa(binary)}`;
+  const image = new Image();
+  image.src = `data:${type};base64,${btoa(binary)}`;
+  return image.decode().then(() => image.src, () => null);
 }
 
 /** The package the views draw on, fetched once and again when the picture's key changes. */
