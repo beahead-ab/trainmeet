@@ -961,6 +961,17 @@ section > .lok-lista {
   font-weight: 700;
   justify-self: start;
 }
+.lok-andrade-varden {
+  color: var(--lok-amber);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.lok-andrade-varden .lok-andrat {
+  display: inline-block;
+  margin-right: 6px;
+}
 .lok-andrat {
   justify-self: start;
   padding: 3px 10px;
@@ -1130,6 +1141,41 @@ section > .lok-lista {
   border-radius: 50%;
   background: #0f6b52;
   color: #ffffff;
+}
+
+/* Leave the next two moments visible between NU and the sticky next stop. */
+@media (max-width: 760px) {
+  .lok-korplan:has(.lok-tidsaxel) .lok-sidhuvud { padding-block: 8px; }
+  .lok-korplan:has(.lok-tidsaxel) .lok-rubrik h1 { font-size: 23px; }
+  .lok-korplan:has(.lok-tidsaxel) .lok-rubrik p { font-size: 15px; }
+  .lok-andrat-banner { padding-block: 8px; font-size: 15px; }
+  .lok-moment { grid-template-columns: 58px 28px minmax(0, 1fr); min-height: 48px; }
+  .lok-tid { padding-right: 4px; font-size: 16px; }
+  .lok-innehall { padding: 4px 0 10px 6px; overflow-wrap: anywhere; }
+  .lok-plats b { font-size: 18px; }
+  .lok-anmarkning, .lok-vad, .lok-passage .lok-innehall { font-size: 15px; }
+  .lok-andrat { font-size: 12px; padding: 2px 6px; }
+  .lok-andrade-varden { font-size: 14px; }
+  .lok-nu { height: 36px; }
+  .lok-nu-tid { font-size: 15px; }
+  .lok-nasta {
+    padding: 10px 12px;
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+    box-shadow: 0 12px 0 var(--tm-bg), 0 -8px 30px var(--lok-shade);
+  }
+  .lok-nasta-rad { font-size: 15px; }
+  .lok-nasta-rad.stor { font-size: 19px; }
+  .lok-nasta-rad .tm-mono { flex-shrink: 0; }
+  .lok-nasta .lok-chips { margin: 6px 0; }
+  .lok-nasta .lok-chip-liten { padding: 3px 9px; font-size: 15px; }
+  .lok-nasta-knappar { gap: 6px; margin-top: 6px; }
+  .lok-nasta-knappar .lok-knapp { min-width: 0; padding: 6px; font-size: 15px; gap: 6px; }
+  .lok-nasta-knappar .lok-knapp.ikon { width: 46px; }
+  .lok-nasta-knappar .lok-tagmarke { width: 24px; height: 24px; }
+}
+@media (max-height: 540px) {
+  .lok .lok-nasta { position: static; }
 }
 
 /* Before the start (fore-start.jpg). */

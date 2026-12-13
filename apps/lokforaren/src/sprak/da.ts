@@ -148,6 +148,8 @@ export const da: Text = {
   clearTrack: (place: string, train: string, track: string) => `Stationsbestyreren i ${place} tager ${train} ind på spor ${track}.`,
   departureNote: "Kun stationsbestyreren eller signalet kan give tilladelse til afgang. Appen viser kun oplysninger.",
   changed: "Ændret",
+  changedAt: (time: string) => `Køreplanen blev ændret kl. ${time}. Ændringer er markeret.`,
+  previousValue: (current: string, previous: string) => `${current} (tidligere ${previous})`,
   changedBanner: "Trafikledelsen har ændret køreplanen. Ændringerne er markeret.",
   unmanned: "Ubemandet",
   checkIn: (place: string) => `Tjek ind · ${place}`,
