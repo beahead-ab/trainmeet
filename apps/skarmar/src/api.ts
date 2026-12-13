@@ -38,7 +38,8 @@ export async function fetchPicture(key: string): Promise<Fetched> {
   if (!response) return null;
   if (response.status === 401) return { gone: true };
   if (!response.ok) return null;
-  return { picture: (await response.json()) as ScreenPicture };
+  const picture = await response.json().catch(() => null) as ScreenPicture | null;
+  return picture?.clock ? { picture } : null;
 }
 
 /** What the Pi's own output got back: a key, try again, or the code form (not on the Pi). */
@@ -82,25 +83,35 @@ export async function join(login: ScreenLogin): Promise<{ key: string } | { prob
 export async function fetchClock(key: string): Promise<ClockFaceShow | null> {
   const response = await fetch("/api/screen/clock", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!response?.ok) return null;
-  return (await response.json()) as ClockFaceShow;
+  return (await response.json().catch(() => null)) as ClockFaceShow | null;
 }
 
 /** One layer of the face, as a data address. An object address is not drawn inside the
  * clock's own SVG. The key stays in the header. */
-export async function fetchLayer(key: string, id: string, layer: string): Promise<string | null> {
+export async function fetchLayer(key: string, id: string, layer: string, sha: string): Promise<string | null> {
   const path = `/api/screen/clock/${encodeURIComponent(id)}/${encodeURIComponent(layer)}`;
   const response = await fetch(path, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!response?.ok) return null;
-  const type = (response.headers.get("content-type") ?? "image/svg+xml").split(";")[0];
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const mark = response.headers.get("X-TrainMeet-Clock");
+  if (mark !== null && mark !== sha) return null;
+  const type = response.headers.get("content-type")?.split(";")[0];
+  if (type !== "image/svg+xml" && type !== "image/png") return null;
+  const body = await response.arrayBuffer().catch(() => null);
+  if (!body?.byteLength) return null;
+  const bytes = new Uint8Array(body);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return `data:${type};base64,${btoa(binary)}`;
+  const image = new Image();
+  image.src = `data:${type};base64,${btoa(binary)}`;
+  return image.decode().then(() => image.src, () => null);
 }
 
 /** The package the views draw on, fetched once and again when the picture's key changes. */
-export async function fetchPackage(key: string): Promise<Package | null> {
+export async function fetchPackage(key: string, wanted: string, meet: string): Promise<Package | null> {
   const response = await fetch("/api/screen/package", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!response?.ok) return null;
-  return (await response.json()) as Package;
+  const mark = response.headers.get("X-TrainMeet-Package");
+  if (mark !== null && mark !== wanted) return null;
+  const pkg = await response.json().catch(() => null) as Package | null;
+  return pkg?.meet?.id === meet ? pkg : null;
 }
