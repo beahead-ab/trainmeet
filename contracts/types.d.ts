@@ -18769,7 +18769,7 @@ export interface components {
         "trainmeet.hub-1.session": {
             /**
              * Session Key
-             * @description Visas en gång. Gäller 12 timmar med PIN, med en engångskod tills träffen slutar eller rollen tas bort (H56), eller tills utloggning.
+             * @description Visas en gång. Gäller 12 timmar med PIN, med en engångskod tills träffen slutar eller rollen tas bort (H56), som längst sju dygn. Utloggning avslutar direkt.
              */
             session_key: string;
         } & {
@@ -19437,7 +19437,9 @@ export interface components {
         /**
          * OneTimeCodeRequest
          * @description Släpp in en person (H56): trafikledningen ger koden under Klienter i Drift, som
-         *     Trafikledare, eller under Förare som Lokledare (LOK-30, LF17).
+         *     Trafikledare, eller under Förare som Lokledare (LOK-30, LF17). Rollen gäller hela den
+         *     aktuella körningen. För en enskild driftplats godkänns i stället klienten i Klienter.
+         *     Okända avgränsningar får aldrig falla bort och ge en bredare roll.
          */
         "trainmeet.hub-1.one-time-code-request": {
             /**
@@ -19453,8 +19455,6 @@ export interface components {
              * @enum {string}
              */
             role: "dispatcher" | "loco_lead";
-        } & {
-            [key: string]: unknown;
         };
         /**
          * OneTimeCode
@@ -19485,7 +19485,8 @@ export interface components {
         /**
          * LetIn
          * @description Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller
-         *     tills träffen slutar eller trafikledningen tar bort den (H56).
+         *     tills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom
+         *     en tidsgräns på sju dygn i nuvarande Hubb.
          */
         "trainmeet.hub-1.let-in": {
             /**
@@ -19507,6 +19508,7 @@ export interface components {
             /**
              * Until
              * Format: date-time
+             * @description Inloggningens senaste sluttid, även om träffen fortsätter.
              */
             until: string;
         } & {

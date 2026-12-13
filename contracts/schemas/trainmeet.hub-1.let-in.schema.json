@@ -18,7 +18,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller\ntills träffen slutar eller trafikledningen tar bort den (H56).",
+  "description": "Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller\ntills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom\nen tidsgräns på sju dygn i nuvarande Hubb.",
   "properties": {
     "person": {
       "description": "Ett kort id för inloggningen, för att kunna ta bort den.",
@@ -50,6 +50,7 @@
       "type": "string"
     },
     "until": {
+      "description": "Inloggningens senaste sluttid, även om träffen fortsätter.",
       "format": "date-time",
       "title": "Until",
       "type": "string"
