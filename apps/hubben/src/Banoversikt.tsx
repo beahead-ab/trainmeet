@@ -1,6 +1,6 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
-import { bestBands, BOX_W, drawing, HEAD_H, KIND_TEXT, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { bestBands, BOX_W, drawing, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections between them with a field per part,
@@ -76,10 +76,31 @@ const STATE_ORDER: OnSection["state"][] = ["occupied", "cleared", "requested"];
 const SECTION_CLASS: Record<OnSection["state"], string> = { occupied: "belagd", cleared: "klar", requested: "begard" };
 const TRACK_CLASS: Record<OnTrack["state"], string> = { here: "inne", requested: "begard", cleared: "klar", coming: "kommer", ends: "slutar" };
 
-export type BanoversiktProps = { pkg: Package; now: Now; traffic?: Traffic; label?: string; sectionPrefix?: string; /** The room's width over its height. */ aspect?: number };
+// In a scrolling view the picture and its edge buttons need the same unwrapped coordinates.
+export function lineStrip(pkg: Package) {
+  const drawn = drawing(pkg);
+  return { drawn, margin: MARGIN, width: drawn.width + 2 * MARGIN };
+}
 
-export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "Banöversikt", sectionPrefix, aspect = 3 }: BanoversiktProps) {
-  const drawn = drawing(pkg, bestBands(pkg, aspect, 2 * MARGIN + CALLOUT));
+export type BanoversiktProps = {
+  pkg: Package;
+  now: Now;
+  traffic?: Traffic;
+  label?: string;
+  sectionPrefix?: string;
+  /** The room's width over its height. */
+  aspect?: number;
+  strip?: ReturnType<typeof lineStrip>;
+  language?: "sv" | "en";
+};
+
+export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language = "sv", label = language === "en" ? "Track layout" : "Banöversikt", sectionPrefix, aspect = 3, strip }: BanoversiktProps) {
+  const drawn = strip?.drawn ?? drawing(pkg, bestBands(pkg, aspect, 2 * MARGIN + CALLOUT));
+  const en = language === "en";
+  const sections = drawn.links.filter((link) => link.section).length;
+  const description = en
+    ? `${plural(drawn.boxes.size, "station", "stations")} and ${plural(sections, "section", "sections")}`
+    : `${drawn.boxes.size} driftplatser och ${sections} sträckor`;
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const width = drawn.width + 2 * MARGIN;
@@ -92,7 +113,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
     return toward.x + toward.w / 2 >= box.x + box.w / 2 ? { before: "", after: " ▶" } : { before: "◀ ", after: "" };
   };
   return (
-    <svg className="banoversikt" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${drawn.boxes.size} driftplatser och ${drawn.links.filter((link) => link.section).length} sträckor`}>
+    <svg className="banoversikt" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
       {drawn.links.map((link) => {
         const a = drawn.boxes.get(link.a) as Box;
         const b = drawn.boxes.get(link.b) as Box;
@@ -110,8 +131,8 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
         const asked = requested?.leg.clearance_id ? clearances.get(requested.leg.clearance_id) : undefined;
         const waited = reminderMinutes(asked?.reminders);
         const destination = requested ? name(requested.to) : "";
-        const message = requested ? `${requested.number} begärt mot ${destination}` : "";
-        const waitLabel = waited ? `≥${waited} min i verklig tid` : "";
+        const message = requested ? (en ? `${requested.number} to ${destination} · pending` : `${requested.number} begärt mot ${destination}`) : "";
+        const waitLabel = waited ? `≥${waited} min ${en ? "real time" : "i verklig tid"}` : "";
         return (
           <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className={`strecka ${state ? SECTION_CLASS[state] : ""}`}>
             <polyline points={path} className={`spar ${section.tracks === "double" ? "dubbel" : "enkel"}`} />
@@ -122,7 +143,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
                   {sectionLabel(section)}
                 </text>
                 <text x={mx + FIELD_W / 2 + 10} y={my + 12} className="strecka-not">
-                  {sectionNote(section, pkg)}
+                  {sectionNote(section, pkg, language)}
                 </text>
               </>
             ) : (
@@ -131,7 +152,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
                   {sectionLabel(section)}
                 </text>
                 <text x={mx} y={my - FIELD_H - 4} className="strecka-not" textAnchor="middle">
-                  {sectionNote(section, pkg)}
+                  {sectionNote(section, pkg, language)}
                 </text>
               </>
             )}
@@ -182,7 +203,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
               </g>
             )}
             <polyline points={path} className="spar-traff">
-              <title>{`Sträcka ${sectionLabel(section) ? `${sectionLabel(section)}, ` : ""}${name(section.place_a)}–${name(section.place_b)}`}</title>
+              <title>{`${en ? "Section" : "Sträcka"} ${sectionLabel(section) ? `${sectionLabel(section)}, ` : ""}${name(section.place_a)}–${name(section.place_b)}`}</title>
             </polyline>
           </g>
         );
@@ -194,7 +215,9 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
         const shortName = shorten(place.name, place.phone ? 13 : 19);
         const yard = place.kind === "shadow_yard";
         const tracks = traffic.tracks.get(place.id);
-        const sub = place.kind === "remote" && place.remote_from ? `styrs från ${name(place.remote_from)}` : (KIND_TEXT[place.kind] ?? "");
+        const sub = place.kind === "remote" && place.remote_from
+          ? `${en ? "controlled from" : "styrs från"} ${name(place.remote_from)}`
+          : ((en ? KIND_ENGLISH : KIND_TEXT)[place.kind] ?? "");
         return (
           <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`}>
             <rect x={x} y={y} width={box.w} height={box.h} rx={6} className="ruta" />
@@ -205,7 +228,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
             </text>
             {place.phone && (
               <text x={x + box.w - 10} y={y + 22} className="plats-tel" textAnchor="end">
-                {`tel ${place.phone}`}
+                {`${en ? "ext." : "tel"} ${place.phone}`}
               </text>
             )}
             <text x={x + 12} y={y + 38} className="plats-sort">
@@ -213,7 +236,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), label = "
             </text>
             {yard && (
               <text x={x + 12} y={y + HEAD_H + 16} className="plats-antal">
-                {`${traffic.yards.get(place.id) ?? 0} tåg`}
+                {plural(traffic.yards.get(place.id) ?? 0, en ? "train" : "tåg", en ? "trains" : "tåg")}
               </text>
             )}
             {box.tracks.map((track, i) => {
