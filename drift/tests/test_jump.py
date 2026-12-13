@@ -193,6 +193,16 @@ def test_the_clock_goes_on_if_it_ran_and_every_client_reads_again(drift: Drift) 
         assert snapshot(drift, place, at(61)).place_revision > revision, place
 
 
+def test_log_records_the_instant_of_jump_and_undo_before_moving_the_clock(drift: Drift) -> None:
+    drift.control_clock(events.ClockControl(action=Clock.START), at(0))
+    jump(drift, "08:00", at(1))
+    moved = last(drift, events.EventKind.TIME_JUMP)
+    assert (moved.model_time, moved.model_second) == ("06:00", 4)
+    undo(drift, at(3), moved.seq)
+    undone = last(drift, events.EventKind.TIME_JUMP_UNDONE)
+    assert (undone.model_time, undone.model_second) == ("08:00", 8)
+
+
 def test_a_jump_to_another_game_day_is_the_day_change(drift: Drift) -> None:
     with pytest.raises(Refused) as refused:
         jump(drift, "08:00", at(0), game_day=2)

@@ -3438,6 +3438,20 @@
       "title": "Model Time",
       "type": "string"
     },
+    "model_second": {
+      "anyOf": [
+        {
+          "maximum": 59,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Sekund i spelminuten. Saknas i äldre loggposter.",
+      "title": "Model Second"
+    },
     "wall_time": {
       "format": "date-time",
       "title": "Wall Time",

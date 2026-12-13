@@ -1340,6 +1340,19 @@ _ON_A_PLACE: Final = frozenset(
 )
 
 
+# The minute is also used in timetables, snapshots and replay. Old log records don't
+# tell us their second. Omit it on round-trip so older data retains its wire form.
+LogSecond = Annotated[
+    int | None,
+    Field(
+        ge=0,
+        le=59,
+        exclude_if=lambda s: s is None,
+        description="Sekund i spelminuten. Saknas i äldre loggposter.",
+    ),
+]
+
+
 class DriftEvent(Contract):
     protocol: Literal["trainmeet.drift/1"] = PROTOCOL
     seq: int = Field(ge=1, description="Händelsens nummer i den körande träffen.")
@@ -1348,6 +1361,7 @@ class DriftEvent(Contract):
     version: int = Field(ge=1)
     game_day: int = Field(ge=1)
     model_time: TimeOfDay
+    model_second: LogSecond = Field(default_factory=lambda: None)
     wall_time: datetime
     kind: EventKind
     actor: Actor
@@ -1656,6 +1670,7 @@ class Refusal(Contract):
 
     wall_time: datetime
     model_time: TimeOfDay
+    model_second: LogSecond = Field(default_factory=lambda: None)
     client_id: Id
     place: Id | None = None
     what: Text = Field(description="Åtgärden, eller knappen på en box.")

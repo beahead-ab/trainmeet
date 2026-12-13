@@ -1074,6 +1074,26 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Run": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Körningsmarkör. Listor från olika körningar får inte blandas."
+              },
+              "X-TrainMeet-Cursor": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Ny läsposition, även om filtret inte gav någon träff."
+              },
+              "X-TrainMeet-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bara nya rader, nyast först, om värdet är skickad position. Saknas vid hel ersättningslista."
+              }
             }
           }
         },
@@ -1103,6 +1123,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Senaste X-TrainMeet-Cursor för samma lista och urval. Utelämna för hela listan."
           }
         ]
       }
@@ -1122,12 +1150,42 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Run": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Körningsmarkör. Listor från olika körningar får inte blandas."
+              },
+              "X-TrainMeet-Cursor": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Ny läsposition, även om filtret inte gav någon träff."
+              },
+              "X-TrainMeet-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bara nya rader, nyast först, om värdet är skickad position. Saknas vid hel ersättningslista."
+              }
             }
           }
         },
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Senaste X-TrainMeet-Cursor för samma lista och urval. Utelämna för hela listan."
           }
         ]
       }
@@ -19743,6 +19801,20 @@
             "title": "Model Time",
             "type": "string"
           },
+          "model_second": {
+            "anyOf": [
+              {
+                "maximum": 59,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sekund i spelminuten. Saknas i äldre loggposter.",
+            "title": "Model Second"
+          },
           "wall_time": {
             "format": "date-time",
             "title": "Wall Time",
@@ -26408,6 +26480,20 @@
             "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
             "title": "Model Time",
             "type": "string"
+          },
+          "model_second": {
+            "anyOf": [
+              {
+                "maximum": 59,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sekund i spelminuten. Saknas i äldre loggposter.",
+            "title": "Model Second"
           },
           "client_id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -47383,6 +47469,20 @@
             "title": "Model Time",
             "type": "string"
           },
+          "model_second": {
+            "anyOf": [
+              {
+                "maximum": 59,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sekund i spelminuten. Saknas i äldre loggposter.",
+            "title": "Model Second"
+          },
           "wall_time": {
             "format": "date-time",
             "title": "Wall Time",
@@ -47689,6 +47789,20 @@
             "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
             "title": "Model Time",
             "type": "string"
+          },
+          "model_second": {
+            "anyOf": [
+              {
+                "maximum": 59,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sekund i spelminuten. Saknas i äldre loggposter.",
+            "title": "Model Second"
           },
           "wall_time": {
             "format": "date-time",
