@@ -4078,6 +4078,38 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Förhandsbesked före avskrift. Ingen ny avskrift har beställts.",
+            "headers": {
+              "X-TrainMeet-Quote": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TrainMeet-Quote-For": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TrainMeet-Page-Count": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-TrainMeet-Expired": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.ai-pages"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4098,6 +4130,60 @@
             "name": "name",
             "in": "query",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "transcribe",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lists",
+                "picture",
+                "graph"
+              ]
+            }
+          },
+          {
+            "name": "quote_for",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lists",
+                "picture",
+                "graph"
+              ]
+            }
+          },
+          {
+            "name": "ai",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "own",
+                "trainmeet"
+              ]
+            }
+          },
+          {
+            "name": "rewrite",
+            "in": "query",
+            "description": "Sidor att skriva av på nytt, räknat från 1.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          {
+            "name": "X-TrainMeet-Quote",
+            "in": "header",
             "schema": {
               "type": "string"
             }
