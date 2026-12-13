@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Now, Weekday } from "./api";
 import { busyTrains, buildChange, callsOf, changeText, emptyDraft, KINDS, placesOf, sectionName, statusText, trainsOf, type ChangeKind, type ChangeNow, type Draft, type DriftChange, type Package } from "./changes";
 import { WEEKDAYS } from "./drift";
@@ -9,6 +9,8 @@ import { Chip, Chips } from "./ui";
 // train is in, and Trafikledningen can force it through. Släpp takes it away.
 
 export type ChangeProps = {
+  filters?: ReactNode;
+  showList?: boolean;
   now: Now;
   pkg: Package | null;
   onMake?: (change: DriftChange) => void;
@@ -16,21 +18,16 @@ export type ChangeProps = {
   onForce?: (id: string) => void;
 };
 
-export function Andringar({ now, pkg, onMake, onDrop, onForce }: ChangeProps) {
+export function Andringar({ now, pkg, onMake, onDrop, onForce, filters, showList = true }: ChangeProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const changes = (now.changes ?? []) as ChangeNow[];
   const live = changes.filter((change) => change.status !== "dropped").length;
   return (
-    <section id="changes" aria-labelledby="changes-title">
+    <section id="changes" aria-label="Driftändringar">
       <div className="rad mellan">
-        <h2 id="changes-title">
-          Driftändringar{" "}
-          <span id="change-count" className="antal">
-            {live}
-          </span>
-        </h2>
-        <button id="new-change" type="button" aria-expanded={open} onClick={() => (setOpen(!open), setDraft(null))}>
+        {filters}
+        <button id="new-change" className="primar" type="button" aria-expanded={open} onClick={() => (setOpen(!open), setDraft(null))}>
           Ny driftändring
         </button>
       </div>
@@ -49,37 +46,40 @@ export function Andringar({ now, pkg, onMake, onDrop, onForce }: ChangeProps) {
           {draft && !pkg && <p className="liten">Läser tidtabellen …</p>}
         </div>
       )}
-      <ul id="change-list" className="lista">
-        {changes.length ? (
-          [...changes].reverse().map((change) => (
-            <li key={change.change_id} className={change.status === "waiting" ? "vantar" : change.status === "dropped" ? "slappt" : undefined}>
-              <div className="vem">
-                <b>{changeText(change.change, pkg, change.train_number)}</b>
-                <span className="liten">{`${statusText(change)} · gjord ${change.made}`}</span>
-              </div>
-              {change.status !== "dropped" && (
-                <span className="rad">
-                  {change.status === "waiting" && (
-                    <button type="button" className="fara" onClick={() => onForce?.(change.change_id)} aria-describedby="force-note">
-                      Tvinga igenom
+      <div hidden={!showList}>
+        <h2 id="changes-title">Driftändringar <span id="change-count" className="antal">{live}</span></h2>
+        <ul id="change-list" className="lista">
+          {changes.length ? (
+            [...changes].reverse().map((change) => (
+              <li key={change.change_id} className={change.status === "waiting" ? "vantar" : change.status === "dropped" ? "slappt" : undefined}>
+                <div className="vem">
+                  <b>{changeText(change.change, pkg, change.train_number)}</b>
+                  <span className="liten">{`${statusText(change)} · gjord ${change.made}`}</span>
+                </div>
+                {change.status !== "dropped" && (
+                  <span className="rad">
+                    {change.status === "waiting" && (
+                      <button type="button" className="fara" onClick={() => onForce?.(change.change_id)} aria-describedby="force-note">
+                        Tvinga igenom
+                      </button>
+                    )}
+                    <button type="button" onClick={() => onDrop?.(change.change_id)}>
+                      Släpp
                     </button>
-                  )}
-                  <button type="button" onClick={() => onDrop?.(change.change_id)}>
-                    Släpp
-                  </button>
-                </span>
-              )}
-            </li>
-          ))
-        ) : (
-          <li className="tom">Inga driftändringar. Tidtabellen körs som versionen säger.</li>
+                  </span>
+                )}
+              </li>
+            ))
+          ) : (
+            <li className="tom">Inga driftändringar. Tidtabellen körs som versionen säger.</li>
+          )}
+        </ul>
+        {changes.some((change) => change.status === "waiting") && (
+          <p id="force-note" className="liten">
+            Tvingar du igenom en ändring gäller den direkt, fast tåget är ute. Det som inte längre körs stängs.
+          </p>
         )}
-      </ul>
-      {changes.some((change) => change.status === "waiting") && (
-        <p id="force-note" className="liten">
-          Tvingar du igenom en ändring gäller den direkt, fast tåget är ute. Det som inte längre körs stängs.
-        </p>
-      )}
+      </div>
     </section>
   );
 }
