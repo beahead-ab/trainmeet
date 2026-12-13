@@ -14,7 +14,6 @@ HUB_CAD   Where the hub reaches TrainMeet CAD, for example http://cad:8000 besid
 from __future__ import annotations
 
 import os
-import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
@@ -25,8 +24,6 @@ from hub.id_login import IdLogin
 from hub.local import PERSON, LocalLogin
 from integrationer.cad_assembly import CadClient
 
-AHEAD: Final = 30.0
-"""An access token this close to running out is renewed first, in seconds."""
 NO_CAD: Final = "Hubben når inte TrainMeet CAD. Anläggningar från CAD läggs till i molnhubben."
 NO_LOGIN: Final = "Logga in med TrainMeet ID för att hämta dina anläggningar från CAD."
 
@@ -54,18 +51,7 @@ class CadReach:
 
     def token(self, session: str | None) -> str | None:
         """The person's access token from ID, renewed when it is about to run out."""
-        found = self.login.id_access(session)
-        if found is None or session is None:
-            return None
-        if found.until - AHEAD > time.time():
-            return found.token
-        if found.refresh is None or self.with_id is None:
-            return None
-        renewed = self.with_id.refreshed(found.refresh)
-        if renewed is None:
-            return None
-        self.login.new_access(session, renewed)
-        return renewed.token
+        return self.with_id.personal_token(session) if self.with_id else None
 
 
 def reach_from(

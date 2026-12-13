@@ -23,6 +23,7 @@ driver's service, else given back. Trafikledningen approves or rejects it in Fö
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import re
 import secrets
@@ -37,6 +38,7 @@ from fastapi.concurrency import run_in_threadpool
 from contracts import drift as events
 from contracts import driver as contract
 from contracts.common import Id
+from contracts.driver_card import DriverCard, icon_type
 from contracts.meet import AttachmentKind
 from contracts.reasons import TEXT_SV, Reason
 from drift import drivers
@@ -52,7 +54,9 @@ from drift.store import (
     UnknownDriver,
 )
 from hub.deltagare import on_meet_network
+from hub.driver_cards import CardAccess, changed
 from hub.hubben import Authorization, SessionCookie, _secure, service_of, session_of
+from hub.id_login import IdLogin
 from hub.id_tokens import IdTokens
 from hub.local import PERSON, LocalLogin
 from hub.network_api import _same_site
@@ -76,10 +80,6 @@ PAPER_FORM: Final = reader.MAX_PAGES * MAX_PICTURE + 64 * 1024
 _BOUNDARY: Final = re.compile(r'boundary=(?:"([^"\r\n]{1,70})"|([^\s;",]{1,70}))', re.IGNORECASE)
 _NAME: Final = re.compile(r'(?:^|;)\s*name="([^"\r\n]*)"', re.IGNORECASE)
 BAD_FORM: Final = "Fotona kom inte fram som ett formulär. Fota sidorna igen."
-PHOTO_TYPES: Final = {
-    b"\x89PNG\r\n\x1a\n": "image/png",
-    b"\xff\xd8\xff": "image/jpeg",
-}
 T = TypeVar("T")
 
 
@@ -91,17 +91,6 @@ def initials(name: str) -> str:
     if len(parts) == 1:
         return parts[0][:2].upper()
     return (parts[0][0] + parts[-1][0]).upper()
-
-
-def photo_type(data: bytes) -> str | None:
-    """The picture's type from its first bytes: PNG, JPEG or WebP, nothing else. The hub reads
-    nothing more out of it; the phone has already drawn it anew, without the camera's data."""
-    for start, kind in PHOTO_TYPES.items():
-        if data.startswith(start):
-            return kind
-    if len(data) > 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    return None
 
 
 def _claimed_by(by: str) -> events.ClaimedBy:
@@ -155,6 +144,7 @@ def router(
     login: LocalLogin,
     rights: Rights | None = None,
     tokens: IdTokens | None = None,
+    with_id: IdLogin | None = None,
 ) -> APIRouter:
     """tokens: TrainMeets AI through the meter in ID, in the cloud hub (#79), for reading a
     driver's paper (LOK-33)."""
@@ -271,6 +261,53 @@ def router(
 
     # --- Coming in and the driver's own --------------------------------------------------
 
+    def account(session: str | None, authorization: str | None) -> CardAccess:
+        token = session_of(session, authorization)
+        person = person_of(session, authorization)
+        if not person or not token or not with_id or not with_id.settings.api:
+            raise HTTPException(401, "Logga in med TrainMeet ID för att hämta din förarprofil.")
+        return CardAccess(with_id, token, person)
+
+    @routes.get("/id-profile")
+    def my_card(
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> contract.MyDriverCard:
+        response.headers["Cache-Control"] = "no-store"
+        access = account(session, authorization)
+        return access.view(access.request())
+
+    @routes.post("/id-profile")
+    def keep_card(
+        given: contract.KeepDriverCard,
+        request: Request,
+        response: Response,
+        cookie: KeyCookie = None,
+        header: KeyHeader = None,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> contract.MyDriverCard:
+        same_site(request)
+        response.headers["Cache-Control"] = "no-store"
+        access = account(session, authorization)
+        found, record = me(cookie, header)
+        if given.driver != record.id or record.person != access.person:
+            raise changed()
+        card = access.shown(given.profile_key)
+        # A concurrent re-join, leave or account removal cannot save the previous driver.
+        current_store, latest = me(cookie, header)
+        if found is not current_store or record != latest:
+            raise changed()
+        icon = card.profile.photo_base64 if card.profile else None
+        if given.photo_changed:
+            photo = found.driver_photo(record.run_id, record.id)
+            icon = base64.b64encode(photo[0]).decode("ascii") if photo else None
+        profile = DriverCard(
+            name=record.name, level=record.level, language=given.language, photo_base64=icon
+        )
+        return access.save(card, profile)
+
     @routes.post("/join", status_code=201)
     def join(
         given: contract.DriverJoin,
@@ -293,10 +330,16 @@ def router(
                 raise HTTPException(404, "Koden gäller ingen träff som kör nu.") from error
         elif not on_meet_network(request):
             raise HTTPException(422, "Skanna QR-koden på träffen, eller skriv koden.")
+        access = account(session, authorization) if given.profile_key else None
+        icon = access.icon(given.profile_key) if access and given.profile_key else None
         try:
             with login.identity_guard:
+                if access:
+                    access.check()
+                if found is not store() or run_id != current(found):
+                    raise MissingRun()
                 record, key = found.join_driver(
-                    run_id, given.name, given.level, person_of(session, authorization)
+                    run_id, given.name, given.level, person_of(session, authorization), icon=icon
                 )
         except RunLimit as error:
             raise HTTPException(429, "Träffen har nått sin gräns för förare.") from error
@@ -334,6 +377,9 @@ def router(
         same_site(request)
         found, record = me(cookie, header)
         with login.identity_guard:
+            person = person_of(session, authorization)
+            if person and record.person and record.person != person:
+                raise changed()
             record = found.change_driver(
                 record.run_id,
                 record.id,
@@ -341,7 +387,7 @@ def router(
                 level=given.level,
                 state=given.state.value if given.state else None,
                 clear_state=given.clear_state,
-                person=person_of(session, authorization),
+                person=person,
             )
         return me_view(state(found, record.run_id), record)
 
@@ -362,7 +408,7 @@ def router(
             data += chunk
             if len(data) > PHOTO_MAX_BYTES:
                 raise HTTPException(413, "Fotot är för stort. Välj det igen så görs det mindre.")
-        kind = photo_type(data)
+        kind = icon_type(data)
         if kind is None:
             raise HTTPException(415, "Fotot ska vara en PNG-, JPEG- eller WebP-bild.")
         record = await run_in_threadpool(

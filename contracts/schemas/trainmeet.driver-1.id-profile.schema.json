@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.id-profile.schema.json",
+  "title": "trainmeet.driver-1.id-profile",
+  "$defs": {
+    "DriverCard": {
+      "additionalProperties": true,
+      "description": "No meet, train, position, state, login data or service belongs in this card.",
+      "properties": {
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/DriverLevel"
+        },
+        "language": {
+          "$ref": "#/$defs/Language"
+        },
+        "photo_base64": {
+          "anyOf": [
+            {
+              "maxLength": 131072,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Base64"
+        }
+      },
+      "required": [
+        "name",
+        "level",
+        "language"
+      ],
+      "title": "DriverCard",
+      "type": "object"
+    },
+    "DriverLevel": {
+      "description": "Svårigheten på köruppdragets framsida, och förarens nivå (LOK-19, LOK-32).",
+      "enum": [
+        "easy",
+        "medium",
+        "experienced"
+      ],
+      "title": "DriverLevel",
+      "type": "string"
+    },
+    "Language": {
+      "enum": [
+        "sv",
+        "en",
+        "da",
+        "nb",
+        "de"
+      ],
+      "title": "Language",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Only for this phone, with its own ID session. No account id in the browser.",
+  "properties": {
+    "profile_key": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Profile Key",
+      "type": "string"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriverCard"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "profile_key"
+  ],
+  "type": "object"
+}
