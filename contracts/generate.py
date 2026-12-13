@@ -1021,6 +1021,12 @@ def openapi() -> str:
     route("post", "/api/screen/output", "screenOutput", v + "session", v + "output")
     route("get", "/api/screen/picture", "screenPicture", v + "picture", bearer=True)
     route("get", "/api/screen/package", "screenPackage", "trainmeet.meet-1", bearer=True)
+    paths["/api/screen/package"]["get"]["responses"]["200"]["headers"] = {
+        "X-TrainMeet-Package": {
+            "schema": {"type": "string"},
+            "description": "Rita bara om nyckeln stämmer med package i skärmbilden.",
+        }
+    }
     route("get", "/api/screen/clock", "screenClock", v + "clock-face", bearer=True)
     route("get", "/api/screen/clock/{face}/{layer}", "screenClockLayer", None, bearer=True)
     paths["/api/screen/clock/{face}/{layer}"]["get"]["responses"] = {

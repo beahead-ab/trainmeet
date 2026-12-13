@@ -205,6 +205,7 @@ jobs:
           SCRIPT=$(curl -fsS http://localhost:8080/skarm | grep -o '/skarm/assets/[^"]*\.js' | head -1)
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Skärmen är låst"
           node apps/skarmar/e2e/skarmlas.mjs
+          node apps/skarmar/e2e/paketbyte.mjs
 
       - name: Skärmlåsets skärmbilder om något gick fel
         if: failure()

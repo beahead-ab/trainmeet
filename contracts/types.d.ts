@@ -33420,6 +33420,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Rita bara om nyckeln stämmer med package i skärmbilden. */
+                    "X-TrainMeet-Package"?: string;
                     [name: string]: unknown;
                 };
                 content: {

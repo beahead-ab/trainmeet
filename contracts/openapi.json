@@ -2620,6 +2620,14 @@
                   "$ref": "#/components/schemas/trainmeet.meet-1"
                 }
               }
+            },
+            "headers": {
+              "X-TrainMeet-Package": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Rita bara om nyckeln stämmer med package i skärmbilden."
+              }
             }
           }
         },

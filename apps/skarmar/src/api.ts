@@ -38,7 +38,8 @@ export async function fetchPicture(key: string): Promise<Fetched> {
   if (!response) return null;
   if (response.status === 401) return { gone: true };
   if (!response.ok) return null;
-  return { picture: (await response.json()) as ScreenPicture };
+  const picture = await response.json().catch(() => null) as ScreenPicture | null;
+  return picture?.clock ? { picture } : null;
 }
 
 /** What the Pi's own output got back: a key, try again, or the code form (not on the Pi). */
@@ -99,8 +100,11 @@ export async function fetchLayer(key: string, id: string, layer: string): Promis
 }
 
 /** The package the views draw on, fetched once and again when the picture's key changes. */
-export async function fetchPackage(key: string): Promise<Package | null> {
+export async function fetchPackage(key: string, wanted: string, meet: string): Promise<Package | null> {
   const response = await fetch("/api/screen/package", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!response?.ok) return null;
-  return (await response.json()) as Package;
+  const mark = response.headers.get("X-TrainMeet-Package");
+  if (mark !== null && mark !== wanted) return null;
+  const pkg = await response.json().catch(() => null) as Package | null;
+  return pkg?.meet?.id === meet ? pkg : null;
 }

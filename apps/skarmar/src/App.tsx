@@ -114,7 +114,7 @@ function JoinForm({ message, code, given, onJoin }: { message: string; code: str
 export function App() {
   const [key, setKey] = useState<string | null>(savedKey);
   const [picture, setPicture] = useState<ScreenPicture | null>(null);
-  const [pkg, setPkg] = useState<{ key: string; pkg: Package } | null>(null);
+  const [pkg, setPkg] = useState<Package | null>(null);
   const [face, setFace] = useState<ClockFace | null>(null);
   const [theme, setTheme] = useState<"morkt" | "ljust">(() => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "ljust" : "morkt"));
   const [fetchedAt, setFetchedAt] = useState(0);
@@ -178,6 +178,10 @@ export function App() {
       saveKey(null);
       setKey(null);
       setPicture(null);
+      setPkg(null);
+      pkgKey.current = null;
+      setFace(null);
+      faceKey.current = null;
       setMessage("Skärmen är inte ansluten längre. Anslut igen med koden.");
       return;
     }
@@ -212,12 +216,20 @@ export function App() {
     }
     // The package is fetched once, and again when the version or a driftändring changes it.
     const wanted = fetched.picture.package;
-    if (wanted && wanted !== pkgKey.current) {
-      const read = await fetchPackage(key);
+    const seen = fetched.picture.now;
+    // Older hubs can use the same package key for different meets. Hide the previous
+    // map in the same render as the new picture, before waiting for a replacement.
+    const map = wanted && seen ? JSON.stringify([seen.meet_id, seen.version, wanted]) : null;
+    if (map !== pkgKey.current) {
+      pkgKey.current = null;
+      setPkg(null);
+    }
+    if (map && wanted && seen && map !== pkgKey.current) {
+      const read = await fetchPackage(key, wanted, seen.meet_id);
       if (!current()) return;
       if (read) {
-        pkgKey.current = wanted;
-        setPkg({ key: wanted, pkg: read });
+        pkgKey.current = map;
+        setPkg(read);
       }
     }
   }, [key]);
@@ -274,7 +286,7 @@ export function App() {
 
   return (
     <main>
-      <Screen picture={picture} pkg={pkg?.pkg ?? null} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code} name={output === null ? undefined : outputName(output)} connecting={connecting && !key} onJoin={onJoin} />
+      <Screen picture={picture} pkg={pkg} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code} name={output === null ? undefined : outputName(output)} connecting={connecting && !key} onJoin={onJoin} />
       {output !== null && <Skarmlas output={output} setUp={setUp} joined={key !== null} onReconnect={reconnect} />}
     </main>
   );

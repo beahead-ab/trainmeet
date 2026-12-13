@@ -51,7 +51,9 @@ def on_the_pi(request: Request) -> bool:
 def package_key(drift: Drift) -> str:
     """Which package a screen draws on: the version and where each driftändring stands."""
     changes = ",".join(f"{c.id}:{c.status}" for c in drift.changes.values())
-    return hashlib.sha256(f"{drift.version}|{changes}".encode()).hexdigest()[:16]
+    return hashlib.sha256(
+        f"{drift.package.meet.id}|{drift.version}|{changes}".encode()
+    ).hexdigest()[:16]
 
 
 def _show(
@@ -158,6 +160,8 @@ def router(
         once, and again when the picture's key changes."""
         response.headers["Cache-Control"] = "no-store"
         _, _, drift = shown(authorization)
+        # A version switch can land between the picture and this second request.
+        response.headers["X-TrainMeet-Package"] = package_key(drift)
         return drift.package.model_dump(mode="json")
 
     @routes.get("/api/screen/clock")
