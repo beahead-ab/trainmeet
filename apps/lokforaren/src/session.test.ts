@@ -23,7 +23,7 @@ describe("one participation at a time (LOK-25, LOK-40)", () => {
     });
     const delayed = pending<typeof old>();
     vi.spyOn(api, "services").mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(old);
-    vi.spyOn(api, "list").mockResolvedValue([]);
+    vi.spyOn(api, "list").mockResolvedValue({ drivers: [], planRevision: null, revision: null });
     vi.spyOn(api, "me").mockResolvedValue(me({ planRevision: "new", service: null }));
     const reading = lok.loadServices();
     await lok.refresh();
@@ -66,7 +66,7 @@ describe("one participation at a time (LOK-25, LOK-40)", () => {
     vi.spyOn(api, "me").mockReturnValue(answer.promise);
     vi.spyOn(api, "leave").mockResolvedValue();
     const plan = vi.spyOn(api, "korplan").mockResolvedValue(korplan());
-    const list = vi.spyOn(api, "list").mockResolvedValue([]);
+    const list = vi.spyOn(api, "list").mockResolvedValue({ drivers: [], planRevision: null, revision: null });
     const read = lok.again();
     expect(await lok.leave()).toBe(true);
     answer.resolve(me());
@@ -86,7 +86,7 @@ describe("one participation at a time (LOK-25, LOK-40)", () => {
     vi.spyOn(api, "profile").mockReturnValue(update.promise);
     vi.spyOn(api, "removePhoto").mockReturnValue(update.promise);
     const photo = vi.spyOn(api, "photo");
-    vi.spyOn(api, "list").mockReturnValue(list.promise);
+    vi.spyOn(api, "list").mockImplementation(async () => ({ drivers: await list.promise, planRevision: null, revision: null }));
     vi.spyOn(api, "services").mockResolvedValue(services());
     vi.spyOn(api, "leave").mockResolvedValue();
     vi.spyOn(api, "join").mockResolvedValue({ driver: second().driver, key: "synthetic" });

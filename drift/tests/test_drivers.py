@@ -111,6 +111,38 @@ def test_the_duties_in_start_order_with_the_drivers_level_first(drift: Drift) ->
     )
 
 
+@pytest.mark.parametrize(("arrival", "offset"), [("00:02", 1), ("23:58", 0)])
+def test_next_service_can_begin_after_midnight(arrival: str, offset: int) -> None:
+    """Same stop, departure after midnight, even if the train arrived the night before."""
+    plan = provbanan()
+    duty = plan.duties[0]
+    train = next(t for t in plan.trains if t.id == duty.legs[0].train)
+    calls = [
+        train.calls[0].model_copy(update={"departure": "23:41"}),
+        train.calls[1].model_copy(
+            update={"arrival": arrival, "departure": "00:07", "day_offset": offset}
+        ),
+        *[c.model_copy(update={"day_offset": 1}) for c in train.calls[2:]],
+    ]
+    leg = duty.legs[0].model_copy(update={"from_call": calls[1].id})
+    engine = started(
+        plan.model_copy(
+            update={
+                "trains": [train.model_copy(update={"calls": calls})],
+                "duties": [duty.model_copy(update={"legs": [leg]})],
+            }
+        )
+    )
+    first = drivers.service_list(engine).services[0]
+    assert first.start.time == "00:07"
+    assert first.start.model_dump()["day_offset"] == 1
+    assert first.end.model_dump()["day_offset"] == 1
+    service = drivers.find(engine, first.service)
+    assert service and drivers.start(engine, service, START).seconds == 86400 + 7 * 60
+    daytime = drivers.service_list(started()).services[0]
+    assert "day_offset" not in daytime.start.model_dump()
+
+
 def test_the_full_list_is_not_cut_and_the_exact_number_comes_first() -> None:
     """The old Server's catalogue was not limited to thirty duties; a search on the number has
     the exact number first and then every number that holds it (LOK-18)."""

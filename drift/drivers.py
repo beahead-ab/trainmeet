@@ -67,9 +67,22 @@ class Service:
         return [call for part in self.parts for call in part.calls]
 
 
+def _day_offset(call: Call, *, arrival_first: bool) -> int:
+    # As in leg_times, the offset belongs to the arrival when a stop spans midnight.
+    if (
+        not arrival_first
+        and call.arrival
+        and call.departure
+        and parse_time(call.departure) < parse_time(call.arrival)
+    ):
+        return call.day_offset + 1
+    return call.day_offset
+
+
 def _seconds(call: Call, *, arrival_first: bool = False) -> int | None:
     time = (call.arrival or call.departure) if arrival_first else (call.departure or call.arrival)
-    return None if time is None else parse_time(time) + call.day_offset * SECONDS_PER_DAY
+    offset = _day_offset(call, arrival_first=arrival_first)
+    return None if time is None else parse_time(time) + offset * SECONDS_PER_DAY
 
 
 def _part(train: Train, first: str, last: str) -> Part | None:
@@ -209,7 +222,12 @@ def on_line(drift: Drift, service: Service) -> Leg | None:
 def _end(drift: Drift, call: Call, *, arrival: bool) -> contract.ServiceEnd:
     place = next(p for p in drift.package.places if p.id == call.place)
     time = (call.arrival or call.departure) if arrival else (call.departure or call.arrival)
-    return contract.ServiceEnd(time=time, place=place.id, place_name=place.name)
+    return contract.ServiceEnd(
+        time=time,
+        day_offset=_day_offset(call, arrival_first=arrival),
+        place=place.id,
+        place_name=place.name,
+    )
 
 
 def _paper_end(
@@ -223,6 +241,7 @@ def _paper_end(
     place = next((p for p in drift.package.places if p.id == given.place), None)
     return contract.ServiceEnd(
         time=given.time or planned.time,
+        day_offset=planned.day_offset,
         place=place.id if place else contract.UNKNOWN_PLACE,
         place_name=place.name if place else (given.place_name or planned.place_name),
     )
@@ -230,9 +249,9 @@ def _paper_end(
 
 def start_seconds(service: Service) -> int:
     begins = service.paper.reading.start.time if service.paper is not None else None
-    if begins is not None:
-        return parse_time(begins)
     first = service.calls[0]
+    if begins is not None:
+        return parse_time(begins) + _day_offset(first, arrival_first=False) * SECONDS_PER_DAY
     found = _seconds(first)
     return found if found is not None else SECONDS_PER_DAY * 8
 

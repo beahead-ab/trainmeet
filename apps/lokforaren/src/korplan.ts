@@ -223,8 +223,8 @@ export type Countdown = { game: number; real: number | null; starts: number };
 
 /** Game seconds to the start on Drift's clock, and the real seconds with the clock's speed. */
 export function countdown(start: Start, clockSeconds: number, speed: number, running: boolean): Countdown {
-  const now = onAxis(clockSeconds, start.seconds);
-  const game = start.seconds - now;
+  // Both are absolute game seconds. Moving to the nearest day can announce a past start again.
+  const game = start.seconds - clockSeconds;
   return { game, real: running && speed > 0 ? game / speed : null, starts: start.seconds };
 }
 
