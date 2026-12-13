@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from contracts import drift, screen
+from hub import screen_web
 from hub.app import create_app
 from hub.build_info import BuildInfo
 
@@ -36,6 +37,49 @@ def picture(hub: TestClient, headers: dict[str, str]) -> screen.ScreenPicture:
     response = TestClient(hub.app).get("/api/screen/picture", headers=headers)
     assert response.status_code == 200, response.text
     return screen.ScreenPicture.model_validate(response.json())
+
+
+def test_stream_follows_its_own_screen_until_the_meet_changes(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, headers = join(hub)
+    other, _ = join(hub, "Andra skärmen")
+    visitor = TestClient(hub.app, client=("192.0.2.1", 5001))
+    path = "/api/screen/events"
+    assert visitor.get(path).status_code == 401
+    assert visitor.get(path, headers={"Authorization": "Bearer " + "x" * 40}).status_code == 401
+    assert visitor.get("/api/screen/picture", headers=headers).headers["X-TrainMeet-Events"] == "1"
+    assert hub.post(API + "/clients/view", json={"client_id": other, "view": "graph"}).is_success
+    assert hub.post("/api/hub/meet-wifi", json={"name": "Provnät", "open": True}).is_success
+    views = iter(["clock", "tracks", "graph", "overview", None])
+
+    async def advance(_interval: float) -> None:
+        view = next(views)
+        if view:
+            assert hub.post(
+                API + "/clients/view", json={"client_id": client, "view": view}
+            ).is_success
+        else:
+            assert hub.post(API + "/start", json={"version": 1}).status_code == 201
+
+    monkeypatch.setattr(screen_web, "sleep", advance)
+    result = visitor.get(path, headers=headers)
+    assert result.headers["content-type"].startswith("text/event-stream")
+    assert result.headers["cache-control"] == "no-store"
+    assert result.headers["x-accel-buffering"] == "no"
+    pictures = [
+        screen.ScreenPicture.model_validate_json(block.removeprefix("event: picture\ndata: "))
+        for block in result.text.split("\n\n")
+        if block.startswith("event: picture")
+    ]
+    assert [item.view for item in pictures] == [None, "clock", "tracks", "graph", "overview"]
+    assert pictures[0].now is None and pictures[0].share is None
+    assert pictures[1].share is not None and not pictures[1].share.wifi
+    assert all(item.package and item.now and not item.share for item in pictures[2:])
+    assert all(item.name == "TV vid entrén" for item in pictures)
+    assert result.text.endswith("event: gone\ndata: {}\n\n")
+    assert "Provnät" not in result.text and headers["Authorization"][7:] not in result.text
+    assert visitor.get(path, headers=headers).status_code == 401
 
 
 def test_a_screen_waits_under_vantar_until_it_gets_the_clock(hub: TestClient) -> None:

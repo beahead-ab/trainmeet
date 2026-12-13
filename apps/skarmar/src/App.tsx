@@ -1,7 +1,7 @@
 import { Skylt } from "@trainmeet/design";
 import { hub, outputOf } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { fetchClock, fetchLayer, fetchPackage, fetchPicture, join, joinOutput, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
+import { fetchClock, fetchLayer, fetchPackage, fetchPicture, followPictures, join, joinOutput, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
 import { BanaView } from "./Bana";
 import { DiagramView } from "./Diagram";
 import { OversiktView } from "./Oversikt";
@@ -110,7 +110,7 @@ function JoinForm({ message, code, given, onJoin }: { message: string; code: str
   );
 }
 
-/** The screen: asks the hub every 2 s, and moves the clock on every second in between. */
+/** Follow this screen's picture, falling back to HTTP. Move the clock on every second. */
 export function App() {
   const [key, setKey] = useState<string | null>(savedKey);
   const [picture, setPicture] = useState<ScreenPicture | null>(null);
@@ -123,6 +123,7 @@ export function App() {
   const pkgKey = useRef<string | null>(null);
   const faceKey = useRef<string | null>(null);
   const refreshGenerations = useRef(new RefreshGenerations());
+  const stopWatching = useRef<() => void>(() => {});
   const code = new URLSearchParams(window.location.hash.slice(1)).get("kod") ?? "";
   const output = outputOf(window.location.search);
   // Anslut på nytt asks for the code. Until then a Pi output joins by itself.
@@ -168,26 +169,10 @@ export function App() {
     };
   }, [output, key, manual]);
 
-  const refresh = useCallback(async () => {
+  const refreshAssets = useCallback(async (picture: ScreenPicture) => {
     if (!key) return;
     const current = refreshGenerations.current.start();
-    const fetched = await fetchPicture(key);
-    if (!current()) return;
-    if (fetched === null) return; // The hub is out of reach; keep showing what we have.
-    if ("gone" in fetched) {
-      saveKey(null);
-      setKey(null);
-      setPicture(null);
-      setPkg(null);
-      pkgKey.current = null;
-      setFace(null);
-      faceKey.current = null;
-      setMessage("Skärmen är inte ansluten längre. Anslut igen med koden.");
-      return;
-    }
-    setPicture(fetched.picture);
-    setFetchedAt(Date.now());
-    if (fetched.picture.view === "clock") {
+    if (picture.view === "clock") {
       const shown = await fetchClock(key);
       if (!current()) return;
       const mark = shown?.style?.startsWith("custom:") ? shown.sha256 : null;
@@ -220,8 +205,8 @@ export function App() {
       setFace(null);
     }
     // The package is fetched once, and again when the version or a driftändring changes it.
-    const wanted = fetched.picture.package;
-    const seen = fetched.picture.now;
+    const wanted = picture.package;
+    const seen = picture.now;
     // Older hubs can use the same package key for different meets. Hide the previous
     // map in the same render as the new picture, before waiting for a replacement.
     const map = wanted && seen ? JSON.stringify([seen.meet_id, seen.version, wanted]) : null;
@@ -247,21 +232,64 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!key) return;
     let stopped = false;
     let asking = 0;
+    let connection: AbortController;
+    let loading: { mark: string } | null = null;
+    const show = (next: ScreenPicture) => {
+      if (stopped) return;
+      setPicture(next);
+      setFetchedAt(Date.now());
+      // Do not starve a slow map or dial on every tick. A different view or
+      // package must nevertheless replace it immediately, even during a read.
+      const mark = JSON.stringify([next.view, next.package, next.now?.meet_id, next.now?.version]);
+      if (loading?.mark === mark) return;
+      const read = { mark };
+      loading = read;
+      void refreshAssets(next).finally(() => {
+        if (loading === read) loading = null;
+      });
+    };
+    const gone = () => {
+      refreshGenerations.current.cancel();
+      saveKey(null);
+      setKey(null);
+      setPicture(null);
+      setPkg(null);
+      pkgKey.current = null;
+      setFace(null);
+      faceKey.current = null;
+      setMessage("Skärmen är inte ansluten längre. Anslut igen med koden.");
+    };
     const ask = async () => {
-      await refresh();
+      if (stopped) return;
+      connection = new AbortController();
+      const timeout = window.setTimeout(() => connection.abort(), 8000);
+      const fetched = await fetchPicture(key, connection.signal);
+      window.clearTimeout(timeout);
+      if (stopped) return;
+      if (fetched && "gone" in fetched) return gone();
+      if (fetched) {
+        show(fetched.picture);
+        if (fetched.events) {
+          const result = await followPictures(key, connection, show);
+          if (!stopped && result === "gone") return gone();
+        }
+      }
       if (!stopped) asking = window.setTimeout(() => void ask(), 2000);
     };
     void ask();
     const ticking = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => {
+    stopWatching.current = () => {
       stopped = true;
+      connection.abort();
       refreshGenerations.current.cancel();
       window.clearTimeout(asking);
       window.clearInterval(ticking);
     };
-  }, [refresh]);
+    return stopWatching.current;
+  }, [key, refreshAssets]);
 
   const onJoin = async (name: string, typed: string) => {
     const joined = await join({ name, code: typed });
@@ -276,7 +304,7 @@ export function App() {
 
   /** Anslut på nytt, on an unlocked output: the screen forgets its key and asks for the code. */
   const reconnect = () => {
-    refreshGenerations.current.cancel();
+    stopWatching.current();
     saveKey(null);
     setKey(null);
     setPicture(null);

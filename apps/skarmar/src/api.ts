@@ -31,15 +31,57 @@ export function saveKey(key: string | null): void {
 }
 
 /** What the hub said: the picture, that the key is no longer known, or nothing (out of reach). */
-export type Fetched = { picture: ScreenPicture } | { gone: true } | null;
+export type Fetched = { picture: ScreenPicture; events?: boolean } | { gone: true } | null;
 
-export async function fetchPicture(key: string): Promise<Fetched> {
-  const response = await fetch("/api/screen/picture", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+export async function fetchPicture(key: string, signal: AbortSignal): Promise<Fetched> {
+  const response = await fetch("/api/screen/picture", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal }).catch(() => null);
   if (!response) return null;
   if (response.status === 401) return { gone: true };
   if (!response.ok) return null;
   const picture = await response.json().catch(() => null) as ScreenPicture | null;
-  return picture?.clock ? { picture } : null;
+  return picture?.clock ? { picture, events: response.headers.get("X-TrainMeet-Events") === "1" } : null;
+}
+
+/** Fetch instead of EventSource so the key stays in the header. Each valid picture
+ * buys another four intervals. A silent proxy must not keep the TV on an old view. */
+export async function followPictures(key: string, connection: AbortController, show: (picture: ScreenPicture) => void): Promise<"gone" | "retry"> {
+  const { signal } = connection;
+  let timeout = 0;
+  const arm = () => {
+    window.clearTimeout(timeout);
+    timeout = window.setTimeout(() => connection.abort(), 8000);
+  };
+  arm();
+  try {
+    const response = await fetch("/api/screen/events", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal });
+    if (response.status === 401) return "gone";
+    if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) return "retry";
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done || signal.aborted) break;
+      const blocks = (buffer + value).split(/\r?\n\r?\n/);
+      buffer = blocks.pop() ?? "";
+      for (const block of blocks) {
+        const lines = block.split(/\r?\n/);
+        const event = lines.find(line => line.startsWith("event:"))?.slice(6).trim();
+        if (event === "gone") return "gone";
+        if (event !== "picture") continue;
+        const data = lines.filter(line => line.startsWith("data:")).map(line => line.slice(5)).join("\n");
+        const picture = JSON.parse(data) as ScreenPicture;
+        if (!picture?.clock) return "retry";
+        arm();
+        show(picture);
+      }
+    }
+  } catch {
+    // Aborted, invalid event, or disconnected. Go through the ordinary picture again.
+  } finally {
+    window.clearTimeout(timeout);
+    connection.abort();
+  }
+  return "retry";
 }
 
 /** What the Pi's own output got back: a key, try again, or the code form (not on the Pi). */
