@@ -245,8 +245,8 @@ jobs:
           node apps/trafikledning/e2e/forare.mjs
           node apps/trafikledning/e2e/installningar.mjs
           node apps/trafikledning/e2e/versionsbyte.mjs
-          node apps/trafikledning/e2e/logg.mjs
           node apps/trafikledning/e2e/loggbild.mjs
+          node apps/trafikledning/e2e/logg.mjs
 
       - name: Bilder av Anslut, Förare och Inställningar
         if: always()
