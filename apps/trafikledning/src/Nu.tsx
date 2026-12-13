@@ -3,7 +3,8 @@ import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, P
 import { Andringar } from "./Andringar";
 import { Följer, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { Banoversikt, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { BanaSvep } from "./BanaSvep";
+import { numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DRIVER_MESSAGES, ORDINARY, SPEEDS, STATES, WEEKDAYS, byStation, clockAt, dayDue, dayName, dayNote, dayTitle, jumpNote, jumpText, minuteOf, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -317,9 +318,7 @@ function Banan({ pkg, now }: { pkg: Package; now: Now }) {
         <h2 id="nu-bana-title">Banan just nu</h2>
         <span className="liten">{summary}</span>
       </div>
-      <div className="bana-svep" tabIndex={0} role="region" aria-label="Spårplan">
-        <Banoversikt sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
-      </div>
+      <BanaSvep sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
     </section>
   );
 }

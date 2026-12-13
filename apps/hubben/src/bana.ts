@@ -18,6 +18,9 @@ export const HEAD_H = 44;
 export const ROW_H = 27;
 export const GAP_X = 120;
 export const GAP_Y = 76;
+export const FIELD_W = 82;
+export const FIELD_H = 22;
+const FIELD_SPACE = 16; // 8 on either side for the halt mark and the station edge.
 
 const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const halt = (place: Place | undefined) => place?.kind === "halt";
@@ -75,6 +78,28 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     const columns = Math.max(...[...grid.values()].map(([column]) => column)) - left + 1;
     const per = Math.ceil(columns / Math.max(1, Math.min(bands, columns)));
     const bandOf = (column: number) => Math.floor((column - left) / per);
+    // Every halt divides the section into separate number fields. Widen only the
+    // gap they share. Keep branches aligned and start each new band at zero.
+    const across = new Map<number, number>();
+    const down = new Map<string, number>();
+    for (const { a, b, section } of links) {
+      const count = section?.parts?.length ?? 0;
+      if (count < 2) continue;
+      const [ca, ra] = grid.get(a)!;
+      const [cb, rb] = grid.get(b)!;
+      if (bandOf(ca) !== bandOf(cb)) continue;
+      if (ra === rb && Math.abs(ca - cb) === 1) {
+        const col = Math.min(ca, cb);
+        across.set(col, Math.max(across.get(col) ?? GAP_X, count * (FIELD_W + FIELD_SPACE)));
+      } else if (ca === cb && Math.abs(ra - rb) === 1) {
+        const key = `${bandOf(ca)},${Math.min(ra, rb)}`;
+        down.set(key, Math.max(down.get(key) ?? GAP_Y, count * (FIELD_H + FIELD_SPACE)));
+      }
+    }
+    const x = new Map<number, number>();
+    for (let col = left; col < left + columns; col++) {
+      x.set(col, (col - left) % per === 0 ? 0 : x.get(col - 1)! + BOX_W + (across.get(col - 1) ?? GAP_X));
+    }
     // The rows of each band, top to bottom, each as high as its highest box.
     const rows = new Map<string, number>();
     for (const place of used) {
@@ -93,12 +118,12 @@ export function drawing(pkg: Package, bands = 1): Drawing {
         band = b;
       }
       top.set(`${b},${row}`, y);
-      y += (rows.get(`${b},${row}`) ?? 0) + GAP_Y;
+      y += (rows.get(`${b},${row}`) ?? 0) + (down.get(`${b},${row}`) ?? GAP_Y);
     }
     for (const place of used) {
       const [column, row] = grid.get(place.id) as [number, number];
       const b = bandOf(column);
-      boxes.set(place.id, { place, x: ((column - left) % per) * (BOX_W + GAP_X), y: top.get(`${b},${row}`) ?? 0, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: b });
+      boxes.set(place.id, { place, x: x.get(column)!, y: top.get(`${b},${row}`) ?? 0, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: b });
     }
   }
   const all = [...boxes.values()];
