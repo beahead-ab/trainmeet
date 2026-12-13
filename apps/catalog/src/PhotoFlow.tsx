@@ -81,7 +81,12 @@ export function BuyTokens({ ctx }: { ctx: Ctx }) {
 export function Price({ ctx, consent, photos }: { ctx: Ctx; consent: ReadingConsent | null; photos: number }) {
   const { t, language } = ctx;
   if (!consent) return <p className="cat-laddar">{t("loading")}</p>;
-  if (consent.own_ai) return <p className="cat-pris">{t("readOwnAi", { model: consent.own_ai })}</p>;
+  if (consent.own_ai) return (
+    <>
+      <p className="cat-pris">{t("readOwnAi", { model: consent.own_ai })}</p>
+      {consent.payer && <p className="cat-hjalp">{consent.payer}</p>}
+    </>
+  );
   const number = (n: number) => n.toLocaleString(language === "en" ? "en-GB" : "sv-SE");
   const price = consent.price_per_picture;
   const total = price * photos;
@@ -252,6 +257,7 @@ export function ConsentView({
   consent,
   photos,
   keeps,
+  changed,
   onYes,
   onNo,
 }: {
@@ -259,6 +265,7 @@ export function ConsentView({
   consent: ReadingConsent | null;
   photos: number;
   keeps?: string;
+  changed?: boolean;
   onYes?: () => void;
   onNo?: () => void;
 }) {
@@ -266,6 +273,7 @@ export function ConsentView({
   const to = consent?.own_ai ? t("consentOwnAi", { model: consent.own_ai }) : t("consentTrainMeets");
   return (
     <div className="cat-samtycke">
+      {changed && <p role="alert" className="cat-varning">{t("consentChanged")}</p>}
       <p>{language === "sv" && consent ? consent.text : t("consentSent", { to })}</p>
       <Price ctx={ctx} consent={consent} photos={photos} />
       <p className="cat-hjalp">{keeps ?? t("consentKeeps")}</p>
@@ -274,7 +282,7 @@ export function ConsentView({
         <button type="button" className="tm-knapp" onClick={onNo}>
           {t("cancel")}
         </button>
-        <button type="button" className="tm-knapp primar" onClick={onYes}>
+        <button type="button" className="tm-knapp primar" disabled={!consent?.available} onClick={onYes}>
           {t("consentYes")}
         </button>
       </div>
@@ -538,6 +546,7 @@ function PhotoFlow({ ctx }: { ctx: Ctx }) {
   const [flow, setFlow] = useState<Flow>(newFlow);
   const [consent, setConsent] = useState<ReadingConsent | null>(null);
   const [asking, setAsking] = useState(false);
+  const [renew, setRenew] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
@@ -572,9 +581,14 @@ function PhotoFlow({ ctx }: { ctx: Ctx }) {
     setFlow((now) => ({ ...now, agreed, readingId: id, step: "reading" }));
     const outcome = await attemptReading(id, flow.photos, consent, agreed);
     if (outcome.kind === "consent") {
-      setFlow((now) => ({ ...now, step: "photo" }));
-      setAsking(true);
+      setRenew(true);
+      const fresh = await api.readingConsent().catch(() => null);
+      setFlow((now) => ({ ...now, step: "photo", agreed: false, readingId: null }));
+      setConsent(fresh ? { ...fresh, given: false } : null);
+      if (fresh?.available) setAsking(true);
+      else if (!fresh) setTrouble(readingTrouble(t, null));
     } else if (outcome.kind === "read") {
+      setRenew(false);
       setConsent((before) => (before ? { ...before, given: true } : before));
       setFlow((now) => applyReading(now, outcome.reading));
     } else {
@@ -703,6 +717,7 @@ function PhotoFlow({ ctx }: { ctx: Ctx }) {
           ctx={ctx}
           consent={consent}
           photos={flow.photos.length}
+          changed={renew}
           onNo={() => setAsking(false)}
           onYes={() => {
             setAsking(false);

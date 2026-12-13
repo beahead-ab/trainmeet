@@ -1228,6 +1228,12 @@ class ReadingAsk(Contract):
     """The part data of the reading's form, as JSON. The photos are the parts images."""
 
     id: UUID = Field(description="Made by the client, new for each reading (CAT-144).")
+    quote: str | None = Field(
+        default=None,
+        max_length=64,
+        description="SHA-256 of the displayed consent version, operation, id, vehicle or card, "
+        "version and ordered photo hashes. Required for AI, including a retry.",
+    )
     consent: bool = Field(
         default=False,
         description="The person has seen what is sent and to whom, and says yes (CAT-142).",
@@ -1275,7 +1281,7 @@ class ReadingConsent(Contract):
 #     DELETE /api/catalog/1/batches/{batch}                     Removed: its cards not approved
 #     POST   /api/catalog/1/batches/{batch}/cards/{card}        BatchCardChange -> BatchCard
 #     DELETE /api/catalog/1/batches/{batch}/cards/{card}        Removed
-#     POST   /api/catalog/1/batches/{batch}/cards/{card}/retry  BatchCard, in the queue again
+#     POST   /api/catalog/1/batches/{batch}/cards/{card}/retry  BatchAsk -> BatchCard
 #     POST   /api/catalog/1/batches/{batch}/approve             BatchApproval -> Batch
 #
 # Rules:
@@ -1445,6 +1451,12 @@ class BatchAsk(Contract):
         default=True,
         description="Read the photos with AI. Only the owner, or a club's administrator; "
         "someone who edits the fleet sends false (CAT-153).",
+    )
+    quote: str | None = Field(
+        default=None,
+        max_length=64,
+        description="SHA-256 of the displayed consent version, operation, id, vehicle or card, "
+        "version and ordered photo hashes. Required for AI, including a retry.",
     )
     consent: bool = Field(
         default=False,

@@ -4,6 +4,7 @@
 // nothing (CAT-150). BatchPage.tsx shows it.
 import {
   api,
+  photoQuote,
   ApiError,
   BATCH_PHOTOS,
   KINDS,
@@ -68,13 +69,15 @@ export type Sending = { batch: Batch | null; already: string[]; sent: number; er
 /** The photos, one a request with the batch's id: each request stays far below the 60 MB Catalog
  * reads at a time (catalog/batches_api.py), and the progress is per photo. The first refusal
  * stops the rest, which are left to send again with the same id. */
-export async function sendPhotos(ask: BatchAsk, photos: File[], onSent?: (sent: number) => void): Promise<Sending> {
+export async function sendPhotos({ terms, ...ask }: Pick<BatchAsk, "id" | "ai" | "consent"> & { terms: string | null }, photos: File[], onSent?: (sent: number) => void): Promise<Sending> {
   let batch: Batch | null = null;
   const already = new Set<string>();
   let sent = 0;
   for (const photo of photos) {
     try {
-      batch = await api.addBatchPhotos(ask, [photo]);
+      if (ask.ai && !terms) throw new ApiError(409, "consent_required");
+      const quote = ask.ai && terms ? await photoQuote(terms, "batch", ask.id, [photo]) : null;
+      batch = await api.addBatchPhotos({ ...ask, quote }, [photo]);
     } catch (error) {
       return { batch, already: [...already], sent, error };
     }
