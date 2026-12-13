@@ -413,6 +413,14 @@ class RowClearance(Contract):
     track: Text | None = Field(default=None, description="Spåret tåget tas in på.")
 
 
+class RowChange(Contract):
+    """Senaste ändringen av en uppgift vid just det här tågbesöket (LF11)."""
+
+    field: Literal["arrival", "departure", "track", "other"]
+    seconds: int = Field(ge=0, description="Spelsekund då den nya uppgiften började gälla.")
+    previous: Text | None = Field(default=None, description="Föregående tid eller spår, om känt.")
+
+
 class KorplanRow(Contract):
     """Ett tågbesök i körplanen."""
 
@@ -436,6 +444,7 @@ class KorplanRow(Contract):
         "(LOK-39, beslut 22 november).",
     )
     changed: bool = Field(default=False, description="Ändrat de senaste 10 spelminuterna.")
+    changes: list[RowChange] = Field(default_factory=list, exclude_if=lambda value: not value)
     unreadable: bool = Field(
         default=False,
         description="Efter pappret: tiden stod på pappret men gick inte att läsa (LOK-29). "
@@ -686,6 +695,7 @@ __all__ += [
     "PaperReadingSettings",
     "PaperReject",
     "PaperService",
+    "RowChange",
     "RowClearance",
     "RowReality",
     "ServiceEnd",
