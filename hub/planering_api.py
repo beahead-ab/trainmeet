@@ -151,6 +151,7 @@ def router(
             summary.model_copy(
                 update={
                     "versions": published.get(summary.meet.id, []),
+                    "start_days": kept.start_days(published.get(summary.meet.id, [])),
                     "home": away.get(summary.meet.id),
                     **rights(summary.meet),
                 }
@@ -164,7 +165,14 @@ def router(
             if cloud.meet in mine or not found:
                 continue
             meet = kept.package(cloud.meet, found[-1].number).meet
-            followed.append(planning.MeetSummary(meet=meet, versions=found, home=cloud.cloud_name))
+            followed.append(
+                planning.MeetSummary(
+                    meet=meet,
+                    versions=found,
+                    start_days=kept.start_days(found),
+                    home=cloud.cloud_name,
+                )
+            )
         return [summary.model_dump(mode="json") for summary in [*followed, *planned]]
 
     @routes.post("/meets", status_code=201)

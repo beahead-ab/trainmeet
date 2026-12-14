@@ -37,6 +37,7 @@ import {
   type Turn,
 } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
+import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { sectionLabel } from "./karta";
 import { levelText, number, when } from "./text";
@@ -50,7 +51,7 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: VehicleField | "place" | "station" | "destinations" | "default_tracks" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean; placeCode?: string };
+export type Edit = { kind: VehicleField | "traffic_week" | "place" | "station" | "destinations" | "default_tracks" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean; placeCode?: string };
 
 type Leg = NonNullable<Duty["legs"]>[number];
 const vehicleFields = ["locomotive", "dcc_address", "consist"] as const;
@@ -144,8 +145,10 @@ export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, orig
  * call's time or track, a train's number, note or days. */
 export function changesOf(pending: Edit[]): AnyChange[] {
   const addresses = latestAddresses(pending);
+  const week = pending.filter(e => e.kind === "traffic_week").at(-1);
   const defaults = new Map(pending.filter(e => e.kind === "default_tracks").map(e => [e.id, e]));
   return pending.filter(edit => {
+    if (edit.kind === "traffic_week") return edit === week;
     if (edit.kind === "dcc_address") return addresses.get(edit.id) === edit;
     if (edit.kind === "default_tracks") return defaults.get(edit.id) === edit;
     return true;
@@ -162,6 +165,8 @@ export function changesOf(pending: Edit[]): AnyChange[] {
         return { place: change.id, phone: change.after };
       case "station":
         return { place: change.id, station: change.after };
+      case "traffic_week":
+        return { traffic_week: weekFrom(change.after) };
       case "default_tracks":
         return { defaults_at: change.id, default_tracks: defaultsFrom(change.after) };
       case "destinations": {
@@ -195,6 +200,7 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
   const calls = new Set(pkg?.trains?.flatMap((t) => t.calls.map((c) => c.id)));
   const legs = uniqueLegs(pkg);
   const targets = {
+    traffic_week: new Set(pkg ? [draft.meet.id] : []),
     locomotive: legs, dcc_address: legs, consist: legs,
     destinations: new Set(pkg?.places.flatMap(p => (p.tracks ?? []).map(t => trackKey(p.id, t.name)))),
     place: places, station: places, default_tracks: places, tracks: sections, section: sections,
@@ -214,6 +220,7 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
 }
 
 const editLabels: Record<Edit["kind"], string> = {
+  traffic_week: "Trafikvecka",
   locomotive: "Dragfordon", dcc_address: "DCC-adress", consist: "Vagnsätt",
   destinations: "Rangeringsmål", default_tracks: "Standardspår",
   place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
@@ -236,6 +243,8 @@ function currentField(pkg: Package, { kind, id }: Edit): CurrentField | undefine
       if (place) return { label: place.name, value: (kind === "place" ? place.phone : place.station?.station_id) ?? null };
       break;
     }
+    case "traffic_week":
+      return { label: pkg.meet.name, value: weekText(pkg.meet.traffic_week) };
     case "default_tracks": {
       const place = pkg.places.find(p => p.id === id);
       if (place) return { label: place.name, value: defaultsText(place.default_tracks) };
@@ -308,6 +317,7 @@ export function changedFields(draft: Draft, pending: Edit[]): Review[] {
 function describeValue(draft: Draft, { kind, id }: Edit, value: string | null): string {
   if (kind === "section") return value ? MODES[value] ?? value : `${MODES[draft.meet.clearance_mode]} (träffens)`;
   if (!value) return "Tomt";
+  if (kind === "traffic_week") return describeWeek(weekFrom(value));
   if (kind === "default_tracks") return describeDefaults(value);
   if (kind === "tracks") return TRACKS[value] ?? value;
   if (kind === "days") return days(value.split(","));
@@ -1161,6 +1171,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
 
   // A change of home must not silently unmount an unsaved grid.
   const dirty = pending.length > 0;
+  const pendingFields = new Set(pending.map(fieldKey)).size;
   useLayoutEffect(() => {
     onPending?.(dirty);
     return () => onPending?.(false);
@@ -1323,13 +1334,15 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
     onFail?.(problem);
   };
 
+  const week = shownValue(pending, "traffic_week", draft.meet.id, weekText(draft.meet.traffic_week));
+  const canSave = !!pending.length && !missing.length && !reviews.length && !saving && !invalidAddress;
   const save = async () => {
-    if (missing.length || reviews.length || saving || invalidAddress) return;
+    if (!canSave) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
       onDraft?.(next);
-      onTell?.(pending.length === 1 ? "Ändringen är sparad." : `${number(pending.length)} ändringar är sparade.`, true);
+      onTell?.(pendingFields === 1 ? "Ändringen är sparad." : `${number(pendingFields)} ändringar är sparade.`, true);
       // Undo and redo are paused, but new edits can be appended during the request.
       setPending((current) => current.slice(pending.length));
       setUndone([]);
@@ -1427,7 +1440,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
           </button>
           <span className="fyll" />
           <span id="row-count" tabIndex={-1} className="liten">
-            {plural(total, "rad", "rader") + (pending.length ? ` · ${plural(pending.length, "osparad ändring", "osparade ändringar")}` : "")}
+            {plural(total, "rad", "rader") + (pending.length ? ` · ${plural(pendingFields, "osparad ändring", "osparade ändringar")}` : "")}
           </span>
           {admin && (
             <>
@@ -1463,7 +1476,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
               >
                 ↷
               </button>
-              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length || !!reviews.length || invalidAddress} onClick={() => void save()}>
+              <button id="save" type="button" className="primar" disabled={!canSave} onClick={() => void save()}>
                 Spara
               </button>
             </>
@@ -1592,6 +1605,11 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
           <span><span className="kalla regel">REGEL</span> Regelboken</span>
         </p>
       </section>
+      <Trafikvecka draft={draft} value={weekFrom(week)} saving={saving}
+        pending={pending.some(e => e.kind === "traffic_week") ? pendingFields : 0}
+        onChange={admin ? next => edit({ kind: "traffic_week", id: draft.meet.id, before: week, after: weekText(next) }) : undefined}
+        onSave={admin && canSave ? () => void save() : undefined}
+      />
       {admin && <Fjarromraden meet={meet} draft={draft} pkg={pkg} onDraft={onDraft} onTell={onTell} onFail={onFail} />}
       {drawerNode}
     </>

@@ -80,6 +80,7 @@ from contracts.planning import (
     StationProposal,
     StationVersion,
     TakenChange,
+    TrafficWeekChange,
     TrainChange,
     TrainDaysChange,
     YardChange,
@@ -1353,6 +1354,8 @@ def _summary(draft: Draft) -> str:
 
 def _target(change: Change) -> tuple[str, Id]:
     """Which field of which thing a change sets."""
+    if isinstance(change, TrafficWeekChange):
+        return "meet", "traffic_week"
     if isinstance(change, ClockChange):
         if change.clock == "style":
             return "clock-style", "style"
@@ -1408,6 +1411,7 @@ def _things(package: MeetPackage) -> dict[str, set[Id]]:
     calls = {c.id for t in package.trains for c in t.calls}
     trains = {t.id for t in package.trains}
     kinds: dict[str, set[Id]] = {
+        "meet": {"traffic_week"},
         "place": places,
         "station": places,
         "tracks": sections,
@@ -1648,6 +1652,7 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
     report = result.report.model_copy(update={"left_out": [*result.report.left_out, *lost]})
     fresh = Draft(
         meet=meet,
+        imported_week=meet.traffic_week,
         revision=draft.revision,
         package=result.package.model_copy(update={"meet": meet}),
         facts=result.facts,
@@ -1763,6 +1768,8 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         facts.update({fact.ref: fact for fact in laid.facts})
     about = dict(package.about)
     attachments = list(package.attachments)
+    meet = draft.meet
+    imported_week = draft.imported_week
     for change in draft.changes:
         if isinstance(change, InstructionsChange):
             # De allmänna instruktionerna (PLAN-40): the text in about, the PDF as attachment.
@@ -1782,7 +1789,20 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
                     update={"certainty": Certainty.CONFIRMED, "origins": [*kept, *planner]}
                 )
             continue
-        if isinstance(change, CallChange) and change.call in owner:
+        if isinstance(change, TrafficWeekChange):
+            # Older drafts have no separate copy of the week read from the file.
+            imported_week = imported_week or meet.traffic_week
+            selected = change.traffic_week
+            week = imported_week.model_copy(
+                update={
+                    "start_weekday": selected.start_weekday,
+                    "days": selected.days,
+                    "runs_over_midnight": selected.runs_over_midnight,
+                }
+            )
+            meet = meet.model_copy(update={"traffic_week": week})
+            ref = "meet.traffic_week"
+        elif isinstance(change, CallChange) and change.call in owner:
             train = trains[owner[change.call]]
             trains[train.id] = train.model_copy(
                 update={
@@ -1909,8 +1929,11 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
     attachments, clock = _apply_clock(package, attachments, list(draft.changes))
     return draft.model_copy(
         update={
+            "meet": meet,
+            "imported_week": imported_week,
             "package": package.model_copy(
                 update={
+                    "meet": meet,
                     "places": list(places.values()),
                     "sections": list(sections.values()),
                     "trains": list(trains.values()),

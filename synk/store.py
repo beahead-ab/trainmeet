@@ -23,8 +23,8 @@ from typing import Final
 
 from pydantic import ValidationError
 
-from contracts.common import checksum
-from contracts.meet import MeetPackage
+from contracts.common import Weekday, checksum
+from contracts.meet import MeetPackage, TrafficWeek
 from contracts.planning import Version
 from core.sqlite import connect, prepare, reading
 
@@ -72,6 +72,7 @@ class Versions:
         self.path = path
         self._lock = Lock()
         self._withdrawals = RLock()
+        self._start_days: dict[str, Weekday | None] = {}
         # Ready before any thread uses Planering's file, which the stores share (core/sqlite.py).
         prepare(path, _SCHEMA)
 
@@ -97,6 +98,30 @@ class Versions:
             for meet, info in db.execute("SELECT meet_id, info FROM version ORDER BY number"):
                 found.setdefault(meet, []).append(Version.model_validate_json(info))
         return found
+
+    def start_days(self, versions: list[Version]) -> dict[str, Weekday]:
+        """F8, listing a single meet. Read only the published day, once per immutable
+        checksum. Starting the run still reads and verifies the entire package (stored).
+        Older packages with no explicit day use the contract default."""
+        active = [v for v in versions if not v.withdrawn]
+        missing = [v for v in active if v.checksum not in self._start_days]
+        if missing:
+            with self._reading() as db:
+                for version in missing:
+                    row = db.execute(
+                        "SELECT CASE WHEN json_valid(package) THEN "
+                        "coalesce(json_extract(package, '$.meet.traffic_week.start_weekday'), ?) "
+                        "END FROM version WHERE meet_id=? AND number=?",
+                        (TrafficWeek().start_weekday, version.meet, version.number),
+                    ).fetchone()
+                    try:
+                        self._start_days[version.checksum] = Weekday(row[0]) if row else None
+                    except ValueError:
+                        # A damaged or newer package must not hide the other choices.
+                        self._start_days[version.checksum] = None
+        return {
+            str(v.number): day for v in active if (day := self._start_days[v.checksum]) is not None
+        }
 
     def versions(self, meet: str) -> list[Version]:
         with self._reading() as db:

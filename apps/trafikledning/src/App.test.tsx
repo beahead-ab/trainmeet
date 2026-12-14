@@ -108,6 +108,15 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(renderToStaticMarkup(<NuPage admin={false} now={{ ...now, changes } as Now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />)).not.toContain('id="changes"');
   });
 
+  it("offers the requested version and its traffic day when nothing is running", () => {
+    const choices = meetChoices([{ meet: { id: "plan", name: "Övning" },
+      versions: [{ number: 1 }, { number: 2 }], start_days: { "1": "fri", "2": "sat" } }] as never);
+    const html = renderToStaticMarkup(<NuPage admin now={null} clients={[]} choices={choices} asked="plan:1" automation={null} />);
+    expect(html).toContain('value="plan:1" selected=""');
+    expect(html).toContain('value="fri" selected=""');
+    expect(html).not.toContain('value="sat" selected=""');
+  });
+
   it("asks to start a meet when none runs, and to log in first when looking", () => {
     const html = renderToStaticMarkup(<NuPage admin now={null} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
     expect(html).toContain("Ingen träff är startad");

@@ -32,6 +32,7 @@ from contracts.meet import (
     MeetPackage,
     PlaceKind,
     TrackKind,
+    TrafficWeek,
     VehicleText,
 )
 from contracts.station_outside import StationOutside
@@ -249,6 +250,9 @@ class MeetSummary(Contract):
     sources: int = 0
     questions: int = 0
     versions: list[Version] = Field(default_factory=list)
+    start_days: dict[str, Weekday] = Field(
+        default_factory=dict, description="Trafikdag vid start per publicerat versionsnummer (F8)."
+    )
     home: Text | None = Field(
         default=None,
         description="Molnhubben träffen följs från (SYNK-02): utkastet finns där, versionerna här.",
@@ -293,6 +297,20 @@ class DutyVehicleChange(Contract):
         if self.vehicle_field == "dcc_address" and self.value is not None:
             TypeAdapter(DccAddress).validate_python(self.value)
         return self
+
+
+class PlannedWeek(Contract):
+    """The planner must review all three values together (F8)."""
+
+    start_weekday: Weekday
+    days: int = Field(strict=True, ge=1, le=31)
+    runs_over_midnight: bool = Field(strict=True)
+
+
+class TrafficWeekChange(Contract):
+    """Förvalet för dag 1 i nästa publicerade version."""
+
+    traffic_week: PlannedWeek
 
 
 class DefaultTracksChange(Contract):
@@ -552,6 +570,7 @@ def _change_kind(value: Any) -> str:
             ("instructions", "instructions"),
             ("confirm", "confirm"),
             ("station", "station"),
+            ("traffic_week", "traffic_week"),
             ("default_tracks", "default_tracks"),
             ("destinations", "destinations"),
             ("vehicle_field", "vehicle_field"),
@@ -570,6 +589,7 @@ def _change_kind(value: Any) -> str:
         (InstructionsChange, "instructions"),
         (ConfirmChange, "confirm"),
         (StationChange, "station"),
+        (TrafficWeekChange, "traffic_week"),
         (DefaultTracksChange, "default_tracks"),
         (YardChange, "destinations"),
         (DutyVehicleChange, "vehicle_field"),
@@ -595,6 +615,7 @@ _DataRow = (
     | Annotated[TrainDaysChange, Tag("days")]
     | Annotated[ConfirmChange, Tag("confirm")]
     | Annotated[StationChange, Tag("station")]
+    | Annotated[TrafficWeekChange, Tag("traffic_week")]
     | Annotated[DefaultTracksChange, Tag("default_tracks")]
     | Annotated[YardChange, Tag("destinations")]
     | Annotated[DutyVehicleChange, Tag("vehicle_field")]
@@ -769,6 +790,9 @@ class Draft(Contract):
 
     format: Literal["trainmeet.planning/1"] = FORMAT
     meet: Meet
+    imported_week: TrafficWeek | None = Field(
+        default=None, description="Trafikveckan i senaste underlaget, före planerarens val."
+    )
     revision: int = Field(
         default=0, ge=0, description="Räknas upp varje gång utkastet sparas (PLAN-38)."
     )
