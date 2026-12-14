@@ -33,6 +33,12 @@ function Header() {
   window.switchMeet = async (id) => { meet = id; await state.readNow(); };
   window.logout = state.logOut;
   window.access = async (value) => { allowed = value; await state.readInfo(); };
-  return <Sidhuvud {...state.header({ current: "/drift/klienter", navigate: () => {} })} />;
+  return <>
+    <Sidhuvud {...state.header({ current: "/drift/klienter", navigate: () => {} })} />
+    <main id="innehall" style={{ minHeight: 4200 }}>
+      <h1>Klienter</h1>
+      <button type="button">Bakom panelen</button>
+    </main>
+  </>;
 }
 createRoot(document.getElementById("root")).render(<Header />);
