@@ -24055,6 +24055,67 @@
         "title": "ChangeDays",
         "type": "object"
       },
+      "trainmeet.drift-1.event.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
+        "type": "object"
+      },
       "trainmeet.drift-1.event.ChangeNumber": {
         "additionalProperties": true,
         "description": "Byte av tågnummer: the same train, a new number.",
@@ -24645,6 +24706,16 @@
             "default": null,
             "description": "Numret på det kopierade tåget när extratåget skapades.",
             "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -27406,6 +27477,67 @@
         "title": "ChangeDays",
         "type": "object"
       },
+      "trainmeet.drift-1.now.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
+        "type": "object"
+      },
       "trainmeet.drift-1.now.ChangeNow": {
         "additionalProperties": true,
         "description": "A Drift change as Nu lists it, with what it waits for.",
@@ -27487,6 +27619,29 @@
             "default": null,
             "description": "Tågets nummer då.",
             "title": "Train Number"
+          },
+          "copied_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.now.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "made": {
             "description": "Modelltiden när ändringen gjordes.",
@@ -29635,6 +29790,67 @@
         "title": "ChangeDays",
         "type": "object"
       },
+      "trainmeet.drift-1.archived-log.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
+        "type": "object"
+      },
       "trainmeet.drift-1.archived-log.ChangeNow": {
         "additionalProperties": true,
         "description": "A Drift change as Nu lists it, with what it waits for.",
@@ -29716,6 +29932,29 @@
             "default": null,
             "description": "Tågets nummer då.",
             "title": "Train Number"
+          },
+          "copied_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.archived-log.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "made": {
             "description": "Modelltiden när ändringen gjordes.",
@@ -39905,6 +40144,67 @@
         "title": "ChangeDays",
         "type": "object"
       },
+      "trainmeet.screen-1.picture.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
+        "type": "object"
+      },
       "trainmeet.screen-1.picture.ChangeNow": {
         "additionalProperties": true,
         "description": "A Drift change as Nu lists it, with what it waits for.",
@@ -39986,6 +40286,29 @@
             "default": null,
             "description": "Tågets nummer då.",
             "title": "Train Number"
+          },
+          "copied_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.screen-1.picture.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "made": {
             "description": "Modelltiden när ändringen gjordes.",
@@ -52783,6 +53106,29 @@
             "description": "Tågets nummer då.",
             "title": "Train Number"
           },
+          "copied_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.proposal.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "made": {
             "format": "date-time",
             "title": "Made",
@@ -52908,6 +53254,67 @@
           "days"
         ],
         "title": "ChangeDays",
+        "type": "object"
+      },
+      "trainmeet.planning-1.proposal.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
         "type": "object"
       },
       "trainmeet.planning-1.proposal.ChangeNumber": {
@@ -56525,6 +56932,67 @@
         "title": "ChangeDays",
         "type": "object"
       },
+      "trainmeet.sync-1.home-bundle.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
+        "type": "object"
+      },
       "trainmeet.sync-1.home-bundle.ChangeNumber": {
         "additionalProperties": true,
         "description": "Byte av tågnummer: the same train, a new number.",
@@ -58914,6 +59382,29 @@
             "default": null,
             "description": "Tågets nummer då.",
             "title": "Train Number"
+          },
+          "copied_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "made": {
             "format": "date-time",

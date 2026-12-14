@@ -37,7 +37,13 @@ class ProposalDelivery:
                     if event.kind == EventKind.CHANGE_MADE:
                         made = ChangeMade.model_validate(event.data)
                         self.planning.propose(
-                            meet, event.version, made.change_id, made.change, made.train_number
+                            meet,
+                            event.version,
+                            made.change_id,
+                            made.change,
+                            made.train_number,
+                            copied_number=made.copied_number,
+                            names=made.names,
                         )
                     elif event.kind == EventKind.STATION_PROPOSED:
                         assert event.place is not None

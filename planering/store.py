@@ -21,7 +21,7 @@ from threading import Lock
 from typing import Final
 
 from contracts.common import Id, Language, canonical_json, checksum
-from contracts.drift import DriftChange, ProposalStatus, StationProposed
+from contracts.drift import ChangeNames, DriftChange, ProposalStatus, StationProposed
 from contracts.meet import (
     About,
     Attachment,
@@ -915,6 +915,9 @@ class Planning:
         change_id: str,
         change: DriftChange,
         train_number: str | None,
+        *,
+        copied_number: str | None = None,
+        names: ChangeNames | None = None,
     ) -> None:
         """A driftändring becomes a proposal for the next version. A meet Planering does not
         have, such as Provbanan, has none; the same change twice is one proposal."""
@@ -928,6 +931,8 @@ class Planning:
                 version=version,
                 change=change,
                 train_number=train_number,
+                copied_number=copied_number,
+                names=names,
                 made=now,
             )
             db.execute(

@@ -99,6 +99,11 @@ def test_restart_after_selecting_another_meet(
         assert (proposal.meet, proposal.version, proposal.id) == (MEET, 1, change)
         assert isinstance(proposal.change, drift.ExtraTrain)
         assert proposal.change.paper == ("paper1" if from_paper else None)
+        if from_paper:
+            assert proposal.names is not None
+            assert (proposal.names.origin, proposal.names.destination) == ("Munkerød", "Gårdsjö")
+        else:
+            assert proposal.copied_number == store.package.trains[0].number
         assert current.planning.answers("provbanan") == {}
         old = current.mirror(MEET, 1).state(run)
         assert [t.id for t in old.package.trains if t.number == "9841"] == [f"x-{change}"]
