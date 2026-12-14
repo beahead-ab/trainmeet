@@ -1,6 +1,6 @@
 import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type Version } from "./api";
+import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type StationProposal, type Version } from "./api";
 import { BanaPage } from "./Bana";
 import { DataPage } from "./Data.tsx";
 import { ForarnaPage } from "./Forarna";
@@ -158,6 +158,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const [check, setCheck] = useState<Check | null>(null);
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
+  const [stations, setStations] = useState<StationProposal[] | "unavailable" | null>(null);
+  const [changedOffer, setChangedOffer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const tell = useCallback(
@@ -210,6 +212,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     setCheck(null);
     setVersions(null);
     setProposals(null);
+    setChangedOffer(null);
     void (async () => {
       try {
         const found = await planning.draft(meet);
@@ -222,6 +225,22 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     })();
     return () => { active = false; };
   }, [meet, readVersions, fail]);
+
+  // H28. Read the outside only on Versioner and refresh it after a decision.
+  useEffect(() => {
+    setStations(null);
+    if (!meet || route.page !== "versioner" || !versions) return;
+    let active = true;
+    void planning.stationProposals(meet).then(
+      (items) => { if (active) setStations(items.filter((p) => p.meet === meet)); },
+      (error) => {
+        if (!active) return;
+        // A Hub without H28 still serves the ordinary drift changes.
+        setStations(error instanceof Problem && error.status === 404 ? [] : "unavailable");
+      },
+    );
+    return () => { active = false; };
+  }, [meet, route.page, versions]);
 
   // The hub name may arrive after the draft. Prefer the selected plan's title.
   useEffect(() => {
@@ -306,6 +325,31 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       done = true;
     });
     if (done) tell(`Version ${number} är tillbakadragen. Den kan inte längre startas eller tas i drift.`, true);
+    await readVersions(meet);
+    setBusy(false);
+  };
+
+  const onStation = async (proposal: StationProposal, take: boolean) => {
+    if (!admin || busy || !draft || !meet || proposal.meet !== meet ||
+        draft.meet.id !== meet || draft.revision !== check?.revision) return;
+    setBusy(true);
+    let done = false;
+    await act(async () => {
+      try {
+        if (take) setDraft(await planning.takeStation(meet, proposal.id, draft.revision));
+        else await planning.rejectStation(meet, proposal.id, draft.revision);
+        done = true;
+        setChangedOffer(null);
+      } catch (error) {
+        throw await reviewConflict(error, meet, (fresh) => {
+          setDraft(fresh);
+          setChangedOffer(proposal.id);
+        });
+      }
+    });
+    if (done) tell(take
+      ? "Stationen är kopplad i utkastet. Granska spåren i Data före publicering."
+      : "Stationsförslaget är avslaget.", true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -410,6 +454,9 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             busy={busy}
             onPublish={() => void onPublish()}
             proposals={proposals}
+            stations={stations}
+            changedOffer={changedOffer}
+            onStation={(proposal, take) => void onStation(proposal, take)}
             onTake={(id) => void onAnswer(id, true)}
             onReject={(id) => void onAnswer(id, false)}
             onWithdraw={(number) => void onWithdraw(number)}

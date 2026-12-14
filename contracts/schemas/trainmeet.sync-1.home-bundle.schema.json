@@ -3892,6 +3892,82 @@
       "title": "StationPart",
       "type": "object"
     },
+    "StationProposal": {
+      "additionalProperties": true,
+      "description": "En godkänd station som planeraren kan koppla i nästa version (PLAN-16).",
+      "properties": {
+        "place_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "place_code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Code",
+          "type": "string"
+        },
+        "outside": {
+          "$ref": "#/$defs/StationOutside"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "meet": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Meet",
+          "type": "string"
+        },
+        "version": {
+          "description": "Versionen som kördes när stationen godkändes.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "made": {
+          "format": "date-time",
+          "title": "Made",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ProposalStatus",
+          "default": "waiting"
+        },
+        "answered": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answered"
+        }
+      },
+      "required": [
+        "place_name",
+        "place_code",
+        "outside",
+        "id",
+        "meet",
+        "version",
+        "place",
+        "made"
+      ],
+      "title": "StationProposal",
+      "type": "object"
+    },
     "StationTrack": {
       "additionalProperties": true,
       "properties": {
@@ -4445,6 +4521,14 @@
         "$ref": "#/$defs/Proposal"
       },
       "title": "Proposals",
+      "type": "array"
+    },
+    "station_proposals": {
+      "description": "Stationsförslag och deras svar i träffens hem (H28, H35).",
+      "items": {
+        "$ref": "#/$defs/StationProposal"
+      },
+      "title": "Station Proposals",
       "type": "array"
     },
     "originals": {
