@@ -293,6 +293,15 @@ jobs:
           node apps/hubben/e2e/en-start.mjs
           node apps/trafikledning/e2e/loggkorningsbyte.mjs
 
+      - name: Standardspår i Data från två planerare till publicerad version
+        timeout-minutes: 2
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/standard.mjs
+
       - name: Inställningar och Nu vid omstart av samma version
         timeout-minutes: 2
         env:

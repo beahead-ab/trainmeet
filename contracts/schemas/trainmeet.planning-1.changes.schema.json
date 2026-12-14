@@ -127,6 +127,74 @@
       "title": "ConfirmChange",
       "type": "object"
     },
+    "DefaultTrack": {
+      "additionalProperties": true,
+      "description": "Standard track per train type and direction at a place (B4).",
+      "properties": {
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "train_type": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt betyder alla tågslag.",
+          "title": "Train Type"
+        },
+        "towards": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt betyder båda riktningarna."
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "title": "DefaultTrack",
+      "type": "object"
+    },
+    "DefaultTracksChange": {
+      "additionalProperties": true,
+      "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+      "properties": {
+        "defaults_at": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Defaults At",
+          "type": "string"
+        },
+        "default_tracks": {
+          "items": {
+            "$ref": "#/$defs/DefaultTrack"
+          },
+          "title": "Default Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "defaults_at",
+        "default_tracks"
+      ],
+      "title": "DefaultTracksChange",
+      "type": "object"
+    },
     "DutyVehicleChange": {
       "additionalProperties": true,
       "description": "En uppgift på en bestämd del av ett köruppdrag. Tomt värde tar bort den.",
@@ -363,6 +431,15 @@
       "title": "SectionTracksChange",
       "type": "object"
     },
+    "Side": {
+      "description": "Which side of a place a section or exit leaves from, as the box shows it.",
+      "enum": [
+        "left",
+        "right"
+      ],
+      "title": "Side",
+      "type": "string"
+    },
     "StationChange": {
       "additionalProperties": true,
       "description": "Koppla en station till driftplatsen i förväg (PLAN-05): its outside is pinned in the\nnext version (PLAN-11). Empty station: koppla bort.",
@@ -548,6 +625,9 @@
           },
           {
             "$ref": "#/$defs/StationChange"
+          },
+          {
+            "$ref": "#/$defs/DefaultTracksChange"
           },
           {
             "$ref": "#/$defs/YardChange"
