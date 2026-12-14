@@ -25,7 +25,7 @@ export type LogEntry = {
 
 /** Keep Drift's place filter: a leg can touch the selected station at either end.
  * A refusal has no train id, so never attribute a refusal to a specific train. */
-export async function readLog(place: string | null, train: string | null, previous?: Journal): Promise<Journal> {
+export async function readLog(place: string | null, train: string | null, previous?: Journal, expectedRun?: string | null): Promise<Journal> {
   const headers: { events?: Headers; refusals?: Headers } = {};
   // An ordinary network error on one request must never hide an access denial
   // or a change of run on the other one.
@@ -44,7 +44,8 @@ export async function readLog(place: string | null, train: string | null, previo
   if (!rejected.ok) throw rejected.error;
   const events = log.value, refusals = rejected.value;
   const run = headers.events?.get("X-TrainMeet-Run");
-  if (!run || (!train && run !== headers.refusals?.get("X-TrainMeet-Run"))) {
+  // Even a matching pair may be from another run of the same meet and version.
+  if (!run || (expectedRun && run !== expectedRun) || (!train && run !== headers.refusals?.get("X-TrainMeet-Run"))) {
     throw new Problem("Körningen har bytts eller kan inte verifieras. Läs om loggen.", 409);
   }
   // Only continue when the hub confirms the exact cursor. Older hubs and changed
