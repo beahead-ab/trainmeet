@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gzipSync, gunzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
 
 const baseURL = process.env.PROV_ADRESS;
@@ -125,8 +126,35 @@ try {
   assert.equal(await reader.evaluate(() => document.documentElement.scrollWidth), 320);
   await shown.evaluate(el => el.scrollIntoView({ block: "center" }));
   await snap(reader, "las");
+  // A changed source must explain what it would drop before the planner accepts it.
+  const updated = JSON.parse(gunzipSync(await readFile("integrationer/tests/fixtures/varnamo.json.gz")).toString());
+  const lekby = updated.Timetable.Layout.OperationLocations.$values.find(p => p.Name === "Lekby");
+  lekby.Tracks.$values.find(t => t.Number === "L").Number = "Last";
+  await open(writer);
+  await writer.locator("#add-source").press("Enter");
+  await writer.locator("#file").setInputFiles({
+    name: "lekby-ny.json.gz", mimeType: "application/gzip", buffer: gzipSync(JSON.stringify(updated)),
+  });
+  const lost = writer.locator("#left-out li").filter({ hasText: "Standardspår L i Lekby följer inte med. Spåret saknas." });
+  await lost.waitFor();
+  const draft = await get(path);
+  assert.deepEqual(here(draft.package).default_tracks.map(r => r.track), ["2", "L", "1"]);
+  await lost.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await snap(writer, "ny-fil");
+  const [applied] = await Promise.all([
+    writer.waitForResponse(r => new URL(r.url()).pathname.endsWith("/apply") && r.request().method() === "POST"),
+    writer.locator("#apply:enabled").press("Enter"),
+  ]);
+  assert.equal(applied.status(), 200);
+  const after = await get(path);
+  assert.equal(here(after.package).phone, "317");
+  assert.deepEqual(here(after.package).default_tracks.map(r => r.track), ["2", "1"]);
+  assert.ok(after.report.left_out.includes("Standardspår L i Lekby följer inte med. Spåret saknas."));
+  assert.deepEqual(await get(path + "/versions/1"), frozen);
+  const remaining = await open(writer);
+  assert.deepEqual(await remaining.locator("li span").allTextContents(), [labels[0], labels[2]]);
   assert.deepEqual(errors, []);
-  console.log("Lekby · ordningen 2, L och 1 i paketet. Två planerare, omval, 317 kvar och läsning vid 320 pixlar.");
+  console.log("Lekby · ordningen 2, L och 1 i paketet. Två planerare, omval, 317 kvar, läsning vid 320 pixlar och besked om L före ny import.");
 } finally {
   await browser.close();
 }
