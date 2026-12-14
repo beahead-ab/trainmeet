@@ -120,6 +120,17 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
     resolve(current);
   };
 });
+if (location.search.includes("besok")) {
+  places.find(place => place.id === "Mly").aliases = ["Vid kanalen", "Mellby C"];
+  // 8572 comes back to Mellby after midnight. Both visits count.
+  draft.package.trains[0].calls = [
+    ["Vby", null, "23:40"], ["Eku", "23:48", "23:48"], ["Mly", "23:54", "23:57"],
+    ["Trp", "23:59", "23:59"], ["Öby", "00:03", "00:13"], ["Mly", "00:23", "00:27"],
+    ["Sjö", "00:38", null],
+  ].map(([place, arrival, departure], j) => ({
+    id: "0-" + j, place, arrival, departure, stops: arrival !== departure, day_offset: j > 3 ? 1 : 0,
+  }));
+}
 const list = location.search.includes("list");
 if (window.graphTrial) {
   const { draft, check } = window.graphTrial;
