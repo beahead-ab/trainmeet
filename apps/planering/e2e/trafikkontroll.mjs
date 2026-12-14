@@ -4,6 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { nightTrain } from "./nattag.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -213,6 +214,8 @@ try {
   assert.deepEqual(writes, []);
   assert.deepEqual(await get(path), draft);
   console.log("Läsning utan inloggning · Tjärby–Rotebro, fredag och lördag, 113 tåg i Sverige, 61 i Danmark, 1 och 9 liggande A3-sidor");
+  await nightTrain({ page, reader, open, get, path });
+  assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

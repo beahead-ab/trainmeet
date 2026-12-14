@@ -497,7 +497,7 @@ function Exportera({ admin, meet, versions }: { admin: boolean; meet: string; ve
   const base = `/api/planering/1/meets/${encodeURIComponent(meet)}/export`;
   const query = from ? `?version=${from}` : "";
   const files: [string, string, string][] = [
-    ["stationstidtabeller", "Stationstidtabeller", "en sida per driftplats, att skriva ut eller spara som PDF"],
+    ["stationstidtabeller", "Stationstidtabeller", "varje driftplats börjar på en ny sida när du skriver ut eller sparar som PDF"],
     ["tidtabell", "Hela tidtabellen", "CSV för ett kalkylprogram, en rad per tågbesök"],
     ["koruppdrag", "Köruppdragen", "CSV, varje del av varje köruppdrag"],
     ["paket", "Paketets JSON", "så som Drift läser det"],
@@ -535,7 +535,7 @@ function Exportera({ admin, meet, versions }: { admin: boolean; meet: string; ve
             <a href={`${base}/underlag`} download>
               Underlaget som ZIP
             </a>
-            <span className="liten">filerna som de kom, bara för den inloggade</span>
+            <span className="liten">utkastets originalfiler oavsett vald version, bara för den som får planera</span>
           </li>
         )}
       </ul>

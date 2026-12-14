@@ -69,6 +69,23 @@ def test_only_the_assigned_calls_with_a_pass_a_note_and_midnight() -> None:
     assert "saknar en giltig sträcka" in _papers(duties_zip(plan, "Utkastet"))[0]
 
 
+def test_a_stop_over_midnight_spells_out_the_two_days_on_the_paper() -> None:
+    plan = package()
+    train = next(t for t in plan.trains if t.id == "t101")
+    train.calls[1] = train.calls[1].model_copy(update={"arrival": "23:55", "departure": "00:02"})
+    train.calls[2] = train.calls[2].model_copy(update={"arrival": "00:08", "departure": "00:09"})
+    plan.duties[:] = [
+        Duty(
+            id="n",
+            name="Natt",
+            legs=[DutyLeg(train=train.id, from_call=train.calls[1].id, to_call=train.calls[2].id)],
+        )
+    ]
+    (paper,) = _papers(duties_zip(plan, "Version 1"))
+    assert "Ank +0, avg +1" in paper
+    assert "Dygn +1" in paper
+
+
 def test_page_breaks_repeat_headings_and_keep_the_end_of_long_words() -> None:
     plan = package()
     plan.duties[:] = [plan.duties[0]]

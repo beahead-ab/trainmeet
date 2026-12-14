@@ -51,6 +51,21 @@ describe("Tidtabell i Hela tjänsten", () => {
     expect(map?.links.find(link => link.a === "1" && link.b === "2")?.onWay).toBe(false);
   });
 
+  it("marks the departure day separately and keeps the day from before the duty", () => {
+    const night = structuredClone(pkg);
+    const train = night.trains![0]!;
+    train.calls[1] = { ...train.calls[1]!, arrival: "23:55", departure: "00:02" };
+    train.calls[2] = { ...train.calls[2]!, day_offset: 0 };
+    const print = () => renderToStaticMarkup(<Tidtabell pkg={night} offer={offer("1")} text={TEXT.sv} />);
+    const html = print();
+    expect(html).not.toContain("23:55</time><small>");
+    expect(html).toContain("00:02</time><small>+1</small>");
+    expect(html).toContain("00:06</time><small>+1</small>");
+    night.duties![0]!.legs![0]!.from_call = "a2";
+    expect(print()).toContain("00:06</time><small>+1</small>");
+    expect(print()).not.toContain("23:55");
+  });
+
   it("distinguishes trains with identical numbers and never expands missing or reversed legs", () => {
     const sunday = { ...pkg, trafficDay: "sun" } as const;
     expect(timetable(sunday, offer("1"))[0]?.calls[0]?.departure).toBe("04:00");

@@ -6,6 +6,13 @@ import { number } from "./text";
 export type Package = NonNullable<Draft["package"]>;
 export type Place = NonNullable<Package["places"]>[number];
 export type Section = NonNullable<Package["sections"]>[number];
+/** Only the pinned outside can resolve the meet's exit id. A side by itself
+ * is not enough to name the exit. */
+export function mappedExit(station: Place["station"] | undefined, section: Section) {
+  const id = station?.exit_map?.[section.id];
+  return id ? station?.outside.exits.find(exit => exit.id === id) : undefined;
+}
+
 export type Part = NonNullable<Section["parts"]>[number];
 export type Train = NonNullable<Package["trains"]>[number];
 export type Call = Train["calls"][number];
@@ -113,7 +120,7 @@ export function sourceKind(origin: Origin, sources: Draft["sources"]): [label: s
   if (origin.source === "regelboken") return ["REGEL", "regel", "Regelboken"];
   const source = (sources ?? []).find((item) => item.id === origin.source);
   const label = source?.kind === "station_lists" ? "ST" : source?.kind === "track_picture" ? "BILD" : source?.kind === "graph_picture" ? "GRAF" : source?.kind === "station_outside" ? "STN" : source?.kind === "cad_assembly" ? "CAD" : "JSON";
-  return [label, "", source ? source.filename : "Underlaget"];
+  return [label, label === "STN" ? "station" : "", source ? source.filename : "Underlaget"];
 }
 
 /** What the import gave, in one line. */
