@@ -23,6 +23,7 @@ import threading
 from collections import deque
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from functools import partial
 from threading import Event
 from typing import Any, Final
 
@@ -30,13 +31,15 @@ from fastapi import APIRouter, HTTPException, Response
 
 from contracts import drift as events
 from contracts import hub
+from contracts.meet import MeetPackage
 from drift.engine import now_utc
 from drift.now import now as now_of
 from drift.store import MissingRun
-from hub.hubben import Authorization, SessionCookie, session_of
+from hub.hubben import Authorization, SessionCookie
 from hub.local import LocalLogin
-from hub.rights import NOT_LOGGED_IN, Rights
-from hub.running import Running
+from hub.rights import Rights
+from hub.run_scope import RunHeader, leading_run
+from hub.running import Running, run_key
 from integrationer.tellurian import (
     AddressRejected,
     DispatcherView,
@@ -84,7 +87,10 @@ class Shadow:
         )
         self.clock = clock
         self.lock = threading.Lock()
-        self.meet: str | None = None
+        # Configuration belongs to the meet. Readings belong to this particular
+        # run and connection. A settings save may start a read before the last ends.
+        self.source: tuple[str, str, bool] | None = None
+        self.reading = 0
         self.views: list[DispatcherView] = []
         self.simulated = False
         self.heard: datetime | None = None
@@ -104,8 +110,8 @@ class Shadow:
             return None
         return run_id, store.package.meet.id
 
-    def _forget(self, meet: str | None) -> None:
-        self.meet, self.views, self.simulated = meet, [], False
+    def _forget(self, source: tuple[str, str, bool] | None) -> None:
+        self.source, self.views, self.simulated = source, [], False
         self.heard, self.problem = None, None
         self.log.clear()
         self.seen.clear()
@@ -115,32 +121,40 @@ class Shadow:
         found = self.leading()
         meet = found[1] if found is not None else None
         mode, address, test = self.login.tellurian(meet) if meet else ("off", "", False)
+        source = (found[0], address, test) if found and mode == "shadow" else None
         with self.lock:
-            if meet != self.meet or mode != "shadow":
-                self._forget(meet if mode == "shadow" else None)
-        if found is None or mode != "shadow":
+            self.reading += 1
+            reading = self.reading
+            if source != self.source:
+                self._forget(source)
+        if source is None:
             return
         try:
             client = self.client_for(address, test)
             views = client.views()
         except (TellurianError, AddressRejected) as error:
             with self.lock:
-                self.problem = error.code
+                if reading == self.reading:
+                    self.problem = error.code
             return
         with self.lock:
+            if reading != self.reading:
+                return
             self.views, self.simulated = views, client.simulated
             self.heard, self.problem = self.clock(), None
-        self._note_changes(found[0])
+        self._note_changes(source[0], reading)
 
-    def now(self, seen: events.Now) -> events.TellurianShadow | None:
+    def now(
+        self, seen: events.Now, run_id: str, package: MeetPackage
+    ) -> events.TellurianShadow | None:
         """The shadow beside Drift in Nu; None when it is off."""
         with self.lock:
-            if self.meet is None or self.leading() is None:
+            if seen.leader or self.source is None or self.source[0] != run_id:
                 return None
             views, simulated = list(self.views), self.simulated
             heard, problem = self.heard, self.problem
         return shadow(
-            self.running.store.package,
+            package,
             seen,
             views,
             simulated=simulated,
@@ -149,16 +163,21 @@ class Shadow:
             at=self.clock(),
         )
 
-    def _note_changes(self, run_id: str) -> None:
+    def _note_changes(self, run_id: str, reading: int) -> None:
         """What Tellurian changed since the last reading, for Logg."""
         try:
-            seen = now_of(self.running.store.state(run_id), self.clock())
+            store = self.running.store
+            if store.current() != run_id or store.leader(run_id) is not None:
+                return
+            seen = now_of(store.state(run_id), self.clock())
         except MissingRun:
             return
-        found = self.now(seen)
+        found = self.now(seen, run_id, store.package)
         if found is None:
             return
         with self.lock:
+            if reading != self.reading:
+                return
             for section in found.sections:
                 key = f"{section.train}|{section.from_code}|{section.to_code}"
                 state = (section.state.value, section.differs)
@@ -177,8 +196,10 @@ class Shadow:
                     )
                 )
 
-    def entries(self) -> list[events.TellurianLogEntry]:
+    def entries(self, run_id: str) -> list[events.TellurianLogEntry]:
         with self.lock:
+            if self.source is None or self.source[0] != run_id:
+                return []
             return list(self.log)
 
     def run(self, stop: Event, feed: SimulatorFeed | None = None) -> None:
@@ -236,15 +257,7 @@ def simulator_from(env: Mapping[str, str] | None = None) -> bool:
 def router(shadowing: Shadow, login: LocalLogin, rights: Rights) -> APIRouter:
     routes = APIRouter(prefix="/api/hub")
 
-    def leading(session: str | None, authorization: str | None) -> tuple[str, str]:
-        token = session_of(session, authorization)
-        if login.role(token) is None:
-            raise HTTPException(401, NOT_LOGGED_IN)
-        found = shadowing.leading()
-        if found is None:
-            raise HTTPException(409, "Tellurian ställs in i hubben som leder träffen som kör.")
-        rights.require_runner(token, found[0], shadowing.running.store.package.meet.id_meet)
-        return found
+    connection = partial(leading_run, shadowing.running, login, rights, "Tellurian")
 
     def view(meet: str) -> hub.TellurianSettings:
         mode, address, test = login.tellurian(meet)
@@ -258,11 +271,14 @@ def router(shadowing: Shadow, login: LocalLogin, rights: Rights) -> APIRouter:
 
     @routes.get("/tellurian")
     def read(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        _, meet = leading(session, authorization)
-        return view(meet).model_dump(mode="json")
+        with connection(session, authorization, expected) as (store, _):
+            return view(store.package.meet.id).model_dump(mode="json")
 
     @routes.post("/tellurian")
     def change(
@@ -270,9 +286,11 @@ def router(shadowing: Shadow, login: LocalLogin, rights: Rights) -> APIRouter:
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        _, meet = leading(session, authorization)
+        with connection(session, authorization, expected) as (store, run_id):
+            meet = store.package.meet.id
         address = given.address.strip()
         if given.mode == hub.TellurianMode.SHADOW:
             try:
@@ -286,16 +304,20 @@ def router(shadowing: Shadow, login: LocalLogin, rights: Rights) -> APIRouter:
             except TellurianError as error:
                 raise HTTPException(422, problem_text(error.code)) from None
             address = endpoint.origin
-        login.set_tellurian(meet, given.mode.value, address, given.test_instance)
+        with connection(session, authorization, run_key(run_id)):
+            login.set_tellurian(meet, given.mode.value, address, given.test_instance)
         shadowing.round()
         return view(meet).model_dump(mode="json")
 
     @routes.get("/tellurian/log")
     def log(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
-        leading(session, authorization)
-        return [entry.model_dump(mode="json") for entry in shadowing.entries()]
+        with connection(session, authorization, expected) as (_, run_id):
+            return [entry.model_dump(mode="json") for entry in shadowing.entries(run_id)]
 
     return routes

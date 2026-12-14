@@ -1,7 +1,7 @@
 // Trafikledningen's own part of Driftens API (contracts/drift.py) and Provbanan's, with the
 // types generated from the contracts. Nothing here is typed by hand. Den här hubben, Nu, the
 // clients and the meets the header needs come from @trainmeet/hubben.
-import { call, DRIFT, Problem, type Client, type DriftEvent, type Joining } from "@trainmeet/hubben";
+import { call, DRIFT, Problem, runHeaders, type Client, type DriftEvent, type Joining } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
@@ -51,11 +51,6 @@ export type NowDriverMessage = Schemas["trainmeet.drift-1.now.NowDriverMessage"]
 // Efter pappret (LOK-13, LOK-29): a service missing from the plan, which Trafikledningen decides.
 export type PaperService = Schemas["trainmeet.driver-1.paper"];
 export type PaperRow = Schemas["trainmeet.driver-1.paper.PaperRow"];
-
-// H82. Older hubs have no marker. Send the one from the screen the user acted on.
-function runHeaders(run?: string | null): Record<string, string> {
-  return run ? { "X-TrainMeet-Run": run } : {};
-}
 
 export const api = {
   clock: (control: ClockControl, run?: string | null) => call<DriftEvent>(`${DRIFT}/clock`, control, runHeaders(run)),

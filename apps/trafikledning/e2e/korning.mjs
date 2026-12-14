@@ -1,4 +1,4 @@
-// Same meet, version and day, but a different run (#688, #689). Disposable local Hub only.
+// Same meet, version and day, but a different run (#688, #689, #690). Disposable local Hub only.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -117,6 +117,41 @@ try {
     if (button === "clock-toggle") assert.equal(after.clock.running, true);
     if (button === "jump") assert.equal(after.clock.time, "07:05");
     if (button === "new-day") assert.deepEqual([after.game_day, after.clock.time], [2, "08:10"]);
+  }
+  // Probe no external service. Save only the local hub defaults. A request
+  // sent before a restart must be rejected even when its values look harmless.
+  for (const [service, field, choice] of [["clock-source", "klockan", "drift"], ["tellurian", "tellurian", "off"]]) {
+    const endpoint = "/api/hub/" + service;
+    const answer = method => page.waitForResponse(res =>
+      new URL(res.url()).pathname === endpoint && res.request().method() === method);
+    const first = await restart();
+    const settings = answer("GET");
+    await page.goto("/installningar");
+    assert.equal((await settings).request().headers()["x-trainmeet-run"], first.run_key);
+    const form = page.locator("#" + field + "-form");
+    const save = async () => {
+      await form.locator("input[value=" + choice + "]").check();
+      await form.locator("button[type=submit]").click();
+    };
+    const held = Promise.withResolvers(), release = Promise.withResolvers();
+    await page.route("**" + endpoint, async route => {
+      held.resolve(route.request().headers()["x-trainmeet-run"]);
+      await release.promise;
+      return route.continue();
+    }, { times: 1 });
+    const delayed = answer("POST");
+    await save();
+    assert.equal(await held.promise, first.run_key);
+    const refreshed = answer("GET");
+    const next = await restart();
+    assert.equal((await refreshed).request().headers()["x-trainmeet-run"], next.run_key);
+    release.resolve();
+    assert.equal((await delayed).status(), 412);
+    const chosen = answer("POST");
+    await save();
+    const result = await chosen;
+    assert.equal(result.request().headers()["x-trainmeet-run"], next.run_key);
+    assert.equal(result.status(), 200);
   }
   assert.deepEqual(errors, []);
   console.log("Inställningar vid omstart. Sen begäran, sent svar och fördröjt Nu. Rätt leknummer, klocka, tidshopp och nytt trafikdygn.");
