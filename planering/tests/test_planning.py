@@ -364,8 +364,18 @@ def test_an_answer_becomes_the_rule(planning: Planning) -> None:
     src = source()
     planning.add_source(meet.id, src, b"1", result(src))
     with pytest.raises(PlanningError, match="alternativen"):
-        planning.answer(meet.id, Answer(question="train-type-zq", value="passengers"))
-    draft = planning.answer(meet.id, Answer(question="train-type-zq", value="goods"))
+        planning.answer(
+            meet.id,
+            Answer(
+                revision=planning.draft(meet.id).revision,
+                question="train-type-zq",
+                value="passengers",
+            ),
+        )
+    draft = planning.answer(
+        meet.id,
+        Answer(revision=planning.draft(meet.id).revision, question="train-type-zq", value="goods"),
+    )
     rule = next(r for r in draft.rulebook.train_types if r.code == "Zq")
     assert (rule.content, rule.certainty, rule.origins[-1].source) == (
         "goods",

@@ -58,8 +58,8 @@ describe("Träffar (S6)", () => {
 });
 
 describe("Versioner (S6)", () => {
-  const draft = { meet: { id: "varnamo", name: "Värnamo Moduldagar" }, package: {} } as unknown as Draft;
-  const check = { findings: [{ id: "f1", severity: "conflict", code: "x", message: "Två tåg på samma spår." }] } as Check;
+  const draft = { revision: 3, meet: { id: "varnamo", name: "Värnamo Moduldagar" }, package: {} } as unknown as Draft;
+  const check = { revision: 3, findings: [{ id: "f1", severity: "conflict", code: "x", message: "Två tåg på samma spår." }] } as Check;
   const versions = summary.versions as Version[];
 
   it("shows the check, the versions newest first and Kör i Drift", () => {
@@ -139,10 +139,19 @@ describe("Versioner (S6)", () => {
     expect(reading).not.toContain("<button");
   });
 
+  it("does not publish against an older traffic check (H81)", () => {
+    const old = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...check, revision: 2 }} versions={versions} />);
+    expect(old).toContain('disabled="">Publicera version 2<');
+    expect(old).toContain("Kontrollen gäller ett annat utkast");
+    const current = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={check} versions={versions} />);
+    expect(current).not.toContain('disabled="">Publicera version 2<');
+    expect(current).toContain("Utkastets revision 3");
+  });
+
   it("lets the administrator publish the next version, once there is a plan", () => {
     const html = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={check} versions={versions} />);
     expect(html).toContain(">Publicera version 2<");
-    const empty = renderToStaticMarkup(<VersionerPage admin meet="ny" draft={{ ...draft, package: null }} check={{ findings: [] }} versions={[]} />);
+    const empty = renderToStaticMarkup(<VersionerPage admin meet="ny" draft={{ ...draft, package: null }} check={{ revision: 3, findings: [] }} versions={[]} />);
     expect(empty).toContain("Lägg till underlag under Data först.");
     expect(empty).toContain('disabled="">Publicera version 1<');
     expect(empty).toContain("Ingen version är publicerad än.");

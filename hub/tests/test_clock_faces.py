@@ -16,7 +16,7 @@ from contracts import planning, screen
 from contracts.meet import AttachmentKind
 from core.clock_pack import ClockPackError, read_pack, read_packs
 from core.tests.test_clock_pack import SQUARE, bundle, pack
-from hub.tests.test_planering import API, DRIFT, MEET, PIN, new_hub, upload
+from hub.tests.test_planering import API, DRIFT, MEET, PIN, new_hub, publish_draft, upload
 from hub.tests.test_screens import join
 
 
@@ -160,7 +160,7 @@ def test_the_clock_screen_draws_the_face_in_light_and_in_dark(planned: TestClien
     assert send(planned, data).status_code == 200
     chosen = planned.post(f"{API}/meets/{MEET}/clock-style", json={"style": "custom:mitt-ur"})
     assert chosen.status_code == 200
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
     _client, headers = join(planned)
     planned.post(DRIFT + "/clients/view", json={"client_id": _client, "view": "clock"})
