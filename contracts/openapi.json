@@ -424,6 +424,51 @@
         ]
       }
     },
+    "/api/drift/1/takeover": {
+      "post": {
+        "operationId": "takeOver",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.drift-1.event"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.take-over"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
+          }
+        ]
+      }
+    },
     "/api/drift/1/clock": {
       "post": {
         "operationId": "driftClock",
@@ -437,6 +482,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -452,6 +500,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -469,6 +527,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -484,6 +545,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -501,6 +572,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -516,6 +590,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -536,11 +620,24 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       },
@@ -559,6 +656,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -574,6 +674,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -591,6 +701,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -606,6 +719,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -623,6 +746,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "security": [
@@ -638,6 +764,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -655,6 +789,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "security": [
@@ -670,6 +807,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -840,11 +985,24 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -1288,11 +1446,24 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       },
@@ -1308,6 +1479,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -1323,6 +1497,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }
@@ -1340,6 +1524,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen har ändrats. Läs Nu och välj på nytt."
           }
         },
         "requestBody": {
@@ -1355,6 +1542,16 @@
         "security": [
           {
             "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Run",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter."
           }
         ]
       }

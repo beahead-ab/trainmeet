@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/drift/1/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["takeOver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/drift/1/clock": {
         parameters: {
             query?: never;
@@ -32916,10 +32932,47 @@ export interface operations {
             };
         };
     };
+    takeOver: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.take-over"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.drift-1.event"];
+                };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     driftClock: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32938,12 +32991,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     newDay: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32962,12 +33025,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     daySettings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32986,12 +33059,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.day"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftPhones: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33006,12 +33089,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.phone"][];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     changePhone: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33030,12 +33123,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.phone"][];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     makeChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33054,12 +33157,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     dropChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path: {
                 change_id: string;
             };
@@ -33075,13 +33188,23 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
     forceChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path: {
                 change_id: string;
             };
@@ -33097,6 +33220,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -33219,7 +33349,10 @@ export interface operations {
     unlockDrift: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33233,6 +33366,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -33525,7 +33665,10 @@ export interface operations {
     driftAutomation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33540,12 +33683,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.automation"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftAutomationSettings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33564,12 +33717,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.automation"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftAutomationPlace: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33587,6 +33750,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.automation"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
