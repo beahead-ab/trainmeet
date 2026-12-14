@@ -303,6 +303,10 @@ def test_planners_old_and_current_file_publish_the_same_version(tmp_path: Path) 
     same Drift, and no person in any of it."""
     old = publish_planner_file(tmp_path / "1.4.7", "planner-1.4.7.json")
     new = publish_planner_file(tmp_path / "1.10.0", "planner-1.10.0.json")
+    for published in (old, new):
+        assert published.draft.package is not None
+        for plan in (published.draft.package, published.package, published.drift):
+            assert plan.clock.stop_reasons == ["Trafikstopp", "Rast", "Tekniskt stopp"]
     assert new.version.checksum == old.version.checksum
     assert new.version.model_dump(exclude={"published"}) == old.version.model_dump(
         exclude={"published"}
