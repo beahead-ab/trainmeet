@@ -303,6 +303,62 @@ def test_home_moves_during_a_pdf_upload(planned: TestClient, tmp_path: Path) -> 
     assert Planning(tmp_path / "planering.sqlite3").file(hashlib.sha256(PDF).hexdigest()) is None
 
 
+@pytest.mark.parametrize("returns", [False, True])
+def test_the_home_changes_during_an_original_upload(
+    planned: TestClient, tmp_path: Path, returns: bool
+) -> None:
+    db = tmp_path / "planering.sqlite3"
+    original = planned.get(PLAN).json()
+    duty = original["package"]["duties"][0]["id"]
+    link = PLAN + "/duties/" + duty + "/original.pdf"
+    before = (
+        planned.post(link, params={"revision": original["revision"]}, content=PDF)
+        .raise_for_status()
+        .json()
+    )
+    home = planned.get(f"/api/sync/1/meets/{MEET}/home").raise_for_status().json()
+
+    def chunks() -> Iterator[bytes]:
+        yield OTHER_PDF[:10]
+        Homes(db).move(MEET, "pi", "Pi", home["generation"] + 1)
+        if returns:
+            Homes(db).move(MEET, home["hub_id"], home["hub_name"], home["generation"] + 2)
+        yield OTHER_PDF[10:]
+
+    result = planned.post(link, params={"revision": before["revision"]}, content=chunks())
+    assert result.status_code == 409 and "hem" in result.json()["detail"]
+    assert planned.get(PLAN).json() == before
+    assert planned.get(link).content == PDF
+    assert Planning(db).original(MEET, duty, hashlib.sha256(OTHER_PDF).hexdigest()) is None
+
+
+def test_a_home_move_immediately_before_deleting_a_duty_original(
+    planned: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = planned.get(PLAN).json()
+    duty = original["package"]["duties"][0]["id"]
+    link = PLAN + "/duties/" + duty + "/original.pdf"
+    before = (
+        planned.post(link, params={"revision": original["revision"]}, content=PDF)
+        .raise_for_status()
+        .json()
+    )
+    transaction = Planning._transaction
+
+    @contextmanager
+    def move_first(store: Planning) -> Iterator[sqlite3.Connection]:
+        Homes(tmp_path / "planering.sqlite3").move(MEET, "pi", "Pi", 1)
+        with transaction(store) as db:
+            yield db
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Planning, "_transaction", move_first)
+        result = planned.post(link, params={"revision": before["revision"], "remove": True})
+    assert result.status_code == 409 and "hem" in result.json()["detail"]
+    assert planned.get(PLAN).json() == before
+    assert planned.get(link).content == PDF
+
+
 def test_older_clients_must_reload_before_writing(planned: TestClient) -> None:
     previous = revision(planned)
     assert planned.post(VERSIONS, json={}).status_code == 422
