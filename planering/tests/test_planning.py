@@ -457,7 +457,9 @@ def test_a_preview_counts_what_would_change_and_changes_nothing(planning: Planni
     later = later.model_copy(
         update={"package": later.package.model_copy(update={"trains": trains[:-1]})}
     )
-    preview = planning.preview(meet.id, second, b"2", later)
+    preview = planning.preview(
+        meet.id, second, b"2", later, revision=planning.draft(meet.id).revision
+    )
     assert not preview.first
     assert (preview.trains.removed, preview.trains.changed, preview.times, preview.tracks) == (
         1,
@@ -469,11 +471,55 @@ def test_a_preview_counts_what_would_change_and_changes_nothing(planning: Planni
     assert (preview.kept, preview.questions) == (1, 1)
     assert len(planning.draft(meet.id).package.trains) == 10  # type: ignore[union-attr]
     with pytest.raises(PlanningError, match="väntar inte"):
-        planning.apply(meet.id, first.id)
-    draft = planning.apply(meet.id, second.id)
+        planning.apply(meet.id, first.id, preview.review)
+    draft = planning.apply(meet.id, second.id, preview.review)
     assert draft.package is not None and len(draft.package.trains) == 9
     with pytest.raises(PlanningError, match="väntar inte"):
-        planning.apply(meet.id, second.id)
+        planning.apply(meet.id, second.id, preview.review)
+
+
+def test_only_the_preview_actually_reviewed_can_be_applied(planning: Planning) -> None:
+    meet = planning.create(NewMeet(name="Grimslöv")).meet.id
+    first = source()
+    planning.add_source(meet, first, b"1", result(first))
+    other = Planning(planning.path)
+    file = source("ersättning.json", digest="b")
+    at = planning.draft(meet).revision
+    seen = planning.preview(meet, file, b"2", result(file), revision=at)
+    assert seen.review.revision == at
+    saved = other.change(meet, PlaceChange(place="asn", phone="317"), revision=at)
+    with pytest.raises(StaleDraft):
+        planning.apply(meet, file.id, seen.review)
+    assert planning.draft(meet) == saved
+
+    # Changing the revision on the original request is no substitute for reviewing it.
+    with pytest.raises(PlanningError, match="väntar inte"):
+        planning.apply(meet, file.id, seen.review.model_copy(update={"revision": saved.revision}))
+    again = planning.preview(meet, file, b"2", result(file), revision=saved.revision)
+    # A slow answer from the older revision must not displace a newer preview.
+    with pytest.raises(StaleDraft):
+        other.preview(meet, first, b"1", result(first), revision=at)
+    with pytest.raises(StaleDraft):
+        other.apply(meet, file.id, seen.review)
+    assert other.draft(meet) == saved
+    # A new read of the same bytes with a different result has the same source id.
+    updated = result(file)
+    changed = updated.model_copy(
+        update={
+            "package": updated.package.model_copy(update={"trains": updated.package.trains[:-1]})
+        }
+    )
+    last = other.preview(meet, file, b"2", changed, revision=saved.revision)
+    assert last.review.fingerprint != again.review.fingerprint
+    with pytest.raises(PlanningError, match="väntar inte"):
+        planning.apply(meet, file.id, again.review)
+    assert planning.draft(meet) == saved
+    actual = Planning(planning.path).apply(meet, file.id, last.review)
+    assert actual.revision == saved.revision + 1 and actual.package is not None
+    assert len(actual.package.trains) == len(changed.package.trains)
+    assert next(p.phone for p in actual.package.places if p.id == "asn") == "317"
+    with pytest.raises(PlanningError, match="väntar inte"):
+        planning.apply(meet, file.id, last.review)
 
 
 def _synk_writes(path: Path, held: Event) -> None:

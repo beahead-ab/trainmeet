@@ -341,7 +341,9 @@ def router(
         try:
             if added is not None and (found := _stored_lists(meet, added)) is not None:
                 result = station_lists.judged_anew(found, result)
-            return store.preview(meet, source, data, result).model_dump(mode="json")
+            return store.preview(meet, source, data, result, revision=current.revision).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 
@@ -364,7 +366,7 @@ def router(
             added=datetime.now(UTC),
         )
         try:
-            store.stage_station(meet, source, data)
+            review = store.stage_station(meet, source, data, revision=current.revision)
         except PlanningError as error:
             _fail(error)
         before = next(
@@ -385,9 +387,9 @@ def router(
                 f"{len(outside.exits)} utfarter. {told}"
             ],
         )
-        return planning.ImportPreview(source=source, report=report, first=False).model_dump(
-            mode="json"
-        )
+        return planning.ImportPreview(
+            source=source, report=report, first=False, review=review
+        ).model_dump(mode="json")
 
     def _stored_lists(meet: str, source: planning.Source) -> station_lists.Lists | None:
         """Lists already among the sources, read again from the file as it came: with code, or
@@ -760,7 +762,9 @@ def router(
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         try:
-            return store.preview(meet, source, data, result, links).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, links, revision=current.revision
+            ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -841,7 +845,9 @@ def router(
                 raise HTTPException(
                     422, "Lägg till stationslistorna först. Banbilden bygger vidare på dem."
                 )
-            return store.preview(meet, source, data, result, links).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, links, revision=current.revision
+            ).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:
@@ -898,7 +904,9 @@ def router(
                 raise HTTPException(
                     422, "Lägg till stationslistorna först. Grafen bygger vidare på dem."
                 )
-            return store.preview(meet, source, data, result, links).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, links, revision=current.revision
+            ).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:
@@ -965,6 +973,10 @@ def router(
         if access is None:
             raise HTTPException(401, "Inloggningen med TrainMeet ID har gått ut. Logga in igen.")
         try:
+            revision = store.draft(meet).revision
+        except PlanningError as error:
+            _fail(error)
+        try:
             data = cad.client.assembly(access, assembly)
             given = cad_assembly.parse(data)
         except cad_assembly.CadError as error:
@@ -986,7 +998,9 @@ def router(
         )
         try:
             layout = cad_assembly.read(data, source.id)
-            return store.stage_assembly(meet, source, data, layout).model_dump(mode="json")
+            return store.stage_assembly(meet, source, data, layout, revision=revision).model_dump(
+                mode="json"
+            )
         except cad_assembly.AssemblyError as error:
             raise HTTPException(422, str(error)) from None
         except PlanningError as error:
@@ -996,6 +1010,7 @@ def router(
     def apply(
         meet: str,
         source: str,
+        review: planning.SourceReview,
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -1004,7 +1019,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.apply(meet, source).model_dump(mode="json")
+            return store.apply(meet, source, review).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 

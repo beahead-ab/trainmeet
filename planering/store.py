@@ -70,6 +70,7 @@ from contracts.planning import (
     SectionTracksChange,
     Source,
     SourceKind,
+    SourceReview,
     StationChange,
     StationProposal,
     StationVersion,
@@ -433,11 +434,14 @@ class Planning:
         body: bytes,
         result: ImportResult,
         pages: Mapping[str, tuple[str, str]] | None = None,
+        *,
+        revision: int,
     ) -> ImportPreview:
         """Lägg till underlag, first step: what the source would change. Nothing changes in the
         draft; the source waits until it is laid in (one per meet, the newest)."""
         with self._transaction() as db:
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
             if pages:
                 db.executemany(
                     "INSERT OR IGNORE INTO transcript_page VALUES (?, ?, ?, ?, ?)",
@@ -446,17 +450,17 @@ class Planning:
                         for page, (basis, work) in pages.items()
                     ),
                 )
-            db.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
-                (meet_id, source.model_dump_json(), body, result.model_dump_json()),
-            )
-            return compare.preview(draft, _laid_in(draft, source, result), source, result)
+            review = _stage(db, draft, source, body, result)
+            return compare.preview(draft, _laid_in(draft, source, result), source, result, review)
 
-    def stage_station(self, meet_id: str, source: Source, body: bytes) -> None:
+    def stage_station(
+        self, meet_id: str, source: Source, body: bytes, *, revision: int
+    ) -> SourceReview:
         """Stationens utsida (IMPORT-10) waits to be laid in, as other sources do. It is coupled
         to a place of the plan, so the plan comes first."""
         with self._transaction() as db:
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
             if draft.package is None:
                 raise PlanningError(
                     "Lägg till planeringsfilen eller stationslistorna först. Stationen kopplas "
@@ -464,18 +468,16 @@ class Planning:
                 )
             report = ImportReport(source=source.id, level=draft.report.level if draft.report else 4)
             result = ImportResult(package=draft.package, report=report)
-            db.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
-                (meet_id, source.model_dump_json(), body, result.model_dump_json()),
-            )
+            return _stage(db, draft, source, body, result)
 
     def stage_assembly(
-        self, meet_id: str, source: Source, body: bytes, layout: AssemblyLayout
+        self, meet_id: str, source: Source, body: bytes, layout: AssemblyLayout, *, revision: int
     ) -> ImportPreview:
         """CAD:s anläggning (CAD-11, K4) waits to be laid in, as other sources do: what it would
         give the plan's places and sections. It is matched to the plan, so the plan comes first."""
         with self._transaction() as db:
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
             if draft.package is None:
                 raise PlanningError(
                     "Lägg till planeringsfilen eller stationslistorna först. Anläggningen ger "
@@ -501,38 +503,34 @@ class Planning:
             level = max([s.level for s in draft.sources] or [source.level])
             report = ImportReport(source=source.id, level=level, notes=notes)
             result = ImportResult(package=draft.package, report=report)
-            db.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
-                (meet_id, source.model_dump_json(), body, result.model_dump_json()),
-            )
-            db.execute(
-                "INSERT OR REPLACE INTO pending_assembly VALUES (?, ?)",
-                (meet_id, layout.model_dump_json()),
-            )
-            preview = compare.preview(draft, fresh, source, result)
+            review = _stage(db, draft, source, body, result, layout)
+            preview = compare.preview(draft, fresh, source, result, review)
             return preview.model_copy(update={"lengths": 0 if same else given})
 
-    def apply(self, meet_id: str, source_id: str) -> Draft:
-        """Lägg in i utkastet: the waiting source comes into the draft."""
+    def apply(self, meet_id: str, source_id: str, review: SourceReview) -> Draft:
+        """Lägg in i utkastet only if the comparison is still current (PLAN-38)."""
         with self._transaction() as db:
+            draft = self._draft(db, meet_id)
             row = db.execute(
-                "SELECT source, body, result FROM pending WHERE meet_id=?", (meet_id,)
+                "SELECT p.source, p.body, p.result, a.layout FROM pending p "
+                "LEFT JOIN pending_assembly a ON a.meet_id=p.meet_id WHERE p.meet_id=?",
+                (meet_id,),
             ).fetchone()
-            if row is None or Source.model_validate_json(row[0]).id != source_id:
-                self._draft(db, meet_id)
+            if row is None:
+                raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
+            _reviewed(draft, review.revision)
+            source = Source.model_validate_json(row[0])
+            expected = _source_review(meet_id, draft.revision, row[0], row[2], row[3] or "")
+            if source.id != source_id or review.fingerprint != expected.fingerprint:
                 raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
             db.execute("DELETE FROM pending WHERE meet_id=?", (meet_id,))
-            source = Source.model_validate_json(row[0])
             if source.kind == SourceKind.STATION_OUTSIDE:
                 return self._add_station(db, meet_id, source, bytes(row[1]))
             if source.kind == SourceKind.CAD_ASSEMBLY:
-                found = db.execute(
-                    "SELECT layout FROM pending_assembly WHERE meet_id=?", (meet_id,)
-                ).fetchone()
                 db.execute("DELETE FROM pending_assembly WHERE meet_id=?", (meet_id,))
-                if found is None:
+                if row[3] is None:
                     raise PlanningError("Anläggningen väntar inte längre. Lägg till den igen.")
-                layout = AssemblyLayout.model_validate_json(found[0])
+                layout = AssemblyLayout.model_validate_json(row[3])
                 return self._add_assembly(db, meet_id, source, bytes(row[1]), layout)
             result = ImportResult.model_validate_json(row[2])
             # Only applying a reviewed preview makes an explicit new transcription
@@ -1151,6 +1149,36 @@ class Planning:
             (_summary(saved), saved.model_dump_json(), saved.meet.id),
         )
         return saved
+
+
+def _source_review(meet: str, revision: int, source: str, result: str, layout: str) -> SourceReview:
+    """Bind the comparison to this meet and the exact records waiting in SQLite.
+    A file's id alone can be reused by a new read. JSON contains no literal NULs.
+    This is an equality check, not an access credential.
+    """
+    digest = hashlib.sha256()
+    for part in (meet, str(revision), source, result, layout):
+        digest.update(part.encode())
+        digest.update(b"\0")
+    return SourceReview(revision=revision, fingerprint=digest.hexdigest())
+
+
+def _stage(
+    db: sqlite3.Connection,
+    draft: Draft,
+    source: Source,
+    body: bytes,
+    result: ImportResult,
+    layout: AssemblyLayout | None = None,
+) -> SourceReview:
+    meet = draft.meet.id
+    raw, parsed = source.model_dump_json(), result.model_dump_json()
+    drawing = layout.model_dump_json() if layout else ""
+    db.execute("INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)", (meet, raw, body, parsed))
+    db.execute("DELETE FROM pending_assembly WHERE meet_id=?", (meet,))
+    if drawing:
+        db.execute("INSERT INTO pending_assembly VALUES (?, ?)", (meet, drawing))
+    return _source_review(meet, draft.revision, raw, parsed, drawing)
 
 
 def _reviewed(draft: Draft, revision: int) -> None:
