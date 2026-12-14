@@ -9,10 +9,11 @@
 // panel decides nothing (STV-43). While the station is remote-controlled a small arrow sits by
 // each main signal the remote catalogue uses, over or under it by its direction: red when the
 // one who controls the station lays the routes, green when a station automat does (FR33, #36).
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Panel } from "./api";
 import { EVERYTHING, type OwnerChoices, type Shape, type Skin } from "./skal";
 import { angleOf, cut, fromKnot, goals, slice, type Cell, type Choice, type Drawing, type DrawnSignal } from "./stallverk";
+import { hitRadius, panelSignals, panelUnit, signalNames } from "./signalLayout";
 import { round, viewBox } from "./sparplan";
 import type { Say } from "./texter";
 
@@ -65,8 +66,26 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
   // The grid's view, with room at the ends for an exit's name and a train number beside it.
   const grid = viewBox(panel, "schematic", null);
   const top = skin.style === "lamps" && title ? 1.6 * dy : 0;
-  const box = { x: grid.x - 3.5 * dx, y: grid.y - top, width: grid.width + 7 * dx, height: grid.height + top };
-  const u = Math.min(dx, dy);
+  const u = panelUnit(panel);
+  const signals = panelSignals(drawn.signals, panel.cell, u);
+  const dense = u < Math.min(dx, dy);
+  const [zoom, setZoom] = useState(false);
+  const closeUp = dense && zoom;
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Keep the current signal in sight on a change of scale. While operating
+    // the panel the dispatcher owns the scroll position, even on a redraw.
+    const div = frame.current;
+    if (!div) return;
+    const ring = div.querySelector("[data-start]") ?? div.querySelector("[data-chosen]");
+    if (!ring) return;
+    const here = ring.getBoundingClientRect();
+    const view = div.getBoundingClientRect();
+    div.scrollLeft += here.left + here.width / 2 - view.left - view.width / 2;
+    div.scrollTop += here.top + here.height / 2 - view.top - view.height / 2;
+  }, [closeUp]);
+  const pad = 3.5 * (dense ? u : dx);
+  const box = { x: grid.x - pad, y: grid.y - top, width: grid.width + 2 * pad, height: grid.height + top };
   const lamps = skin.style === "lamps";
   const p59 = skin.plan59;
   const px = (c: Cell): Cell => [c[0] * dx, c[1] * dy];
@@ -80,7 +99,11 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
   const signalLabel = (name: string) => owner?.labels.signals[name] ?? name;
   const switchLabel = (number: string) => owner?.labels.switches[number] ?? number;
   const skinClass = `skal-${skin.id}${owner ? " skal-manover" : ""}`;
-  const at = (name: string) => drawn.signals.find((s) => s.name === name)?.symbol ?? drawn.points.find((p) => p.name === name)?.cell;
+  const targets = [
+    ...signals.filter((s) => !signalOutside(s.name)).map((s) => ({ name: s.name, at: s.symbol, label: say("signal", { name: signalLabel(s.name) }), toggle: lamps && s.type !== "stop_lamp" })),
+    ...drawn.points.map((p) => ({ name: p.name, at: p.cell, label: say("point", { name: p.name }), toggle: false })),
+  ];
+  const at = (name: string) => signals.find((s) => s.name === name)?.symbol ?? drawn.points.find((p) => p.name === name)?.cell;
   const start = choice ? at(choice.start) : undefined;
   const chosenAt = chosen ? at(chosen.start) : undefined;
   const press = (work: () => void) => (event: KeyboardEvent) => {
@@ -112,19 +135,11 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
     const { gap } = look(s);
     if (!gap) return null;
     const [tx, ty] = unit(s.toward);
-    const a: Cell = [s.symbol[0] + tx * gap[0], s.symbol[1] + ty * gap[0]];
-    const b: Cell = [s.symbol[0] + tx * gap[1], s.symbol[1] + ty * gap[1]];
+    const a: Cell = [s.symbol[0] + tx * gap[0] * u / dx, s.symbol[1] + ty * gap[0] * u / dy];
+    const b: Cell = [s.symbol[0] + tx * gap[1] * u / dx, s.symbol[1] + ty * gap[1] * u / dy];
     return <polyline key={`g${s.name}`} points={line([a, b])} style={{ stroke: skin.ground, strokeWidth: (skin.stateWidth + 0.14) * u, fill: "none" }} />;
   };
-  /** Where a signal's id stands: as the layout says, or in 59 beyond the symbol at its mast. */
-  const labelOf = (s: DrawnSignal): Cell => {
-    if (!skin.beside || s.type === "stop_lamp") return s.label;
-    const [tx, ty] = unit(s.toward);
-    const side = sideOf(s);
-    const [nx, ny] = [ty * side, -tx * side];
-    const [x, y] = px(s.symbol);
-    return [(x + (tx * skin.beside.along + nx * skin.beside.label) * u) / dx, (y + (ty * skin.beside.along + ny * skin.beside.label) * u) / dy];
-  };
+  const signalIds = show.signal_ids ? signalNames(signals, panel, skin, u, signalLabel, sideOf, show.switch_numbers ? switchLabel : null) : null;
   /** A slip's bow: a short stroke beside the straight leg, on the side the other leg turns to.
    * 85 is the stroke of TDOK 2014:0693 7.16–7.17. 95 is the thinner, shorter stroke of the
    * principskiss in TDOK 2021:0552 5.2.21.2–3, about a third of the track's width. */
@@ -177,8 +192,8 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
       </g>
     );
   };
-  return (
-    <div className={`stv-ram ${skinClass}`} style={{ background: skin.ground, ...(p59 ? { borderImage: `${p59.frame} 1` } : {}) }}>
+  const board = (
+    <div ref={frame} className={`stv-ram ${skinClass}`} style={{ background: skin.ground, maxHeight: closeUp ? height : undefined, ...(p59 ? { borderImage: `${p59.frame} 1` } : {}) }}>
       <svg
         className={`stv-panel ${skinClass}`}
         data-symbols={owner ? skin.id : undefined}
@@ -186,7 +201,7 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
         role="group"
         aria-label={say("panel")}
         preserveAspectRatio="xMidYMid meet"
-        style={{ fontFamily: skin.font, maxHeight: height }}
+        style={{ fontFamily: skin.font, maxHeight: closeUp ? undefined : height, minWidth: closeUp ? Math.round((box.width / u) * 24) : undefined }}
       >
         <rect x={box.x} y={box.y} width={box.width} height={box.height} fill={skin.ground} />
         {lamps && title ? (
@@ -326,16 +341,16 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
             );
           })}
         </g>
-        <g className="luckor">{drawn.signals.map(gapOf)}</g>
+        <g className="luckor">{signals.map(gapOf)}</g>
         <g className="signaler">
-          {drawn.signals.map((s) => (
+          {signals.map((s) => (
             <g key={s.name} data-signal={s.name} data-aspect={s.aspect} data-end={s.end ? "ja" : undefined} data-blocked={s.blocked ? "ja" : undefined} opacity={s.planned ? 0.4 : signalOutside(s.name) ? GREY : 1}>
               {placed(look(s).shapes, s.symbol, s.toward, s.name, sideOf(s))}
             </g>
           ))}
         </g>
         <g className="pilar">
-          {drawn.signals
+          {signals
             .filter((s) => arrows[s.name])
             .map((s) => {
               // Beside the signal, on the other side from its id, so that both are read; the arrow
@@ -384,16 +399,6 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
                 {said(trackLabel(n.name))}
               </text>
             ))}
-          {show.signal_ids
-            ? drawn.signals.map((s) => {
-                const [x, y] = labelOf(s);
-                return (
-                  <text key={s.name} data-signal-id={s.name} x={x * dx} y={y * dy + font * 0.35} fill={skin.signalId} opacity={s.planned ? 0.4 : signalOutside(s.name) ? GREY : 1} fontWeight={700}>
-                    {said(signalLabel(s.name))}
-                  </text>
-                );
-              })
-            : null}
         </g>
         <g className="tagnummer" display={show.train_numbers ? undefined : "none"} fontSize={skin.numbers.size * u} fontWeight={skin.numbers.weight} textAnchor="middle" style={{ fontFamily: skin.numbers.font }}>
           {drawn.numbers.map((n) => {
@@ -424,7 +429,7 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
         </g>
         {lamps ? (
           <g className="vippor">
-            {drawn.signals
+            {signals
               .filter((s) => s.type !== "stop_lamp")
               .map((s) => toggle(s.symbol, s.folded || choice?.start === s.name ? s.toward : null, `v${s.name}`))}
             {drawn.switches
@@ -533,15 +538,12 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
               </g>
             );
           })}
-          {[
-            ...drawn.signals.filter((s) => !signalOutside(s.name)).map((s) => ({ name: s.name, at: s.symbol, label: say("signal", { name: signalLabel(s.name) }), toggle: lamps && s.type !== "stop_lamp" })),
-            ...drawn.points.map((p) => ({ name: p.name, at: p.cell, label: say("point", { name: p.name }), toggle: false })),
-          ].map((p) => {
+          {targets.map((p) => {
             const [x, y] = px(p.at);
             const click = () => (p.toggle && onToggle ? onToggle(p.name) : onPoint?.(p.name));
             return (
               <g key={`k${p.name}`} role="button" tabIndex={0} aria-label={p.label} data-toggle={p.toggle ? "ja" : undefined} onClick={click} onKeyDown={press(click)} style={{ cursor: "pointer" }}>
-                <circle cx={x} cy={y} r={0.85 * u} fill="transparent" />
+                <circle cx={x} cy={y} r={hitRadius(p.at, targets, panel.cell, u)} fill="transparent" />
               </g>
             );
           })}
@@ -572,7 +574,31 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
             <circle data-start={choice.start} data-kind={choice.kind} cx={px(start)[0]} cy={px(start)[1]} r={1.05 * u} stroke={choice.kind === "shunting" ? skin.rings.shunting : skin.rings.train} strokeWidth={0.22 * u} />
           ) : null}
         </g>
+        <g className="signalnamn" pointerEvents="none" fontSize={font} textAnchor="middle" style={{ paintOrder: "stroke" }} stroke={skin.ground} strokeWidth={0.15 * u}>
+          {show.signal_ids
+            ? signals.map((s) => {
+                const [x, y] = signalIds?.get(s.name) ?? s.label;
+                return (
+                  <text key={s.name} data-signal-id={s.name} x={x * dx} y={y * dy + font * 0.35} fill={skin.signalId} opacity={s.planned ? 0.4 : signalOutside(s.name) ? GREY : 1} fontWeight={700}>
+                    {said(signalLabel(s.name))}
+                  </text>
+                );
+              })
+            : null}
+        </g>
       </svg>
     </div>
+  );
+  if (!dense) return board;
+  // A hand-drawn plan can have just one cell between tracks. Keep the
+  // overview and offer the same close-up control as Foto for small targets.
+  return (
+    <>
+      <div className="stv-foto-rad spar-val" role="group" aria-label={say("fotoZoom")}>
+        <button type="button" aria-pressed={closeUp} onClick={() => setZoom(true)}>{say("fotoNear")}</button>
+        <button type="button" aria-pressed={!closeUp} onClick={() => setZoom(false)}>{say("fotoWhole")}</button>
+      </div>
+      {board}
+    </>
   );
 }
