@@ -125,3 +125,54 @@ def test_the_old_context_and_identifier_cannot_create_a_second_request() -> None
         )
     assert duplicate.value.reason == Reason.CALL_ALREADY_REQUESTED
     assert drift.active_case("t101-nby") is None
+
+
+@pytest.mark.parametrize("day", [False, True])
+def test_undo_restores_the_trains_but_never_reuses_a_clearance_id(day: bool) -> None:
+    drift = started(package(None))
+
+    if day:
+        drift.new_day(events.NewDay(time="05:59"), at(0))
+    else:
+        drift.control_clock(
+            events.ClockControl(action=events.ClockAction.JUMP, time="05:59"), at(0)
+        )
+    refused(drift)
+    drift.control_clock(events.ClockControl(action=events.ClockAction.UNDO_JUMP), at(3))
+    assert not drift.cases
+    if day:
+        drift.new_day(events.NewDay(time="05:59"), at(4))
+    again = Drift(drift.base, drift.history, now=at(5))
+    for engine in (drift, again):
+        with pytest.raises(Refused) as duplicate:
+            send(
+                engine,
+                "nby",
+                Action.CLEARANCE_REQUEST,
+                at(6),
+                call="t101-nby",
+                section="s-nby-asn",
+                clearance_id="clr-101",
+            )
+        assert duplicate.value.reason == Reason.CALL_ALREADY_REQUESTED
+        assert not engine.cases
+        send(
+            engine,
+            "nby",
+            Action.CLEARANCE_REQUEST,
+            at(7),
+            call="t101-nby",
+            section="s-nby-asn",
+            clearance_id="another-101",
+        )
+        with pytest.raises(Refused) as late:
+            send(
+                engine,
+                "asn",
+                Action.CLEARANCE_RESPONSE,
+                at(8),
+                clearance_id="clr-101",
+                approved=True,
+            )
+        assert late.value.reason == Reason.UNKNOWN_CLEARANCE
+        assert engine.cases["another-101"].status == station.ClearanceStatus.WAITING

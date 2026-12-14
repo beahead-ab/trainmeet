@@ -423,8 +423,8 @@ class Drift:
         self.game_day = 1
         self.clock = Clock(parse_time(package.clock.start_time), package.clock.speed, False, now)
         # Only today's cases affect trains, drivers and automatic corrections (A7).
-        # A late request must still not reuse an earlier day's clearance id.
-        self._past_clearances: set[str] = set()
+        # IDs stay used throughout this run, even if a jump or day is undone.
+        self._used_clearance_ids: set[str] = set()
         self.cases: dict[str, Case] = {}
         self.arrived: set[str] = set()
         self.legs: dict[str, Leg] = {}
@@ -1018,7 +1018,6 @@ class Drift:
                 self.drivers.on_line.clear()
                 # Even a completed or rejected clearance matters on its own day.
                 # Keep its events in the log, but not its decision for tomorrow.
-                self._past_clearances.update(self.cases)
                 self.cases.clear()
                 self.requested_at.clear()
                 self.departed_at.clear()
@@ -1134,6 +1133,7 @@ class Drift:
             case events.EventKind.CLEARANCE_REQUESTED:
                 requested = events.ClearanceRequested.model_validate(event.data)
                 assert event.call is not None
+                self._used_clearance_ids.add(requested.clearance_id)
                 self.cases[requested.clearance_id] = Case(
                     requested.clearance_id, self.legs[event.call], since=event.wall_time
                 )
@@ -2439,7 +2439,6 @@ class Drift:
             self.drivers.on_line = before.drivers.on_line.difference(self.drivers.holders)
         self.traffic_day = before.traffic_day
         self.game_day = before.game_day
-        self._past_clearances = before._past_clearances
         self.cases = {
             case.id: replace(
                 case,
@@ -2591,7 +2590,7 @@ class Drift:
             raise Refused(Reason.WRONG_PLACE)
         if payload.section != leg.section.id:
             raise Refused(Reason.UNKNOWN_SECTION)
-        if payload.clearance_id in self.cases or payload.clearance_id in self._past_clearances:
+        if payload.clearance_id in self._used_clearance_ids:
             raise Refused(Reason.CALL_ALREADY_REQUESTED)
         if reason := self.request_block(leg):
             raise Refused(reason)
