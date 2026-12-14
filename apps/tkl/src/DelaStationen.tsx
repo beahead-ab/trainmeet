@@ -53,9 +53,10 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [message, setMessage] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saver = useRef<DraftSaver | null>(null);
-  saver.current ??= new DraftSaver(api.saveParts, setView, setMessage, setSaving, SAVE_AFTER_MS);
+  saver.current ??= new DraftSaver(api.saveParts, setView, setSaveError, setSaving, SAVE_AFTER_MS);
 
   const load = useCallback((found: Dela) => {
     setView(found);
@@ -76,6 +77,7 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   }, [load]);
 
   const change = (next: StationPart[]) => {
+    if (busy) return;
     setParts(next);
     setMessage("");
     saver.current?.later(next);
@@ -96,19 +98,23 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const use = () =>
-    act(async () => {
-      await saver.current?.flush();
+  const use = () => {
+    if (busy || saving || saveError !== null) return;
+    return act(async () => {
       const used = await api.useParts();
       onChanged?.();
       return used;
     }, USED);
+  };
 
-  const forget = () =>
-    act(() => {
+  const forget = () => {
+    if (busy || saving) return;
+    return act(async () => {
+      const before = await api.forgetParts();
       saver.current?.drop();
-      return api.forgetParts();
+      return before;
     });
+  };
 
   if (plan === undefined || (plan && !view)) return <p className="tom">{message || "Hämtar stationen …"}</p>;
   if (!plan?.panel || !view) {
@@ -128,6 +134,8 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       side={side}
       marked={marked}
       saving={saving}
+      saveError={saveError}
+      onRetry={() => void saver.current?.flush()}
       busy={busy}
       message={message}
       problems={problems}
@@ -153,6 +161,8 @@ type VyProps = {
   side: PartSide;
   marked: Marked;
   saving: boolean;
+  saveError: string | null;
+  onRetry: () => void;
   busy: boolean;
   message: string;
   problems: string[];
@@ -166,7 +176,7 @@ type VyProps = {
 };
 
 /** The page with its state from DelaStationen: the parts, the panel, the lists and the checks. */
-export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, busy, message, problems, onChoose, onTool, onSide, onMark, onChange, onUse, onForget }: VyProps) {
+export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, saveError, onRetry, busy, message, problems, onChoose, onTool, onSide, onMark, onChange, onUse, onForget }: VyProps) {
   const panel = plan.panel as Panel;
   const sections = view.sections ?? {};
   const part = parts.find((p) => p.id === chosen) ?? null;
@@ -196,16 +206,28 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, 
         </p>
       </div>
       <div className="rad dela-status">
-        <span className={`chip ${draft ? "" : "gron"}`}>{STATES[view.state] ?? view.state}</span>
-        <span className="liten">{saving ? "Sparar …" : blocking ? `${blocking} problem att rätta före Använd` : draft ? "Inga problem: delarna kan användas." : ""}</span>
+        <span role="status" className={`chip ${draft || saving || saveError !== null ? "" : "gron"}`}>
+          {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
+        </span>
+        {saveError !== null ? (
+          <button type="button" disabled={busy} onClick={onRetry}>Spara igen</button>
+        ) : !saving ? (
+          <span className="liten">{blocking ? `${blocking} problem att rätta före Använd` : draft ? "Inga problem: delarna kan användas." : null}</span>
+        ) : null}
         <span className="tm-fyll" />
-        <button type="button" className="lank" disabled={busy || !draft} onClick={onForget}>
+        <button type="button" className="lank" disabled={busy || saving || (!draft && saveError === null)} onClick={onForget}>
           Släng utkastet
         </button>
-        <button type="button" className="primar" disabled={busy || saving || !draft || blocking > 0} onClick={onUse}>
+        <button type="button" className="primar" disabled={busy || saving || saveError !== null || !draft || blocking > 0} onClick={onUse}>
           Använd
         </button>
       </div>
+      {saveError !== null ? (
+        <div className="fel" role="alert">
+          <p>Delarna sparades inte. Spara igen innan du lämnar sidan.</p>
+          <p>{saveError}</p>
+        </div>
+      ) : null}
       {message ? (
         <div className={problems.length ? "fel" : "notis"} role="alert">
           <p>{message}</p>
@@ -285,7 +307,12 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, 
       ) : (
         <p className="tom">Stationen har inga delar. Tryck Ny del för att dela den.</p>
       )}
-      <Kontroller list={list} parts={parts} onShow={show} />
+      {saving || saveError !== null ? (
+        <section className="kolumn dela-kontroller" aria-label="Kontroller">
+          <h2>Kontroller</h2>
+          <p>Stationen kontrollerar ändringarna när de sparas.</p>
+        </section>
+      ) : <Kontroller list={list} parts={parts} onShow={show} />}
     </div>
   );
 }
