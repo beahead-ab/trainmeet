@@ -18,6 +18,7 @@ from contracts.reasons import TEXT_SV, Reason
 from hub import drift_api
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 from hub.tests.test_station_api import Client
 from hub.tests.test_tmbox_web import Tab
 
@@ -233,7 +234,7 @@ def test_connect_picture_is_bound_to_the_same_run(running: TestClient) -> None:
     decoded, _, _ = cv2.QRCodeDetector().detectAndDecode((1 - pixels) * 255)
     assert decoded == joining.url
     assert TestClient(running.app).get(path, params={"run": marker}).status_code == 401
-    assert running.post(API + "/start", json={"version": 1}).status_code == 201
+    assert start_meet(running).status_code == 201
     assert running.get(path, params={"run": marker}).status_code == 409
     fresh = running.get(API + "/connect").headers["X-TrainMeet-Run"]
     assert fresh != marker
@@ -242,7 +243,7 @@ def test_connect_picture_is_bound_to_the_same_run(running: TestClient) -> None:
 
 def test_a_new_meet_takes_the_place_of_the_old(running: TestClient) -> None:
     box = Tab(running, "Box", code_of(running))
-    running.post(API + "/start", json={"version": 1, "traffic_day": "wed"})
+    start_meet(running, traffic_day="wed")
     assert nu(running).traffic_day == "wed"
     assert running.get(API + "/clients").json() == [], "the new meet starts with no clients"
     gone = running.get("/api/terminal/frame", headers=box.headers)

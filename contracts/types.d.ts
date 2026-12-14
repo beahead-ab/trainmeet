@@ -8948,6 +8948,12 @@ export interface components {
              * @default null
              */
             traffic_day: components["schemas"]["trainmeet.drift-1.start.Weekday"] | null;
+            /**
+             * Expected Run
+             * @description Körningen i Nu när valet gjordes (run_key). Tomt startar bara om inget körs. Gäller Hubben, inte den egna Provbanan (H82).
+             * @default null
+             */
+            expected_run: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -11884,6 +11890,18 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
+            /**
              * Version
              * @description Versionen av träffpaketet som körs.
              * @default 1
@@ -13833,6 +13851,18 @@ export interface components {
             meet_id: string;
             /** Name */
             name: string;
+            /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
             /**
              * Version
              * @description Versionen av träffpaketet som körs.
@@ -18803,6 +18833,18 @@ export interface components {
             meet_id: string;
             /** Name */
             name: string;
+            /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
             /**
              * Version
              * @description Versionen av träffpaketet som körs.
@@ -32468,13 +32510,27 @@ export interface operations {
         };
         responses: {
             /** @description OK */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen är ändrad. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ogiltig startbegäran. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

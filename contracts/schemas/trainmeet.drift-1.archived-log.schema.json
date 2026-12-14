@@ -1663,6 +1663,34 @@
           "title": "Name",
           "type": "string"
         },
+        "run_key": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+          "title": "Run Key"
+        },
+        "run_started": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Verklig tid då den pågående körningen startade (H82).",
+          "title": "Run Started"
+        },
         "version": {
           "default": 1,
           "description": "Versionen av träffpaketet som körs.",

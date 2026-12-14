@@ -46,8 +46,8 @@ try {
     await restart.click();
     assert.deepEqual(await calls(), []);
 
-    // Server changes to the version, traffic day or game day each reset it.
-    for (const change of [{ version: 5 }, { traffic_day: "sun" }, { game_day: 2 }]) {
+    // A replacement run with the same plan and days must disarm the old choice too.
+    for (const change of [{ run_key: "b".repeat(64) }, { version: 5 }, { traffic_day: "sun" }, { game_day: 2 }]) {
       await update(change);
       await unarmed();
       await restart.click();

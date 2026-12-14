@@ -7,6 +7,7 @@ import { Sidhuvud } from "../src/Sidhuvud";
 import { PROVBANAN } from "../src/traff";
 
 const first = {
+  run_key: "a".repeat(64), run_started: "2026-12-14T05:30:00Z",
   meet_id: "grimslov", name: "Grimslöv 2027", version: 4, traffic_day: "sat", game_day: 1,
   clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
 };
