@@ -409,6 +409,21 @@ input.cell { width: 8em; }
 .data-yta .tabell td.utfarter { color: var(--tm-mute); max-width: 17em; min-width: 9em; overflow-wrap: anywhere; }
 .data-yta .tabell td.stracka { max-width: 8em; overflow-wrap: anywhere; font-weight: 600; }
 .data-yta .tabell tbody tr.vald-rad:hover { background: #eef3fc; }
+.data-yta .vald dl .par.standard { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.standardval summary { cursor: pointer; color: var(--tm-blue); font-weight: 600; padding: 8px 0; }
+.standardval ol { margin: 0; padding-left: 1.4em; }
+.standardval li { margin: 4px 0 10px; }
+.standardval .ordna { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.standardval .ordna button { padding: 6px 10px; min-height: 36px; }
+.standardval button { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .standardval .ordna button, .standardval .regelval :is(select, button) { min-height: 44px; }
+}
+.standardval .regelval { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.standardval label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.standardval select { width: 100%; min-width: 0; }
+.standardval details p { margin: 0 0 10px; }
+#left-out ul { max-height: 12em; overflow: auto; padding-left: 20px; margin-bottom: 0; overflow-wrap: anywhere; }
 .data-yta .vald .utsida { padding: 10px 12px; border: 1px solid var(--tm-line); border-top: none; }
 .data-yta .vald .utsida + .utsida { margin-top: -10px; }
 .data-yta .vald .utsida.forst {
