@@ -442,6 +442,12 @@ INSTRUCTIONS_MAX: Final = 20_000
 """The general instructions as text, in characters (PLAN-40)."""
 
 
+class ReviewedDraft(Contract):
+    """A decision based on the draft the planner has seen (H81, PLAN-38)."""
+
+    revision: int = Field(ge=0, strict=True, description="Utkastets granskade revision.")
+
+
 class ClockChange(Contract):
     """En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).
 
@@ -473,9 +479,13 @@ class ClockPackSeen(Contract):
     dark: dict[str, str] = Field(default_factory=dict)
 
 
-class ClockCheck(Contract):
+class ClockCheck(ReviewedDraft):
     """Vad en uppladdad fil innehåller, utan att något sparas."""
 
+    fingerprint: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        description="Avtryck av träff, revision och klockfil. Skicka med vid godkännandet.",
+    )
     packs: list[ClockPackSeen] = Field(default_factory=list)
 
 
@@ -490,17 +500,17 @@ class ClockStamp(Contract):
     warnings: list[str] = Field(default_factory=list)
 
 
-class ClockStamps(Contract):
+class ClockStamps(ReviewedDraft):
     faces: list[ClockStamp] = Field(default_factory=list)
 
 
-class ClockStyleChoice(Contract):
+class ClockStyleChoice(ReviewedDraft):
     """Vilken stil den analoga klockskärmen visar."""
 
     style: str = Field(max_length=48, description="analog eller custom:<urtavlans id>.")
 
 
-class ClockRemove(Contract):
+class ClockRemove(ReviewedDraft):
     face: Id
 
 
@@ -557,9 +567,10 @@ def _change_kind(value: Any) -> str:
     return "section"
 
 
-Change = Annotated[
-    Annotated[ClockChange, Tag("clock")]
-    | Annotated[PlaceChange, Tag("place")]
+# Only the dedicated clock endpoints may write clock files, styles and
+# confirmations. A saved draft still replays these changes on reimport.
+_DataRow = (
+    Annotated[PlaceChange, Tag("place")]
     | Annotated[SectionTracksChange, Tag("tracks")]
     | Annotated[SectionChange, Tag("section")]
     | Annotated[CallChange, Tag("call")]
@@ -570,18 +581,19 @@ Change = Annotated[
     | Annotated[YardChange, Tag("destinations")]
     | Annotated[DutyVehicleChange, Tag("vehicle_field")]
     | Annotated[InstructionsChange, Tag("instructions")]
-    | Annotated[RemoteAreaChange, Tag("remote_area")],
-    Discriminator(_change_kind),
-]
+    | Annotated[RemoteAreaChange, Tag("remote_area")]
+)
+Change = Annotated[Annotated[ClockChange, Tag("clock")] | _DataRow, Discriminator(_change_kind)]
 
 
-class Changes(Contract):
+class Changes(ReviewedDraft):
     """Several changes saved at once (Spara in Data). They are kept in order. They carry the
     draft's revision they were made against: one saved by someone else in between is refused,
     so that no change is written over in silence (PLAN-38)."""
 
-    revision: int = Field(ge=0, description="Utkastets revision som ändringarna gjordes mot.")
-    changes: list[Change] = Field(min_length=1, max_length=500)
+    changes: list[Annotated[_DataRow, Discriminator(_change_kind)]] = Field(
+        min_length=1, max_length=500
+    )
 
 
 class StationProposal(StationProposed):
@@ -627,12 +639,6 @@ class TakenChange(Contract):
         default=True,
         description="Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.",
     )
-
-
-class ReviewedDraft(Contract):
-    """A decision based on the draft the planner has seen (H81, PLAN-38)."""
-
-    revision: int = Field(ge=0, strict=True, description="Utkastets granskade revision.")
 
 
 class Answer(ReviewedDraft):
