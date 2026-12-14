@@ -606,6 +606,12 @@ class PreviewStore:
         that have not run is taken at once. True if it was."""
         with self._transaction() as db:
             now = now_utc()
+            # Synk can have received the next run in this same file while the hub
+            # was checking the selection. Never change its predecessor in the archive.
+            if self._current(db, now.timestamp()) != run_id:
+                raise Refused(Reason.STALE_MEET_CONTEXT)
+            if _mirrored(db, run_id):
+                raise Refused(Reason.NOT_LEADER)
             drift = self._load(db, run_id, now)
             if (
                 drift.locked is not None
