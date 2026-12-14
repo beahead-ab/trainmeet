@@ -214,7 +214,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   );
 }
 
-export type GrafProps = { draft: Draft | null; findings: Finding[] };
+export type GrafProps = { draft: Draft | null; findings: Finding[] | null };
 
 export function GrafPage({ draft, findings }: GrafProps) {
   const pkg = draft?.package ?? null;
@@ -231,7 +231,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
   const line = all.find((item) => item.id === lineId) ?? all[0];
   const shownDay = day && days.includes(day) ? day : days[0] ?? "mon";
   const kinds = new Map((draft?.rulebook?.train_types ?? []).map((rule) => [rule.code, rule.content ?? null]));
-  const marks = pkg ? marksOf(pkg, findings) : [];
+  const marks = pkg && findings ? marksOf(pkg, findings) : [];
   const dayMarks = marks.filter((mark) => !mark.days || mark.days.includes(shownDay));
 
   // The middle of what is seen stays in the middle when the scale changes; the first time,
@@ -302,7 +302,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
         <p className="overrubrik">{draft.meet.name}</p>
         <h1>Graf</h1>
       </div>
-      <span className="under">dygnets tåg, med kontrollens fynd</span>
+      <span className="under">{findings ? "dygnets tåg, med kontrollens fynd" : "dygnets tåg"}</span>
     </div>
   );
   if (!pkg || !line) {
@@ -367,7 +367,9 @@ export function GrafPage({ draft, findings }: GrafProps) {
             I grafen <span className="liten">trafikkontrollen</span>
           </h2>
           <ol id="graph-findings" className="numrerade">
-            {marks.length ? (
+            {findings === null ? (
+              <li className="tom">Trafikkontroll saknas för den här revisionen.</li>
+            ) : marks.length ? (
               marks.map((mark) => (
                 <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
                   <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
@@ -390,10 +392,10 @@ export function GrafPage({ draft, findings }: GrafProps) {
           <p className="overrubrik">Skriv ut</p>
           <p className="liten">PDF på A3 liggande, hela dygnet. Välj Spara som PDF i utskriften.</p>
           <div className="rad">
-            <button type="button" id="print-line" onClick={() => setPrinting([line])}>
+            <button type="button" id="print-line" disabled={findings === null} onClick={() => setPrinting([line])}>
               Den här linjen
             </button>
-            <button type="button" id="print-all" className="lank" onClick={() => setPrinting(all)}>
+            <button type="button" id="print-all" disabled={findings === null} className="lank" onClick={() => setPrinting(all)}>
               Alla linjer
             </button>
           </div>
