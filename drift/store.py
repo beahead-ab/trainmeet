@@ -472,6 +472,7 @@ class PreviewStore:
             size = len(history)
             drift.pause_after_restart(now)
             self._save(db, run_id, drift.history[size:])
+            self._restart_boxes(db, run_id, drift, now)
             db.execute("UPDATE preview_run SET boot=? WHERE id=?", (self.boot, run_id))
         return drift
 
@@ -776,6 +777,23 @@ class PreviewStore:
             args.extend((frame, revision))
         rows = db.execute(sql + " ORDER BY created, client_id", args).fetchall()
         return {str(cid): (Box.from_json(state), str(state)) for cid, state in rows}
+
+    def _restart_boxes(
+        self, db: sqlite3.Connection, run_id: str, drift: Drift, now: datetime
+    ) -> None:
+        # Reset all assigned boxes in the same transaction as the boot marker.
+        # The first contact may itself be a late key, or come from another client.
+        boxes = {
+            cid: box
+            for cid, (box, _) in self._boxes(db, run_id, None, len(drift.history)).items()
+            if box.place is not None
+        }
+        if boxes:
+            Boxes(drift, boxes, epoch=epoch_of(run_id), now=now).restart()
+            db.executemany(
+                "UPDATE preview_box SET state=? WHERE client_id=?",
+                [(box.to_json(), cid) for cid, box in boxes.items()],
+            )
 
     def automatik(self, run_id: str) -> Automatik:
         if run_id not in self._automatik:
