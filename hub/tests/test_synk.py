@@ -64,8 +64,14 @@ def cloud(tmp_path: Path) -> TestClient:
         json={"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "last_date": "2026-11-01"},
     )
     assert created.status_code == 201
-    source = upload(client).json()["source"]["id"]
-    assert client.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
+    preview = upload(client).json()
+    source = preview["source"]["id"]
+    assert (
+        client.post(
+            f"{API}/meets/{MEET}/sources/{source}/apply", json=preview["review"]
+        ).status_code
+        == 200
+    )
     assert publish_draft(client).status_code == 201
     return client
 

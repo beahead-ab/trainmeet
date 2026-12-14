@@ -36,6 +36,12 @@ Vid `change.made` hämtar Hubben berörda namn ur det paket som gäller innan ä
 
 En äldre händelse kan sakna fälten. Ett senare paket kan ha andra platser på samma id. Logg får bara slå upp en äldre plats i ett paket för samma träff och version. Ett saknat historiskt tågnummer ska inte ersättas med dagens nummer. Planering skriver aldrig ut det nya utkastets namn eller nummer som om de hörde till ett äldre förslag.
 
+## Lägg in efter granskning av underlag (PLAN-37, PLAN-38)
+
+En förhandsvisning i Planering innehåller `review` med utkastets revision och ett avtryck av just den läsningen. Det gäller även stationens utsida, en avskrift och en anläggning från CAD. Skicka hela `review` som JSON i POST till `/api/planering/1/meets/{meet}/sources/{source}/apply`. Avtrycket ersätter ingen behörighetskontroll.
+
+Om utkastet ändras under läsningen eller före Lägg in får klienten HTTP 412. Visa det nya utkastet och låt planeraren granska på nytt. Även om filens id stämmer kan en annan läsning ha ersatt förhandsvisningen. När utkastet är oförändrat ger saknat eller ersatt underlag HTTP 409. Vid ändrat utkast gäller HTTP 412 även om en annan planerare redan har lagt in filen. Läs inte om en fil och beställ inte en ny avskrift automatiskt. Äldre klienter som utelämnar `review` får HTTP 422 och behöver uppdateras.
+
 ## Stationens utsida som förslag (H28, PLAN-16)
 
 När trafikledningen godkänner en TKL på stationens egen driftplats kan Hubben spara `station.proposed`. Driftplatsen måste sakna förkopplad station. En väntande eller nekad förfrågan, ett fjärrställverk eller enbart en del av stationen ger inget sådant förslag. Händelsen innehåller driftplatsens namn och signatur samt stationens utsida. Kopiera aldrig anslutningsbegäran, privata klientfält, nycklar eller stationens insida.

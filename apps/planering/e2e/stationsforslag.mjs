@@ -46,11 +46,11 @@ try {
   const meet = created.meet.id;
   const path = plan + "/" + meet;
   const versions = "/planering/" + meet + "/versioner";
-  const { source } = await post(path + "/sources",
+  const { source, review: compared } = await post(path + "/sources",
     await readFile("integrationer/tests/fixtures/varnamo.json.gz"),
     { params: { name: "varnamo.json.gz" }, headers: { "Content-Type": "application/octet-stream" } },
   );
-  const initial = await post(path + "/sources/" + source.id + "/apply", {});
+  const initial = await post(path + "/sources/" + source.id + "/apply", compared);
   await post(path + "/versions", { revision: initial.revision });
   await post(api + "/start", { meet, version: 1, expected_run: first.run_key });
   const running = await get(api + "/now");

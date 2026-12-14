@@ -184,10 +184,12 @@ def test_the_assembly_gives_the_sections_their_lengths_through_the_places_betwee
 ) -> None:
     meet = planned(planning)
     src = cad_source()
-    preview = planning.stage_assembly(meet, src, b"assembly as it came", layout())
+    preview = planning.stage_assembly(
+        meet, src, b"assembly as it came", layout(), revision=planning.draft(meet).revision
+    )
     assert preview.lengths == 2 and preview.sections.changed == 0
     assert "2 sträckor får sin längd" in preview.report.notes[0]
-    draft = planning.apply(meet, src.id)
+    draft = planning.apply(meet, src.id, preview.review)
     lengths = {length.section: length for length in draft.lengths}
     # Aby – Bby: 1 500 to the siding, 600 through it, 1 000 on to Bby. Bby – Cby: 1 200.
     assert lengths["s1"].length == 3100 and lengths["s1"].links == ["l1", "l2"]
@@ -223,8 +225,10 @@ def test_answers_and_confirmations_are_kept_when_the_plan_is_read_again(
 ) -> None:
     meet = planned(planning)
     src = cad_source()
-    planning.stage_assembly(meet, src, b"assembly", layout())
-    planning.apply(meet, src.id)
+    preview = planning.stage_assembly(
+        meet, src, b"assembly", layout(), revision=planning.draft(meet).revision
+    )
+    planning.apply(meet, src.id, preview.review)
     planning.answer(
         meet, Answer(revision=planning.draft(meet).revision, question="cad-plats-m-2", value="hpl")
     )
@@ -258,8 +262,10 @@ def test_a_section_the_assembly_has_no_tracks_for_is_a_question(planning: Planni
     meet = planned(planning)
     src = cad_source()
     cut = layout(links=[link for link in layout().links if link.id != "l3"])
-    planning.stage_assembly(meet, src, b"assembly", cut)
-    draft = planning.apply(meet, src.id)
+    preview = planning.stage_assembly(
+        meet, src, b"assembly", cut, revision=planning.draft(meet).revision
+    )
+    draft = planning.apply(meet, src.id, preview.review)
     question = next(q for q in draft.questions if q.id == "cad-stracka-s2")
     assert question.cause == assembly.CAD_SECTION and question.refs == ["section:s2"]
     assert [a.value for a in question.alternatives] == [assembly.PLAN]
@@ -272,14 +278,20 @@ def test_the_same_assembly_again_changes_nothing_and_a_new_one_takes_its_place(
 ) -> None:
     meet = planned(planning)
     src = cad_source()
-    planning.stage_assembly(meet, src, b"assembly", layout())
-    first = planning.apply(meet, src.id)
-    preview = planning.stage_assembly(meet, src, b"assembly", layout())
+    preview = planning.stage_assembly(
+        meet, src, b"assembly", layout(), revision=planning.draft(meet).revision
+    )
+    first = planning.apply(meet, src.id, preview.review)
+    preview = planning.stage_assembly(
+        meet, src, b"assembly", layout(), revision=planning.draft(meet).revision
+    )
     assert preview.lengths == 0 and "inget ändras" in preview.report.notes[-1]
-    assert planning.apply(meet, src.id).revision == first.revision
+    assert planning.apply(meet, src.id, preview.review).revision == first.revision
     newer = cad_source("d")
-    planning.stage_assembly(meet, newer, b"newer", layout(revision=4))
-    draft = planning.apply(meet, newer.id)
+    preview = planning.stage_assembly(
+        meet, newer, b"newer", layout(revision=4), revision=planning.draft(meet).revision
+    )
+    draft = planning.apply(meet, newer.id, preview.review)
     assert [s.id for s in draft.sources if s.kind == SourceKind.CAD_ASSEMBLY] == [newer.id]
     assert draft.assembly is not None and draft.assembly.revision == 4
 
@@ -289,8 +301,10 @@ def test_every_place_on_the_map_in_the_assembly_draws_bana_where_it_has_them(
 ) -> None:
     meet = planned(planning)
     src = cad_source()
-    planning.stage_assembly(meet, src, b"assembly", layout())
-    planning.apply(meet, src.id)
+    preview = planning.stage_assembly(
+        meet, src, b"assembly", layout(), revision=planning.draft(meet).revision
+    )
+    planning.apply(meet, src.id, preview.review)
     planning.answer(
         meet, Answer(revision=planning.draft(meet).revision, question="cad-plats-m-2", value="hpl")
     )
@@ -307,4 +321,6 @@ def test_every_place_on_the_map_in_the_assembly_draws_bana_where_it_has_them(
 def test_the_assembly_needs_a_plan_first(planning: Planning) -> None:
     meet = planning.create(NewMeet(name="Tom")).meet.id
     with pytest.raises(PlanningError, match="först"):
-        planning.stage_assembly(meet, cad_source(), b"assembly", layout())
+        planning.stage_assembly(
+            meet, cad_source(), b"assembly", layout(), revision=planning.draft(meet).revision
+        )

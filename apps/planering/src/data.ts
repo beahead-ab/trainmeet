@@ -134,6 +134,9 @@ export function reportSummary(report: NonNullable<Draft["report"]>): string {
 
 /** What a new source changes in the draft, before it is put in (Lägg till underlag). */
 export function describePreview(preview: ImportPreview): string {
+  if (preview.source.kind === "station_outside") {
+    return preview.report.notes?.[0] ?? "Stationens utsida granskas i Data.";
+  }
   const things: [keyof ImportPreview, string, string][] = [
     ["trains", "tåg", "tåg"],
     ["places", "driftplats", "driftplatser"],
@@ -162,7 +165,7 @@ export function describePreview(preview: ImportPreview): string {
   if (preview.tracks) parts.push(`${plural(preview.tracks, "spår", "spår")} ändrade`);
   if (preview.lengths) parts.push(`${plural(preview.lengths, "sträcka", "sträckor")} får längd ur anläggningen`);
   if (preview.questions) parts.push(plural(preview.questions, "fråga", "frågor"));
-  let text = parts.length ? `${parts.join(" · ")}.` : "Inget ändras: filen ger samma utkast.";
+  let text = parts.length ? `${parts.join(" · ")}.` : "Inga ändringar i trafikplanen.";
   if (preview.kept) text += ` ${plural(preview.kept, "ändring", "ändringar")} från Planering står kvar.`;
   return text;
 }

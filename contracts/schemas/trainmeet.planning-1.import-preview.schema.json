@@ -262,11 +262,38 @@
       ],
       "title": "SourceKind",
       "type": "string"
+    },
+    "SourceReview": {
+      "additionalProperties": true,
+      "description": "What was compared in Lägg till underlag (PLAN-37, PLAN-38).",
+      "properties": {
+        "revision": {
+          "description": "Utkastets granskade revision.",
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "fingerprint": {
+          "description": "Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "fingerprint"
+      ],
+      "title": "SourceReview",
+      "type": "object"
     }
   },
   "additionalProperties": true,
   "description": "Lägg till underlag before anything changes: the level, what the source gave and exactly\nwhat changes in the draft. Laid in with Lägg in i utkastet.",
   "properties": {
+    "review": {
+      "$ref": "#/$defs/SourceReview"
+    },
     "source": {
       "$ref": "#/$defs/Source"
     },
@@ -327,6 +354,7 @@
     }
   },
   "required": [
+    "review",
     "source",
     "report",
     "first"

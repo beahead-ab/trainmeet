@@ -282,6 +282,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.clock-stamps": planning.ClockStamps,
     "trainmeet.planning-1.clock-style": planning.ClockStyleChoice,
     "trainmeet.planning-1.clock-remove": planning.ClockRemove,
+    "trainmeet.planning-1.source-review": planning.SourceReview,
     "trainmeet.planning-1.import-preview": planning.ImportPreview,
     "trainmeet.planning-1.answer": planning.Answer,
     "trainmeet.planning-1.reviewed-draft": planning.ReviewedDraft,
@@ -1282,7 +1283,14 @@ def openapi() -> str:
     route("get", m + "/{meet}/versions/{number}", "planningVersion", "trainmeet.meet-1")
     # Lägg till underlag: the file's own bytes, its name in the address.
     route("post", m + "/{meet}/sources", "addSource", p + "import-preview", bearer=True)
-    route("post", m + "/{meet}/sources/{source}/apply", "applySource", p + "draft", bearer=True)
+    route(
+        "post",
+        m + "/{meet}/sources/{source}/apply",
+        "applySource",
+        p + "draft",
+        p + "source-review",
+        bearer=True,
+    )
     # Anläggning från CAD (#89 del d3, CAD-11): the planner's assemblies, and one read as a source.
     route("get", m + "/{meet}/cad", "cadAssemblies", p + "cad-assemblies", bearer=True)
     route("post", m + "/{meet}/cad/{assembly}", "addCadAssembly", p + "import-preview", bearer=True)
