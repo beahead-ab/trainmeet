@@ -422,6 +422,9 @@ class Drift:
         self.traffic_day = package.meet.traffic_week.start_weekday
         self.game_day = 1
         self.clock = Clock(parse_time(package.clock.start_time), package.clock.speed, False, now)
+        # Only today's cases affect trains, drivers and automatic corrections (A7).
+        # A late request must still not reuse an earlier day's clearance id.
+        self._past_clearances: set[str] = set()
         self.cases: dict[str, Case] = {}
         self.arrived: set[str] = set()
         self.legs: dict[str, Leg] = {}
@@ -1013,7 +1016,12 @@ class Drift:
                 # alarms, but do not carry yesterday's list labels into the new day.
                 self.drivers.done.clear()
                 self.drivers.on_line.clear()
-                self._close_cases()
+                # Even a completed or rejected clearance matters on its own day.
+                # Keep its events in the log, but not its decision for tomorrow.
+                self._past_clearances.update(self.cases)
+                self.cases.clear()
+                self.requested_at.clear()
+                self.departed_at.clear()
                 self._set_traffic_day(changed.traffic_day)
                 self.game_day = changed.game_day
                 self.clock = replace(self.clock, seconds=changed.seconds, updated=event.wall_time)
@@ -2084,7 +2092,7 @@ class Drift:
                 self.tracks[key] = track
 
     def _close_cases(self) -> None:
-        """A jump or a new day closes the open cases (H37)."""
+        """A jump within this day closes the open cases (H37)."""
         for case in list(self.cases.values()):
             if case.active:
                 self.cases[case.id] = replace(
@@ -2431,6 +2439,7 @@ class Drift:
             self.drivers.on_line = before.drivers.on_line.difference(self.drivers.holders)
         self.traffic_day = before.traffic_day
         self.game_day = before.game_day
+        self._past_clearances = before._past_clearances
         self.cases = {
             case.id: replace(
                 case,
@@ -2582,7 +2591,7 @@ class Drift:
             raise Refused(Reason.WRONG_PLACE)
         if payload.section != leg.section.id:
             raise Refused(Reason.UNKNOWN_SECTION)
-        if payload.clearance_id in self.cases:
+        if payload.clearance_id in self.cases or payload.clearance_id in self._past_clearances:
             raise Refused(Reason.CALL_ALREADY_REQUESTED)
         if reason := self.request_block(leg):
             raise Refused(reason)
