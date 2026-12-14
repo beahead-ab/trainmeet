@@ -418,6 +418,14 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
   padding: 12px 14px; margin: 12px 0; }
 .att-kolla b { color: var(--gul); }
 .att-kolla p { margin: 6px 0 0; }
+#changed-fields { margin: 12px; overflow-wrap: anywhere; }
+#changed-heading { color: var(--gul); font-size: 1rem; }
+#changed-fields fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: stretch; gap: 12px; min-width: 0; padding: 0; margin: 16px 0 0; border: 0; }
+#changed-fields legend { padding: 0; font-weight: 600; }
+#changed-fields fieldset > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+#changed-fields strong { margin-bottom: 8px; }
+#changed-fields button { min-height: 44px; white-space: normal; margin-top: auto; }
 #check-review { margin: 8px 0 16px; }
 #check-review p { margin: 0 0 10px; }
 #check-review button { max-width: 100%; white-space: normal; }

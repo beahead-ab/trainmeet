@@ -287,6 +287,7 @@ jobs:
           docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
           node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
           node apps/planering/e2e/trafikkontroll.mjs
+          node apps/planering/e2e/samma-falt.mjs
           node apps/hubben/e2e/byt-traff.mjs
           node apps/hubben/e2e/flikar.mjs
           node apps/hubben/e2e/en-start.mjs
