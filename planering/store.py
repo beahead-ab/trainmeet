@@ -13,7 +13,7 @@ import re
 import secrets
 import sqlite3
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -375,6 +375,7 @@ class Planning:
         found = review(draft)
         odd = deviations(draft.package, draft.let_stand) if draft.package else []
         return Check(
+            revision=draft.revision,
             findings=found.findings,
             blocking=found.blocking,
             double_track=found.double_track,
@@ -622,44 +623,65 @@ class Planning:
                     "Någon annan har sparat utkastet under tiden. Det nya utkastet visas, med "
                     "dina ändringar ovanpå. Titta igenom dem och spara igen."
                 )
-            if draft.package is None:
-                raise PlanningError("Lägg till underlag först.")
-            known = _things(draft.package)
-            known["confirm"] = {fact.ref for fact in draft.facts}
-            kept = list(draft.changes)
-            for change in changes:
-                kind, target = _target(change)
-                if isinstance(change, ClockChange):
-                    _check_clock(change)
-                elif isinstance(change, RemoteAreaChange):
-                    _check_area(draft.package, change)
-                elif isinstance(change, YardChange):
-                    _check_destinations(draft.package, change)
-                elif target not in known[kind]:
-                    raise PlanningError("Det finns inte i utkastet.")
-                _check_value(draft.package, change)
-                pool = {s.outside.station_id for s in draft.stations}
-                if isinstance(change, StationChange) and change.station not in {None, *pool}:
-                    raise PlanningError("Stationen finns inte bland underlagen.")
-                if isinstance(change, StationChange) and any(
-                    p.id == change.place and p.part_of for p in draft.package.places
-                ):
-                    raise PlanningError(
-                        "Driftplatsen är en del av en station och följer stationens koppling. "
-                        "Koppla stationen till sin egen driftplats."
-                    )
-                kept = [c for c in kept if _target(c) != (kind, target)] + [change]
-            answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
-            draft = _replay(draft.model_copy(update={"changes": kept}), answers)
-            assert draft.package is not None
-            faces = [a for a in draft.package.attachments if a.kind == AttachmentKind.CLOCK_FACE]
-            if len(faces) > MAX_FACES:
-                raise PlanningError("Träffen har redan 20 urtavlor. Ta bort några först.")
-            touched = {_train_of(draft.package, c) for c in changes} - {None}
-            for train in draft.package.trains:
-                if train.id in touched and not driftchanges.in_order(train.calls):
-                    raise PlanningError(f"Tiderna för tåg {train.number} kommer inte i ordning.")
-            return self._save(db, draft)
+            return self._change(db, draft, changes)
+
+    def set_instructions(
+        self, meet_id: str, revision: int, name: str, data: bytes, guard: Callable[[], None]
+    ) -> Draft:
+        """Save the attachment and the change together. A late upload leaves neither behind."""
+        with self._transaction() as db:
+            guard()
+            draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            pdf = Attachment(
+                id="instruktioner",
+                kind=AttachmentKind.INSTRUCTIONS,
+                filename=name,
+                media_type=PDF,
+                size=len(data),
+                sha256=_keep_file(db, data, PDF),
+            )
+            return self._change(db, draft, (InstructionsChange(instructions="pdf", pdf=pdf),))
+
+    def _change(self, db: sqlite3.Connection, draft: Draft, changes: tuple[Change, ...]) -> Draft:
+        if draft.package is None:
+            raise PlanningError("Lägg till underlag först.")
+        known = _things(draft.package)
+        known["confirm"] = {fact.ref for fact in draft.facts}
+        kept = list(draft.changes)
+        for change in changes:
+            kind, target = _target(change)
+            if isinstance(change, ClockChange):
+                _check_clock(change)
+            elif isinstance(change, RemoteAreaChange):
+                _check_area(draft.package, change)
+            elif isinstance(change, YardChange):
+                _check_destinations(draft.package, change)
+            elif target not in known[kind]:
+                raise PlanningError("Det finns inte i utkastet.")
+            _check_value(draft.package, change)
+            pool = {s.outside.station_id for s in draft.stations}
+            if isinstance(change, StationChange) and change.station not in {None, *pool}:
+                raise PlanningError("Stationen finns inte bland underlagen.")
+            if isinstance(change, StationChange) and any(
+                p.id == change.place and p.part_of for p in draft.package.places
+            ):
+                raise PlanningError(
+                    "Driftplatsen är en del av en station och följer stationens koppling. "
+                    "Koppla stationen till sin egen driftplats."
+                )
+            kept = [c for c in kept if _target(c) != (kind, target)] + [change]
+        answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
+        draft = _replay(draft.model_copy(update={"changes": kept}), answers)
+        assert draft.package is not None
+        faces = [a for a in draft.package.attachments if a.kind == AttachmentKind.CLOCK_FACE]
+        if len(faces) > MAX_FACES:
+            raise PlanningError("Träffen har redan 20 urtavlor. Ta bort några först.")
+        touched = {_train_of(draft.package, c) for c in changes} - {None}
+        for train in draft.package.trains:
+            if train.id in touched and not driftchanges.in_order(train.calls):
+                raise PlanningError(f"Tiderna för tåg {train.number} kommer inte i ordning.")
+        return self._save(db, draft)
 
     def let_stand(self, meet_id: str, deviation: Id, given: LetStand) -> Draft:
         """Låt stå (PLAN-36): the deviation is put aside until the calls it is about change."""
@@ -706,9 +728,14 @@ class Planning:
             declined = {**draft.double_track_declined, section: answer.fingerprint}
             return self._save(db, draft.model_copy(update={"double_track_declined": declined}))
 
-    def answer(self, meet_id: str, answer: Answer) -> Draft:
+    def answer(
+        self, meet_id: str, answer: Answer, *, guard: Callable[[], None] | None = None
+    ) -> Draft:
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, answer.revision)
             question = next((q for q in draft.questions if q.id == answer.question), None)
             if question is None:
                 raise PlanningError("Frågan finns inte.")
@@ -718,11 +745,17 @@ class Planning:
             answers[question.id] = answer.value
             return self._save(db, _replay(draft, answers))
 
-    def freeze(self, meet_id: str) -> MeetPackage:
+    def require_revision(self, meet_id: str, revision: int) -> None:
+        """Called again with the shared file write-locked by Synk (SYNK-20, H81)."""
+        _reviewed(self.draft(meet_id), revision)
+
+    def freeze(self, meet_id: str, *, revision: int | None = None) -> MeetPackage:
         """The draft as the next version, with the traffic check's findings in it. Synk keeps
         it and gives it its number (SYNK-08)."""
         with self._reading() as db:
             draft = self._draft(db, meet_id)
+        if revision is not None:
+            _reviewed(draft, revision)
         if draft.package is None:
             raise PlanningError("Lägg till underlag innan du publicerar.")
         found = review(draft)
@@ -851,13 +884,8 @@ class Planning:
     def keep_file(self, body: bytes, media_type: str) -> str:
         """A file the package carries beside it, such as the general instructions as PDF
         (PLAN-40), kept by its checksum. The same file twice is kept once."""
-        digest = hashlib.sha256(body).hexdigest()
         with self._transaction() as db:
-            db.execute(
-                "INSERT OR IGNORE INTO attachment_file VALUES (?, ?, ?, ?)",
-                (digest, media_type, body, datetime.now(UTC).timestamp()),
-            )
-        return digest
+            return _keep_file(db, body, media_type)
 
     # Originals never go into the public attachment store. A checksum alone cannot
     # address a document. Keep older editions for published versions and linked hubs.
@@ -979,6 +1007,20 @@ class Planning:
             (_summary(saved), saved.model_dump_json(), saved.meet.id),
         )
         return saved
+
+
+def _reviewed(draft: Draft, revision: int) -> None:
+    if revision != draft.revision:
+        raise StaleDraft("Utkastet har ändrats. Granska det nya underlaget och välj igen.")
+
+
+def _keep_file(db: sqlite3.Connection, body: bytes, media_type: str) -> str:
+    digest = hashlib.sha256(body).hexdigest()
+    db.execute(
+        "INSERT OR IGNORE INTO attachment_file VALUES (?, ?, ?, ?)",
+        (digest, media_type, body, datetime.now(UTC).timestamp()),
+    )
+    return digest
 
 
 def _count(n: int, one: str, many: str) -> str:

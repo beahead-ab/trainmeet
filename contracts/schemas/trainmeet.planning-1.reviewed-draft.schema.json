@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.reviewed-draft.schema.json",
+  "title": "trainmeet.planning-1.reviewed-draft",
+  "additionalProperties": true,
+  "description": "A decision based on the draft the planner has seen (H81, PLAN-38).",
+  "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "revision"
+  ],
+  "type": "object"
+}

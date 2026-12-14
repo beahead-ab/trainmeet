@@ -34,7 +34,7 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.paper_reading import LOG_IN, NO_AI
 from hub.tests.test_id_roles import AUTUMN, make_meet
-from hub.tests.test_planering import VARNAMO
+from hub.tests.test_planering import VARNAMO, publish_draft
 from hub.tests.test_station_api import Client
 from hub.tests.test_trainmeet_ai import CLUB, PretendIdMeter, hub_with
 from integrationer.ai import drawn
@@ -163,7 +163,7 @@ def cloud(tmp_path: Path) -> Cloud:
     assert sent.status_code == 201, sent.text
     source = sent.json()["source"]["id"]
     assert person.post(f"{PLAN}/meets/{meet}/sources/{source}/apply").status_code == 200
-    assert owner.post(f"{PLAN}/meets/{meet}/versions").status_code == 201
+    assert publish_draft(owner, f"{PLAN}/meets/{meet}").status_code == 201
     started = owner.post("/api/drift/1/start", json={"meet": meet, "version": 1})
     assert started.status_code == 201, started.text
     return Cloud(pretend, owner, person, meet)
