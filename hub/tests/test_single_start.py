@@ -15,6 +15,7 @@ from hub.tests.test_drift_api import API, PIN, code_of, hub, running
 from hub.tests.test_id_login import PUBLIC, back, to_id
 from hub.tests.test_id_roles import AUTUMN, PretendIdApi, made, owner, pretend
 from hub.tests.test_planering import new_hub
+from hub.tests.test_skarmar import on_the_pi
 from hub.tests.test_tmbox_web import Tab
 
 __all__ = ["hub", "made", "owner", "pretend", "running"]
@@ -134,3 +135,27 @@ def test_the_public_run_marker_gives_no_rights(
     assert TestClient(made).post(START, json=choice).status_code == 401
     assert current(owner) == choice["expected_run"]
     assert owner.get(ARCHIVES).json() == []
+
+
+@pytest.mark.parametrize("adjust", [0, -180])
+def test_a_stationary_or_adjusted_system_clock_cannot_revive_run_a(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch, adjust: int
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    instant = datetime.now(UTC)
+    monkeypatch.setattr("drift.store.now_utc", lambda: instant)
+    assert hub.post(START, json=PROV).status_code == 201
+    a = current(hub)
+    choice = {**PROV, "expected_run": a}
+    assert hub.post(API + "/clock", json={"action": "speed", "speed": 6}).is_success
+    instant += timedelta(seconds=adjust)
+    assert hub.post(START, json=choice).status_code == 201
+    b = current(hub)
+    assert b != a
+    assert hub.post(START, json=choice).status_code == 412
+    assert current(hub) == b
+    (saved,) = hub.get(ARCHIVES).json()
+    assert hub.get(ARCHIVES + "/" + saved["key"]).json()["context"]["clock"]["speed"] == 6
+    assert on_the_pi(hub).post("/api/screen/output", json={"output": 1}).is_success
+    assert [row["client_id"] for row in hub.get(API + "/clients").json()] == ["screen-utgang-1"]
