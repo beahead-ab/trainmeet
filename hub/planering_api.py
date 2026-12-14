@@ -151,6 +151,7 @@ def router(
             summary.model_copy(
                 update={
                     "versions": published.get(summary.meet.id, []),
+                    "start_days": kept.start_days(published.get(summary.meet.id, [])),
                     "home": away.get(summary.meet.id),
                     **rights(summary.meet),
                 }
@@ -164,7 +165,14 @@ def router(
             if cloud.meet in mine or not found:
                 continue
             meet = kept.package(cloud.meet, found[-1].number).meet
-            followed.append(planning.MeetSummary(meet=meet, versions=found, home=cloud.cloud_name))
+            followed.append(
+                planning.MeetSummary(
+                    meet=meet,
+                    versions=found,
+                    start_days=kept.start_days(found),
+                    home=cloud.cloud_name,
+                )
+            )
         return [summary.model_dump(mode="json") for summary in [*followed, *planned]]
 
     @routes.post("/meets", status_code=201)
@@ -687,7 +695,9 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except graph_picture.GraphError as error:
                 raise HTTPException(422, str(error)) from error
-            return _graph(still_here, meet, name, data, current, digest, found_lines, links)
+            return _graph(
+                still_here, meet, name, data, current, digest, found_lines, len(pages), links
+            )
         try:
             found = scanned.lists(name, pages, transcript)
         except ai.AiError as error:
@@ -758,6 +768,7 @@ def router(
         )
         try:
             found = given or station_lists.read(data, name)
+            source = source.model_copy(update={"pages_read": found.pages_read})
             if planned and current.package is not None:
                 result = station_lists.judge(found, plan=current.package, source=source)
             else:
@@ -827,6 +838,7 @@ def router(
         )
         try:
             picture = given or track_picture.read(data)
+            source = source.model_copy(update={"pages_read": picture.pages_read})
         except track_picture.PictureError as error:
             raise HTTPException(422, str(error)) from error
         kinds = {s.kind: s for s in current.sources}
@@ -875,6 +887,7 @@ def router(
         current: planning.Draft,
         digest: str,
         lines: list[graph_picture.Line],
+        pages_read: int,
         links: dict[str, tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Grafen (4c2, level 3): with the station lists and no planning file, the draft is
@@ -888,6 +901,7 @@ def router(
             sha256=digest,
             level=graph_picture.LEVEL,
             added=datetime.now(UTC),
+            pages_read=pages_read,
         )
         kinds = {s.kind: s for s in current.sources}
         try:

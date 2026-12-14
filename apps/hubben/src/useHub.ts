@@ -49,6 +49,7 @@ export function useHub(): Hub {
   const clientsRead = useRef(0);
   const clientsApplied = useRef(0);
   const [meets, setMeets] = useState<MeetSummary[]>([]);
+  const meetsRead = useRef(0);
   const [menu, setMenu] = useState<Menu>(null);
   const starting = useRef(false);
   const [startNotice, setStartNotice] = useState("");
@@ -65,6 +66,13 @@ export function useHub(): Hub {
   const starts = owner || Boolean(info?.person);
   const choices = meetChoices(meets);
   const asked = askedChoice(window.location.search, choices);
+
+  const readMeets = useCallback(() => {
+    const read = ++meetsRead.current;
+    void hub.meets().then(answer => {
+      if (read === meetsRead.current) setMeets(answer);
+    }, () => undefined);
+  }, []);
 
   const readInfo = useCallback(async () => {
     const read = ++infoRead.current;
@@ -142,10 +150,15 @@ export function useHub(): Hub {
   useEffect(() => {
     if (!admin) return;
     void readClients();
-    void hub.meets().then(setMeets, () => undefined);
     const timer = window.setInterval(() => void readClients(), 3000);
     return () => window.clearInterval(timer);
   }, [admin, readClients]);
+
+  // The list is public. A person who can start a different meet may not lead this one.
+  useEffect(() => {
+    if (starts || admin) readMeets();
+    return () => { meetsRead.current++; };
+  }, [starts, admin, readMeets]);
 
   // Kör i Drift in Planering comes with the meet asked for: Byt träff opens with it.
   useEffect(() => {
@@ -185,7 +198,7 @@ export function useHub(): Hub {
     const ticket = ++connection.current;
     setJoining(null);
     setMenu(next);
-    if (next === "byt") void hub.meets().then(setMeets, () => undefined);
+    if (next === "byt") readMeets();
     if (next !== "anslut") return;
     try {
       const answer = await hub.connect();

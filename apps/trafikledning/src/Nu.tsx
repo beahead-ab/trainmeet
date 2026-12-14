@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
 import { Klockkort } from "./Klockkort";
 import { Strackor } from "./Strackor";
@@ -92,12 +92,12 @@ export function Forarna({ now }: { now: Now }) {
 export const reminded = (count: number | undefined) => (count ? ` · påmind ${count === 1 ? "en gång" : `${count} gånger`}` : "");
 
 function NoMeet({ admin, choices, asked, onStart }: NuProps) {
-  const [choice, setChoice] = useState(asked ?? choices[0]?.value ?? "provbanan:1");
-  const [day, setDay] = useState<Weekday>("mon");
-  // The choices come after the page: pick the one asked for, or the first, when they do.
-  useEffect(() => {
-    if (!choices.some((option) => option.value === choice)) setChoice(asked ?? choices[0]?.value ?? "provbanan:1");
-  }, [choices, asked, choice]);
+  // Versions arrive after Provbanan. Follow the requested version until the
+  // dispatcher has chosen, and keep any manual day bound to that choice.
+  const [selection, select] = useState<{ value: string; day?: Weekday }>();
+  const picked = choices.find(option => option.value === selection?.value)
+    ?? choices.find(option => option.value === asked) ?? choices[0];
+  const day = (selection?.value === picked?.value && selection?.day) || picked?.startDay || "mon";
   return (
     <section id="no-meet" className="kort">
       <h1>Ingen träff är startad</h1>
@@ -108,7 +108,7 @@ function NoMeet({ admin, choices, asked, onStart }: NuProps) {
         <div className="rad">
           <label>
             Träff{" "}
-            <select id="first-choice" value={choice} onChange={(event) => setChoice(event.target.value)}>
+            <select id="first-choice" value={picked?.value} onChange={(event) => select({ value: event.target.value })}>
               {choices.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.meet === "provbanan" ? option.name : `${option.name} · ${option.note}`}
@@ -118,7 +118,7 @@ function NoMeet({ admin, choices, asked, onStart }: NuProps) {
           </label>
           <label>
             Trafikdag{" "}
-            <select id="first-day" value={day} onChange={(event) => setDay(event.target.value as Weekday)}>
+            <select id="first-day" value={day} onChange={(event) => picked && select({ value: picked.value, day: event.target.value as Weekday })}>
               {WEEKDAYS.map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
@@ -130,10 +130,8 @@ function NoMeet({ admin, choices, asked, onStart }: NuProps) {
             id="start-meet"
             type="button"
             className="primar"
-            onClick={() => {
-              const picked = choices.find((option) => option.value === choice);
-              if (picked) onStart?.(picked, day);
-            }}
+            disabled={!picked}
+            onClick={() => picked && onStart?.(picked, day)}
           >
             Starta träffen
           </button>

@@ -169,6 +169,7 @@ def test_every_list_agrees_with_the_plan_row_by_row(plan: MeetPackage) -> None:
         for code, name in (("Lek", "Lekby"), ("Mkd", "Munkerød"), ("R", "Rotebro"))
     }
     found = read(lists_zip(files), "Station dispatch lists.zip")
+    assert found.pages_read is None
     assert sorted(found.rows) == ["Lek Lekby.odt", "Mkd Munkerød.odt", "R Rotebro.odt"], (
         "CP437 names read as written"
     )
@@ -302,10 +303,23 @@ def test_the_lists_as_pdf_are_read_from_the_text_layer(plan: MeetPackage) -> Non
 def test_a_zip_of_lists_as_pdf(plan: MeetPackage) -> None:
     data = lists_zip({"Lek Lekby.pdf": lists_pdf(plan, {"Lek": "Lek Lekby"}), "x.txt": b"x"})
     found = read(data, "listor.zip")
+    assert found.pages_read == 2
     assert list(found.rows) == ["Lek Lekby.pdf · Lekby"]
     assert found.left_out == ["x.txt: inte en stationslista i ODT eller PDF."]
     [verdict] = verdicts(found, plan)
     assert verdict.agreeing == verdict.rows > 20
+
+
+def test_counts_only_the_pages_read_and_adds_the_pdfs_in_an_archive(plan: MeetPackage) -> None:
+    data = lists_zip(
+        {
+            "Lekby.pdf": lists_pdf(plan, {"Lek": "Lek Lekby"}),
+            "Munkerød.pdf": lists_pdf(plan, {"Mkd": "Mkd Munkerød"}),
+        }
+    )
+    assert read(data, "två.zip").pages_read == 6
+    many = lists_pdf(plan, {"Mkd": "Mkd Munkerød"}, per_page=2)
+    assert read(many, "lång.pdf").pages_read == 40  # 46 sheets, first 40 read
 
 
 def test_a_pdf_that_is_not_lists_is_refused(plan: MeetPackage) -> None:

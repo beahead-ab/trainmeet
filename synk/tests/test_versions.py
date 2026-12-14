@@ -101,10 +101,34 @@ def test_unknown_fields_are_kept_with_the_same_checksum(versions: Versions) -> N
     assert kept.checksum == version.checksum == checksum(json.loads(data))
 
 
+def test_start_days_are_local_to_the_version_even_after_sync_and_restart(
+    tmp_path: Path, versions: Versions
+) -> None:
+    other = Versions(tmp_path / "pi.sqlite3")
+    before = json.loads(published())["meet"]
+    before.pop("traffic_week", None)
+    for date, info in (
+        ("mon", before),
+        ("sat", {**before, "traffic_week": {"start_weekday": "sat"}}),
+    ):
+        data = published(meet=info)
+        version = versions.publish(meet(), data)
+        assert other.receive(version, data)
+        assert other.start_days([version]) == {str(version.number): date}
+    reopened = Versions(other.path)
+    assert reopened.start_days(reopened.versions(meet())) == {"1": "mon", "2": "sat"}
+    withdrawn = versions.withdraw(meet(), 2)
+    assert other.receive(withdrawn, data)
+    assert other.start_days(other.versions(meet())) == {"1": "mon"}
+    assert other.stored(meet(), 2)[1] == data
+
+
 def test_a_damaged_version_is_said_and_never_run(versions: Versions, tmp_path: Path) -> None:
     versions.publish(meet(), published())
     with closing(sqlite3.connect(tmp_path / "planering.sqlite3")) as db, db:
         db.execute("UPDATE version SET package=replace(package, '101', '102')")
+    # Reading the display hint must never count as checking the package.
+    versions.start_days(versions.versions(meet()))
     with pytest.raises(Damaged, match="kontrollsumma"):
         versions.package(meet(), 1)
 

@@ -49,7 +49,7 @@ try {
   for (const width of [320, 1366]) {
     const page = await browser.newPage({ viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);
-    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?filer");
     await page.locator("#blocks").getByRole("button", { name: "6 Underlag" }).click();
     const files = page.locator('[aria-labelledby="block-sources"] tbody');
     const types = files.locator("td:nth-child(2)");
@@ -61,6 +61,9 @@ try {
     assert.match(await detail.innerText(), /64 tåg med 412 besök/);
     assert.match(await detail.innerText(), /Regel från planeringsfilen/);
     assert.match(await detail.innerText(), /Tomt omlopp/);
+    const linked = detail.getByRole("button", { name: "Visa 412 tågbesök" });
+    await linked.waitFor();
+    assert.doesNotMatch(await detail.innerText(), /Lästa sidor/);
     await source.selectOption("1");
     assert.equal(await detail.count(), 0);
     assert.deepEqual(await types.allTextContents(), ["ST"]);
@@ -68,6 +71,11 @@ try {
     await files.locator("tr").press("Enter");
     assert.match(await detail.innerText(), /Stationslistor/);
     assert.match(await detail.innerText(), /Ingen egen importrapport/);
+    assert.match(await detail.innerText(), /Jämförd med planeringsfilen/);
+    assert.match(await detail.innerText(), /2 av 3 rader stämmer/);
+    assert.equal(await linked.count(), 0);
+    await detail.evaluate(el => el.scrollIntoView({ block: "center" }));
+    if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "fil-dom-" + width + ".png") });
     assert.doesNotMatch(await detail.innerText(), /64 tåg|Regel från|Tomt omlopp/);
     await page.locator("#clear").click();
     for (const [term, file] of [["GRAF", "Tidtabell.pdf"], ["banbild", "Banan.pdf"], ["utsida", "Mellby.station.json"], ["från CAD", "Hallens anläggning.json"]]) {
@@ -75,9 +83,26 @@ try {
       assert.equal(await types.count(), 1);
       await types.click();
       assert.equal(await detail.locator("h2").innerText(), file);
+      if (file.endsWith(".pdf")) {
+        const pages = detail.locator(".par").filter({ hasText: "Lästa sidor" }).locator("dd");
+        assert.equal(await pages.innerText(), file === "Banan.pdf" ? "2" : "1");
+        if (process.env.PROV_BILDER && file === "Banan.pdf") {
+          await detail.evaluate(el => el.scrollIntoView({ block: "center" }));
+          await page.screenshot({ path: join(process.env.PROV_BILDER, "fil-sidor-" + width + ".png") });
+        }
+      } else assert.doesNotMatch(await detail.innerText(), /Lästa sidor/);
       assert.doesNotMatch(await detail.innerText(), /64 tåg|Regel från|Tomt omlopp/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
+    await page.locator("#search").fill("Grimslöv.json");
+    await files.locator("tr").press("Enter");
+    await linked.press("Enter");
+    await page.locator('[aria-labelledby="block-calls"] tbody tr:focus').waitFor();
+    assert.equal(await source.inputValue(), "0");
+    assert.equal(await page.locator("#search").inputValue(), "");
+    assert.match(await page.locator("#block-calls").innerText(), /412 av 412/);
+    assert.equal(await detail.count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await page.close();
   }
   for (const [width, height] of [[1920,1575], [1366,768], [390,844], [320,844]]) {
