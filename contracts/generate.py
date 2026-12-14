@@ -69,6 +69,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.station-1.push-token": station.PushToken,
     "trainmeet.station-1.notice": station.Notice,
     "trainmeet.station-1.exit-answer": station.ExitAnswer,
+    "trainmeet.station-1.track-answer": station.TrackAnswer,
     "trainmeet.station-1.track-display-change": station.TrackDisplayChange,
     "trainmeet.station-1.overview": station.Overview,
     "trainmeet.tkl-1.state": tkl.TklState,
@@ -196,6 +197,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.drift-1.revoke": drift.Revoke,
     "trainmeet.drift-1.assign": drift.Assign,
     "trainmeet.drift-1.couple-exit": drift.CoupleExit,
+    "trainmeet.drift-1.couple-track": drift.CoupleTrack,
     "trainmeet.drift-1.client": drift.Client,
     "trainmeet.drift-1.event": drift.DriftEvent,
     "trainmeet.drift-1.now": drift.Now,
@@ -831,6 +833,14 @@ def openapi() -> str:
         bearer=True,
     )
     route(
+        "post",
+        "/api/station/1/places/{place}/tracks",
+        "stationTrack",
+        s + "snapshot",
+        s + "track-answer",
+        bearer=True,
+    )
+    route(
         "put",
         "/api/station/1/places/{place}/track-display",
         "stationTrackDisplay",
@@ -911,6 +921,14 @@ def openapi() -> str:
         "coupleExit",
         d + "client",
         d + "couple-exit",
+        bearer=True,
+    )
+    route(
+        "post",
+        "/api/drift/1/clients/track",
+        "coupleTrack",
+        d + "client",
+        d + "couple-track",
         bearer=True,
     )
     route("get", "/api/drift/1/now", "driftNow", d + "now")
@@ -1070,6 +1088,13 @@ def openapi() -> str:
         "coupleExitPreview",
         d + "preview-clients",
         d + "couple-exit",
+    )
+    route(
+        "post",
+        pv + "/clients/track",
+        "coupleTrackPreview",
+        d + "preview-clients",
+        d + "couple-track",
     )
     v = "trainmeet.screen-1."
     route("post", "/api/screen/session", "screenLogin", v + "session", v + "login")
@@ -2515,6 +2540,7 @@ def tkl_openapi() -> str:
     route("get", a + "/places/{place}", "tklPlace", t + "view")
     route("post", a + "/commands", "tklCommand", st + "reply", t + "command")
     route("post", a + "/places/{place}/exits", "tklExit", t + "view", st + "exit-answer")
+    route("post", a + "/places/{place}/tracks", "tklTrack", t + "view", st + "track-answer")
     route("get", a + "/places/{place}/events", "tklEvents", st + "event", stream=True)
     route("get", a + "/id", "tklId", t + "id-state")
     route("post", a + "/id/logout", "tklIdLogOut", t + "id-state")
@@ -2759,6 +2785,7 @@ def tkl_openapi() -> str:
             st + "reply",
             st + "event",
             st + "exit-answer",
+            st + "track-answer",
             "trainmeet.station-outside-1",
             STATION_MODEL,
             "trainmeet.cad-1.drawing-read-ask",

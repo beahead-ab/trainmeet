@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/station/1/places/{place}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stationTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/station/1/places/{place}/track-display": {
         parameters: {
             query?: never;
@@ -526,6 +542,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["coupleExit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drift/1/clients/track": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["coupleTrack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1278,6 +1310,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["coupleExitPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/provbanan/clients/track": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["coupleTrackPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6138,6 +6186,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.station-1.reply.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.station-1.reply.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.station-1.reply.TrackDisplay"];
             /**
@@ -6159,6 +6219,21 @@ export interface components {
              * @description Driftplatserna just den här klienten fjärrstyr.
              */
             controls?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.station-1.reply.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
         } & {
             [key: string]: unknown;
         };
@@ -6189,6 +6264,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.reply.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.station-1.reply.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.station-1.reply.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.station-1.reply.TrackShown": {
             /**
@@ -6299,6 +6410,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.station-1.snapshot.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.station-1.snapshot.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.station-1.snapshot.TrackDisplay"];
             /**
@@ -7216,6 +7339,21 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.snapshot.Side": "left" | "right";
+        /** StationTrack */
+        "trainmeet.station-1.snapshot.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackDisplay
          * @description Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden
@@ -7243,6 +7381,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.snapshot.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.station-1.snapshot.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.station-1.snapshot.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.station-1.snapshot.TrackShown": {
             /**
@@ -7447,6 +7621,25 @@ export interface components {
             section: string;
             /** Exit */
             exit: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.station-1.track-answer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -9746,6 +9939,38 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CoupleTrack
+         * @description Trafikledningen kopplar ett spår åt en godkänd TKL i Klienter (TRAFIK-05).
+         */
+        "trainmeet.drift-1.couple-track": {
+            /** Client Id */
+            client_id: string;
+            /** Place */
+            place: string;
+            answer: components["schemas"]["trainmeet.drift-1.couple-track.TrackAnswer"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.drift-1.couple-track.TrackAnswer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** Client */
         "trainmeet.drift-1.client": {
             /** Client Id */
@@ -9804,6 +10029,11 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.drift-1.client.ExitQuestion"][];
+            /**
+             * Track Questions
+             * @description Spårnamn att svara på i Klienter (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.drift-1.client.TrackQuestion"][];
             /**
              * Wanted
              * @description Bara för TKL och appen: driftplatserna klienten vill köra eller är godkänd för, var och en med sitt svar (TRAFIK-35).
@@ -9915,6 +10145,57 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.client.Side": "left" | "right";
+        /** StationTrack */
+        "trainmeet.drift-1.client.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.drift-1.client.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.drift-1.client.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** DriftEvent */
         "trainmeet.drift-1.event": (({
             /**
@@ -10016,6 +10297,10 @@ export interface components {
             /** @constant */
             kind: "day.settings";
             data: components["schemas"]["trainmeet.drift-1.event.DaySettings"];
+        } | {
+            /** @constant */
+            kind: "station.track_linked";
+            data: components["schemas"]["trainmeet.drift-1.event.StationTrackLinked"];
         } | {
             /** @constant */
             kind: "place.phone";
@@ -10263,7 +10548,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.drift-1.event.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.drift-1.event.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * Weekday
          * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
@@ -10417,6 +10702,20 @@ export interface components {
              * @default null
              */
             time: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationTrackLinked
+         * @description Den koppling som gäller i träffen. Namnet i planen är oförändrat.
+         */
+        "trainmeet.drift-1.event.StationTrackLinked": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Track Id */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -13843,7 +14142,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.drift-1.archived-log.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.drift-1.archived-log.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * ExternalClockNow
          * @description FastClock som träffens klocka (F12, IMPORT-35): Drift follows it, and Nu says so. Open
@@ -15060,6 +15359,11 @@ export interface components {
              */
             questions?: components["schemas"]["trainmeet.drift-1.preview-clients.ExitQuestion"][];
             /**
+             * Track Questions
+             * @description Spårnamn att svara på i Klienter (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.drift-1.preview-clients.TrackQuestion"][];
+            /**
              * Wanted
              * @description Bara för TKL och appen: driftplatserna klienten vill köra eller är godkänd för, var och en med sitt svar (TRAFIK-35).
              */
@@ -15165,6 +15469,57 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.preview-clients.Side": "left" | "right";
+        /** StationTrack */
+        "trainmeet.drift-1.preview-clients.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.drift-1.preview-clients.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.drift-1.preview-clients.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * DriverSettings
          * @description Vad förarna får se och göra i trafikspelet (LOK-20, LOK-21, LOK-39). Allt är av som
@@ -26233,7 +26588,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.sync-1.run-events.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.sync-1.run-events.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * RunAck
          * @description Molnets kvittens: den sista händelse det har, och Planerings svar på förslagen (4.4).
@@ -26355,7 +26710,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.sync-1.run-feed.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.sync-1.run-feed.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * Home
          * @description Träffens hem (H35, SYNK-16): hubben där träffen planeras och versionerna publiceras. Den
@@ -28781,6 +29136,8 @@ export interface components {
             /** @default null */
             exit: components["schemas"]["trainmeet.sync-1.relay-call.ExitAnswer"] | null;
             /** @default null */
+            track_link: components["schemas"]["trainmeet.sync-1.relay-call.TrackAnswer"] | null;
+            /** @default null */
             track_display: components["schemas"]["trainmeet.sync-1.relay-call.TrackDisplayChange"] | null;
             /**
              * Places
@@ -29206,7 +29563,7 @@ export interface components {
          * RelayKind
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-call.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_display" | "overview";
+        "trainmeet.sync-1.relay-call.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
         /**
          * RemoteRoute
          * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
@@ -29362,6 +29719,25 @@ export interface components {
              * @description Det som står på skärmen, till exempel Spår 1a.
              */
             label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.sync-1.relay-call.TrackAnswer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -29865,6 +30241,8 @@ export interface components {
             /** @default null */
             exit: components["schemas"]["trainmeet.sync-1.relay-calls.ExitAnswer"] | null;
             /** @default null */
+            track_link: components["schemas"]["trainmeet.sync-1.relay-calls.TrackAnswer"] | null;
+            /** @default null */
             track_display: components["schemas"]["trainmeet.sync-1.relay-calls.TrackDisplayChange"] | null;
             /**
              * Places
@@ -29878,7 +30256,7 @@ export interface components {
          * RelayKind
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-calls.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_display" | "overview";
+        "trainmeet.sync-1.relay-calls.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
         /**
          * RemoteRoute
          * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
@@ -30034,6 +30412,25 @@ export interface components {
              * @description Det som står på skärmen, till exempel Spår 1a.
              */
             label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.sync-1.relay-calls.TrackAnswer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -31599,6 +31996,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.sync-1.relay-answer.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.sync-1.relay-answer.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.sync-1.relay-answer.TrackDisplay"];
             /**
@@ -31743,6 +32152,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.sync-1.relay-answer.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.sync-1.relay-answer.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.sync-1.relay-answer.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.sync-1.relay-answer.TrackShown": {
             /**
@@ -32806,6 +33251,32 @@ export interface operations {
             };
         };
     };
+    stationTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.station-1.track-answer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.station-1.snapshot"];
+                };
+            };
+        };
+    };
     stationTrackDisplay: {
         parameters: {
             query?: never;
@@ -33585,6 +34056,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.drift-1.couple-exit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.drift-1.client"];
+                };
+            };
+        };
+    };
+    coupleTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.couple-track"];
             };
         };
         responses: {
@@ -34756,6 +35251,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.drift-1.couple-exit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.drift-1.preview-clients"];
+                };
+            };
+        };
+    };
+    coupleTrackPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.couple-track"];
             };
         };
         responses: {

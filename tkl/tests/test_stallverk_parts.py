@@ -493,6 +493,19 @@ def test_a_part_that_is_not_its_own_driftplats_has_the_trains_on_its_tracks() ->
     assert [(t.number, t.track) for t in found.trains] == [("42", "51"), ("3795", "52")]
 
 
+def test_only_the_linked_track_in_the_parts_area_can_be_sent() -> None:
+    plant = plant_of(bangard(own_place=False))
+    plant.track_outside["52"] = "inre"
+    plant.track_outside["1"] = "52"
+    here = snapshot(
+        call("3795", planned_track="L", departure="10:42"),
+        call("41", planned_track="52", departure="10:00"),
+        call("42", track="51", planned_track="L", departure="09:30"),
+    ).model_copy(update={"track_map": {"L": "inre", "52": "52"}})
+    found = plan_trains(plant.parts[YARD], plant, here)
+    assert [(t.number, t.track) for t in found.trains] == [("3795", "52")]
+
+
 def test_klart_att_skicka_the_order_a_typed_number_and_skickat() -> None:
     made = it()
     assert made.part_ready(YARD, "3811", track="53", departure="11:15").accepted

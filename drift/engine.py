@@ -465,6 +465,7 @@ class Drift:
         self.day_settings = events.DaySettings()
         # The places' game numbers changed during the meet (H30); the rest are the package's.
         self.phones: dict[str, str | None] = {}
+        self.station_tracks: dict[tuple[str, str, str], str] = {}
         # The exit signals' latest aspects from TKL (signal.exit, DRIFT-10), by place and exit:
         # a station fact like the phone numbers, read back from the events after a restart.
         self.exit_signals: dict[tuple[str, str], events.ExitSignalSet] = {}
@@ -1094,6 +1095,11 @@ class Drift:
                 self.changes[change_id] = replace(state, status=events.ChangeStatus.DROPPED)
                 if change_id in self.applied:
                     self._relay()
+            case events.EventKind.STATION_TRACK_LINKED:
+                assert event.place is not None
+                link = events.StationTrackLinked.model_validate(event.data)
+                self.station_tracks[event.place, link.station_id, link.track] = link.track_id
+                self._touch_places(event.place)
             case events.EventKind.PLACE_PHONE:
                 assert event.place is not None
                 self.phones[event.place] = events.PhoneChanged.model_validate(event.data).phone
@@ -2411,6 +2417,19 @@ class Drift:
         if place in self.phones:
             return self.phones[place]
         return next((p.phone for p in self.package.places if p.id == place), None)
+
+    def link_station_track(
+        self, place: str, answer: station.TrackAnswer, client: str | None, now: datetime
+    ) -> None:
+        """H27: persist the accepted answer alongside the other meet decisions.
+        A follower and a restarted hub replay it, and SSE sees a new place revision."""
+        self._record(
+            events.EventKind.STATION_TRACK_LINKED,
+            {"station_id": answer.station_id, "track": answer.track, "track_id": answer.track_id},
+            now,
+            place=place,
+            actor=events.Actor(kind=events.ActorKind.CLIENT, id=client) if client else _DISPATCHER,
+        )
 
     def set_phone(self, change: events.PlacePhone, now: datetime) -> None:
         """Trafikledningen changes a place's number during the meet (TRAFIK-06)."""
