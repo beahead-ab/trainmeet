@@ -33,6 +33,40 @@ const draft = {
 const page = (admin: boolean, given: Draft = draft) => renderToStaticMarkup(<DataPage admin={admin} meet="varnamo" draft={given} findings={[]} versions={[]} onTell={go} />);
 
 describe("Data (S6, PLAN-37)", () => {
+  it("follows the number on the map to the pinned exits at both ends of a section", () => {
+    const given = structuredClone(draft);
+    const pkg = given.package!;
+    const section = pkg.sections![0]!;
+    section.source_ids = { planning_json: "C12" };
+    for (const place of pkg.places) {
+      place.station = {
+        station_id: place.id, version: 2, part: null, exit_map: { [section.id]: "x" },
+        outside: {
+          format: "trainmeet.station-outside/1", station_id: place.id, name: place.name, tracks: [],
+          exits: [{ id: "x", side: "left", name: place.id === "nby" ? "Mot sjön" : null },
+            { id: "y", side: "right", name: "Annan utfart" }],
+        },
+      };
+    }
+    const grid = () => renderToStaticMarkup(<DataPage admin={false} meet="varnamo" draft={given} findings={[]} versions={[]} initialBlocks={["sections"]} />);
+    const html = grid();
+    expect(html).toContain(">Sträcka<");
+    expect(html).toContain(">C12<");
+    expect(html).toContain(">Utfarter<");
+    expect(html).toContain("Norrby · Mot sjön");
+    expect(html).toContain("Sjövik · x");
+    expect(html).not.toContain("Annan utfart");
+    // Neither a side nor a similar name is a confirmed connection.
+    delete section.source_ids;
+    section.side_at_a = "left";
+    pkg.places[0]!.station!.exit_map = { s1: "missing" };
+    pkg.places[1]!.station!.exit_map = {};
+    const missing = grid();
+    expect(missing).not.toContain("Mot sjön");
+    expect(missing).not.toContain("Sjövik · x");
+    expect(missing).not.toContain(">s1<");
+  });
+
   it("shows the right day at a midnight stop and on the second night", () => {
     const given = structuredClone(draft);
     const train = given.package!.trains![0]!;

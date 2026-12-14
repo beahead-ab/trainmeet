@@ -95,16 +95,83 @@ try {
       await page.evaluate(() => window.scrollTo(0,0));
       await page.screenshot({path:join(process.env.PROV_BILDER,"filter-"+width+".png")});
     }
+    const lines = page.locator('[aria-labelledby="block-sections"] tbody');
+    const east = lines.getByRole("row").filter({has: page.getByText("C", {exact:true})});
+    assert.match(await east.innerText(), /Mellby · Mot Östby/);
+    assert.match(await lines.innerText(), /Mellby · Mot Sjöhagen/);
+    if (width === 1920) {
+      const size = await page.locator('[aria-labelledby="block-places"] tbody tr').first().boundingBox();
+      assert.ok(size.height >= 58 && size.height < 68, JSON.stringify(size));
+    }
+    // Choose a place and a section without a pointer. Enter inside a field
+    // edits its value, so row navigation must not also handle that event.
+    const places = page.locator('[aria-labelledby="block-places"] tbody');
+    assert.equal(await places.locator('tr[tabindex="0"]').count(), 1);
+    assert.equal(await lines.locator('tr[tabindex="0"]').count(), 1);
+    await lines.locator('tr[tabindex="0"]').focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    assert.ok(await east.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Enter");
+    assert.ok(await east.evaluate(row => {
+      const bounds = row.getBoundingClientRect();
+      return bounds.top >= document.querySelector("header").getBoundingClientRect().bottom - 1 &&
+        bounds.bottom <= innerHeight + 1 && getComputedStyle(row).outlineStyle !== "none";
+    }));
+    await page.keyboard.press("Tab");
+    const trackChoice = east.getByRole("combobox", {name:"Spår", exact:true});
+    assert.ok(await trackChoice.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await trackChoice.inputValue(), "single");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await trackChoice.inputValue(), "double");
+    await page.locator("#undo").click();
+    await page.locator("#undo").click();
+    const heading = page.locator("#detail h2");
+    assert.equal(await heading.innerText(), "C · Mellby – Östby");
+    assert.match(await page.locator("#detail").innerText(), /Mellby · Mot Östby/);
+    await page.locator("#detail").getByRole("button",{name:"Stäng"}).press("Enter");
+    assert.ok(await east.evaluate(el => el === document.activeElement));
+    await places.locator('tr[tabindex="0"]').focus();
+    await page.keyboard.press("Home");
+    for(let i=0;i<3;i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+    assert.equal(await heading.innerText(), "Mly · Mellby");
+    await page.keyboard.press("Tab");
+    assert.ok(await phone.evaluate(el => el === document.activeElement));
+    assert.equal(await phone.inputValue(), "202");
+    await phone.press("End");
+    await phone.press("ArrowLeft");
+    assert.equal(await phone.evaluate(el => el.selectionStart), 2);
     if (width === 1366 || width === 320) {
       await page.locator("#filter-source option").last().evaluate(el => {
         el.textContent = "Stationslista-" + "Långt-filnamn-".repeat(12) + ".pdf";
       });
       assert.ok(await page.locator(".filterrad").evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.locator("#search").fill("Mot Östby");
+      assert.equal(await lines.locator("tr").count(), 1);
+      assert.match(await lines.innerText(), /Mellby · Mot Östby/);
       await page.locator("#search").fill("Mellby");
       assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 1);
       await page.locator("#clear").click();
       assert.equal(await phone.inputValue(), "202");
       assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 8);
+      if (width === 320) {
+        const overflow = await page.evaluate(() => {
+          const nodes = [...document.querySelectorAll("#data,#data *,#fjarromraden,#fjarromraden *")];
+          const sizes = nodes.map(el => parseFloat(getComputedStyle(el).fontSize));
+          nodes.forEach((el,i) => el.style.setProperty("font-size", (2*sizes[i])+"px", "important"));
+          return ["#data", "#add-source", "#new-area", "#fjarromraden", ".chiprad", ".filterrad", "#detail", "#detail dd"]
+            .filter(s => [...document.querySelectorAll(s)].some(el => el.scrollWidth > el.clientWidth+1));
+        });
+        assert.deepEqual(overflow, []);
+        assert.ok(await page.locator("#filter-certainty").evaluate(el => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          ctx.font = getComputedStyle(el).font;
+          return ctx.measureText(el.selectedOptions[0].text).width + 32 <= el.clientWidth;
+        }));
+      }
       await page.close();
       continue;
     }
@@ -132,12 +199,15 @@ try {
     const station = page.getByLabel("Station för Mellby");
     await station.selectOption("alt");
     assert.match(await info.innerText(), /Alternativ · v1 · osparat val/);
+    assert.doesNotMatch(await lines.innerText(), /Mot Östby|Mot Sjöhagen/);
     assert.ok(!(await info.innerText()).includes("→ B"));
     await station.selectOption("");
+    assert.doesNotMatch(await lines.innerText(), /Mot Östby|Mot Sjöhagen/);
     assert.ok(!(await info.innerText()).includes("Utfarter"));
     await page.locator("#undo").click();
     await page.locator("#undo").click();
     assert.match(await info.innerText(), /TKL Mellby · v3/);
+    assert.match(await east.innerText(), /Mellby · Mot Östby/);
     await phone.fill("202");
     await phone.press("Enter");
     await page.locator("#undo").click();
@@ -153,11 +223,12 @@ try {
     const detail = page.locator("#detail .par").filter({hasText:"Telefon"}).locator("dd");
     assert.match(await info.innerText(), /TKL Mellby · v3/); // v4 is available but not pinned
     assert.match(await station.locator("option:checked").innerText(), /version 3/);
-    assert.equal(await detail.innerText(), "203");
+    assert.equal(await detail.locator("strong").innerText(), "203");
+    assert.match(await detail.innerText(), /Träffens leknummer/);
     assert.ok(await save.isEnabled());
     await page.locator("#undo").click();
     assert.equal(await phone.inputValue(), "202");
-    assert.equal(await detail.innerText(), "202");
+    assert.equal(await detail.locator("strong").innerText(), "202");
     await page.locator("#redo").click();
     await save.click();
     assert.deepEqual(await page.evaluate(() => window.sent), [
