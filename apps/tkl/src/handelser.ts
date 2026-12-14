@@ -1,6 +1,7 @@
 // Händelser (KLAR-05): what happens at the station, latest first. The hub sends no history to a
 // station, so TKL writes its own journal from what changes between two snapshots, as the old TKL
 // did (trainmeet-clearance, journal rows from a poll). The time is the meet's clock.
+import { planChangeText } from "@trainmeet/design";
 import type { Snapshot } from "./api";
 import { DRIVER, nameOf } from "./niva0";
 
@@ -56,12 +57,29 @@ export function happenings(before: Snapshot | null, now: Snapshot): Happening[] 
     if (!left.has(t.call)) add(key("left", t.call), `${t.train_number} avgick mot ${nameOf(now, t.other_place)}`);
   }
   const calls = new Map(before.calls.map((c) => [c.call, c]));
+  // F5. A changed plan is not a movement, even when the station now displays a new track.
+  const corrected = new Map<string, NonNullable<Snapshot["corrections"]>[number]>();
+  const oldContext = before.context;
+  if (before.place.place === here && oldContext.meet_id === now.context.meet_id &&
+      oldContext.game_day === now.context.game_day && oldContext.epoch === now.context.epoch &&
+      oldContext.version !== now.context.version) {
+    for (const row of now.corrections ?? []) {
+      if (row.place !== here) continue;
+      const text = planChangeText(row.before, row.after);
+      if (!text) continue;
+      corrected.set(row.call, row);
+      add(key("plan", now.context.version, row.call), `Plan v${now.context.version} · tåg ${row.train_number} · ${text}`);
+    }
+  }
   for (const c of now.calls) {
     const was = calls.get(c.call);
     if (!was) continue;
     if (was.arrival_state !== "arrived" && c.arrival_state === "arrived") {
       add(key("in", c.call), `${c.train_number} ankom${c.track ? ` spår ${c.track}` : ""} (knapp)`);
     } else if (was.track !== c.track && c.track) {
+      const change = corrected.get(c.call);
+      if (change && change.before.track !== change.after.track && c.track === change.after.track &&
+          c.planned_track === c.track && (!was.track || was.track === change.before.track)) continue;
       add(key("track", c.call), `${c.train_number} till spår ${c.track}`);
     }
   }

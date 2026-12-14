@@ -31,8 +31,14 @@ hub.info = async () => ({ name: "Provhubben", logged_in: allow, admin, person: a
 hub.version = async () => null;
 hub.clients = hub.meets = async () => [];
 hub.logOut = () => { allow = admin = false; return respond("logout", {}); };
+const correction = {
+  call: "t105-nby", train: "t105", train_number: "105", place: "nby", place_name: "Norrby", days: ["sat"],
+  before: { arrival: null, departure: "08:00", day_offset: 0, track: "1" },
+  after: { arrival: null, departure: "08:10", day_offset: 0, track: "2" },
+};
 hub.now = () => respond("now", {
-  meet_id: revision[0], name: "Träff " + revision[0], version: 1, switch_revision: revision,
+  meet_id: revision[0], name: "Träff " + revision[0], version: revision === "a-f5" ? 2 : 1, switch_revision: revision,
+  corrections: revision === "a-f5" ? [correction] : [],
   traffic_day: "sat", game_day: 1, places: [], legs: [], clearances: [],
   changes: [{ change_id: "c1", status: "applied", change: { kind: "cancel", train: "t23" }, train_number: "23", made: "06:00" }],
   clock: { time: "14:30", seconds: 52200, speed: 4, running: false, game_day: 1 },

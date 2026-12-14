@@ -10771,6 +10771,65 @@
         "title": "AutomatOn",
         "type": "object"
       },
+      "trainmeet.station-1.reply.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.station-1.reply.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.station-1.reply.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
       "trainmeet.station-1.reply.CallHere": {
         "additionalProperties": true,
         "description": "A call at this place, with what the client may do with it right now.",
@@ -10954,6 +11013,63 @@
           "revision"
         ],
         "title": "CallHere",
+        "type": "object"
+      },
+      "trainmeet.station-1.reply.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
         "type": "object"
       },
       "trainmeet.station-1.reply.Clearance": {
@@ -12581,6 +12697,14 @@
             "title": "Calls",
             "type": "array"
           },
+          "corrections": {
+            "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "on_the_way": {
             "description": "På väg hit.",
             "items": {
@@ -12821,6 +12945,20 @@
         "title": "TrainOnSection",
         "type": "object"
       },
+      "trainmeet.station-1.reply.Weekday": {
+        "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "title": "Weekday",
+        "type": "string"
+      },
       "trainmeet.station-1.snapshot": {
         "additionalProperties": true,
         "description": "Everything a client needs for one place, replaced whole every time.",
@@ -12857,6 +12995,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.snapshot.CallHere"
             },
             "title": "Calls",
+            "type": "array"
+          },
+          "corrections": {
+            "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.snapshot.CallCorrection"
+            },
+            "title": "Corrections",
             "type": "array"
           },
           "on_the_way": {
@@ -13052,6 +13198,65 @@
         "title": "AutomatOn",
         "type": "object"
       },
+      "trainmeet.station-1.snapshot.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.snapshot.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.station-1.snapshot.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.station-1.snapshot.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
       "trainmeet.station-1.snapshot.CallHere": {
         "additionalProperties": true,
         "description": "A call at this place, with what the client may do with it right now.",
@@ -13235,6 +13440,63 @@
           "revision"
         ],
         "title": "CallHere",
+        "type": "object"
+      },
+      "trainmeet.station-1.snapshot.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
         "type": "object"
       },
       "trainmeet.station-1.snapshot.Clearance": {
@@ -14839,6 +15101,20 @@
         ],
         "title": "TrainOnSection",
         "type": "object"
+      },
+      "trainmeet.station-1.snapshot.Weekday": {
+        "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "title": "Weekday",
+        "type": "string"
       },
       "trainmeet.station-1.event": {
         "additionalProperties": true,
@@ -21807,6 +22083,122 @@
         "title": "Transition",
         "type": "object"
       },
+      "trainmeet.drift-1.event.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.event.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.event.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.event.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
+      "trainmeet.drift-1.event.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
+        "type": "object"
+      },
       "trainmeet.drift-1.event.VersionSwitch": {
         "additionalProperties": true,
         "description": "Drift goes over to another version of the meet (DRIFT-29). The driftändringar dropped\nand those the planner took into the version fall away; the rest stay on top.",
@@ -21842,6 +22234,14 @@
             "description": "Små rättelser, tagna direkt: tider och spår för tåg som inte gått (F5).",
             "title": "Small",
             "type": "boolean"
+          },
+          "corrections": {
+            "description": "Tågbesöken före och efter en automatisk rättelse (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.event.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
           }
         },
         "required": [
@@ -24921,6 +25321,14 @@
             "default": null,
             "description": "Ett versionsbyte som väntar på tåg som är ute (H38)."
           },
+          "corrections": {
+            "description": "Små rättelser i den version som nu körs (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.now.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "locked": {
             "anyOf": [
               {
@@ -25046,6 +25454,122 @@
           "clearances"
         ],
         "title": "Now",
+        "type": "object"
+      },
+      "trainmeet.drift-1.now.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.now.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.now.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.now.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
+      "trainmeet.drift-1.now.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
         "type": "object"
       },
       "trainmeet.drift-1.now.CallTime": {
@@ -27161,6 +27685,122 @@
         "title": "ArchivedRun",
         "type": "object"
       },
+      "trainmeet.drift-1.archived-log.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.archived-log.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.archived-log.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.archived-log.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
+      "trainmeet.drift-1.archived-log.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
+        "type": "object"
+      },
       "trainmeet.drift-1.archived-log.CallTime": {
         "additionalProperties": true,
         "properties": {
@@ -28852,6 +29492,14 @@
             ],
             "default": null,
             "description": "Ett versionsbyte som väntar på tåg som är ute (H38)."
+          },
+          "corrections": {
+            "description": "Små rättelser i den version som nu körs (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.archived-log.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
           },
           "locked": {
             "anyOf": [
@@ -37185,6 +37833,122 @@
         "title": "ScreenPicture",
         "type": "object"
       },
+      "trainmeet.screen-1.picture.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.screen-1.picture.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.screen-1.picture.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.screen-1.picture.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
+      "trainmeet.screen-1.picture.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
+        "type": "object"
+      },
       "trainmeet.screen-1.picture.CallTime": {
         "additionalProperties": true,
         "properties": {
@@ -38661,6 +39425,14 @@
             ],
             "default": null,
             "description": "Ett versionsbyte som väntar på tåg som är ute (H38)."
+          },
+          "corrections": {
+            "description": "Små rättelser i den version som nu körs (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.screen-1.picture.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
           },
           "locked": {
             "anyOf": [
@@ -59589,6 +60361,65 @@
         "title": "BoxSide",
         "type": "object"
       },
+      "trainmeet.sync-1.relay-answer.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
       "trainmeet.sync-1.relay-answer.CallHere": {
         "additionalProperties": true,
         "description": "A call at this place, with what the client may do with it right now.",
@@ -59772,6 +60603,63 @@
           "revision"
         ],
         "title": "CallHere",
+        "type": "object"
+      },
+      "trainmeet.sync-1.relay-answer.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
         "type": "object"
       },
       "trainmeet.sync-1.relay-answer.Clearance": {
@@ -62238,6 +63126,14 @@
             "title": "Calls",
             "type": "array"
           },
+          "corrections": {
+            "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "on_the_way": {
             "description": "På väg hit.",
             "items": {
@@ -62684,6 +63580,20 @@
         ],
         "title": "TrainOnTrack",
         "type": "object"
+      },
+      "trainmeet.sync-1.relay-answer.Weekday": {
+        "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "title": "Weekday",
+        "type": "string"
       },
       "trainmeet.sync-1.push": {
         "additionalProperties": true,
