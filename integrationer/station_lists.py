@@ -17,6 +17,7 @@ import csv
 import io
 import re
 import zipfile
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -316,15 +317,20 @@ def _pdf_tables(data: bytes, name: str) -> list[tuple[str, str, list[list[str]]]
         for y in tops:
             if not anchors or y - anchors[-1] > 2:
                 anchors.append(y)
-        for index, y in enumerate(anchors):
-            end = anchors[index + 1] - 1 if index + 1 < len(anchors) else page.height
-            cells = []
-            for low, high in pairwise(bounds):
-                chosen = sorted(
-                    (w for w in words if y - 1 <= w.top < end and low <= w.x0 < high),
-                    key=lambda w: (round(w.top / 2), w.x0),
-                )
-                cells.append(" ".join(w.text for w in chosen))
+        # Assign words to row bands once. Scanning the whole page again for
+        # every cell could hold up Drift on long station lists (DRIFT-20).
+        starts = [y - 1 for y in anchors]
+        bands: list[list[pdf_page.Word]] = [[] for _ in starts]
+        for word in words:
+            row = bisect_right(starts, word.top) - 1
+            if row >= 0 and (row + 1 < len(bands) or word.top < page.height):
+                bands[row].append(word)
+        for band in bands:
+            band.sort(key=lambda w: (round(w.top / 2), w.x0))
+            cells = [
+                " ".join(w.text for w in band if low <= w.x0 < high)
+                for low, high in pairwise(bounds)
+            ]
             out[-1][2].append([*cells[:7], *[""] * 6, cells[8]])
     if not out:
         raise ListError(f"{name}: ingen stationslista med Tåg, Dagar, Spår, Ank och Avg.")
