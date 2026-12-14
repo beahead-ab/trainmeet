@@ -21,6 +21,8 @@ window.starts = [];
 
 function Preview() {
   const [now, setNow] = useState(first);
+  const [header, setHeader] = useState({current: "/planering", viewed: null});
+  window.showHeader = change => setHeader(value => ({...value, ...change}));
   const [menu, setMenu] = useState(null);
   const [available, setAvailable] = useState(choices);
   window.updateNow = change => setNow(value => ({ ...value, ...change }));
@@ -35,11 +37,11 @@ function Preview() {
   ]);
   window.withdrawCurrent = withdrawn => setAvailable(withdrawn ? choices.filter(choice => choice.value !== "grimslov:4") : choices);
   return <>
-    <Sidhuvud current="/planering" viewed={null} hubName="Provhubben" admin owner loggedIn
+    <Sidhuvud hubName="Provhubben" admin owner loggedIn
       now={now} elapsedMs={0} waiting={3} choices={available} asked={null} menu={menu}
       joining={null} joinedAt={0} navigate={() => {}} onMenu={setMenu}
       onStart={(choice, day) => { window.starts.push({ meet: choice.meet, version: choice.version, traffic_day: day }); setMenu(null); }}
-      onLogOut={() => {}} />
+      onLogOut={() => {}} {...header} />
     <main id="innehall"><h1>Träffar</h1><p>Isolerat prov av träffväljaren.</p></main>
   </>;
 }
