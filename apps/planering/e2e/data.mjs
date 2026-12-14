@@ -349,6 +349,42 @@ try {
       }
     };
     await fits();
+    const layout = await page.locator(".versionssida").evaluate(root => {
+      const area = name => {
+        const { x, y, width, bottom } = root.querySelector(name).getBoundingClientRect();
+        return { x, y, width, bottom };
+      };
+      return [".versionshem", ".kontroll", ".nasta", "#forslag", ".lista-kort"].map(area);
+    });
+    const [home, check, next, proposals, history] = layout;
+    assert.ok(home.bottom < check.y && history.y > Math.max(check.bottom, next.bottom, proposals.bottom));
+    if (width === 1920) {
+      // img/hub/versioner.jpg, with the extra double track question still available.
+      assert.ok(Math.abs(home.x - 32) < 3 && Math.abs(home.width - 1856) < 4);
+      assert.ok(Math.abs(check.y - 331) < 12 && check.y === next.y && check.y === proposals.y);
+      assert.ok(Math.abs(check.width - 604) < 4 && Math.abs(next.x - 658) < 4 && Math.abs(proposals.x - 1284) < 4);
+      assert.ok(history.bottom <= 1417);
+    } else {
+      assert.ok(check.bottom < next.y && next.bottom < proposals.y);
+    }
+    assert.deepEqual(await page.locator("#fyndantal b").allTextContents(), ["0", "2", "1"]);
+    assert.equal(await page.locator(".versionsnummer b").innerText(), "v5");
+    assert.doesNotMatch(await page.locator(".nasta").innerText(), /9801/);
+    const jump = async id => {
+      const link = page.locator(`.versionssida a[href="#${id}"]`);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await page.locator(`#${id}:focus`).waitFor();
+      assert.ok(await page.locator("#" + id).evaluate(el => el.getBoundingClientRect().top >= document.querySelector("header").getBoundingClientRect().bottom - 1));
+    };
+    if (width < 400) {
+      await jump("nasta-rubrik");
+      await jump("forslag-rubrik");
+      await jump("versioner-rubrik");
+    }
+    await jump("rimlighet-rubrik");
+    await jump("pi-rubrik");
+    await jump("export-from");
     assert.match(await page.locator(".lista-kort > p").innerText(), /fortsätter med en varning i Nu/);
     const exportFrom = page.locator("#export-from");
     const paper = page.getByRole("link", { name: "Körpapper som PDF" });
