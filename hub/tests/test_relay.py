@@ -19,7 +19,7 @@ from contracts import station, sync
 from hub import station_api
 from hub.app import create_app
 from hub.build_info import BuildInfo
-from hub.tests.test_planering import DRIFT
+from hub.tests.test_planering import DRIFT, MEET
 from hub.tests.test_synk import cloud, follower, pi_for, started, wire  # noqa: F401
 from synk import relay as relay_module
 from synk.relay import NoAnswer, NotConnected, Relay
@@ -379,3 +379,57 @@ def test_the_phone_or_watch_answers_the_notice_through_the_relay(
         c for c in pi.get(DRIFT + "/now").json()["clearances"] if c["clearance_id"] == "c-hemma"
     ]
     assert [c["status"] for c in active] == (["approved"] if yes else [])
+
+
+def test_track_questions_through_the_relay_and_the_linked_hub(
+    cloud: TestClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """H27: a TKL through the relay answers the same question as Klienter on the Pi."""
+    from hub.tests.test_station_tracks import OUTSIDE, answer
+
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    base = f"/relay/{hub_id(pi)}{STATION}"
+    code = pi.get(DRIFT + "/connect").json()["code"]
+    place = manned(pi)
+    with relaying(pi, cloud):
+        reply = cloud.post(
+            base + "/connect",
+            json={
+                "kind": "tkl",
+                "name": "Prov",
+                "software": "TKL",
+                "code": code,
+                "wants": [place],
+                "outside": OUTSIDE,
+            },
+        )
+        reply.raise_for_status()
+        client_id = reply.json()["client_id"]
+        approved = pi.post(
+            DRIFT + "/clients/approve", json={"client_id": client_id, "places": [place]}
+        )
+        approved.raise_for_status()
+        first = approved.json()["track_questions"][0]
+        key = cloud.get(f"{base}/connect/{client_id}").json()["key"]
+        headers = {"Authorization": "Bearer " + key}
+        path = f"{base}/places/{place}"
+        shown = cloud.get(path, headers=headers).json()
+        assert shown["track_questions"][0] == first
+        saved = cloud.post(path + "/tracks", headers=headers, json=answer(first))
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["track_map"][first["track"]] == "v"
+        late = cloud.post(path + "/tracks", headers=headers, json=answer(first, "o"))
+        assert late.status_code == 409
+        pi.post(DRIFT + "/clients/revoke", json={"client_id": client_id}).raise_for_status()
+        assert cloud.post(path + "/tracks", headers=headers, json=answer(first)).status_code == 401
+    pushed = follower(pi).push()
+    assert pushed is not None and pushed > 0
+    # The track choice survives synchronisation. Neither bearer nor question
+    # token is part of the traffic record.
+    running = cloud.app.state.running  # type: ignore[attr-defined]
+    store = running.mirror(MEET, 1)
+    linked = [e for e in store.events_after(store.current(), 0) if e.kind == "station.track_linked"]
+    assert len(linked) == 1
+    assert linked[0].data == {"track": first["track"], "station_id": "mellana", "track_id": "v"}
+    assert store.state(store.current()).station_tracks[place, "mellana", first["track"]] == "v"

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.station-1.track-answer.schema.json",
+  "title": "trainmeet.station-1.track-answer",
+  "additionalProperties": true,
+  "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+  "properties": {
+    "station_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Station Id",
+      "type": "string"
+    },
+    "track": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Track",
+      "type": "string"
+    },
+    "reference": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Reference",
+      "type": "string"
+    },
+    "track_id": {
+      "description": "Spårets fasta id i stationens utsida.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Track Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "station_id",
+    "track",
+    "reference",
+    "track_id"
+  ],
+  "type": "object"
+}

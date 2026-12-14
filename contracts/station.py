@@ -51,6 +51,7 @@ Transport (Claude, draft): HTTP with JSON under /api/station/1/ and an event str
     POST /api/station/1/commands           Command         -> Reply (always with the snapshot)
     GET  /api/station/1/places/{place}/events   Event stream (text/event-stream)
     POST /api/station/1/places/{place}/exits    ExitAnswer -> Snapshot: which exit (H26)
+    POST /api/station/1/places/{place}/tracks   TrackAnswer -> Snapshot: which station track (H27)
     PUT  /api/station/1/places/{place}/track-display  TrackDisplayChange -> Snapshot (BOXIOS-16)
     PUT  /api/station/1/push               PushToken: the phone's address for push (F20)
     DELETE /api/station/1/push             no more push to this client
@@ -73,7 +74,7 @@ from pydantic import Field, model_validator
 from contracts.common import Contract, Id, Side, Text, TimeOfDay, Weekday
 from contracts.meet import ClearanceMode, TrackKind
 from contracts.reasons import Reason
-from contracts.station_outside import StationOutside
+from contracts.station_outside import StationOutside, StationTrack
 
 PROTOCOL: Final = "trainmeet.station/1"
 
@@ -830,6 +831,29 @@ class ExitAnswer(Contract):
     exit: Id
 
 
+class TrackQuestion(Contract):
+    """Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27)."""
+
+    station_id: Id
+    place: Id
+    track: Text = Field(description="Spårets namn i planen.")
+    reference: Id = Field(description="Binder svaret till träffen, platsen och de visade valen.")
+    alternatives: list[StationTrack] = Field(min_length=1)
+    suggested: Id | None = Field(default=None, description="Tidigare svar som behöver bekräftas.")
+    missing_track: Id | None = Field(
+        default=None, description="Redan kopplat spår som saknas i den anslutna stationens version."
+    )
+
+
+class TrackAnswer(Contract):
+    """Första giltiga svaret gäller i träffen (TRAFIK-05)."""
+
+    station_id: Id
+    track: Text
+    reference: Id
+    track_id: Id = Field(description="Spårets fasta id i stationens utsida.")
+
+
 class TrackShown(Contract):
     track: Text = Field(description="Spårets namn i planen, som tågbesöken använder.")
     visible: bool = True
@@ -1055,6 +1079,12 @@ class Snapshot(Contract):
     )
     questions: list[ExitQuestion] = Field(
         default_factory=list, description="Hubbens frågor om stationens utfarter (H26)."
+    )
+    track_map: dict[Text, Id] = Field(
+        default_factory=dict, description="Planens spårnamn till spår-id i den kopplade stationen."
+    )
+    track_questions: list[TrackQuestion] = Field(
+        default_factory=list, description="Spårnamn som stationens TKL kan koppla (H27)."
     )
     track_display: TrackDisplay = Field(
         default_factory=lambda: TrackDisplay(revision=0),

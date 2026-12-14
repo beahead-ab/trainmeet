@@ -841,6 +841,17 @@
           ],
           "default": null
         },
+        "track_link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrackAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "track_display": {
           "anyOf": [
             {
@@ -879,6 +890,7 @@
         "revision",
         "push",
         "exit",
+        "track_link",
         "track_display",
         "overview"
       ],
@@ -1157,6 +1169,42 @@
         "label"
       ],
       "title": "StationTrack",
+      "type": "object"
+    },
+    "TrackAnswer": {
+      "additionalProperties": true,
+      "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+      "properties": {
+        "station_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "reference": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Reference",
+          "type": "string"
+        },
+        "track_id": {
+          "description": "Spårets fasta id i stationens utsida.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Track Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "station_id",
+        "track",
+        "reference",
+        "track_id"
+      ],
+      "title": "TrackAnswer",
       "type": "object"
     },
     "TrackDisplayChange": {

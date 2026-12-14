@@ -733,6 +733,7 @@
         "revision",
         "push",
         "exit",
+        "track_link",
         "track_display",
         "overview"
       ],
@@ -1013,6 +1014,42 @@
       "title": "StationTrack",
       "type": "object"
     },
+    "TrackAnswer": {
+      "additionalProperties": true,
+      "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+      "properties": {
+        "station_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "reference": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Reference",
+          "type": "string"
+        },
+        "track_id": {
+          "description": "Spårets fasta id i stationens utsida.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Track Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "station_id",
+        "track",
+        "reference",
+        "track_id"
+      ],
+      "title": "TrackAnswer",
+      "type": "object"
+    },
     "TrackDisplayChange": {
       "additionalProperties": true,
       "description": "PUT /api/station/1/places/{place}/track-display med nyckeln. Every current track exactly\nonce, in the new order; without tracks the meet's own order comes back (Återställ). A\nrevision other than the current one is refused, so no one's choice is overwritten.",
@@ -1177,6 +1214,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/ExitAnswer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "track_link": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrackAnswer"
         },
         {
           "type": "null"

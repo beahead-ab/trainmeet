@@ -41,6 +41,7 @@ from contracts.station_model import (
 )
 from contracts.tkl import TklPartTrain, TklPartTrains
 from tkl.standard.graph import parts as switch_parts
+from tkl.track_links import outside_track
 
 if TYPE_CHECKING:
     from tkl.stallverk.plant import Plant, Way
@@ -258,15 +259,19 @@ def plan_trains(
     if spec.own_place and own is not None:
         for call in own.calls:
             if call.to_place and call.departure_state == station.DepartureState.PLANNED:
-                found.append(_train(call, call.departure, call.track or call.planned_track))
+                found.append(
+                    _train(
+                        call, call.departure, outside_track(own, call.track or call.planned_track)
+                    )
+                )
     elif spec.own_place and place and here is not None:
         for call in here.calls:
             if call.from_place == place and _waiting(call):
                 found.append(_train(call, call.arrival or call.departure, None))
     else:
-        tracks = _tracks_in(part, plant)
+        tracks = _tracks_in(part, plant, linked=bool(here and here.track_map))
         for call in here.calls if here is not None else []:
-            on = call.track or call.planned_track
+            on = outside_track(here, call.track or call.planned_track)
             if on in tracks and call.departure_state == station.DepartureState.PLANNED:
                 found.append(_train(call, call.departure, tracks[on]))
     found.sort(key=lambda t: (t.departure or LATE, t.number))
@@ -298,13 +303,14 @@ def _train(call: station.CallHere, time: str | None, track: str | None) -> TklPa
     )
 
 
-def _tracks_in(part: Part, plant: Plant) -> dict[str, str]:
-    """The station tracks in the part's area, by every name the plan may use for them: the
-    track's id, its label and its id in the outside. To the track's id."""
+def _tracks_in(part: Part, plant: Plant, *, linked: bool) -> dict[str, str]:
+    """H27 gives an id in the outside. A label or model id could name another
+    track entirely. Only try those names for a hub without a track map."""
     area = set(part.pieces)
     found: dict[str, str] = {}
     for track in plant.model.station_tracks:
         if track.pieces and set(track.pieces) <= area:
-            for name in (track.id, track.label, plant.track_outside.get(track.id, track.id)):
-                found[name] = track.id
+            if not linked:
+                found[track.id] = found[track.label] = track.id
+            found[plant.track_outside.get(track.id, track.id)] = track.id
     return found

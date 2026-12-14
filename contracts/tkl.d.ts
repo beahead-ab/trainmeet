@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/places/{place}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/places/{place}/events": {
         parameters: {
             query?: never;
@@ -4395,6 +4411,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.station-1.reply.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.station-1.reply.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.station-1.reply.TrackDisplay"];
             /**
@@ -4416,6 +4444,21 @@ export interface components {
              * @description Driftplatserna just den här klienten fjärrstyr.
              */
             controls?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.station-1.reply.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
         } & {
             [key: string]: unknown;
         };
@@ -4446,6 +4489,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.reply.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.station-1.reply.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.station-1.reply.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.station-1.reply.TrackShown": {
             /**
@@ -4552,6 +4631,25 @@ export interface components {
             section: string;
             /** Exit */
             exit: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.station-1.track-answer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -6268,6 +6366,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.tkl-1.view.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.tkl-1.view.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.tkl-1.view.TrackDisplay"];
             /**
@@ -6289,6 +6399,21 @@ export interface components {
              * @description Driftplatserna just den här klienten fjärrstyr.
              */
             controls?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.tkl-1.view.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
         } & {
             [key: string]: unknown;
         };
@@ -6319,6 +6444,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.tkl-1.view.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.tkl-1.view.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.tkl-1.view.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.tkl-1.view.TrackShown": {
             /**
@@ -22235,6 +22396,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.station-1.exit-answer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.view"];
+                };
+            };
+        };
+    };
+    tklTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.station-1.track-answer"];
             };
         };
         responses: {

@@ -182,6 +182,7 @@ export type TrainOnSection = Schemas["trainmeet.tkl-1.view.TrainOnSection"];
 export type Neighbour = Schemas["trainmeet.tkl-1.view.Neighbour"];
 export type DriverMessage = Schemas["trainmeet.tkl-1.view.DriverMessageHere"];
 export type Question = Schemas["trainmeet.tkl-1.view.ExitQuestion"];
+export type TrackAnswer = Schemas["trainmeet.station-1.track-answer"];
 export type Command = Schemas["trainmeet.tkl-1.command"];
 export type Reply = Schemas["trainmeet.station-1.reply"];
 export type Action = Command["action"];
@@ -311,6 +312,8 @@ export const api = {
   stationAutomat: (code: string, on: boolean) => call<InterlockingAnswer>(`${TKL}/stallverk/automat`, "POST", { code, on }),
   manover: () => call<Manover>(`${TKL}/studio/manover`),
   saveManover: (settings: Manover) => call<Manover>(`${TKL}/studio/manover`, "PUT", settings),
+  answerTrack: async (place: string, answer: TrackAnswer) =>
+    viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/tracks`, "POST", answer)),
   answerExit: async (place: string, section: string, exit: string) =>
     viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/exits`, "POST", { section, exit })),
   // Ställverket (#84): every operation answers yes, or no with the reason, and the state.
