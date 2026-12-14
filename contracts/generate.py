@@ -292,6 +292,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.ai-pages": planning.AiPages,
     "trainmeet.planning-1.version": planning.Version,
     "trainmeet.planning-1.proposal": planning.Proposal,
+    "trainmeet.planning-1.station-proposal": planning.StationProposal,
     "trainmeet.planning-1.cad-assemblies": planning.CadAssemblies,
     "trainmeet.sync-1.hello": sync.Hello,
     "trainmeet.sync-1.link-code": sync.LinkCode,
@@ -1219,6 +1220,24 @@ def openapi() -> str:
     route("get", m + "/{meet}", "planningDraft", p + "draft")
     route("post", m + "/{meet}/changes", "changeDraft", p + "draft", p + "changes", bearer=True)
     route("post", m + "/{meet}/answers", "answerQuestion", p + "draft", p + "answer", bearer=True)
+    stations = m + "/{meet}/station-proposals"
+    route("get", stations, "stationProposals", p + "station-proposal", many=True)
+    route(
+        "post",
+        stations + "/{proposal}/take",
+        "takeStationProposal",
+        p + "draft",
+        p + "reviewed-draft",
+        bearer=True,
+    )
+    route(
+        "post",
+        stations + "/{proposal}/reject",
+        "rejectStationProposal",
+        p + "station-proposal",
+        p + "reviewed-draft",
+        bearer=True,
+    )
     route("get", m + "/{meet}/proposals", "planningProposals", p + "proposal", many=True)
     route("post", m + "/{meet}/proposals/{proposal}/take", "takeProposal", p + "draft", bearer=True)
     route(

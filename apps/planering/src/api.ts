@@ -23,6 +23,7 @@ export type Changes = Schemas["trainmeet.planning-1.changes"];
 export type TrackPicture = Schemas["trainmeet.planning-1.track-picture"];
 export type Answer = Schemas["trainmeet.planning-1.answer"];
 export type Proposal = Schemas["trainmeet.planning-1.proposal"];
+export type StationProposal = Schemas["trainmeet.planning-1.station-proposal"];
 export type DoubleTrackAnswer = Schemas["trainmeet.planning-1.double-track-answer"];
 /** Anläggning från CAD (CAD-11): the planner's assemblies in TrainMeet CAD, or why not. */
 export type CadAssemblies = Schemas["trainmeet.planning-1.cad-assemblies"];
@@ -104,6 +105,11 @@ export const planning = {
   instructionsPdf: (id: string, revision: number, file: File) =>
     fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, "PDF:en gick inte att lägga in."),
   answer: (id: string, given: Answer) => call<Draft>(`${meet(id)}/answers`, given),
+  stationProposals: (id: string) => call<StationProposal[]>(`${meet(id)}/station-proposals`),
+  takeStation: (id: string, proposal: string, revision: number) =>
+    call<Draft>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/take`, { revision }),
+  rejectStation: (id: string, proposal: string, revision: number) =>
+    call<StationProposal>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
   proposals: (id: string) => call<Proposal[]>(`${meet(id)}/proposals`),
   take: (id: string, proposal: string) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, {}),
   reject: (id: string, proposal: string) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, {}),
