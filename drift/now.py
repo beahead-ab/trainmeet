@@ -48,6 +48,7 @@ def now(drift: Drift, at: datetime) -> contract.Now:
         if drift.waiting_switch is not None
         else None,
         withdrawn_switch=drift.withdrawn_switch,
+        incompatible_switch=drift.incompatible_switch,
         locked=drift.locked,
         changes=[
             contract.ChangeNow(

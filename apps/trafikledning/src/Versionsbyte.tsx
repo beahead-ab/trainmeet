@@ -56,7 +56,7 @@ export type SwitchProps = {
   pkg: Package | null;
   versions: PlanVersion[] | null;
   preview: SwitchPreview | null;
-  onPreview?: (version: number | null) => void;
+  onPreview?: (version: number | null, drop?: string[]) => void;
   onSwitch?: (request: SwitchVersion) => void;
   onForce?: () => void;
   onCallOff?: () => void;
@@ -68,9 +68,15 @@ export const newer = (versions: PlanVersion[] | null, running: number) => (versi
 
 /** The version that runs is withdrawn in Planering: the meet goes on, with a warning (H68). */
 export function Tillbakadragen({ now }: { now: Now }) {
-  if (!now.withdrawn && !now.withdrawn_switch) return null;
+  if (!now.withdrawn && !now.withdrawn_switch && !now.incompatible_switch) return null;
   return (
     <>
+      {now.incompatible_switch && (
+        <section id="incompatible-switch" className="kort varning" role="status" aria-labelledby="incompatible-title">
+          <h2 id="incompatible-title">{`Bytet till version ${now.incompatible_switch} avbröts`}</h2>
+          <p>{`En driftändring kunde inte följa med. Träffen fortsätter på version ${now.version}. Granska bytet på nytt.`}</p>
+        </section>
+      )}
       {now.withdrawn_switch && (
         <section id="withdrawn-switch" className="kort varning" role="status" aria-labelledby="withdrawn-switch-title">
           <h2 id="withdrawn-switch-title">{`Bytet till version ${now.withdrawn_switch} avbröts`}</h2>
@@ -119,6 +125,9 @@ export function Följer({ now, admin = false, onTakeOver }: { now: Now; admin?: 
   );
 }
 
+export const sameSelection = (checked: string[], selected: string[]) =>
+  checked.length === selected.length && checked.every((id, i) => selected[i] === id);
+
 export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch, onForce, onCallOff }: SwitchProps) {
   const [drop, setDrop] = useState<string[]>([]);
   const waiting = now.switch;
@@ -155,8 +164,18 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
   const changes = ((now.changes ?? []) as ChangeNow[]).filter((change) => change.status !== "dropped");
   const included = new Set((preview?.changes ?? []).filter((c) => c.included).map((c) => c.change_id));
   const waits = preview?.waits_for ?? [];
+  const checking = preview?.drop !== undefined && !sameSelection(preview.drop, drop);
+  const problems = checking ? {} : (preview?.cannot_keep ?? {});
+  const blocked = Object.keys(problems).length > 0;
+  const choose = (id: string, release: boolean) => {
+    if (drop.includes(id) === release) return;
+    const chosen = release ? [...drop, id] : drop.filter((item) => item !== id);
+    setDrop(chosen);
+    // Older hubs do not recheck choices on preview.
+    if (preview?.drop !== undefined) onPreview?.(next.number, chosen);
+  };
   const send = (force: boolean) => {
-    if (open) onSwitch?.({ version: next.number, revision: preview.revision, waits_for: waits, drop, force });
+    if (open && !checking && !blocked) onSwitch?.({ version: next.number, revision: preview.revision, waits_for: waits, drop, force });
   };
   return (
     <section id="switch" className="kort" aria-labelledby="switch-title">
@@ -178,12 +197,16 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
                 <li key={change.change_id}>
                   <div className="vem">
                     <b>{changeText(change.change, pkg, change.train_number)}</b>
-                    <span className="liten">{included.has(change.change_id) ? `Med i version ${next.number} · faller bort` : drop.includes(change.change_id) ? "Släpps vid bytet" : "Ligger kvar ovanpå den nya versionen"}</span>
+                    {problems[change.change_id] ? (
+                      <strong>Går inte att behålla. {problems[change.change_id]}</strong>
+                    ) : (
+                      <span className="liten">{included.has(change.change_id) ? `Med i version ${next.number} · faller bort` : drop.includes(change.change_id) ? "Släpps vid bytet" : checking ? "Kontrolleras …" : "Ligger kvar ovanpå den nya versionen"}</span>
+                    )}
                   </div>
                   {!included.has(change.change_id) && (
                     <Chips label="Vid bytet">
-                      <Chip label="Behåll" pressed={!drop.includes(change.change_id)} onClick={() => setDrop(drop.filter((id) => id !== change.change_id))} />
-                      <Chip label="Släpp" pressed={drop.includes(change.change_id)} onClick={() => setDrop([...drop.filter((id) => id !== change.change_id), change.change_id])} />
+                      <Chip label="Behåll" pressed={!drop.includes(change.change_id)} onClick={() => choose(change.change_id, false)} />
+                      <Chip label="Släpp" pressed={drop.includes(change.change_id)} onClick={() => choose(change.change_id, true)} />
                     </Chips>
                   )}
                 </li>
@@ -192,19 +215,21 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
               <li className="tom">Inga driftändringar.</li>
             )}
           </ul>
+          {checking && <p role="status">Kontrollerar dina val …</p>}
+          {blocked && <p role="status" className="pamin">Välj Släpp för det som ska tas bort. Välj Inte nu om du vill vänta med bytet.</p>}
           {waits.length > 0 && <p id="switch-waits" className="pamin">{`Tåg ${waits.join(", ")} är ute och får ändringar i version ${next.number}. Bytet väntar tills de är framme, om du inte tvingar igenom det.`}</p>}
           <div className="rad">
             {waits.length ? (
               <>
-                <button id="switch-go" type="button" className="primar" onClick={() => send(false)}>
+                <button id="switch-go" type="button" className="primar" disabled={checking || blocked} onClick={() => send(false)}>
                   {`Byt när tåg ${waits.join(", ")} är framme`}
                 </button>
-                <button id="switch-force-now" type="button" className="fara" onClick={() => send(true)}>
+                <button id="switch-force-now" type="button" className="fara" disabled={checking || blocked} onClick={() => send(true)}>
                   Tvinga igenom
                 </button>
               </>
             ) : (
-              <button id="switch-go" type="button" className="primar" onClick={() => send(false)}>
+              <button id="switch-go" type="button" className="primar" disabled={checking || blocked} onClick={() => send(false)}>
                 {`Byt till version ${next.number}`}
               </button>
             )}

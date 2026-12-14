@@ -61,6 +61,23 @@
           "title": "Observations",
           "type": "integer"
         },
+        "included_changes": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.",
+          "title": "Included Changes"
+        },
         "withdrawn": {
           "anyOf": [
             {

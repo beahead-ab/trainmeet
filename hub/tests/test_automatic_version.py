@@ -7,7 +7,9 @@ from threading import Event
 import pytest
 from fastapi.testclient import TestClient
 
+from contracts.drift import ChangeTimes
 from contracts.planning import NewMeet, Proposal
+from core.changes import apply
 from drift.tests.test_version import VERSIONS
 from hub.running import Running
 from hub.tests.start import start_meet
@@ -73,6 +75,31 @@ def test_a_late_result_cannot_change_the_archive_or_the_new_run(
     assert not taken
     assert running.take_small_corrections() is (destination == "a")
     assert other.get(DRIFT + "/now").json()["version"] == (2 if destination == "a" else 1)
+
+
+def test_small_correction_defers_to_the_dispatcher_instead_of_losing_a_change(
+    hub: TestClient,
+) -> None:
+    running: Running = hub.app.state.running  # type: ignore[attr-defined]
+    publish(running, "a", 1)
+    assert start_meet(hub, meet="a").is_success
+    change = ChangeTimes(train="t105", minutes=-480)
+    result = hub.post(DRIFT + "/changes", json={"change": change.model_dump()})
+    assert result.is_success
+    key = result.json()["data"]["change_id"]
+    # 08.00 on the first day becomes midnight in Drift. The five-minute correction
+    # alone is small, but the two together would leave the first day.
+    first = running.versions.package("a", 1)
+    second = apply(first, ChangeTimes(train="t105", minutes=-5), "p1")
+    running.versions.publish("a", second.model_dump_json().encode())
+    assert not running.take_small_corrections()
+    now = hub.get(DRIFT + "/now").json()
+    assert now["version"] == 1 and now["changes"][0]["status"] == "applied"
+    preview = hub.get(DRIFT + "/switch/2").json()
+    assert "Tiderna" in preview["cannot_keep"][key]
+    request = {k: preview[k] for k in ("revision", "version", "waits_for")}
+    assert hub.post(DRIFT + "/switch", json={**request, "drop": [key]}).is_success
+    assert hub.get(DRIFT + "/now").json()["version"] == 2
 
 
 def test_one_fresh_decision_after_takeover(hub: TestClient) -> None:

@@ -745,9 +745,12 @@ class Planning:
             answers[question.id] = answer.value
             return self._save(db, _replay(draft, answers))
 
-    def require_revision(self, meet_id: str, revision: int) -> None:
-        """Called again with the shared file write-locked by Synk (SYNK-20, H81)."""
-        _reviewed(self.draft(meet_id), revision)
+    def reviewed_changes(self, meet_id: str, revision: int) -> list[str]:
+        """Check the frozen revision again with the shared file write-locked by Synk (H81).
+        Record exactly which changes were in this draft, even if the home moves later (H4)."""
+        draft = self.draft(meet_id)
+        _reviewed(draft, revision)
+        return [item.id for item in draft.taken if item.applied]
 
     def freeze(self, meet_id: str, *, revision: int | None = None) -> MeetPackage:
         """The draft as the next version, with the traffic check's findings in it. Synk keeps
@@ -1340,12 +1343,16 @@ def _lay_taken(draft: Draft) -> Draft:
     package = draft.package
     if package is None:
         return draft
+    reviewed: list[TakenChange] = []
     for taken in draft.taken:
         try:
             package = driftchanges.apply(package, taken.change, taken.id)
         except driftchanges.ChangeError:
-            continue
-    return draft.model_copy(update={"package": package})
+            applied = False
+        else:
+            applied = True
+        reviewed.append(taken.model_copy(update={"applied": applied}))
+    return draft.model_copy(update={"package": package, "taken": reviewed})
 
 
 def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:

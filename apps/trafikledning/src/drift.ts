@@ -405,6 +405,9 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
     }
     return `Version ${data["version"]} körs nu` + (data["forced"] ? ", tvingad igenom" : "");
   }
+  if (event.kind === "version.called_off" && typeof data["incompatible_version"] === "number") {
+    return `Bytet till version ${data["incompatible_version"]} avbröts för att behålla en driftändring`;
+  }
   if (event.kind === "version.called_off" && typeof data["withdrawn_version"] === "number") {
     return `Bytet till version ${data["withdrawn_version"]} avbröts när Planeringen drog tillbaka den`;
   }

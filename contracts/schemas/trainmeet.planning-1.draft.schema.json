@@ -3670,6 +3670,12 @@
             }
           ],
           "title": "Change"
+        },
+        "applied": {
+          "default": true,
+          "description": "Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.",
+          "title": "Applied",
+          "type": "boolean"
         }
       },
       "required": [
