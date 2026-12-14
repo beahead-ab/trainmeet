@@ -45,7 +45,7 @@ export function NuPage(props: NuProps) {
   const { now } = props;
   // While another hub leads the meet this one only shows it (SYNK-14): no controls to refuse,
   // only Ta över when the leader has gone silent.
-  return now ? <Meet key={JSON.stringify([now.meet_id, props.admin, !!now.leader])}
+  return now ? <Meet key={JSON.stringify([now.meet_id, now.run_key, props.admin, !!now.leader])}
     {...props} admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
 }
 
