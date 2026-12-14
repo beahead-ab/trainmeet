@@ -90,6 +90,13 @@ def test_phones_and_reports_run_against_a_hub(tmp_path: Path) -> None:
         "tmbox_app",
         "Telefon 1",
     )
+    keys = belastning.box_keys(near, admin, code, 3, ["nby", "asn"])
+    [waiting] = belastning.box_keys(near, admin, code, 1, None)
+    boxes = {c["name"]: c["places"] for c in hub.get("/api/drift/1/clients").json() if c["places"]}
+    assert [boxes[f"Box {n}"] for n in (1, 2, 3)] == [["nby"], ["asn"], ["nby"]]
+    for key in [*keys, waiting]:
+        status, frame = near.call("GET", "/api/terminal/frame", key=key)
+        assert status == 200 and bool(frame.get("waiting")) == (key == waiting)
     stop = Event()
 
     def enough() -> None:

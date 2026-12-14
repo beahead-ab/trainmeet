@@ -16,7 +16,6 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from contracts import terminal
@@ -65,10 +64,11 @@ def router(store: AnyRun) -> APIRouter:
         return terminal.WebSession(client_id=client_id, session_key=key).model_dump()
 
     @routes.get("/api/terminal/frame")
-    def frame(response: Response, authorization: Authorization = None) -> dict[str, Any]:
+    async def frame(response: Response, authorization: Authorization = None) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
+        key = _key(authorization)
         try:
-            return store.box_frame(_key(authorization))
+            return await store.picture(lambda: store.box_frame(key))
         except (UnknownBox, MissingRun, RunLimit) as error:
             _box_error(error)
 
@@ -87,7 +87,7 @@ def router(store: AnyRun) -> APIRouter:
     async def stream(request: Request, authorization: Authorization = None) -> StreamingResponse:
         key = _key(authorization)
         try:
-            first = await run_in_threadpool(store.box_frame, key)
+            first = await store.picture(lambda: store.box_frame(key))
         except (UnknownBox, MissingRun, RunLimit) as error:
             _box_error(error)
 
@@ -108,7 +108,7 @@ def router(store: AnyRun) -> APIRouter:
                 if await request.is_disconnected():
                     return
                 try:
-                    current = await run_in_threadpool(store.box_frame, key)
+                    current = await store.picture(lambda: store.box_frame(key))
                 except (UnknownBox, MissingRun, RunLimit):
                     yield "event: gone\ndata: {}\n\n"
                     return
