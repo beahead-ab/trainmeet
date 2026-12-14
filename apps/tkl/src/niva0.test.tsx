@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CallHere, Outside, Snapshot } from "./api";
+import { full, type CallHere, type Outside, type Snapshot } from "./api";
 import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
@@ -378,4 +378,30 @@ describe("the line summary on a station panel", () => {
     expect(html).toContain("Linjen belagd");
     expect(html).not.toContain("102");
   });
+});
+
+it("reports only this station's automatic plan corrections, once per version", () => {
+  const before = { arrival: "06:43", departure: "06:45", day_offset: 0, track: "1" };
+  const after = { ...before, arrival: "06:53", departure: "06:55", track: "2" };
+  const correction: NonNullable<Snapshot["corrections"]>[number] = {
+    train: "t4501", train_number: "4501", call: "t4501-asn",
+    place: "asn", place_name: "Åsen", days: ["mon"], before, after,
+  };
+  const next = full({
+    ...base, context: { ...base.context, version: 3 }, place_revision: 20,
+    calls: base.calls.map(c => c.call !== correction.call ? c : { ...c, ...after, planned_track: "2" }),
+    corrections: [correction, { ...correction, call: "t4501-nby", place: "nby", place_name: "Norrby" }],
+  });
+  const text = happenings(base, next).map(row => row.text);
+  expect(text).toEqual(["Plan v3 · tåg 4501 · ankomst 06:43 till 06:53, avgång 06:45 till 06:55, spår 1 till 2"]);
+  expect(happenings(next, next)).toEqual([]);
+  expect(happenings(null, next)).toEqual([]);
+  // The actual assigned track can still change independently of the corrected plan.
+  const assigned = full({ ...next, calls: next.calls.map(c => c.call !== correction.call ? c : { ...c, track: "4" }) });
+  expect(happenings(base, assigned).map(h => h.text)).toContain("4501 till spår 4");
+  const onlyTime = { ...next, calls: base.calls, corrections: [{ ...correction, after: { ...before, departure: "06:49" } }] };
+  expect(happenings(base, onlyTime).map(h => h.text)).toEqual(["Plan v3 · tåg 4501 · avgång 06:45 till 06:49"]);
+  for (const context of [{ meet_id: "annan" }, { game_day: 2 }, { epoch: 5 }]) {
+    expect(happenings(base, { ...onlyTime, context: { ...next.context, ...context } })).toEqual([]);
+  }
 });

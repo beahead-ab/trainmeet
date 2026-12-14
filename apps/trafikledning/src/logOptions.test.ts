@@ -41,3 +41,22 @@ it("keeps the newest recorded station name when a train filter only returns olde
   expect(optionsFor(now, filtered).places.get("v")).toBe("Västra");
   expect(optionsFor(now, remember(filtered, { ...journal, events: [before] }, false)).places.get("v")).toBe("Västby");
 });
+
+it("finds a version by either corrected train without counting it twice", () => {
+  const before = { departure: "08:00", day_offset: 0 };
+  const after = { departure: "08:10", day_offset: 0 };
+  const corrections = [
+    { place: "n", place_name: "Norrby", train_number: "41", before, after },
+    { place: "s", place_name: "Sjövik", train_number: "77", before, after },
+  ];
+  const event = { seq: 4, kind: "version.switched", data: { version: 2, small: true, corrections } } as unknown as DriftEvent;
+  const journal = { events: [event], refusals: [] };
+  const history = remember(emptyOptions, journal, false);
+  expect(optionsFor(now, history).numbers).toEqual(["41", "77", "116"]);
+  expect(optionsFor(now, history).places.get("n")).toBe("Norrby");
+  const rows = entries(journal, now, [], null);
+  expect(rows).toHaveLength(1);
+  expect(numbered(rows, "77")).toEqual(rows);
+  expect(numbered(rows, "41")).toEqual(rows);
+  expect(numbered(rows, "116")).toEqual([]);
+});

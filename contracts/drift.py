@@ -66,6 +66,7 @@ from contracts.meet import Call, ClearanceMode, TrackKind
 from contracts.reasons import Reason
 from contracts.station import (
     ApprovalStatus,
+    CallCorrection,
     Clearance,
     ClearanceStatus,
     ClientKind,
@@ -679,6 +680,9 @@ class VersionSwitch(Contract):
     small: bool = Field(
         default=False,
         description="Små rättelser, tagna direkt: tider och spår för tåg som inte gått (F5).",
+    )
+    corrections: list[CallCorrection] = Field(
+        default_factory=list, description="Tågbesöken före och efter en automatisk rättelse (F5)."
     )
 
 
@@ -1646,6 +1650,9 @@ class Now(Contract):
     )
     switch: SwitchWaiting | None = Field(
         default=None, description="Ett versionsbyte som väntar på tåg som är ute (H38)."
+    )
+    corrections: list[CallCorrection] = Field(
+        default_factory=list, description="Små rättelser i den version som nu körs (F5)."
     )
     locked: Literal["version", "jump", "undo", "day"] | None = Field(
         default=None,

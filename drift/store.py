@@ -2311,13 +2311,35 @@ class PreviewStore:
                     after = 0
                     batch = list(reversed(plan.history))
             found = [
-                event
-                for event in batch
-                if (place is None or event.place == place or self._touches(plan, event, place))
-                and (train is None or event.train == train or self._numbered(plan, event, train))
-                and (number is None or self._matches_number(plan, event, number, ids))
+                event for event in batch if self.matches_log(plan, event, place, train, number, ids)
             ]
             return found, marker, bool(after)
+
+    @classmethod
+    def matches_log(
+        cls,
+        plan: Drift | None,
+        event: events.DriftEvent,
+        place: str | None,
+        train: str | None,
+        number: str | None,
+        ids: set[str],
+    ) -> bool:
+        """Match a whole event. All filters must refer to the same corrected visit (F5)."""
+        if not (place or train or number):
+            return True
+        if event.kind == events.EventKind.VERSION_SWITCHED and event.data.get("small"):
+            return any(
+                (not place or row.place == place)
+                and (not train or train in (row.train, row.train_number))
+                and (not number or row.train_number == number)
+                for row in events.VersionSwitch.model_validate(event.data).corrections
+            )
+        return (
+            (not place or event.place == place or cls._touches(plan, event, place))
+            and (not train or event.train == train or cls._numbered(plan, event, train))
+            and (not number or cls._matches_number(plan, event, number, ids))
+        )
 
     @staticmethod
     def _matches_number(
