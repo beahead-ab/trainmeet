@@ -113,7 +113,10 @@ def planned_meet(person: TestClient) -> str:
         headers={"Content-Type": "application/octet-stream"},
     )
     assert read.status_code == 201, read.text
-    applied = person.post(f"{API}/meets/{meet}/sources/{read.json()['source']['id']}/apply")
+    applied = person.post(
+        f"{API}/meets/{meet}/sources/{read.json()['source']['id']}/apply",
+        json=read.json()["review"],
+    )
     assert applied.status_code == 200, applied.text
     return meet
 
@@ -147,7 +150,10 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     assert preview.source.sha256 == kept_as_it_came
     assert preview.lengths == 1 and preview.places.changed == 0
     draft = planning.Draft.model_validate(
-        person.post(f"{API}/meets/{meet}/sources/{preview.source.id}/apply").json()
+        person.post(
+            f"{API}/meets/{meet}/sources/{preview.source.id}/apply",
+            json=preview.review.model_dump(),
+        ).json()
     )
     # Aby – Cby: 2 500 mm of line to Bby, 2 000 mm through it, 1 200 mm on to Cby.
     [length] = draft.lengths
@@ -198,6 +204,32 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     # Only a Pi that follows the meet gets the file, and only a file a version names.
     stranger = owner.get(f"/api/sync/1/meets/{meet}/files/{'0' * 64}")
     assert stranger.status_code == 401
+
+
+def test_cad_needs_a_new_comparison_if_the_plan_changed(tmp_path: Path) -> None:
+    pretend = PretendIdWithAccess()
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = cloud_with(tmp_path, pretend, [])
+    path = f"{API}/meets/{planned_meet(person)}"
+    url = f"{path}/cad/{cad_example.ASSEMBLY}"
+    preview = person.post(url).raise_for_status().json()
+    first = person.get(path).json()
+    place = first["package"]["places"][0]["id"]
+    assert preview["review"]["revision"] == first["revision"]
+    saved = (
+        person.post(
+            path + "/changes",
+            json={"revision": first["revision"], "changes": [{"place": place, "phone": "317"}]},
+        )
+        .raise_for_status()
+        .json()
+    )
+    apply = path + "/sources/" + preview["source"]["id"] + "/apply"
+    assert person.post(apply, json=preview["review"]).status_code == 412
+    assert person.get(path).json() == saved
+    assert not saved.get("assembly")
+    reviewed = person.post(url).raise_for_status().json()
+    assert person.post(apply, json=reviewed["review"]).raise_for_status().json()["assembly"]
 
 
 def test_without_cad_the_way_is_grey_and_cad_saying_no_is_said(tmp_path: Path) -> None:

@@ -25571,11 +25571,30 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * SourceReview
+         * @description What was compared in Lägg till underlag (PLAN-37, PLAN-38).
+         */
+        "trainmeet.planning-1.source-review": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Fingerprint
+             * @description Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.
+             */
+            fingerprint: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ImportPreview
          * @description Lägg till underlag before anything changes: the level, what the source gave and exactly
          *     what changes in the draft. Laid in with Lägg in i utkastet.
          */
         "trainmeet.planning-1.import-preview": {
+            review: components["schemas"]["trainmeet.planning-1.import-preview.SourceReview"];
             source: components["schemas"]["trainmeet.planning-1.import-preview.Source"];
             report: components["schemas"]["trainmeet.planning-1.import-preview.ImportReport"];
             /**
@@ -25786,6 +25805,24 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.import-preview.SourceKind": "planning_json" | "station_lists" | "track_picture" | "graph_picture" | "station_outside" | "cad_assembly";
+        /**
+         * SourceReview
+         * @description What was compared in Lägg till underlag (PLAN-37, PLAN-38).
+         */
+        "trainmeet.planning-1.import-preview.SourceReview": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Fingerprint
+             * @description Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.
+             */
+            fingerprint: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * Answer
          * @description The planner's answer to a question: one of its alternatives.
@@ -37897,7 +37934,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.source-review"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

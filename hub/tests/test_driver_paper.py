@@ -162,7 +162,12 @@ def cloud(tmp_path: Path) -> Cloud:
     )
     assert sent.status_code == 201, sent.text
     source = sent.json()["source"]["id"]
-    assert person.post(f"{PLAN}/meets/{meet}/sources/{source}/apply").status_code == 200
+    assert (
+        person.post(
+            f"{PLAN}/meets/{meet}/sources/{source}/apply", json=sent.json()["review"]
+        ).status_code
+        == 200
+    )
     assert publish_draft(owner, f"{PLAN}/meets/{meet}").status_code == 201
     started = owner.post("/api/drift/1/start", json={"meet": meet, "version": 1})
     assert started.status_code == 201, started.text

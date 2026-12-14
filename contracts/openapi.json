@@ -5002,6 +5002,16 @@
             }
           }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.planning-1.source-review"
+              }
+            }
+          }
+        },
         "security": [
           {
             "clientKey": []
@@ -52013,10 +52023,37 @@
         "title": "ClockRemove",
         "type": "object"
       },
+      "trainmeet.planning-1.source-review": {
+        "additionalProperties": true,
+        "description": "What was compared in Lägg till underlag (PLAN-37, PLAN-38).",
+        "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "fingerprint"
+        ],
+        "title": "SourceReview",
+        "type": "object"
+      },
       "trainmeet.planning-1.import-preview": {
         "additionalProperties": true,
         "description": "Lägg till underlag before anything changes: the level, what the source gave and exactly\nwhat changes in the draft. Laid in with Lägg in i utkastet.",
         "properties": {
+          "review": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.import-preview.SourceReview"
+          },
           "source": {
             "$ref": "#/components/schemas/trainmeet.planning-1.import-preview.Source"
           },
@@ -52077,6 +52114,7 @@
           }
         },
         "required": [
+          "review",
           "source",
           "report",
           "first"
@@ -52343,6 +52381,30 @@
         ],
         "title": "SourceKind",
         "type": "string"
+      },
+      "trainmeet.planning-1.import-preview.SourceReview": {
+        "additionalProperties": true,
+        "description": "What was compared in Lägg till underlag (PLAN-37, PLAN-38).",
+        "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "fingerprint"
+        ],
+        "title": "SourceReview",
+        "type": "object"
       },
       "trainmeet.planning-1.answer": {
         "additionalProperties": true,

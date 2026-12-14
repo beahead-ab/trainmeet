@@ -46,7 +46,9 @@ def added(client: TestClient, given: dict[str, Any]) -> planning.Draft:
     assert shown.status_code == 201, shown.text
     preview = planning.ImportPreview.model_validate(shown.json())
     assert preview.source.kind == planning.SourceKind.STATION_OUTSIDE
-    laid = client.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    laid = client.post(
+        f"{API}/meets/{MEET}/sources/{preview.source.id}/apply", json=preview.review.model_dump()
+    )
     assert laid.status_code == 200, laid.text
     return planning.Draft.model_validate(laid.json())
 
@@ -57,6 +59,40 @@ def couple(client: TestClient, station: str | None) -> Any:
         f"{API}/meets/{MEET}/changes",
         json={"revision": draft.revision, "changes": [{"place": LEKBY, "station": station}]},
     )
+
+
+def test_station_preview_cannot_bypass_a_later_decision(planned: TestClient) -> None:
+    path = f"{API}/meets/{MEET}"
+    preview = (
+        planned.post(
+            path + "/sources",
+            params={"name": "lekby.station.json"},
+            content=json.dumps(outside()).encode(),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        .raise_for_status()
+        .json()
+    )
+    saved = (
+        planned.post(
+            path + "/changes",
+            json={
+                "revision": preview["review"]["revision"],
+                "changes": [{"place": LEKBY, "phone": "317"}],
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert (
+        planned.post(
+            path + "/sources/" + preview["source"]["id"] + "/apply", json=preview["review"]
+        ).status_code
+        == 412
+    )
+    assert planned.get(path).json() == saved
+    assert not saved["stations"]
+    assert len(added(planned, outside()).stations) == 1
 
 
 def test_a_station_is_coupled_and_the_version_carries_its_outside(planned: TestClient) -> None:
