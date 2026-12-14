@@ -209,7 +209,10 @@ def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path:
 
     assert send(cloud, pack()).status_code == 200
     assert (
-        cloud.post(f"{API}/meets/{MEET}/clock-style", json={"style": "custom:mitt-ur"}).status_code
+        cloud.post(
+            f"{API}/meets/{MEET}/clock-style",
+            json={"revision": revision(cloud), "style": "custom:mitt-ur"},
+        ).status_code
         == 200
     )
     assert publish_draft(cloud).status_code == 201

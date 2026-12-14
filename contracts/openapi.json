@@ -5479,6 +5479,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Utkastet är ändrat. Läs in det för ny granskning."
+          },
+          "422": {
+            "description": "Revisionen saknas eller begäran är ogiltig."
           }
         },
         "security": [
@@ -5501,6 +5507,24 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fingerprint",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           },
           {
@@ -5574,6 +5598,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Utkastet är ändrat. Läs in det för ny granskning."
+          },
+          "422": {
+            "description": "Revisionen saknas eller begäran är ogiltig."
           }
         },
         "requestBody": {
@@ -5616,6 +5646,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Utkastet är ändrat. Läs in det för ny granskning."
+          },
+          "422": {
+            "description": "Revisionen saknas eller begäran är ogiltig."
           }
         },
         "requestBody": {
@@ -51249,7 +51285,7 @@
         "description": "Several changes saved at once (Spara in Data). They are kept in order. They carry the\ndraft's revision they were made against: one saved by someone else in between is refused,\nso that no change is written over in silence (PLAN-38).",
         "properties": {
           "revision": {
-            "description": "Utkastets revision som ändringarna gjordes mot.",
+            "description": "Utkastets granskade revision.",
             "minimum": 0,
             "title": "Revision",
             "type": "integer"
@@ -51257,9 +51293,6 @@
           "changes": {
             "items": {
               "oneOf": [
-                {
-                  "$ref": "#/components/schemas/trainmeet.planning-1.changes.ClockChange"
-                },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.PlaceChange"
                 },
@@ -51416,65 +51449,6 @@
         ],
         "title": "ClearanceMode",
         "type": "string"
-      },
-      "trainmeet.planning-1.changes.ClockChange": {
-        "additionalProperties": true,
-        "description": "En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).\n\nadd lägger in klockpaketet som bilaga. remove tar bort det och ställer tillbaka\nanalog om den stilen visades. style väljer analog eller custom:<id>.",
-        "properties": {
-          "clock": {
-            "enum": [
-              "add",
-              "remove",
-              "style"
-            ],
-            "title": "Clock",
-            "type": "string"
-          },
-          "face": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Face"
-          },
-          "attachment": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/trainmeet.planning-1.changes.Attachment"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Klockpaketet, sparat bredvid paketet med sin kontrollsumma."
-          },
-          "style": {
-            "anyOf": [
-              {
-                "maxLength": 48,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "analog eller custom:<urtavlans id>.",
-            "title": "Style"
-          }
-        },
-        "required": [
-          "clock"
-        ],
-        "title": "ClockChange",
-        "type": "object"
       },
       "trainmeet.planning-1.changes.ConfirmChange": {
         "additionalProperties": true,
@@ -51883,6 +51857,18 @@
         "additionalProperties": true,
         "description": "Vad en uppladdad fil innehåller, utan att något sparas.",
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "Avtryck av träff, revision och klockfil. Skicka med vid godkännandet.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
           "packs": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.planning-1.clock-check.ClockPackSeen"
@@ -51891,6 +51877,10 @@
             "type": "array"
           }
         },
+        "required": [
+          "revision",
+          "fingerprint"
+        ],
         "title": "ClockCheck",
         "type": "object"
       },
@@ -51959,6 +51949,12 @@
       "trainmeet.planning-1.clock-stamps": {
         "additionalProperties": true,
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "faces": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.planning-1.clock-stamps.ClockStamp"
@@ -51967,6 +51963,9 @@
             "type": "array"
           }
         },
+        "required": [
+          "revision"
+        ],
         "title": "ClockStamps",
         "type": "object"
       },
@@ -52025,6 +52024,12 @@
         "additionalProperties": true,
         "description": "Vilken stil den analoga klockskärmen visar.",
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "style": {
             "description": "analog eller custom:<urtavlans id>.",
             "maxLength": 48,
@@ -52033,6 +52038,7 @@
           }
         },
         "required": [
+          "revision",
           "style"
         ],
         "title": "ClockStyleChoice",
@@ -52041,6 +52047,12 @@
       "trainmeet.planning-1.clock-remove": {
         "additionalProperties": true,
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "face": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Face",
@@ -52048,6 +52060,7 @@
           }
         },
         "required": [
+          "revision",
           "face"
         ],
         "title": "ClockRemove",

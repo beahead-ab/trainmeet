@@ -52,6 +52,12 @@ Hämta förslagen med `GET /api/planering/1/meets/{meet}/station-proposals`. I t
 
 Vid Ta med sparas underlaget och kopplingen tillsammans. Frågor om spårnamn besvaras som vid annan import. Avslå lämnar utkastet orört. Varken valet eller en senare publicering ändrar den körande versionen.
 
+## Egna urtavlor i Klockan (F13, PLAN-38)
+
+Skicka filen till `POST .../clock-faces/check` med filnamnet i `name`. Svaret innehåller utkastets `revision`, ett `fingerprint` för träffen, revisionen, filnamnet och filens innehåll samt de urtavlor som kan väljas. Visa varje tavla för godkännande. När planeraren har valt och intygat rätten att visa tavlorna skickar klienten samma fil och namn till `POST .../clock-faces` med `revision`, `fingerprint`, `rights=true` och en `approved` per vald tavla i frågesträngen. Hubben sparar tavlor och intyg i samma transaktion. Visa bara intyg från `GET .../clock-faces` för samma revision som utkastet.
+
+Skicka med utkastets `revision` i JSON även vid stilval och borttagning. Använd Klockans egna anrop för alla tre val. Ett ändrat utkast ger 412, en utbytt fil 409. Läs in underlaget igen och be om ett nytt val. Återanvänd aldrig ett tidigare intyg för en ny förhandsvisning.
+
 ## Granska utkastet i Planering (H81, PLAN-38)
 
 När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.

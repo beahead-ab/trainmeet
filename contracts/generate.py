@@ -1388,7 +1388,14 @@ def openapi() -> str:
     }
     published = paths[m + "/{meet}/versions"]["post"]["responses"]
     published["201"] = published.pop("200")
-    for action in ("answers", "instructions.pdf", "versions"):
+    for action in (
+        "answers",
+        "instructions.pdf",
+        "versions",
+        "clock-style",
+        "clock-faces",
+        "clock-faces/remove",
+    ):
         responses = paths[m + "/{meet}/" + action]["post"]["responses"]
         responses["412"] = {"description": "Utkastet är ändrat. Läs in det för ny granskning."}
         responses["422"] = {"description": "Revisionen saknas eller begäran är ogiltig."}
@@ -1403,6 +1410,18 @@ def openapi() -> str:
             {"name": "name", "in": "query", "required": False, "schema": {"type": "string"}}
         )
     paths[m + "/{meet}/clock-faces"]["post"]["parameters"] += [
+        {
+            "name": "revision",
+            "in": "query",
+            "required": True,
+            "schema": {"type": "integer", "minimum": 0},
+        },
+        {
+            "name": "fingerprint",
+            "in": "query",
+            "required": True,
+            "schema": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        },
         {"name": "rights", "in": "query", "required": True, "schema": {"type": "boolean"}},
         {
             "name": "approved",

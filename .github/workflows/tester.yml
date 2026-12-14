@@ -325,6 +325,15 @@ jobs:
           PROV_BILDER: ${{ runner.temp }}/planering-data
         run: node apps/planering/e2e/versionersvar.mjs
 
+      - name: Egna urtavlor med två planerare och nytt intyg
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/urtavlor.mjs
+
       - name: Från ansluten station till nästa planversion
         timeout-minutes: 3
         env:

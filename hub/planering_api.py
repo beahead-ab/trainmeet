@@ -27,11 +27,10 @@ from fastapi.concurrency import run_in_threadpool
 
 from contracts import driver as drivers
 from contracts import planning
-from contracts.meet import Attachment, AttachmentKind, MapPoint, Meet, MeetPackage
+from contracts.meet import AttachmentKind, MapPoint, Meet
 from contracts.station_outside import StationOutside
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
-from core.clock_pack import MAX_FACES, ClockPackError, split_packs, style_id
-from core.clock_pack import MEDIA as CLOCK_MEDIA
+from core.clock_pack import ClockPackError, split_packs, style_id
 from hub.cad_access import NO_CAD, CadReach
 from hub.hubben import Authorization, SessionCookie, service_of, session_of
 from hub.id_roles import PLANS, publishes, roles_of, withdraws
@@ -1188,20 +1187,20 @@ def router(
             chunks.append(chunk)
         return b"".join(chunks)
 
-    def clock_package(meet: str) -> MeetPackage:
-        try:
-            package = store.draft(meet).package
-        except PlanningError as error:
-            _fail(error)
-        if package is None:
-            raise HTTPException(409, "Lägg till underlag först.")
-        return package
+    def clock_fingerprint(meet: str, revision: int, name: str, data: bytes) -> str:
+        # A newer file can have the same face ids, even within a bundle.
+        header = json.dumps([meet, revision, filename(name)]).encode()
+        digest = hashlib.sha256(header)
+        digest.update(data)
+        return digest.hexdigest()
 
     @routes.post("/meets/{meet}/clock-faces/check")
     async def check_clock_faces(
         meet: str,
         request: Request,
         response: Response,
+        name: str = Query(default="klocka.tmclock", min_length=1, max_length=300),
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1214,7 +1213,14 @@ def router(
             found = await run_in_threadpool(split_packs, data)
         except ClockPackError as error:
             raise HTTPException(400, str(error)) from error
-        package = await run_in_threadpool(clock_package, meet)
+        await run_in_threadpool(still_here)
+        try:
+            draft = await run_in_threadpool(store.draft, meet)
+        except PlanningError as error:
+            _fail(error)
+        package = draft.package
+        if package is None:
+            raise HTTPException(409, "Lägg till underlag först.")
         current = {
             a.id: a.sha256 for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE
         }
@@ -1236,13 +1242,19 @@ def router(
             )
             for _body, pack in found
         ]
-        return planning.ClockCheck(packs=packs).model_dump(mode="json")
+        fingerprint = await run_in_threadpool(clock_fingerprint, meet, draft.revision, name, data)
+        return planning.ClockCheck(
+            revision=draft.revision, fingerprint=fingerprint, packs=packs
+        ).model_dump(mode="json")
 
     @routes.post("/meets/{meet}/clock-faces")
     async def upload_clock_faces(
         meet: str,
         request: Request,
         response: Response,
+        revision: Annotated[int | None, Query(ge=0)] = None,
+        fingerprint: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
+        still_here: Callable[[], None] = home_check,
         name: str = Query(default="klocka.tmclock", min_length=1, max_length=300),
         rights: Annotated[bool, Query()] = False,
         approved: Annotated[list[str] | None, Query()] = None,
@@ -1253,7 +1265,11 @@ def router(
         rätten att använda den intygas och loggas."""
         response.headers["Cache-Control"] = "no-store"
         await run_in_threadpool(planner, meet, session, authorization)
+        if revision is None or fingerprint is None:
+            raise HTTPException(422, "Granska klockfilen igen innan du godkänner urtavlorna.")
         data = await clock_bytes(request)
+        if fingerprint != await run_in_threadpool(clock_fingerprint, meet, revision, name, data):
+            raise HTTPException(409, "Klockfilen stämmer inte med granskningen. Välj filen igen.")
         try:
             found = await run_in_threadpool(split_packs, data)
         except ClockPackError as error:
@@ -1266,40 +1282,23 @@ def router(
         if missing:
             raise HTTPException(400, f"Klockan {', '.join(missing)} finns inte i filen.")
         chosen = [(body, pack) for body, pack in found if pack.id in wanted]
-        package = await run_in_threadpool(clock_package, meet)
-        present = {a.id for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE}
-        if len(present | {pack.id for _body, pack in chosen}) > MAX_FACES:
-            raise HTTPException(409, "Träffen har redan 20 urtavlor. Ta bort några först.")
         who = actor(session, authorization)
         sent_name = filename(name)
 
         def keep() -> dict[str, Any]:
-            changes = []
-            for body, pack in chosen:
-                digest = store.keep_file(body, CLOCK_MEDIA)
-                face_name = sent_name if len(found) == 1 else f"{pack.id}.tmclock"
-                if not face_name.lower().endswith(".tmclock"):
-                    face_name = f"{pack.id}.tmclock"
-                changes.append(
-                    planning.ClockChange(
-                        clock="add",
-                        face=pack.id,
-                        attachment=Attachment(
-                            id=pack.id,
-                            kind=AttachmentKind.CLOCK_FACE,
-                            filename=face_name,
-                            media_type=CLOCK_MEDIA,
-                            size=len(body),
-                            sha256=digest,
-                        ),
-                    )
-                )
             try:
-                saved = store.change(meet, *changes)
+                saved = store.add_clock_faces(
+                    meet,
+                    revision,
+                    chosen,
+                    single=len(found) == 1,
+                    filename=sent_name,
+                    actor=who,
+                    guard=still_here,
+                )
             except PlanningError as error:
                 _fail(error)
             for _body, pack in chosen:
-                store.remember_clock(meet, pack.id, pack.name, sent_name, who, list(pack.warnings))
                 LOGGER.info(
                     "clock_face.uploaded meet=%s face=%s rights_confirmed=true file=%s",
                     meet,
@@ -1318,30 +1317,23 @@ def router(
             stamps = store.clock_stamps(meet)
         except PlanningError as error:
             _fail(error)
-        return planning.ClockStamps(faces=stamps).model_dump(mode="json")
+        return stamps.model_dump(mode="json")
 
     @routes.post("/meets/{meet}/clock-faces/remove")
     def remove_clock_face(
         meet: str,
         given: planning.ClockRemove,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
-        package = clock_package(meet)
-        faces = {a.id for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE}
-        if given.face not in faces:
-            raise HTTPException(404, "Urtavlan finns inte.")
-        changes = [planning.ClockChange(clock="remove", face=given.face)]
-        if f"custom:{given.face}" in package.clock.styles:
-            changes.append(planning.ClockChange(clock="style", style="analog"))
         try:
-            saved = store.change(meet, *changes)
+            saved = store.clock_choice(meet, given, still_here)
         except PlanningError as error:
             _fail(error)
-        store.forget_clock(meet, given.face)
         LOGGER.info("clock_face.deleted meet=%s face=%s", meet, given.face)
         return saved.model_dump(mode="json")
 
@@ -1350,6 +1342,7 @@ def router(
         meet: str,
         given: planning.ClockStyleChoice,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1359,13 +1352,8 @@ def router(
         face = style_id(given.style)
         if given.style != "analog" and face is None:
             raise HTTPException(400, "Klockans stil ska vara analog eller en egen urtavla.")
-        if face is not None:
-            package = clock_package(meet)
-            faces = {a.id for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE}
-            if face not in faces:
-                raise HTTPException(404, "Urtavlan finns inte.")
         try:
-            saved = store.change(meet, planning.ClockChange(clock="style", style=given.style))
+            saved = store.clock_choice(meet, given, still_here)
         except PlanningError as error:
             _fail(error)
         return saved.model_dump(mode="json")
@@ -1509,6 +1497,7 @@ def router(
         meet: str,
         given: planning.Changes,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1518,9 +1507,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.change(meet, *given.changes, revision=given.revision).model_dump(
-                mode="json"
-            )
+            return store.change(
+                meet, *given.changes, revision=given.revision, guard=still_here
+            ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
