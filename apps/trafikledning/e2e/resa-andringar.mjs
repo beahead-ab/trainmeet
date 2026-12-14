@@ -36,9 +36,8 @@ export async function allChanges({ nu, get, path, api, trip, pkg }) {
     await edit();
     assert.ok(await button.isEnabled(), label);
     await fits();
-    const pending = write("/changes");
-    await button.press("Enter");
-    assert.ok((await pending).ok(), label);
+    const [made] = await Promise.all([write("/changes"), button.press("Enter")]);
+    assert.ok(made.ok(), label);
     const active = (await now()).changes.filter((item) => item.status !== "dropped");
     assert.equal(active.length, 1);
     const [item] = active;
@@ -56,9 +55,11 @@ export async function allChanges({ nu, get, path, api, trip, pkg }) {
     assert.deepEqual(offer.change, item.change);
     assert.deepEqual(offer.names, item.names);
     assert.equal(offer.copied_number, item.copied_number);
-    const dropping = write("/changes/" + encodeURIComponent(item.change_id) + "/drop");
-    await row.getByRole("button", { name: "Släpp", exact: true }).click();
-    assert.ok((await dropping).ok());
+    const [dropped] = await Promise.all([
+      write("/changes/" + encodeURIComponent(item.change_id) + "/drop"),
+      row.getByRole("button", { name: "Släpp", exact: true }).click(),
+    ]);
+    assert.ok(dropped.ok());
     await row.getByText(/^Släppt/).first().waitFor();
     assert.equal((await offers()).find((p) => p.id === offer.id).status, "withdrawn");
     assert.ok((await now()).changes.every((item) => item.status === "dropped"));
