@@ -37,6 +37,7 @@ import {
   type Turn,
 } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
+import { Kolumnfilter, matchesColumns, type ColumnValues } from "./Kolumnfilter";
 import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { sectionLabel } from "./karta";
@@ -129,8 +130,8 @@ type Block<Row> = {
 type AnyBlock = Block<unknown>;
 const block = <Row,>(given: Block<Row>) => given as unknown as AnyBlock;
 
-type Filters = { search: string; place: string; source: string; certainty: string };
-const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "" };
+type Filters = { search: string; place: string; source: string; certainty: string; columns: Record<string, ColumnValues> };
+const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "", columns: {} };
 
 /** The value a field shows: the latest unsaved change, or what the draft has. */
 export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, original: string | null): string | null {
@@ -1302,12 +1303,15 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
       if (!fromSource) return false;
     }
     if (filters.certainty && !facts.certainties(ref).has(filters.certainty)) return false;
+    const fields = filters.columns[shown.key];
+    if (fields && !matchesColumns(shown, row, fields, facts, draft.sources)) return false;
     if (search && !shown.columns.map(column => column.text(row)).join(" ").toLowerCase().includes(search)
       && !shown.more?.(row).some(([, text]) => text.toLowerCase().includes(search))) return false;
     return true;
   };
   const selected = selection && selectedRow !== undefined &&
-    (selectedBlock?.key !== "sources" || (chosen.has("sources") && matches(selectedBlock, selectedRow)))
+    selectedBlock && ((selectedBlock.key !== "sources" && !filters.columns[selectedBlock.key]) ||
+      (chosen.has(selectedBlock.key) && matches(selectedBlock, selectedRow)))
     ? { ...selection, row: selectedRow } : null;
   const findingsFor = (ref: string) => {
     const id = ref.split(":")[1] ?? "";
@@ -1317,6 +1321,15 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
   const setFilter = (change: Partial<Filters>) => {
     setFilters({ ...filters, ...change });
     setOpened(new Set());
+  };
+  const filterBlock = (key: string, values: ColumnValues) => {
+    const columns = { ...filters.columns };
+    if (Object.keys(values).length) columns[key] = values;
+    else delete columns[key];
+    setFilters({ ...filters, columns });
+    const next = new Set(opened);
+    next.delete(key);
+    setOpened(next);
   };
   let total = 0;
   const tables = blocks
@@ -1513,12 +1526,15 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
             <p id="grid-keys" className="osynlig">Gå mellan rader med pil upp och pil ned. Välj en rad med Enter.</p>
             {tables.map(({ item, rows, limit, entry }) => (
               <section key={item.key} className="block" aria-labelledby={`block-${item.key}`}>
-                <h2 id={`block-${item.key}`} className="blockrubrik">
-                  {item.label}
-                  <span className="liten">{item.key === "check" && waiting
-                    ? " · Trafikkontroll saknas för den här revisionen."
-                    : ` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
-                </h2>
+                <Kolumnfilter table={item} fields={filters.columns[item.key] ?? {}} facts={facts}
+                  sources={draft.sources} onChange={values => filterBlock(item.key, values)}>
+                  <h2 id={`block-${item.key}`} className="blockrubrik">
+                    {item.label}
+                    <span className="liten">{item.key === "check" && waiting
+                      ? " · Trafikkontroll saknas för den här revisionen."
+                      : ` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
+                  </h2>
+                </Kolumnfilter>
                 <div className="rulla">
                   <table className="tabell">
                     <thead>
