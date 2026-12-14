@@ -1133,11 +1133,17 @@ class Planning:
                 (meet, duty, hashlib.sha256(data).hexdigest(), data),
             )
 
-    def set_original(self, meet_id: str, duty_id: str, revision: int, data: bytes | None) -> Draft:
-        with self._transaction() as db:
-            draft = self._draft(db, meet_id)
-            if draft.revision != revision:
-                raise StaleDraft("Utkastet har ändrats. Välj tjänst och kontrollera filen igen.")
+    def set_original(
+        self,
+        meet_id: str,
+        duty_id: str,
+        revision: int,
+        data: bytes | None,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
+        """The duty, its original and the home must still belong to the same review."""
+        with self._decision(meet_id, revision, guard) as (db, draft):
             package = draft.package
             if package is None or sum(d.id == duty_id for d in package.duties) != 1:
                 raise UnknownMeet("Tjänsten finns inte i utkastet.")

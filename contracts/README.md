@@ -60,6 +60,10 @@ På sidan Versioner gäller detta också för Ta med och Avslå på `proposals/{
 
 Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för ett nytt val. Upprepa aldrig den gamla åtgärden automatiskt med ett nytt nummer. Äldre klienter som utelämnar revisionen på dessa tre vägar får HTTP 422 och behöver uppdateras. Tidigare frysta versioner och deras bilagor är oförändrade.
 
+## Original för en tjänst (PLAN-40)
+
+Vid byte eller borttagning på `POST .../duties/{duty}/original.pdf` måste både utkastets revision och träffens hem stämma när Hubben sparar. Om hemmet har flyttats under överföringen får klienten 409, även om hemmet har hunnit tillbaka. Vid 412 ska klienten läsa in det ändrade utkastet. Välj tjänsten och granska sidorna igen innan ett nytt försök. Häftet med alla tjänster stannar i webbläsaren.
+
 ## Driftändringar som ingår i en version (H4, H66, F5)
 
 När Planering publicerar ett granskat utkast fryser Synk listan `included_changes` i versionsuppgifterna. Där finns bara id för de driftändringar som ingår i utkastet. Om ett nytt underlag saknar exempelvis tåget sparas det tidigare beslutet med `applied` satt till `false`. Ändringen räknas då inte med vid publiceringen. Träffpaketets innehåll och kontrollsumma beräknas som tidigare.
