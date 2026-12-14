@@ -1,5 +1,5 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
 import { clockNote, clockText, dayName, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
@@ -191,7 +191,7 @@ export function Sidhuvud(props: HeaderProps) {
           )}
           {admin && !props.archive && (
             <>
-              <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-controls="connect-panel" onClick={() => toggle("anslut")}>
+              <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-haspopup="dialog" aria-controls="connect-panel" onClick={() => toggle("anslut")}>
                 Anslut
               </button>
               <a id="waiting" className={"hknapp" + (waiting > 0 ? " har" : "")} href="/drift/klienter" onClick={linkClick(navigate, "/drift/klienter")}>
@@ -225,7 +225,7 @@ export function Sidhuvud(props: HeaderProps) {
           <button type="button" className="tm-knapp" onClick={props.dismissStartNotice}>Stäng</button>
         </div>
       )}
-      {admin && !props.archive && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} {...props} />}
+      {admin && !props.archive && menu === "anslut" && <Anslut {...props} />}
       {bottom && <BottomNav items={bottom.items} label={bottom.label} navigate={navigate} />}
     </>
   );
@@ -316,13 +316,37 @@ function address(url: string) {
   return fragment < 0 ? url : <>{url.slice(0, fragment)}<wbr />{url.slice(fragment)}</>;
 }
 
-/** Anslut (S2): the meet's code, the address a box and a screen open, and the QR code. */
-function Anslut({ joining, joinedAt, now, navigate, onMenu }: HeaderProps) {
-  const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
+function Device({ kind }: { kind: "box" | "tkl" | "phone" | "screen" }) {
+  return (
+    <svg className="anslut-enhet" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {kind === "box" && <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 10h12M6 14h7" /></>}
+      {kind === "tkl" && <path d="M2 7h20M2 16h6l6-9M19 11v6" />}
+      {kind === "phone" && <><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></>}
+      {kind === "screen" && <><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M12 17v4M7 21h10" /></>}
+    </svg>
+  );
+}
+
+/** Anslut (S2): open above the current place in the list, even after scrolling (#704). */
+function Anslut({ joining, joinedAt, now, hubName, waiting, navigate, onMenu }: HeaderProps) {
+  const layer = useRef<HTMLDivElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
   const close = () => {
     onMenu(null);
-    document.getElementById("connect")?.focus();
+    document.getElementById("connect")?.focus({ preventScroll: true });
   };
+  useLayoutEffect(() => {
+    const header = document.getElementById("connect")?.closest("header");
+    const cover = layer.current;
+    if (!header || !cover) return;
+    // Leave the header (and its toggle) reachable when it wraps on a phone.
+    const place = () => cover.style.setProperty("--anslut-topp", Math.max(0, header.getBoundingClientRect().bottom) + "px");
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(header);
+    dismiss.current?.focus({ preventScroll: true });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) close();
@@ -335,35 +359,67 @@ function Anslut({ joining, joinedAt, now, navigate, onMenu }: HeaderProps) {
     navigate(target);
   }, href);
   return (
-    <section id="connect-panel" className="anslut" aria-label="Anslut">
-      <div className="anslut-rubrik">
-        <h2>Anslut till {now?.name || "träffen"}</h2>
-        <button type="button" className="tm-knapp" onClick={close}>Stäng</button>
-      </div>
-      <div className="anslut-val">
-        <div className="anslut-steg">
-          <h3>På träffnätet</h3>
-          <p><b>Fysisk TMBox</b> söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.</p>
-          <p><b>TKL och TMBox iPhone</b> kan hitta Hubben utan kod. Om den saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i <a href="/drift/klienter" onClick={follow("/drift/klienter")}>Klienter</a>.</p>
-          <p><b>Lokföraren</b> har en egen QR-kod under <a href="/drift/forare" onClick={follow("/drift/forare")}>Förare</a>.</p>
+    <div ref={layer} className="anslut-yta" onClick={(event) => {
+      if (event.target === event.currentTarget) close();
+    }}>
+      <section id="connect-panel" className="anslut" role="dialog" aria-labelledby="connect-title" onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const items = event.currentTarget.querySelectorAll<HTMLElement>("button, a[href]");
+        const first = items[0], last = items[items.length - 1];
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }}>
+        <div className="anslut-rubrik">
+          <h2 id="connect-title">Anslut till {now?.name || "träffen"}</h2>
+          <span>{hubName}</span>
+          <button type="button" ref={dismiss} aria-label="Stäng" onClick={close}>×</button>
         </div>
-        <div className="anslut-steg">
-          <h3>Kod och länkar</h3>
-          {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
-          {image === "failed" && <p role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</p>}
-          <div className="anslut-bild" hidden={image !== "ready"}>
-            {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt="QR-kod som öppnar webbläsarboxen" width={152} height={152} />}
-            {image === "ready" && joining && <div>
-              <p id="connect-code" className="anslutkod">{joining.code}</p>
-              <p>Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.</p>
-            </div>}
+        <div className="anslut-val">
+          <div className="anslut-sida">
+            <h3>På träffnätet</h3>
+            <dl className="anslut-lokalt">
+              <dt>Nätet</dt><dd>Anslut enheten till samma nät som Hubben.</dd>
+              <dt>Kod</dt><dd>Behövs inte när enheten själv hittar Hubben.</dd>
+            </dl>
+            <div className="anslut-lista">
+              <p><Device kind="box" /><b>Fysisk TMBox</b> Söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.</p>
+              <p><Device kind="tkl" /><b>TKL och TMBox iPhone</b> Om Hubben saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i <a href="/drift/klienter" onClick={follow("/drift/klienter")}>Klienter</a>.</p>
+              <p><Device kind="phone" /><b>Lokföraren</b> Förarna har en egen QR-kod under <a href="/drift/forare" onClick={follow("/drift/forare")}>Förare</a>.</p>
+            </div>
           </div>
-          {image === "ready" && joining && <div>
-            <p><b>Webbläsarbox</b> <span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
-            <p><b>Skärm</b> <span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
-          </div>}
+          <JoiningCode key={joining?.run ?? "loading"} joining={joining} joinedAt={joinedAt} />
         </div>
+        <div className="anslut-fot">
+          <span>Godkänn eller tilldela nya klienter i Klienter.</span>
+          <span className={waiting ? "anslut-antal har" : "anslut-antal"}>Väntar {waiting}</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// Only the code is replaced by a late answer. Keep focus and scroll in the dialog.
+function JoiningCode({ joining, joinedAt }: Pick<HeaderProps, "joining" | "joinedAt">) {
+  const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
+  return (
+    <div className="anslut-sida">
+      <h3>Över internet och för telefoner</h3>
+      {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
+      {image === "failed" && <p role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</p>}
+      <div className="anslut-bild" hidden={image !== "ready"}>
+        {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt="QR-kod som öppnar webbläsarboxen" width={228} height={228} />}
+        {image === "ready" && joining && <div>
+          <span>Kod</span>
+          <p id="connect-code" className="anslutkod">{joining.code}</p>
+          <p>Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.</p>
+        </div>}
       </div>
-    </section>
+      {image === "ready" && joining && <div className="anslut-lista">
+        <p><Device kind="box" /><b>Webbläsarbox</b><span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
+        <p><Device kind="screen" /><b>Skärm</b><span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
+      </div>}
+    </div>
   );
 }
