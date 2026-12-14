@@ -27,6 +27,7 @@ from core.sqlite import reading
 from drift.copy import EventCopy
 from drift.engine import Refused, now_utc
 from drift.exits import ExitMemory
+from drift.station_tracks import TrackMemory
 from drift.store import MissingRun, PreviewStore
 from hub.proposals import ProposalDelivery
 from planering.store import Planning, PlanningError
@@ -102,6 +103,7 @@ class Running:
         self._looked_at: set[tuple[str, str, int]] = set()
         # Earlier meets' answers about the stations' exits, for every meet the hub runs (H26).
         self.exit_memory = ExitMemory(data_dir / "drift" / "utfarter.sqlite3")
+        self.track_memory = TrackMemory(data_dir / "drift" / "spar.sqlite3")
         self.meet, self.version = PROVBANAN, 1
         self._refresh_selection()
 
@@ -392,6 +394,7 @@ class Running:
                 package_key=package_key,
                 copy=EventCopy(self.usb, f"{meet}-v{version}") if self.usb else None,
                 exit_memory=self.exit_memory,
+                track_memory=self.track_memory,
                 preview=meet == PROVBANAN,
                 on_proposal=None
                 if meet == PROVBANAN

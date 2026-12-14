@@ -6,7 +6,7 @@ import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
 import { Linjer } from "./Linjer";
 import { readSounds, saveSounds, soundKey } from "./ljud";
-import { blocks, clockAt, driverSaid, revisionOf, trains } from "./niva0";
+import { blocks, clockAt, driverSaid, revisionOf, trackChoices, trackLabel, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
 import { text } from "./texter";
@@ -93,6 +93,29 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(seen.coming.map((c) => [c.train.train_number, c.from, c.exit, c.call?.call])).toEqual([["102", "Mellanå", "o", "t102-asn"]]);
     expect(seen.atStation.map((a) => [a.call.train_number, a.to])).toEqual([["101", "Mellanå"]]);
     expect(seen.next.map((n) => [n.time, n.kind, n.call.train_number, n.other])).toEqual([["06:43", "Ank", "4501", "Norrby"]]);
+  });
+
+  it("sends the plan's names and shows the station's names too (H27)", () => {
+    const named = { ...outside, tracks: [{ id: "v", label: "Västra" }, { id: "o", label: "Östra" }] };
+    const snapshot = { ...base, track_map: { "1": "v", "2": "o" } };
+    expect(trackChoices(snapshot, named)).toEqual(["1", "2"]);
+    const html = renderToStaticMarkup(
+      <Stallverket view={{ snapshot, stale: false, heard: null, message: null }} outside={named} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(html).toContain("Spår 1 (Västra)");
+    expect(html).toContain("Spår 2 (Östra)");
+    expect(html).toContain("planerat spår 2 (Östra)");
+    expect(trackLabel({ ...base, track_map: { "1": "1" } }, outside, "1")).toBe("1");
+    expect(trackChoices(base, named)).toEqual(["v", "o"]); // earlier hub
+  });
+
+  it("keeps an unanswered plan track away from the track changer (H27)", () => {
+    const question = { station_id: "asen", place: "asn", track: "2", reference: "ref", alternatives: outside.tracks, suggested: null, missing_track: null };
+    const snapshot = { ...base, track_questions: [question] };
+    expect(trackChoices(snapshot, outside)).toEqual([]);
+    expect(trackChoices({ ...snapshot, track_map: { L: "2" } }, outside)).toEqual(["L"]);
+    expect(trackChoices({ ...snapshot, track_map: { L: "gone" } }, outside)).toEqual([]);
+    expect(trackChoices(snapshot, null)).toEqual([]);
   });
 
   it("draws Ankommit, the track and the clearance view (TKLAPP 02)", () => {

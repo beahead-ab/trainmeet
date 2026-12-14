@@ -17,10 +17,12 @@ from contracts.common import checksum
 from contracts.meet import MeetPackage
 from contracts.reasons import TEXT_SV
 from drift.engine import VERSION, Drift, Refused, now_utc
+from drift.station_tracks import TrackConflict
 from drift.store import (
     RUN_LIFETIME,
     ExitAnswered,
     MissingRun,
+    NotApproved,
     PreviewStore,
     RunLimit,
     UnknownBox,
@@ -129,6 +131,7 @@ def router(store: PreviewStore) -> APIRouter:
         | drift.Refuse
         | drift.Revoke
         | drift.CoupleExit
+        | drift.CoupleTrack
         | None = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
@@ -146,6 +149,8 @@ def router(store: PreviewStore) -> APIRouter:
                     listed = store.revoke(run_id, change)
                 case drift.CoupleExit():
                     listed = store.couple_exit(run_id, change)
+                case drift.CoupleTrack():
+                    listed = store.couple_track(run_id, change)
                 case _:
                     listed = store.clients(run_id)
             code = store.join_code(run_id)
@@ -155,7 +160,9 @@ def router(store: PreviewStore) -> APIRouter:
             raise HTTPException(404, "Boxen finns inte i provkörningen.") from error
         except UnknownClient as error:
             raise HTTPException(404, "Klienten finns inte i provkörningen.") from error
-        except ExitAnswered as error:
+        except NotApproved as error:
+            raise HTTPException(403, "Stationen är inte godkänd här.") from error
+        except (ExitAnswered, TrackConflict) as error:
             raise HTTPException(409, str(error)) from error
         except UnknownExit as error:
             raise HTTPException(404, "Utfarten eller sträckan finns inte här.") from error
@@ -190,6 +197,12 @@ def router(store: PreviewStore) -> APIRouter:
     @routes.post("/api/provbanan/clients/exit")
     def couple_exit(
         change: drift.CoupleExit, response: Response, run: RunCookie = None
+    ) -> dict[str, Any]:
+        return boxes(response, run, change)
+
+    @routes.post("/api/provbanan/clients/track")
+    def couple_track(
+        change: drift.CoupleTrack, response: Response, run: RunCookie = None
     ) -> dict[str, Any]:
         return boxes(response, run, change)
 

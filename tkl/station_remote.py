@@ -60,6 +60,7 @@ from tkl.stallverk import automats as automat
 from tkl.stallverk.interlocking import Order
 from tkl.store import Connection, TklStore
 from tkl.studio.fjarr import automats_of
+from tkl.track_links import outside_track
 
 STEP_SECONDS: Final = 2.0
 """How often the station looks: well within the ten seconds Hubben gives it to answer (FR14)."""
@@ -136,10 +137,16 @@ def wants_of(snapshot: station.Snapshot, setup: Setup) -> list[automat.Want]:
             if r.direction == direction and r.exit == exit_id and r.track == track
         )
 
+    def station_track(name: str | None) -> str | None:
+        linked = outside_track(snapshot, name)
+        if name is not None and name in snapshot.track_map:
+            return linked if any(t.id == linked for t in setup.outside.tracks) else None
+        return _track(setup.outside, linked)
+
     for coming in snapshot.on_the_way:
         exit_id = exits.get(coming.section)
         call = calls.get(coming.call)
-        track = _track(setup.outside, (call.track if call else None) or coming.planned_track)
+        track = station_track((call.track if call else None) or coming.planned_track)
         try:
             chosen = route(RouteDirection.IN, exit_id, track)
         except StopIteration:
@@ -164,7 +171,7 @@ def wants_of(snapshot: station.Snapshot, setup: Setup) -> list[automat.Want]:
         if cleared is None:
             continue
         exit_id = exits.get(cleared.section)
-        track = _track(setup.outside, call.track or call.planned_track)
+        track = station_track(call.track or call.planned_track)
         try:
             chosen = route(RouteDirection.OUT, exit_id, track)
         except StopIteration:
