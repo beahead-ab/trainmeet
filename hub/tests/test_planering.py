@@ -1309,3 +1309,31 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
         json={"version": 1, "revision": after.switch_revision, "waits_for": []},
     )
     assert back.status_code == 409 and "tillbakadragen" in back.json()["detail"]
+
+
+def test_checking_for_scanned_pages_leaves_drift_free(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DRIFT-20: even asking whether to transcribe waits for the PDF reader."""
+    import asyncio
+
+    from integrationer import scanned
+
+    response = hub.post(f"{API}/meets", json={"name": "Importprov"})
+    meet = response.json()["meet"]["id"]
+    checked = []
+    check = scanned.needs_ai
+
+    def checking(data: bytes, name: str) -> bool:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            checked.append("worker")
+        else:
+            checked.append("event loop")
+        return check(data, name)
+
+    monkeypatch.setattr(scanned, "needs_ai", checking)
+    data = lists_pdf(varnamo_plan(), {"Mkd": "Mkd Munkerød", "Lek": "Lek Lekby"})
+    assert upload(hub, data, "stationer.pdf", meet).is_success
+    assert checked == ["worker"]

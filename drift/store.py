@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from secrets import randbelow, token_hex, token_urlsafe
-from threading import local
+from threading import Lock, local
 from typing import Any, Final, TypeVar
 
 from contracts import drift as events
@@ -210,7 +210,7 @@ class StationClient:
     client_id: str
     request: station.ConnectRequest
     status: str
-    places: list[str]
+    places: tuple[str, ...]
 
     @property
     def approved(self) -> bool:
@@ -366,6 +366,13 @@ class PreviewStore:
         self.boot = token_hex(16)
         # The USB copy of the hub's meet (DRIFT-21); Provbanan's runs have none.
         self.copy = copy
+        # Queue local writers before BEGIN IMMEDIATE. When many screens poll at
+        # once SQLite's busy handler would otherwise put each loser back to sleep.
+        # Separate files, read transactions and post-commit deliveries stay independent.
+        self._writer = Lock()
+        self._last_clients: (
+            tuple[list[tuple[str, str, str, str]], dict[str, StationClient]] | None
+        ) = None
         self._local = local()
         # The automation of each run (F14): what it knows of contact lives in memory.
         self._automatik: dict[str, Automatik] = {}
@@ -379,7 +386,7 @@ class PreviewStore:
         saved: list[tuple[str, list[events.DriftEvent]]] = []
         self._local.saved = saved
         try:
-            with ExitStack() as pending, closing(connect(self.path)) as db, db:
+            with self._writer, ExitStack() as pending, closing(connect(self.path)) as db, db:
                 self._local.pending = pending
                 db.execute("PRAGMA foreign_keys=ON")
                 db.execute("BEGIN IMMEDIATE")
@@ -757,11 +764,17 @@ class PreviewStore:
             )
         return client_id, key
 
-    def _boxes(self, db: sqlite3.Connection, run_id: str) -> dict[str, tuple[Box, str]]:
-        rows = db.execute(
-            "SELECT client_id, state FROM preview_box WHERE run_id=? ORDER BY created, client_id",
-            (run_id,),
-        ).fetchall()
+    def _boxes(
+        self, db: sqlite3.Connection, run_id: str, frame: str | None, revision: int
+    ) -> dict[str, tuple[Box, str]]:
+        # A poll needs the box itself and any boxes still due a notification.
+        # A key press may generate new alerts for everyone, so opens all as before.
+        sql = "SELECT client_id, state FROM preview_box WHERE run_id=?"
+        args: list[str | int] = [run_id]
+        if frame is not None:
+            sql += " AND (client_id=? OR coalesce(json_extract(state, '$.seen'), 0)<?)"
+            args.extend((frame, revision))
+        rows = db.execute(sql + " ORDER BY created, client_id", args).fetchall()
         return {str(cid): (Box.from_json(state), str(state)) for cid, state in rows}
 
     def automatik(self, run_id: str) -> Automatik:
@@ -802,11 +815,13 @@ class PreviewStore:
         run_id: str,
         operation: Callable[[Boxes], T],
         heard: str | None = None,
+        *,
+        frame_only: bool = False,
     ) -> T:
         now = now_utc()
         drift = self._load(db, run_id, now)
         size = len(drift.history)
-        stored = self._boxes(db, run_id)
+        stored = self._boxes(db, run_id, heard if frame_only else None, size)
         boxes = Boxes(
             drift, {cid: box for cid, (box, _) in stored.items()}, epoch=epoch_of(run_id), now=now
         )
@@ -834,10 +849,30 @@ class PreviewStore:
         return str(row[0]), str(row[1])
 
     def box_frame(self, key: str) -> dict[str, Any]:
+        # No assignment means no contact to register, no menu to advance and no
+        # alerts to acknowledge. Assignment starts at the last event (Boxes.assign).
+        # A new process must still use the writer to pause the clock on restart.
+        with self._reading() as db:
+            now = now_utc()
+            row = db.execute(
+                "SELECT b.run_id, b.state FROM preview_box b JOIN preview_run r ON r.id=b.run_id "
+                "WHERE b.key_hash=? AND r.expires>? AND r.boot=? "
+                "AND json_extract(b.state, '$.place') IS NULL",
+                (_key_hash(key), now.timestamp(), self.boot),
+            ).fetchone()
+            if row:
+                run_id, state = row
+                box = Box.from_json(state)
+                if not box.assigned:
+                    drift = self._load(db, run_id, now, restart=False)
+                    boxes = Boxes(drift, {box.client_id: box}, epoch=epoch_of(run_id), now=now)
+                    return boxes.frame(box)
+
+        # Check the key again under the write lock. The run can change between reads.
         with self._transaction() as db:
             client_id, run_id = self._box_run(db, key)
             return self._with_boxes(
-                db, run_id, lambda b: b.frame(b.boxes[client_id]), heard=client_id
+                db, run_id, lambda b: b.frame(b.boxes[client_id]), heard=client_id, frame_only=True
             )
 
     def box_press(self, key: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -1337,20 +1372,20 @@ class PreviewStore:
         drift: Drift,
         client_id: str,
         seen: station.Snapshot,
+        clients: dict[str, StationClient] | None = None,
     ) -> station.Snapshot:
         """The snapshot with the place's Spår-vy, the station's exits and Hubbens questions
         about them."""
         seen = seen.model_copy(
             update={"track_display": self._track_display(db, run_id, drift, seen)[0]}
         )
-        row = db.execute(
-            "SELECT request FROM station_client WHERE client_id=?", (client_id,)
-        ).fetchone()
-        if row is None:
+        if clients is None:
+            clients = self._run_clients(db, run_id)
+        client = clients.get(client_id)
+        if client is None:
             return seen
-        request = station.ConnectRequest.model_validate_json(row[0])
+        request = client.request
         place = seen.place.place
-        clients = self._run_clients(db, run_id)
         own = self._works(clients, client_id, place)
         # The exits as the station has them; Hubben asks only the station's own TKL (H26).
         home = self._station_of(clients, drift, place)
@@ -1519,19 +1554,28 @@ class PreviewStore:
     # --- Fjärrstyrning (#36, TKL46–TKL48, TKL89) ---------------------------------------------
 
     def _run_clients(self, db: sqlite3.Connection, run_id: str) -> dict[str, StationClient]:
-        return {
-            str(client_id): StationClient(
-                str(client_id),
+        # Always read the current transaction's rows, including status, places
+        # and order. Only reuse the decoding of identical rows. No keys are
+        # cached and a change made by another process is visible at once.
+        rows = db.execute(
+            "SELECT client_id, request, status, places FROM station_client WHERE run_id=? "
+            "ORDER BY created, client_id",
+            (run_id,),
+        ).fetchall()
+        previous = self._last_clients
+        if previous is not None and previous[0] == rows:
+            return previous[1]
+        clients = {
+            client_id: StationClient(
+                client_id,
                 station.ConnectRequest.model_validate_json(request),
-                str(status),
-                list(json.loads(places)),
+                status,
+                tuple(json.loads(places)),
             )
-            for client_id, request, status, places in db.execute(
-                "SELECT client_id, request, status, places FROM station_client WHERE run_id=? "
-                "ORDER BY created, client_id",
-                (run_id,),
-            )
+            for client_id, request, status, places in rows
         }
+        self._last_clients = (rows, clients)
+        return clients
 
     @staticmethod
     def _station_of(
@@ -1882,10 +1926,11 @@ class PreviewStore:
             if place not in self._reach(drift, client_id, places):
                 raise NotApproved()
             size = len(drift.history)
-            works = self._works(self._run_clients(db, run_id), client_id, place)
+            clients = self._run_clients(db, run_id)
+            works = self._works(clients, client_id, place)
             self._heard(run_id, drift, client_id, place, now, works=works)
             self._save(db, run_id, drift.history[size:])
-            return self._dressed(db, run_id, drift, client_id, snapshot(drift, place, now))
+            return self._dressed(db, run_id, drift, client_id, snapshot(drift, place, now), clients)
 
     def place_revision(self, key: str, place: str) -> int:
         """For the event stream: the number that moves when the place's snapshot changes."""
@@ -1900,13 +1945,6 @@ class PreviewStore:
                 self.automatik(run_id).touch(client_id)
             return drift.place_revision.get(place, 0)
 
-    def _level(self, db: sqlite3.Connection, client_id: str) -> int:
-        """The level the client's station connected at: section.occupancy needs 3 (DRIFT-10)."""
-        row = db.execute(
-            "SELECT request FROM station_client WHERE client_id=?", (client_id,)
-        ).fetchone()
-        return 0 if row is None else station.ConnectRequest.model_validate_json(row[0]).level
-
     def station_command(self, key: str, command: station.Command) -> station.Reply:
         """One command from an approved client, answered with the place's snapshot. The same
         message id answers the same, without a second effect (v2). The client's level is the
@@ -1919,7 +1957,6 @@ class PreviewStore:
                 drift, client_id, places
             ):
                 raise NotApproved()
-            level = self._level(db, client_id)
             signature = sha256(command.model_dump_json().encode()).hexdigest()
             earlier = db.execute(
                 "SELECT signature, answer FROM station_reply "
@@ -1927,6 +1964,7 @@ class PreviewStore:
                 (run_id, client_id, command.message_id),
             ).fetchone()
             clients = self._run_clients(db, run_id)
+            level = clients[client_id].request.level
             caller = self._caller(run_id, clients, drift, client_id, command)
             heard = len(drift.history)
             works = self._works(clients, client_id, command.place)
@@ -1942,7 +1980,7 @@ class PreviewStore:
                     else station.ReplyStatus(first["status"])
                 )
                 seen = self._dressed(
-                    db, run_id, drift, client_id, snapshot(drift, command.place, now)
+                    db, run_id, drift, client_id, snapshot(drift, command.place, now), clients
                 )
                 return station.Reply.model_validate(
                     {**first, "status": status, "snapshot": seen.model_dump(mode="json")}
@@ -1989,7 +2027,9 @@ class PreviewStore:
                 "INSERT INTO station_reply VALUES (?, ?, ?, ?, ?)",
                 (run_id, client_id, command.message_id, signature, json.dumps(answer)),
             )
-            seen = self._dressed(db, run_id, drift, client_id, snapshot(drift, command.place, now))
+            seen = self._dressed(
+                db, run_id, drift, client_id, snapshot(drift, command.place, now), clients
+            )
             return station.Reply.model_validate(
                 {**answer, "snapshot": seen.model_dump(mode="json")}
             )

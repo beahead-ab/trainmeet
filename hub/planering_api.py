@@ -256,7 +256,9 @@ def router(
         data = b"".join(chunks)
         if not data:
             raise HTTPException(422, "Filen är tom.")
-        if scanned.needs_ai(data, filename(name)):
+        # Even the text-layer check can wait for the PDF reader. Keep the
+        # event loop free for Drift while that worker reads the file (DRIFT-20).
+        if await run_in_threadpool(scanned.needs_ai, data, filename(name)):
             token = session_of(session, authorization)
             try:
                 asked = await run_in_threadpool(
