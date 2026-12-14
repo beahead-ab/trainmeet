@@ -19,7 +19,7 @@ const places = [
   tracks: rows(count, (i) => ({ name: code === "Mly" && i >= 4 ? ["5a", "5b"][i-4] : String(i+1), sort_order: i })),
 }));
 const sections = [["FyN","Vby"],["Vby","Eku","Mly"],["Mly","Trp","Öby"],["Öby","FyS"],["Mly","Sjö"]].map((path,i) => ({
-  id: "ABCDE"[i], place_a: path[0], place_b: path.at(-1), tracks: i === 2 ? "double" : "single",
+  id: "ABCDE"[i], source_ids: {planning_json: "ABCDE"[i]}, place_a: path[0], place_b: path.at(-1), tracks: i === 2 ? "double" : "single",
   clearance_mode: i === 4 ? "direct" : "requested",
   parts: path.slice(1).map((to_place,j) => ({ id: i+"-"+j, from_place: path[j], to_place })),
 }));

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { callDays } from "@trainmeet/hubben";
 import { planning, reviewConflict, type Changes, type Draft, type Finding, type Version } from "./api";
 import {
   CERTAINTY,
@@ -14,6 +15,7 @@ import {
   partOf,
   plural,
   areaPlaces,
+  mappedExit,
   remoteFrom,
   reportSummary,
   sourceKind,
@@ -33,6 +35,7 @@ import {
   type Turn,
 } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
+import { sectionLabel } from "./karta";
 import { levelText, number, when } from "./text";
 import { Underlag } from "./Underlag";
 
@@ -97,6 +100,8 @@ export function clockValue(text: string): string {
 
 type Column<Row> = { name: string; cls?: string; text: (row: Row) => string; cell?: (row: Row) => ReactNode };
 
+type DetailRow = [label: string, value: ReactNode, className?: string];
+
 type Block<Row> = {
   key: string;
   label: string;
@@ -110,7 +115,7 @@ type Block<Row> = {
   places: (row: Row) => string[];
   columns: Column<Row>[];
   title: (row: Row) => string;
-  detail: (row: Row) => [string, ReactNode][];
+  detail: (row: Row) => DetailRow[];
 };
 
 type AnyBlock = Block<unknown>;
@@ -299,6 +304,29 @@ type Context = {
   edit: (change: Edit) => void;
 };
 
+// One Tab stop per table, including tables with hundreds of train visits.
+// Leave the keys of a field, link or button inside a row alone.
+function rowKey(event: React.KeyboardEvent<HTMLTableSectionElement>) {
+  const row = event.target;
+  if (!(row instanceof HTMLTableRowElement) || event.altKey || event.ctrlKey || event.metaKey) return;
+  const rows = event.currentTarget.rows;
+  let index = row.sectionRowIndex;
+  switch (event.key) {
+    case "ArrowUp": index--; break;
+    case "ArrowDown": index++; break;
+    case "Home": index = 0; break;
+    case "End": index = rows.length - 1; break;
+    case "Enter":
+    case " ":
+      event.preventDefault();
+      if (!event.repeat) row.click();
+      return;
+    default: return;
+  }
+  event.preventDefault();
+  rows[index]?.focus();
+}
+
 function makeBlocks(context: Context): AnyBlock[] {
   const { draft, pkg, admin, meet, findings, pending, selectedRef, edit } = context;
   const places = pkg.places;
@@ -422,7 +450,22 @@ function makeBlocks(context: Context): AnyBlock[] {
   const stations = draft.stations ?? [];
   const stationName = (id: string | null) => (id ? (stations.find((s) => s.outside.station_id === id)?.outside.name ?? id) : null);
   // A published coupling can pin an older outside than the latest imported one.
-  const stationDetails = (place: Place): [string, ReactNode][] => {
+  // Follow the same section number in Data and Bana (PLAN-31). Switching
+  // stations locally must not lend the old exit map to the new station.
+  const stationIsChanging = (place: Place) => {
+    const owner = place.part_of ?? place.id;
+    const saved = place.station?.station_id ?? null;
+    return value("station", owner, saved) !== saved;
+  };
+  const sectionExits = (section: Section) =>
+    [section.place_a, section.place_b].flatMap(id => {
+      const place = places.find(p => p.id === id);
+      if (!place || stationIsChanging(place)) return [];
+      const exit = mappedExit(place.station, section);
+      return exit ? [place.name + " · " + (exit.name || exit.id)] : [];
+    }).join(" · ") || "–";
+  const stationDetails = (place: Place): DetailRow[] => {
+    if (place.part_of && stationIsChanging(place)) return [["Kopplad", "Stationens koppling ändras när du sparar"]];
     const pinned = place.station;
     const id = value("station", place.id, pinned?.station_id ?? null);
     if (!id) return pinned ? [["Kopplad", "Kopplas loss när du sparar"]] : [];
@@ -434,20 +477,23 @@ function makeBlocks(context: Context): AnyBlock[] {
     const exits = outside.exits.map(exit => {
       const connected = Object.entries(current?.exit_map ?? {})
         .filter(([, mapped]) => mapped === exit.id)
-        .map(([section]) => section);
-      return <div key={exit.id}>{exit.name ?? exit.id} · {side(exit.side)}{connected.length ? " → " + connected.join(", ") : ""}</div>;
+        .map(([id]) => sections.find(section => section.id === id))
+        .filter((section): section is Section => !!section)
+        .map(section => sectionLabel(section) || placeName(section.place_a) + "–" + placeName(section.place_b));
+      return <div key={exit.id}>{exit.name ?? exit.id} · {side(exit.side)}{connected.length ? <> <span className="kopplad-stracka">→ {connected.join(", ")}</span></> : null}</div>;
     });
     const sides = (outside.sides ?? []).map(item => side(item.side) + " " + item.label);
     return [
-      ["Stationens utsida", outside.name + " · v" + station.version + (current ? "" : " · osparat val")],
-      ["Stationsspår", outside.tracks.map(track => track.label).join(" · ")],
-      ["Utfarter", exits],
-      ["Sidor", sides.join(" · ") || "–"],
+      ["Stationens utsida", outside.name + " · v" + station.version + (current ? "" : " · osparat val"), "utsida forst"],
+      ["Stationsspår", outside.tracks.map(track => <span key={track.id} className="sparnamn">{track.label}</span>), "utsida"],
+      ["Utfarter", exits, "utsida"],
+      ["Sidor", sides.join(" · ") || "–", "utsida sist"],
     ];
   };
   const stationCell = (place: Place) => {
     const shown = value("station", place.id, place.station?.station_id ?? null);
     // A part follows its station's coupling (PLAN-34): it is coupled with the station, not here.
+    if (place.part_of && stationIsChanging(place)) return <span>Koppling ändras</span>;
     if (place.part_of) return <span>{`${stationName(place.station?.station_id ?? null) ?? "–"} · del`}</span>;
     const pinned = shown && place.station?.station_id === shown ? place.station : null;
     if (!admin || !stations.length || selectedRef !== `place:${place.id}`) return shown ? <span>{pinned?.outside.name ?? stationName(shown)}</span> : <span className="svag">–</span>;
@@ -557,7 +603,22 @@ function makeBlocks(context: Context): AnyBlock[] {
 
   const calls = trains.flatMap((train) => train.calls.map((call, index) => ({ train, call, index })));
   type CallRow = { train: Train; call: Call; index: number };
-  const offset = (call: Call | undefined) => (call?.arrival ?? "–") + (call?.day_offset ? " +1" : "");
+  const offsets = new Map(trains.flatMap(train => [...callDays(train)]));
+  type TimeField = "arrival" | "departure";
+  const timeText = (call: Call | undefined, field: TimeField, empty = "") => {
+    const time = call?.[field];
+    if (!time) return empty;
+    const day = offsets.get(call)?.[field];
+    return day ? `${time} +${day}` : time;
+  };
+  const timeCell = ({ call, train }: CallRow, field: TimeField) => {
+    const ref = `call:${call.id}`;
+    if (!open(ref)) return timeText(call, field);
+    const day = offsets.get(call)?.[field];
+    const label = `${editLabels[field]}, tåg ${trainName(train)} i ${placeName(call.place)}`;
+    const input = textCell(field, call.id, ref, call[field] ?? null, day ? `${label}, dygn +${day}` : label, true);
+    return day ? <span className="tid-dygn">{input} +{day}</span> : input;
+  };
   // Keep the selected question visible when another planner's answer arrives (H81).
   const questions = (draft.questions ?? []).filter(question =>
     question.answer === null || selectedRef === `finding:${question.id}`
@@ -579,9 +640,9 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Bolag", text: (train) => train.operator ?? "–" },
         { name: "Dagar", text: (train) => days(train.days), cell: daysCell },
         { name: "Från", text: (train) => placeName(train.calls[0]?.place ?? "") },
-        { name: "Avg", text: (train) => train.calls[0]?.departure ?? "–" },
+        { name: "Avg", text: (train) => timeText(train.calls[0], "departure", "–") },
         { name: "Till", text: (train) => placeName(train.calls.at(-1)?.place ?? "") },
-        { name: "Ank", text: (train) => offset(train.calls.at(-1)) },
+        { name: "Ank", text: (train) => timeText(train.calls.at(-1), "arrival", "–") },
         { name: "Besök", cls: "tal", text: (train) => String(train.calls.length) },
         { name: "Anmärkning", text: (train) => train.note ?? "", cell: (train) => (open(`train:${train.id}`) ? textCell("note", train.id, `train:${train.id}`, train.note ?? null, `Anmärkning, tåg ${trainName(train)}`) : <span className="liten">{train.note ?? ""}</span>) },
       ],
@@ -612,16 +673,8 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Tåg", text: (row) => trainName(row.train), cell: (row) => <b>{trainName(row.train)}</b> },
         { name: "Driftplats", text: (row) => placeName(row.call.place) },
         { name: "Spår", text: (row) => row.call.track ?? "–", cell: trackCell },
-        {
-          name: "Ank",
-          text: (row) => (row.call.arrival ?? "") + (row.call.arrival && row.call.day_offset ? " +1" : ""),
-          cell: (row) => (open(`call:${row.call.id}`) ? textCell("arrival", row.call.id, `call:${row.call.id}`, row.call.arrival ?? null, `Ankomst, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`, true) : (row.call.arrival ?? "") + (row.call.arrival && row.call.day_offset ? " +1" : "")),
-        },
-        {
-          name: "Avg",
-          text: (row) => row.call.departure ?? "",
-          cell: (row) => textCell("departure", row.call.id, `call:${row.call.id}`, row.call.departure ?? null, `Avgång, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`, true),
-        },
+        { name: "Ank", text: row => timeText(row.call, "arrival"), cell: row => timeCell(row, "arrival") },
+        { name: "Avg", text: row => timeText(row.call, "departure"), cell: row => timeCell(row, "departure") },
         { name: "Sort", text: (row) => callKind(row.train, row.call, row.index) },
         { name: "Anmärkning", text: (row) => row.call.note ?? "", cell: (row) => <span className="liten">{row.call.note ?? ""}</span> },
       ],
@@ -629,8 +682,8 @@ function makeBlocks(context: Context): AnyBlock[] {
       detail: (row) => [
         ["Tåg", trainName(row.train)],
         ["Spår", row.call.track ?? "–"],
-        ["Ankomst", row.call.arrival ?? "–"],
-        ["Avgång", row.call.departure ?? "–"],
+        ["Ankomst", timeText(row.call, "arrival", "–")],
+        ["Avgång", timeText(row.call, "departure", "–")],
         ["Sort", callKind(row.train, row.call, row.index)],
         ["Anmärkning", row.call.note ?? "–"],
       ],
@@ -665,7 +718,7 @@ function makeBlocks(context: Context): AnyBlock[] {
             </span>
           ),
         },
-        { name: "Telefon", text: (place) => value("place", place.id, place.phone ?? null) ?? "–", cell: phoneCell },
+        { name: "Telefon", cls: "telefon", text: (place) => value("place", place.id, place.phone ?? null) ?? "–", cell: phoneCell },
         { name: "Kopplad", text: (place) => stationName(value("station", place.id, place.station?.station_id ?? null)) ?? "–", cell: stationCell },
         { name: "Spår", cls: "tal", text: (place) => String((place.tracks ?? []).length) },
       ],
@@ -673,7 +726,13 @@ function makeBlocks(context: Context): AnyBlock[] {
       detail: (place) => [
         ["Platstyp", (KINDS[place.kind] ?? place.kind) + (remoteFrom(pkg, place, placeName) ? `, från ${remoteFrom(pkg, place, placeName)}` : "")],
         ...(place.part_of ? ([["Del av", `${placeName(place.part_of)}, egen driftplats som bemannas för sig`]] as [string, ReactNode][]) : []),
-        ["Telefon", value("place", place.id, place.phone ?? null) ?? "–"],
+        [
+          "Telefon",
+          <>
+            <strong>{value("place", place.id, place.phone ?? null) ?? "–"}</strong>
+            <span className="liten block">Träffens leknummer. Under körningen kan trafikledaren ändra det i Inställningar.</span>
+          </>,
+        ],
         [
           "Spår",
           (place.tracks ?? [])
@@ -715,6 +774,7 @@ function makeBlocks(context: Context): AnyBlock[] {
       ref: (section) => `section:${section.id}`,
       places: (section) => [section.place_a, section.place_b, ...(section.parts ?? []).map((part) => part.to_place)],
       columns: [
+        { name: "Sträcka", cls: "kod stracka", text: section => sectionLabel(section) || "–" },
         { name: "Från", text: (section) => placeName(section.place_a) },
         { name: "Till", text: (section) => placeName(section.place_b) },
         { name: "Delsträckor", text: via },
@@ -727,9 +787,11 @@ function makeBlocks(context: Context): AnyBlock[] {
           },
           cell: modeCell,
         },
+        { name: "Utfarter", cls: "utfarter", text: sectionExits },
       ],
-      title: (section) => `${placeName(section.place_a)} – ${placeName(section.place_b)}`,
+      title: (section) => [sectionLabel(section), placeName(section.place_a) + " – " + placeName(section.place_b)].filter(Boolean).join(" · "),
       detail: (section) => [
+        ["Utfarter", sectionExits(section)],
         ["Spår", TRACKS[value("tracks", section.id, section.tracks) ?? section.tracks] ?? "–"],
         [
           "Delsträckor",
@@ -1132,7 +1194,8 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
       const rows = item.rows.filter((row) => matches(item, row));
       total += rows.length;
       const limit = opened.has(item.key) ? rows.length : SHOWN;
-      return { item, rows, limit };
+      const active = selected?.block === item.key ? rows.indexOf(selected.row) : -1;
+      return { item, rows, limit, entry: active >= 0 && active < limit ? active : 0 };
     });
 
   const review = async (error: unknown) => {
@@ -1314,7 +1377,8 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
         )}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">
-            {tables.map(({ item, rows, limit }) => (
+            <p id="grid-keys" className="osynlig">Gå mellan rader med pil upp och pil ned. Välj en rad med Enter.</p>
+            {tables.map(({ item, rows, limit, entry }) => (
               <section key={item.key} className="block" aria-labelledby={`block-${item.key}`}>
                 <h2 id={`block-${item.key}`} className="blockrubrik">
                   {item.label}
@@ -1335,14 +1399,23 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
                         <th>Säkerhet</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody onKeyDown={rowKey}>
                       {rows.length ? (
-                        rows.slice(0, limit).map((row) => {
+                        rows.slice(0, limit).map((row, position) => {
                           const ref = item.ref(row);
                           const marked = findingsFor(ref).length > 0;
                           const sureness = facts.certainty(ref);
+                          const current = selected?.block === item.key && selected.row === row;
                           return (
-                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.block === item.key && selected.row === row ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref, subKey: item.subKey?.(row) })}>
+                            <tr
+                              key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`}
+                              className={[current ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined}
+                              tabIndex={position === entry ? 0 : -1}
+                              aria-current={current || undefined}
+                              aria-describedby="grid-keys"
+                              aria-keyshortcuts="ArrowUp ArrowDown Enter Space"
+                              onClick={() => setSelected({ block: item.key, ref, subKey: item.subKey?.(row) })}
+                            >
                               {item.columns.map((column, index) => (
                                 <td key={index} className={column.cls}>
                                   {column.cell ? column.cell(row) : column.text(row)}
@@ -1383,13 +1456,18 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
               facts={facts}
               draft={draft}
               findings={findingsFor(selected.ref)}
-              onClose={() => setSelected(null)}
+              onClose={() => {
+                setSelected(null);
+                document.querySelector<HTMLElement>("#tables tr.vald-rad")?.focus();
+              }}
               onAnswer={(question, value) => void answer(question, value)}
             />
           )}
         </div>
         <p className="forklaring">
-          <span className="kalla">JSON</span> Tellurians plan <span className="kalla andrad">PLAN</span> ändrat i Planering <span className="kalla regel">REGEL</span> regelboken
+          <span className="kalla">JSON</span> Tellurians plan <span className="kalla">ST</span> stationslistor <span className="kalla">GRAF</span> grafen{" "}
+          <span className="kalla">BILD</span> banbilden <span className="kalla station">STN</span> stationens utsida <span className="kalla">CAD</span> anläggningen{" "}
+          <span className="kalla andrad">PLAN</span> ändrat i Planering <span className="kalla regel">REGEL</span> regelboken
         </p>
       </section>
       {admin && <Fjarromraden meet={meet} draft={draft} pkg={pkg} onDraft={onDraft} onTell={onTell} onFail={onFail} />}
@@ -1457,8 +1535,8 @@ function Detail({
       </header>
       <h2>{shown.title(selected.row)}</h2>
       <dl>
-        {shown.detail(selected.row).map(([name, value]) => (
-          <div key={name} className="par">
+        {shown.detail(selected.row).map(([name, value, css]) => (
+          <div key={name} className={css ? "par " + css : "par"}>
             <dt>{name}</dt>
             <dd>{value}</dd>
           </div>
