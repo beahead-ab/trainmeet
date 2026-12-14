@@ -15,6 +15,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
 from contracts import hub
@@ -53,6 +54,7 @@ from hub.pin import take_pin_file
 from hub.push import Pusher, Senders
 from hub.running import Running
 from hub.stores import AnyRun
+from integrationer import pdf_page
 from integrationer.fastclock import ExternalClock
 from integrationer.tellurian import TellurianClient
 from planering.store import Planning, PlanningError
@@ -245,6 +247,7 @@ def create_app(
             # At most one network request in flight. Never drain a backlog on shutdown.
             notices.join(timeout=1)
             proposals.join(timeout=1)
+            await run_in_threadpool(pdf_page.close_reader)
 
     # The interactive API pages are off: they load scripts from another site. The contracts
     # get their own readable pages in step 1, part 2.
