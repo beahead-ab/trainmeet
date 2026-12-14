@@ -93,6 +93,12 @@ class StartMeet(Contract):
     traffic_day: Weekday | None = Field(
         default=None, description="Trafikdagen; tomt betyder paketets förval (F8)."
     )
+    expected_run: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Körningen i Nu när valet gjordes (run_key). Tomt startar bara "
+        "om inget körs. Gäller Hubben, inte den egna Provbanan (H82).",
+    )
 
 
 class ClockAction(StrEnum):
@@ -1616,6 +1622,14 @@ class Now(Contract):
 
     meet_id: Id
     name: Text
+    run_key: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+    )
+    run_started: datetime | None = Field(
+        default=None, description="Verklig tid då den pågående körningen startade (H82)."
+    )
     version: int = Field(default=1, ge=1, description="Versionen av träffpaketet som körs.")
     traffic_day: Weekday
     game_day: int

@@ -27,6 +27,7 @@ from hub import provbanan
 from hub.app import create_app, tick_once
 from hub.build_info import BuildInfo
 from hub.running import Running
+from hub.tests.start import start_meet
 from hub.tests.test_tmbox_web import Tab
 from integrationer import planning_json
 from integrationer.tests.test_planner_versions import PEOPLE
@@ -1042,7 +1043,7 @@ def test_a_meeting_on_single_track_and_the_double_track_question(planned: TestCl
 
 def run_varnamo(hub: TestClient) -> drift.Now:
     assert publish_draft(hub).status_code == 201
-    started = hub.post(DRIFT + "/start", json={"meet": MEET, "version": 1})
+    started = start_meet(hub, meet=MEET)
     assert started.status_code == 201, started.text
     response = hub.get(DRIFT + "/now")
     return drift.Now.model_validate(response.json())
@@ -1053,7 +1054,7 @@ def test_drift_runs_the_published_version(planned: TestClient) -> None:
     assert provbanan.status_code == 201
     code = drift.Joining.model_validate(planned.get(DRIFT + "/connect").json()).code
     old_box = Tab(planned, "Box Norrby", code)
-    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 2}).status_code == 409
+    assert start_meet(planned, meet=MEET, version=2).status_code == 409
     seen = run_varnamo(planned)
     assert (seen.meet_id, seen.name, seen.version) == (MEET, "Värnamo Moduldagar", 1)
     assert (seen.clock.time, seen.traffic_day) == ("05:00", "mon")
@@ -1069,7 +1070,7 @@ def test_a_version_for_a_newer_hub_is_not_run(planned: TestClient, tmp_path: Pat
     versions = Versions(tmp_path / "planering.sqlite3")
     package = versions.package(MEET, 1).model_copy(update={"requires_hub": "9.0.0"})
     later = versions.publish(MEET, package.model_dump_json().encode())
-    refused = planned.post(DRIFT + "/start", json={"meet": MEET, "version": later.number})
+    refused = start_meet(planned, meet=MEET, version=later.number)
     assert refused.status_code == 409
     assert refused.json()["detail"] == (
         "Versionen kräver Hubben 9.0.0 eller nyare. Den här hubben är 0.1.0."
@@ -1299,7 +1300,7 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
     assert planning.Version.model_validate(withdrawn.json()).withdrawn is not None
     assert planned.post(f"{API}/meets/{MEET}/versions/2/withdraw").status_code == 409
     assert drift.Now.model_validate(planned.get(DRIFT + "/now").json()).withdrawn, "H68"
-    again = planned.post(DRIFT + "/start", json={"meet": MEET, "version": 2})
+    again = start_meet(planned, meet=MEET, version=2)
     assert again.status_code == 409 and "tillbakadragen" in again.json()["detail"]
     assert planned.post(f"{API}/meets/{MEET}/versions/1/withdraw").status_code == 200
     assert planned.get(DRIFT + "/switch/1").status_code == 409

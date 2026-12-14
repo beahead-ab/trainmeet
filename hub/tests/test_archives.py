@@ -10,7 +10,7 @@ from contracts import drift
 from drift.tests.test_reminders import request
 from hub.app import create_app
 from hub.build_info import BuildInfo
-from hub.running import Running
+from hub.running import Running, run_key
 from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
 from hub.tests.test_id_roles import AUTUMN, OTHER, SETTINGS, PretendIdApi
 
@@ -55,7 +55,7 @@ def test_organizers_archive_survives_restart_without_mutating_the_clock(tmp_path
     running = app.state.running
     publish(running, "a", "Äppelby", "41")
     publish(running, "b", "Björkås", "116")
-    old, run = running.start("a", 1, None, 1)
+    old, run = running.start("a", 1, None, 1, expected_run=None)
     old.clock(run, drift.ClockControl(action=drift.ClockAction.START))
 
     old.drive(run, request)
@@ -65,7 +65,7 @@ def test_organizers_archive_survives_restart_without_mutating_the_clock(tmp_path
     with old._transaction() as db:
         old._refused(db, run, state, event.wall_time, "box", "nby", "a", None, "A nekad")
     before = old.log(run)
-    running.start("b", 1, None, 1)
+    running.start("b", 1, None, 1, expected_run=run_key(run))
     # The current file is B after restart. A is never opened for writing, even on first read.
     restarted = make_app(tmp_path, identity)
     client = TestClient(restarted, base_url=PUBLIC, follow_redirects=False)
@@ -120,11 +120,11 @@ def test_new_run_of_same_plan_and_old_file_without_seconds(tmp_path: Path) -> No
     owner = TestClient(app, base_url=PUBLIC)
     assert owner.post("/api/hub/setup", json={"name": "Test", "pin": PIN}).is_success
     running = app.state.running
-    store, run = running.start("provbanan", 1, None, 1)
+    store, run = running.start("provbanan", 1, None, 1, expected_run=None)
     saved = store.state(run)
     with store._transaction() as db:
         store._refused(db, run, saved, saved.history[-1].wall_time, "box", "nby", "x", None, "Nej")
-    running.start("provbanan", 1, None, 2)
+    running.start("provbanan", 1, None, 2, expected_run=run_key(run))
     with store._transaction() as db:
         db.execute("ALTER TABLE drift_refusal DROP COLUMN model_second")
     (choice,) = owner.get(ARCHIVE).json()
