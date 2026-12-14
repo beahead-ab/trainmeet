@@ -296,21 +296,21 @@ class Running:
         numbers = [v.number for v in self.versions.versions(meet) if v.withdrawn is None]
         return max(numbers, default=None)
 
-    def included(self, version: int) -> list[str]:
+    def included(self, meet: str, version: int) -> list[str]:
         """The driftändringar the planner took into the version: they fall away at the switch
         (H4). Taken before the version was published, that is."""
-        if self.meet == PROVBANAN:
+        if meet == PROVBANAN:
             return []
         try:
             published = next(
-                (v.published for v in self.versions.versions(self.meet) if v.number == version),
+                (v.published for v in self.versions.versions(meet) if v.number == version),
                 None,
             )
             if published is None:
                 return []
             return [
                 p.id
-                for p in self.planning.proposals(self.meet)
+                for p in self.planning.proposals(meet)
                 if p.status == ProposalStatus.TAKEN
                 and p.answered is not None
                 and p.answered <= published
@@ -322,20 +322,32 @@ class Running:
         """Små rättelser (F5, DRIFT-31): the newest version of the running meet is looked at
         once, and taken at once if it only corrects times and tracks of trains that have not
         run. True if it was taken."""
-        meet = self.meet
+        # Pin the candidate to one concrete run, then release the selection lock before
+        # talking to Synk and Planering. A different process may start a run meanwhile.
+        store = self.store
+        meet = store.package.meet.id
+        if meet == PROVBANAN:
+            return False
+        run_id = store.current()
         latest = self.latest(meet)
         if latest is None:
             return False
-        store = self.store
-        run_id = store.current()
         seen = (meet, run_id, latest)
-        if seen in self._looked_at:
+        if seen in self._looked_at or store.leader(run_id) is not None:
             return False
-        self._looked_at.add(seen)
+        included = self.included(meet, latest)
         try:
-            return store.take_small_correction(run_id, latest, self.included(latest))
-        except Refused:
-            return False  # not a version this hub can switch to (GRUND-18, PLAN-18)
+            with self.selected(run_id) as selected:
+                if selected is not store or seen in self._looked_at:
+                    return False
+                taken = store.take_small_correction(run_id, latest, included)
+                self._looked_at.add(seen)
+                return taken
+        except Refused as error:
+            # A stale run or a follower must not consume the next leader's decision.
+            if error.reason == Reason.UNKNOWN_VERSION:
+                self._looked_at.add(seen)  # needs a newer hub or was withdrawn
+            return False
 
     def _versions(self, meet: str) -> Callable[[int], MeetPackage]:
         """The meet's versions for a switch in the running meet (DRIFT-29). A version is frozen,
