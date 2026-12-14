@@ -62,6 +62,42 @@ describe("Versioner (S6)", () => {
   const check = { revision: 3, findings: [{ id: "f1", severity: "conflict", code: "x", message: "Två tåg på samma spår." }] } as Check;
   const versions = summary.versions as Version[];
 
+  it("separates the draft, current check and unanswered proposals from the last publication", () => {
+    const home = { here: true, meet: "varnamo", hub_id: "h", hub_name: "Molnet", generation: 1, since: null };
+    const plan = { ...draft, package: { trains: [{ id: "t1", number: "41" }], places: [], sections: [], duties: [] }, taken: [] } as unknown as Draft;
+    const proposal = { id: "c1", status: "waiting", made: "2026-12-14T05:10:00Z", version: 1, change: { kind: "extra", number: "9801", copy_of: "t1", departure: "05:10" } } as Proposal;
+    const render = (listed: Version[] | null, revision: number) => renderToStaticMarkup(
+      <VersionerPage admin meet="varnamo" draft={plan} check={{ ...check, revision }} home={home} versions={listed} proposals={[proposal]} />
+    );
+    const html = render(versions, 3);
+    expect(html.indexOf("Träffens hem")).toBeGreaterThan(0);
+    expect(html.indexOf("Molnet")).toBeLessThan(html.indexOf("Trafikkontroll"));
+    expect(html).toContain('href="#export-from"');
+    expect(html).toContain("1</b>konflikt</span>");
+    expect(html).toContain('id="nasta-rubrik">Nästa version');
+    const included = html.slice(html.indexOf('id="nasta-rubrik"'), html.indexOf('id="forslag"'));
+    expect(included).toContain("Tåg</dt><dd>1</dd>");
+    expect(included).not.toContain("9801");
+    expect(html).toContain("Extratåg 9801");
+    expect(render(null, 3)).not.toContain("Publicera version 1");
+    expect(render(null, 3)).not.toContain("Ta med i version 1");
+    expect(render(versions, 2)).not.toContain('id="fyndantal"');
+    expect(render(versions, 2)).toContain("Kontrollen gäller ett annat utkast");
+  });
+
+  it("reads legacy singular findings without editing frozen messages or other findings", () => {
+    const findings = [
+      { id: "questions", code: "unanswered_questions", message: "1 fråga från importen är obesvarade." },
+      { id: "unsure", code: "unsure_facts", message: "1 uppgift är osäkra, inte bekräftade." },
+      { id: "other", code: "unsure_facts", message: "2 uppgifter är osäkra, inte bekräftade." },
+    ].map(f => ({ ...f, refs: [], severity: "observation" as const }));
+    const html = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...check, findings }} versions={versions} />);
+    expect(html).toContain("1 fråga från importen är obesvarad.");
+    expect(html).toContain("1 uppgift är osäker, inte bekräftad.");
+    expect(html).toContain("2 uppgifter är osäkra, inte bekräftade.");
+    expect(findings[0]?.message).toContain("obesvarade");
+  });
+
   it("shows the check, the versions newest first and Kör i Drift", () => {
     const html = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={check} versions={versions} />);
     expect(html).toContain('<span class="pill conflict">Konflikt</span><span>Två tåg på samma spår.</span>');
@@ -191,7 +227,7 @@ describe("Versioner (S6)", () => {
     expect(html).toContain("körde version 1");
     expect(html).toContain(">Ta med i version 2<");
     expect(html).toContain(">Avslå<");
-    expect(html).toContain("Tidigare: 1 tagna med · 1 avslagna");
+    expect(html).toContain("Tidigare beslut · 1 medtaget · 1 avslaget");
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={planned} check={check} versions={versions} proposals={proposals} />);
     expect(looking).not.toContain(">Avslå<");
     expect(looking).toContain("För att ta med eller avslå behöver du planera i träffens hem.");

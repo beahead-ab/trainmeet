@@ -800,3 +800,141 @@ a.understruken { text-decoration: underline; }
   border: 1px solid #c9c8c2; border-radius: 8px;
 }
 #instruktioner-pdf { overflow-wrap: anywhere; }
+
+/* Versioner. The middle column describes only the draft being reviewed.
+   At narrow widths follow the reading order, with the warning before Publicera. */
+main.planering:has(.versionssida) { max-width: 1920px; }
+.versionssida { --avstand: 22px; overflow-wrap: anywhere; }
+.versionssida .sidrubrik { align-items: center; min-height: 52px; gap: 8px 18px; margin-bottom: var(--avstand); }
+.versionssida .sidrubrik h1 { font-size: 30px; }
+.versionssida .under { font-size: 17px; }
+.versionssida .kort { margin-bottom: var(--avstand); }
+.versionslankar { display: none; }
+.versionssida :is(a, button, summary, select, h2):focus-visible {
+  outline: 3px solid var(--tm-blue);
+  outline-offset: 3px;
+}
+.versionssida :is(#export-from, h2) { scroll-margin-block: 36px; }
+main.planering .versionssida .exportval,
+main.planering .versionshem a {
+  margin-left: auto;
+  padding: 12px 18px;
+  max-width: 100%;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: #fbfaf9;
+  box-shadow: var(--skugga);
+  color: var(--tm-text);
+  text-align: center;
+  font-weight: 600;
+  font-size: 18px;
+}
+.versionshem { display: flex; align-items: center; gap: 24px; padding: 22px 26px; min-height: 127px; }
+.versionshem > div { flex: 0 1 17rem; min-width: 0; }
+.versionshem p { flex: 0 1 48em; padding-left: 24px; border-left: 1px solid var(--tm-line); margin: 0; font-size: 18px; }
+.versionshem b { font-size: 22px; }
+.versionshem h2, .nasta h2 {
+  text-transform: uppercase;
+  font-size: 14px;
+  color: #60605b;
+  letter-spacing: .05em;
+}
+.versionsval { display: grid; align-items: start; gap: var(--avstand); margin-bottom: var(--avstand); grid-template-columns: repeat(3,minmax(0,1fr)); }
+.versionsval .kort { margin: 0; padding: 20px 21px; min-width: 0; }
+.versionsval :is(.kontroll, #forslag) > h2 {
+  font-size: 20px;
+  line-height: 1.4;
+  padding: 0 21px 20px;
+  margin: 0 -21px 18px;
+  border-bottom: 1px solid var(--tm-line);
+}
+.versionsval h2 .liten { font-weight: 400; }
+.versionsval .liten { color: #60605b; font-size: 16px; }
+.versionsval .fynd { margin: 0; }
+.versionsval .fynd li {
+  align-items: baseline;
+  padding: 13px 0;
+  gap: 6px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.5;
+}
+.versionsval .fynd .pill::before { flex: none; }
+.versionsval .fynd li + li { border-top: 1px solid var(--tm-line); }
+.versionsval .fynd .pill { flex: none; min-width: 0; max-width: 100%; white-space: normal; font-size: 14px; font-weight: 600; }
+.versionsval .fynd :is(.observation, .question) { color: #8a5200; }
+.versionsval .fynd .rad { margin: 6px 0 0; flex-wrap: wrap; }
+.versionsval .fynd .rad button { max-width: 100%; }
+#fyndantal { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--tm-line); }
+#fyndantal span { padding: clamp(8px, .75vw, 16px); border: 1px solid var(--tm-line); border-radius: 12px; background: #fbfaf9; color: #60605b; }
+#fyndantal b { display: block; font-size: 40px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--tm-text); }
+#fyndantal .bra { color: #16763f; }
+#fyndantal .fel { color: var(--rod); }
+#fyndantal .varning { color: #955600; }
+.versionsval :is(#double-track, #proposals) li { flex-direction: column; }
+.versionsval #double-track { padding-bottom: 4px; border-bottom: 1px solid var(--tm-line); }
+.versionsval #double-track .rad { gap: 8px; }
+.till-rimlighet { display: inline-block; margin-top: 12px; }
+.versionsnummer { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 16px; margin: 10px 0 18px; }
+.versionsnummer b { font-size: 58px; line-height: 1.2; letter-spacing: -.03em; }
+.versionsinnehall h3 { font-size: 17px; margin: 0 0 8px; }
+.versionsinnehall dl { margin: 0; }
+.versionsinnehall dl div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--tm-line); padding: 11px 0; }
+.versionsinnehall dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nasta #omitted-changes { background: #fff6db; border-left: 4px solid #986300; padding: 14px 14px 4px; border-radius: 6px; margin-top: 12px; }
+.nasta #omitted-changes p { margin: 0 0 4px; }
+.nasta #omitted-changes .liten { color: #664400; }
+.nasta #publish-text:not(:empty) { flex: 1 1 12em; }
+main.planering .nasta #publish { font-size: 18px; min-height: 52px; max-width: 100%; }
+#proposals > li:not(.tom) { padding-block: 18px; }
+#proposals b { display: block; font-size: 19px; font-weight: 600; }
+#proposals br { display: none; }
+#proposals .pill { background: #fff6db; border-radius: 90px; padding: 3px 11px; }
+#proposals li > span:not(.pill) { max-width: 100%; }
+#proposals + p { padding-top: 15px; border-top: 1px solid var(--tm-line); }
+.versionssida .lista-kort h2 { font-size: 20px; }
+.versionssida .lista-kort .rad { margin: 0; justify-content: flex-end; gap: 16px; }
+@media (min-width: 1250px) {
+  main.planering:has(.versionssida) { padding: 46px 32px 48px; }
+  .versionssida { font-size: 17px; }
+  .versionssida .lista-kort .liten { font-size: 16px; }
+  .versionssida .lista-kort td { height: 58px; font-size: 17px; }
+  .versionssida .lista-kort th { font-size: 14px; text-transform: uppercase; letter-spacing: .035em; }
+  .versionssida .lista-kort .tillbaka { padding: 5px 10px; color: var(--rod); border-radius: 20px; font-size: 15px; background: #fdf0ef; }
+  .versionsval #proposals li:not(.tom) { display: grid; grid-template-columns: minmax(0,1fr) fit-content(40%); }
+  .versionsval #proposals .pill { grid-area: 1 / 2; }
+  .versionsval #proposals li > span:nth-child(2) { grid-area: 1 / 1; }
+  .versionsval #proposals .rad { grid-column: 1 / -1; }
+}
+@media (max-width: 1249px) {
+  .versionssida { --avstand: 16px; }
+  .versionsval { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .versionsval #forslag { grid-column: 1 / -1; }
+  .versionshem { flex-wrap: wrap; gap: 16px; padding: 18px; }
+  .versionshem > div { flex-basis: 12rem; }
+  .versionshem p { flex: 1 1 18rem; font-size: 16px; }
+  .versionsval .liten { font-size: 15px; }
+}
+@media (max-width: 830px) {
+  .versionsval { grid-template-columns: minmax(0, 1fr); }
+  .versionslankar { display: flex; flex-wrap: wrap; gap: 0 16px; margin: -4px 0 12px; }
+  .versionslankar a { padding-block: 9px; font-weight: 600; }
+  .versionssida .sidrubrik { align-items: flex-start; flex-direction: column; }
+  main.planering .versionssida .exportval, main.planering .versionshem a { margin-left: 0; font-size: 16px; padding: 10px 14px; }
+  .versionshem { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .versionshem p { padding: 0; border: 0; }
+  .versionshem a { justify-self: start; }
+}
+@media (max-width: 540px) {
+  main.planering:has(.versionssida) { padding: 18px 12px 40px; }
+  .versionssida .sidrubrik h1 { font-size: 25px; }
+  .versionssida .under { font-size: 15px; }
+  .versionsval .kort { padding: 16px 13px; }
+  .versionsval :is(.kontroll, #forslag) > h2 { padding: 0 13px 14px; margin: 0 -13px 14px; }
+  #fyndantal { gap: 5px; font-size: 13px; }
+  #fyndantal span { padding: 8px 4px; text-align: center; }
+  #fyndantal b { font-size: 30px; }
+  .versionsnummer b { font-size: 42px; }
+}

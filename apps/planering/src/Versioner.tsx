@@ -1,6 +1,6 @@
 import { changeText } from "@trainmeet/hubben";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Follower, type Home, type LinkCode, type Proposal, type Version } from "./api";
+import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Finding, type Follower, type Home, type LinkCode, type Proposal, type Version } from "./api";
 import { days } from "./data";
 import { when } from "./text";
 
@@ -38,9 +38,50 @@ export type VersionerProps = {
   onTakeBack?: (deviation: Deviation) => void;
 };
 
+function findingText({ code, message }: Finding) {
+  // The text is part of the frozen package. Keep its bytes and checksum intact.
+  if (code === "unanswered_questions" && message === "1 fråga från importen är obesvarade.") return "1 fråga från importen är obesvarad.";
+  if (code === "unsure_facts" && message === "1 uppgift är osäkra, inte bekräftade.") return "1 uppgift är osäker, inte bekräftad.";
+  return message;
+}
+
+function Counts({ check }: { check: Check }) {
+  const errors = check.blocking?.length ?? 0;
+  const conflicts = (check.findings ?? []).filter(finding => finding.severity === "conflict").length;
+  const observations = (check.findings ?? []).filter(finding => finding.severity === "observation").length;
+  return (
+    <div id="fyndantal">
+      <span><b className={errors ? "fel" : "bra"}>{errors}</b>strukturfel</span>
+      <span><b className={conflicts ? "varning" : undefined}>{conflicts}</b>{conflicts === 1 ? "konflikt" : "konflikter"}</span>
+      <span><b>{observations}</b>{observations === 1 ? "iakttagelse" : "iakttagelser"}</span>
+    </div>
+  );
+}
+
+function Contents({ draft }: { draft: Draft }) {
+  const pkg = draft.package;
+  if (!pkg) return null;
+  const groups = [
+    ["Tåg", pkg.trains],
+    ["Driftplatser", pkg.places],
+    ["Sträckor", pkg.sections],
+    ["Köruppdrag", pkg.duties],
+  ] as const;
+  return (
+    <div className="versionsinnehall">
+      <h3>Utkastets innehåll</h3>
+      <dl>
+        {groups.map(([label, items]) => items && (
+          <div key={label}><dt>{label}</dt><dd>{items.length}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
-  const next = (versions?.at(-1)?.number ?? 0) + 1;
+  const next = versions === null ? null : (versions.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const findings = check?.findings ?? [];
@@ -48,98 +89,126 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const questions = check?.double_track ?? [];
   const missing = (draft?.taken ?? []).filter((item) => item.applied === false);
   return (
-    <>
+    <div className="versionssida">
       <div className="sidrubrik">
-        <div>
-          {draft && <p className="overrubrik">{draft.meet.name}</p>}
-          <h1>Versioner</h1>
-        </div>
-        <span className="under">trafikkontrollen och det som publicerats</span>
+        <h1>Versioner</h1>
+        {draft && <span className="under">{draft.meet.name} · utkastets revision {draft.revision}</span>}
+        {planned && <a className="exportval" href="#export-from">Ladda ner paketet</a>}
       </div>
-      <section className="kort" aria-labelledby="kontroll-rubrik">
-        <h2 id="kontroll-rubrik">Trafikkontroll</h2>
-        <p className="liten">Fynden följer med versionen. De stoppar inte publiceringen; det gör bara fel i strukturen.</p>
-        {planned && blocking.length > 0 && (
-          <ul id="blocking" className="fynd">
-            {blocking.map((text) => (
-              <li key={text}>
-                <span className="pill conflict">Stoppar</span>
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {planned && questions.length > 0 && (
-          <ul id="double-track" className="fynd">
-            {questions.map((question) => (
-              <li key={question.section}>
-                <span className="pill question">Fråga</span>
-                <span>{question.message}</span>
-                {admin && (
-                  <span className="rad svar">
-                    <button type="button" disabled={busy} onClick={() => onDoubleTrack?.(question, true)}>
-                      Ja, dubbelspår
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => onDoubleTrack?.(question, false)}>
-                      Nej
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <ul id="findings" className="fynd">
-          {!draft || !check ? (
-            <li className="tom">Kontrollerar …</li>
-          ) : !planned ? (
-            <li className="tom">Lägg till underlag under Data först.</li>
-          ) : findings.length ? (
-            findings.map((finding) => (
-              <li key={finding.id}>
-                <span className={`pill ${finding.severity}`}>{finding.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
-                <span>{finding.message}</span>
-              </li>
-            ))
-          ) : (
-            <li className="tom">Inga fynd.</li>
-          )}
-        </ul>
-        {missing.length > 0 && (
-          <div id="omitted-changes">
-            <p><b>Driftändringar som saknas i utkastet</b></p>
-            <p className="liten">De här förslagen togs med tidigare men gick inte att lägga in i det nya underlaget. Kontrollera dem före publicering.</p>
-            <ul className="fynd">
-              {missing.map(({ id, change }) => (
-                <li key={id}>
-                  <span className="pill observation">Ingår inte</span>
-                  <span>{changeText(change, draft?.package ?? null, proposals?.find((p) => p.id === id)?.train_number)}</span>
+      {home?.here && (
+        <section className="kort versionshem" aria-labelledby="hem-rubrik">
+          <div>
+            <h2 id="hem-rubrik">Träffens hem</h2>
+            <b>{home.hub_name}</b>
+          </div>
+          <p>Här planeras träffen och här publiceras versionerna. En ansluten Pi kan följa dem.</p>
+          {planned && <a href="#pi-rubrik">Pi:n på träffen</a>}
+        </section>
+      )}
+      <nav className="versionslankar" aria-label="På sidan Versioner">
+        <a href="#nasta-rubrik">Nästa version</a>
+        <a href="#forslag-rubrik">Förslag</a>
+        <a href="#versioner-rubrik">Versioner</a>
+      </nav>
+      <div className="versionsval">
+        <section className="kort kontroll" aria-labelledby="kontroll-rubrik">
+          <h2 id="kontroll-rubrik">Trafikkontroll</h2>
+          {planned && reviewed && check && <Counts check={check} />}
+          {planned && blocking.length > 0 && (
+            <ul id="blocking" className="fynd">
+              {blocking.map((text) => (
+                <li key={text}>
+                  <span className="pill conflict">Stoppar</span>
+                  <span>{text}</span>
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-        {admin && !mayPublish && (
-          <p className="liten" id="publish-right">
-            Du planerar träffen men publicerar den inte. Klubbens administratör ger rätten att publicera i TrainMeet ID.
-          </p>
-        )}
-        {mayPublish && (
-          <div className="rad">
-            <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || versions === null || blocking.length > 0} onClick={onPublish}>
-              {`Publicera version ${next}`}
-            </button>
-            <span className="liten" id="publish-text">
-              {!planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Ladda om sidan och granska igen." :
-                blocking.length ? "Rätta det som stoppar först." : `Utkastets revision ${check.revision} fryses som en ny version. Den ändras aldrig.`}
-            </span>
-          </div>
-        )}
-      </section>
-      {planned && <Rimlighet admin={admin} meet={meet} deviations={check?.deviations ?? null} busy={busy} onLetStand={onLetStand} onTakeBack={onTakeBack} />}
-      <Forslag admin={admin} draft={draft} next={next} proposals={proposals} busy={busy} onTake={onTake} onReject={onReject} />
+          )}
+          {planned && questions.length > 0 && (
+            <ul id="double-track" className="fynd">
+              {questions.map((question) => (
+                <li key={question.section}>
+                  <span className="pill question">Fråga</span>
+                  <span>{question.message}</span>
+                  {admin && (
+                    <span className="rad svar">
+                      <button type="button" disabled={busy} onClick={() => onDoubleTrack?.(question, true)}>
+                        Ja, dubbelspår
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => onDoubleTrack?.(question, false)}>
+                        Nej
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul id="findings" className="fynd">
+            {!draft || !check ? (
+              <li className="tom">Kontrollerar …</li>
+            ) : !planned ? (
+              <li className="tom">Lägg till underlag under Data först.</li>
+            ) : findings.length ? (
+              findings.map((finding) => (
+                <li key={finding.id}>
+                  <span className={`pill ${finding.severity}`}>{finding.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
+                  <span>{findingText(finding)}</span>
+                </li>
+              ))
+            ) : (
+              <li className="tom">Inga fynd.</li>
+            )}
+          </ul>
+          {planned && reviewed && <p className="liten">Fynden följer med versionen. Bara strukturfel stoppar publiceringen.</p>}
+          {planned && Boolean(check?.deviations?.length) && <a className="till-rimlighet" href="#rimlighet-rubrik">Se rimlighetskontrollen</a>}
+        </section>
+        <section className="kort nasta" aria-labelledby="nasta-rubrik">
+          <h2 tabIndex={-1} id="nasta-rubrik">Nästa version</h2>
+          {next === null ? (
+            <p className="liten">Hämtar versionerna …</p>
+          ) : (
+            <div className="versionsnummer">
+              <b>v{next}</b>
+              <span className="liten">{versions?.length ? `Senast publicerad var version ${versions.at(-1)?.number}.` : "Första publiceringen"}</span>
+            </div>
+          )}
+          {draft && <Contents draft={draft} />}
+          {missing.length > 0 && (
+            <div id="omitted-changes">
+              <p><b>Driftändringar som saknas i utkastet</b></p>
+              <p className="liten">De här förslagen togs med tidigare men gick inte att lägga in i det nya underlaget. Kontrollera dem före publicering.</p>
+              <ul className="fynd">
+                {missing.map(({ id, change }) => (
+                  <li key={id}>
+                    <span className="pill observation">Ingår inte</span>
+                    <span>{changeText(change, draft?.package ?? null, proposals?.find((p) => p.id === id)?.train_number)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {admin && !mayPublish && (
+            <p className="liten" id="publish-right">
+              Du planerar träffen men publicerar den inte. Klubbens administratör ger rätten att publicera i TrainMeet ID.
+            </p>
+          )}
+          {mayPublish && (
+            <div className="rad">
+              <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || versions === null || blocking.length > 0} onClick={onPublish}>
+                {next === null ? "Publicera" : `Publicera version ${next}`}
+              </button>
+              <span className="liten" id="publish-text">
+                {!planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Ladda om sidan och granska igen." :
+                  blocking.length ? "Rätta det som stoppar först." : `Utkastets revision ${check.revision} fryses som en ny version. Den ändras aldrig.`}
+              </span>
+            </div>
+          )}
+        </section>
+        <Forslag admin={admin} draft={draft} next={next} proposals={proposals} busy={busy} onTake={onTake} onReject={onReject} />
+      </div>
       <section className="kort lista-kort" aria-labelledby="versioner-rubrik">
-        <h2 id="versioner-rubrik">Versioner</h2>
+        <h2 tabIndex={-1} id="versioner-rubrik">Versioner</h2>
         <p className="liten">En version ändras aldrig och tas aldrig bort. En tillbakadragen version kan inte startas eller väljas vid byte. En träff som redan kör den fortsätter med en varning i Nu.</p>
         <table className="tabell">
           <thead>
@@ -213,9 +282,10 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
           </tbody>
         </table>
       </section>
+      {planned && <Rimlighet admin={admin} meet={meet} deviations={check?.deviations ?? null} busy={busy} onLetStand={onLetStand} onTakeBack={onTakeBack} />}
       {planned && <Exportera key={meet} admin={planner} meet={meet} versions={versions ?? []} />}
       {planned && home !== null && <KopplaPi admin={admin} meet={meet} home={home} mayReclaim={mayReclaim} onSyncError={onSyncError} />}
-    </>
+    </div>
   );
 }
 
@@ -270,7 +340,7 @@ export function KopplaPi({ admin, meet, initial, home, mayReclaim = false, onSyn
   if (home && !home.here) {
     return (
       <section id="pi" className="kort varning" aria-labelledby="pi-rubrik">
-        <h2 id="pi-rubrik">{`Träffens hem är ${home.hub_name}`}</h2>
+        <h2 tabIndex={-1} id="pi-rubrik">{`Träffens hem är ${home.hub_name}`}</h2>
         <p className="liten">{`${home.hub_name} tog hem träffen${home.since ? ` ${when(home.since)}` : ""}. Där planeras och publiceras den nu, och den här hubben följer versionerna. Här kan du titta, inte ändra.`}</p>
         {mayReclaim && (
           <div className="rad">
@@ -299,7 +369,7 @@ export function KopplaPi({ admin, meet, initial, home, mayReclaim = false, onSyn
   }
   return (
     <section id="pi" className="kort" aria-labelledby="pi-rubrik">
-      <h2 id="pi-rubrik">Pi:n på träffen</h2>
+      <h2 tabIndex={-1} id="pi-rubrik">Pi:n på träffen</h2>
       <p className="liten">En Pi följer träffen och hämtar varje version när den publiceras. Koppla den på Pi:n under kugghjulet → Den här hubben → Molnet: Logga in och välj träff, och välj den här. Går det inte, ge Pi:n en kod härifrån; den gäller en gång i 15 minuter. Före träffen tar Pi:n hem träffen med en knapp, och lämnar tillbaka den efteråt.</p>
       {followers && followers.length > 0 ? (
         <ul id="followers" className="fynd">
@@ -473,7 +543,7 @@ function Rimlighet({ admin, meet, deviations, busy, onLetStand, onTakeBack }: { 
   );
   return (
     <section className="kort" aria-labelledby="rimlighet-rubrik">
-      <h2 id="rimlighet-rubrik">
+      <h2 tabIndex={-1} id="rimlighet-rubrik">
         Rimlighet <span className="liten">{deviations ? `· ${open.length} att granska` : ""}</span>
       </h2>
       <p className="liten">Varje tåg jämförs med de andra tågen mellan samma driftplatser och på samma driftplats. Det är råd, inte regler: det stoppar aldrig publiceringen och följer inte med versionen. Rätta i rutnätet eller låt stå.</p>
@@ -512,19 +582,18 @@ function Rimlighet({ admin, meet, deviations, busy, onLetStand, onTakeBack }: { 
   );
 }
 
-function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { admin: boolean; draft: Draft | null; next: number; proposals: Proposal[] | null; busy: boolean; onTake?: (id: string) => void; onReject?: (id: string) => void }) {
+function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { admin: boolean; draft: Draft | null; next: number | null; proposals: Proposal[] | null; busy: boolean; onTake?: (id: string) => void; onReject?: (id: string) => void }) {
   const waiting = (proposals ?? []).filter((proposal) => proposal.status === "waiting");
   const count = (status: Proposal["status"]) => (proposals ?? []).filter((proposal) => proposal.status === status).length;
   const pkg = draft?.package ?? null;
   return (
     <section id="forslag" className="kort" aria-labelledby="forslag-rubrik">
-      <h2 id="forslag-rubrik">
+      <h2 tabIndex={-1} id="forslag-rubrik">
         Förslag från Drift{" "}
         <span id="proposal-count" className="liten">
           {proposals ? `· ${waiting.length} väntar` : ""}
         </span>
       </h2>
-      <p className="liten">Driftändringarna görs i Nu och gäller direkt. Här tas de med i nästa version eller avslås.</p>
       <ul id="proposals" className="fynd">
         {proposals === null ? (
           <li className="tom">Hämtar förslagen …</li>
@@ -539,8 +608,8 @@ function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { ad
               </span>
               {admin && (
                 <span className="rad">
-                  <button type="button" className="primar" disabled={busy || !pkg} onClick={() => onTake?.(proposal.id)}>
-                    {`Ta med i version ${next}`}
+                  <button type="button" className="primar" disabled={busy || !pkg || next === null} onClick={() => onTake?.(proposal.id)}>
+                    {next === null ? "Ta med" : `Ta med i version ${next}`}
                   </button>
                   <button type="button" disabled={busy} onClick={() => onReject?.(proposal.id)}>
                     Avslå
@@ -553,9 +622,15 @@ function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { ad
           <li className="tom">Inga förslag väntar.</li>
         )}
       </ul>
+      <p className="liten">Driftändringarna görs i Nu och gäller direkt. Väntande förslag ingår ännu inte i utkastet.</p>
       {proposals !== null && proposals.length > waiting.length && (
         <p id="proposal-history" className="liten">
-          {[`Tidigare: ${count("taken")} tagna med`, `${count("rejected")} avslagna`, count("withdrawn") ? `${count("withdrawn")} återtagna i Drift` : ""].filter(Boolean).join(" · ")}
+          {[
+            "Tidigare beslut",
+            `${count("taken")} ${count("taken") === 1 ? "medtaget" : "medtagna"}`,
+            `${count("rejected")} ${count("rejected") === 1 ? "avslaget" : "avslagna"}`,
+            count("withdrawn") ? `${count("withdrawn")} ${count("withdrawn") === 1 ? "återtaget" : "återtagna"} i Drift` : "",
+          ].filter(Boolean).join(" · ")}
         </p>
       )}
       {!admin && waiting.length > 0 && <p className="liten">För att ta med eller avslå behöver du planera i träffens hem.</p>}
