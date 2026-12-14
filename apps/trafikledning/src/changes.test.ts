@@ -77,6 +77,14 @@ group("Driftändringar (DRIFT-41, TRAFIK-02)", () => {
   it("tells Logg what was done", () => {
     const event = (kind: string, data: object) => ({ kind, data }) as unknown as DriftEvent;
     expect(describe(event("change.made", { change: { kind: "cancel", train: "t9" }, train_number: "43", waiting: true }), pkg)).toBe("Driftändring: Inställt tåg 43, väntar på tåget");
+    const copy = { kind: "extra", number: "90123", copy_of: "t101", departure: "18:20" };
+    const made = (data: object) => describe(event("change.made", data), pkg);
+    expect(made({ change: copy, copied_number: "41" })).toContain("Extratåg 90123, kopia av 41 kl. 18:20");
+    expect(made({ change: copy })).toBe("Driftändring: Extratåg 90123, kopia kl. 18:20");
+    expect(made({ change: { kind: "cancel", train: "t101" } })).not.toContain("101");
+    const late = { kind: "times", train: "t101", minutes: 5 };
+    expect(made({ change: late })).toBe("Driftändring: Tåg med okänt nummer: +5 min");
+    expect(made({ change: late, train_number: "41" })).toBe("Driftändring: Tåg 41: +5 min");
     expect(describe(event("change.applied", { change_id: "c1", forced: true }))).toBe("Driftändringen gäller nu, tvingad igenom");
     expect(describe(event("change.dropped", { change_id: "c1" }))).toBe("Driftändringen släppt");
   });

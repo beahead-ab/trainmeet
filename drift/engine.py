@@ -2250,15 +2250,19 @@ class Drift:
         except driftchanges.ChangeError as error:
             raise Refused(error.reason) from error
         train, place = self._target(request.change)
+        details: dict[str, object] = {
+            "change_id": change_id,
+            "change": request.change.model_dump(mode="json"),
+            "waiting": bool(busy) and not request.force,
+            "forced": bool(busy) and request.force,
+            "train_number": self._number(train),
+        }
+        if isinstance(request.change, events.ExtraTrain) and request.change.copy_of:
+            # The template can be renumbered while the extra train still runs.
+            details["copied_number"] = self._number(request.change.copy_of)
         self._record(
             events.EventKind.CHANGE_MADE,
-            {
-                "change_id": change_id,
-                "change": request.change.model_dump(mode="json"),
-                "waiting": bool(busy) and not request.force,
-                "forced": bool(busy) and request.force,
-                "train_number": self._number(train),
-            },
+            details,
             now,
             actor=_DISPATCHER,
             train=train,
