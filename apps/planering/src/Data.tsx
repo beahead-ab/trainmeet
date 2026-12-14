@@ -121,6 +121,8 @@ type Block<Row> = {
   columns: Column<Row>[];
   title: (row: Row) => string;
   detail: (row: Row) => DetailRow[];
+  /** Searchable facts in the detail panel that need no extra columns in the grid (S5, T7). */
+  more?: (row: Row) => [string, string][];
 };
 
 type AnyBlock = Block<unknown>;
@@ -370,7 +372,12 @@ function makeBlocks(context: Context): AnyBlock[] {
       track: value("track", call.id, call.track ?? null),
     })),
   }));
-  const placeName = (id: string) => places.find((place) => place.id === id)?.name ?? id;
+  const byId = new Map(places.map(place => [place.id, place]));
+  const placeName = (id: string) => byId.get(id)?.name ?? id;
+  const namedPlace = (id?: string) => {
+    const place = id && byId.get(id);
+    return place ? [place.code, place.name].filter(Boolean).join(" · ") : "–";
+  };
   type TrackRow = { place: Place; track: NonNullable<Place["tracks"]>[number] };
   const types = trainTypes(pkg);
   const standard = (place: Place): DetailRow[] => {
@@ -642,6 +649,8 @@ function makeBlocks(context: Context): AnyBlock[] {
   };
 
   const calls = trains.flatMap((train) => train.calls.map((call, index) => ({ train, call, index })));
+  const visits = new Map<string, number>();
+  for (const { call } of calls) visits.set(call.place, (visits.get(call.place) ?? 0) + 1);
   type CallRow = { train: Train; call: Call; index: number };
   const offsets = new Map(trains.flatMap(train => [...callDays(train)]));
   type TimeField = "arrival" | "departure";
@@ -727,6 +736,13 @@ function makeBlocks(context: Context): AnyBlock[] {
         ["Sort", callKind(row.train, row.call, row.index)],
         ["Anmärkning", row.call.note ?? "–"],
       ],
+      // Use neighbouring visits, even if this train returns to the same place.
+      more: ({ train, call, index }) => [
+        ["Trafikdagar", days(train.days) || "–"],
+        ["Från", namedPlace(train.calls[index - 1]?.place)],
+        ["Till", namedPlace(train.calls[index + 1]?.place)],
+        ["Sorttid", timeText(call, call.arrival ? "arrival" : "departure", "–")],
+      ],
     }),
     block<Place>({
       key: "places",
@@ -783,6 +799,11 @@ function makeBlocks(context: Context): AnyBlock[] {
         ...standard(place),
         ["Instruktioner", Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
       ],
+      more: place => {
+        const fields: [string, string][] = [["Tågbesök", number(visits.get(place.id) ?? 0)]];
+        if (place.aliases?.length) fields.push(["Alias", place.aliases.join(", ")]);
+        return fields;
+      },
     }),
     block<TrackRow>({
       key: "tracks",
@@ -799,6 +820,7 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Ordning", cls: "tal", text: (row) => String((row.track.sort_order ?? 0) + 1) },
         { name: "Rangeringsmål", text: goalNames },
       ],
+      more: ({ place }) => place.part_of ? [["Del av", namedPlace(place.part_of)]] : [],
       title: (row) => `${row.place.name} · spår ${row.track.name}`,
       detail: (row) => [
         ["Driftplats", row.place.name],
@@ -830,6 +852,7 @@ function makeBlocks(context: Context): AnyBlock[] {
         },
         { name: "Utfarter", cls: "utfarter", text: sectionExits },
       ],
+      more: section => [["Från", namedPlace(section.place_a)], ["Till", namedPlace(section.place_b)]],
       title: (section) => [sectionLabel(section), placeName(section.place_a) + " – " + placeName(section.place_b)].filter(Boolean).join(" · "),
       detail: (section) => [
         ["Utfarter", sectionExits(section)],
@@ -1238,7 +1261,8 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
       if (!fromSource) return false;
     }
     if (filters.certainty && !facts.certainties(ref).has(filters.certainty)) return false;
-    if (search && !shown.columns.map((column) => column.text(row)).join(" ").toLowerCase().includes(search)) return false;
+    if (search && !shown.columns.map(column => column.text(row)).join(" ").toLowerCase().includes(search)
+      && !shown.more?.(row).some(([, text]) => text.toLowerCase().includes(search))) return false;
     return true;
   };
   const selected = selection && selectedRow !== undefined &&
@@ -1603,7 +1627,7 @@ function Detail({
       </header>
       <h2>{shown.title(selected.row)}</h2>
       <dl>
-        {shown.detail(selected.row).map(([name, value, css]) => (
+        {[...shown.detail(selected.row), ...(shown.more?.(selected.row) ?? [])].map(([name, value, css]) => (
           <div key={name} className={css ? "par " + css : "par"}>
             <dt>{name}</dt>
             <dd>{value}</dd>

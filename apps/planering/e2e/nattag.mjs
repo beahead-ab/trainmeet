@@ -36,8 +36,10 @@ export async function nightTrain({ page, reader, open, get, path }) {
   assert.equal(await input.inputValue(), "00:31");
   assert.deepEqual(await row.locator(".tid-dygn").allTextContents(), [" +1", " +1"]);
   const detail = page.locator("#detail");
-  await detail.getByText("00:01 +1", { exact: true }).waitFor();
-  await detail.getByText("00:31 +1", { exact: true }).waitFor();
+  const field = name => detail.locator(".par").filter({ has: page.getByText(name, { exact: true }) }).locator(":scope > dd");
+  await field("Ankomst").getByText("00:01 +1", { exact: true }).waitFor();
+  await field("Sorttid").getByText("00:01 +1", { exact: true }).waitFor();
+  await field("Avgång").getByText("00:31 +1", { exact: true }).waitFor();
   await picture(page, "besok");
   await page.setViewportSize({ width: 320, height: 844 });
   await input.focus();
@@ -45,7 +47,8 @@ export async function nightTrain({ page, reader, open, get, path }) {
   await picture(page, "tid");
   await input.fill("0032");
   await input.press("Enter");
-  await detail.getByText("00:32 +1", { exact: true }).waitFor();
+  await field("Avgång").getByText("00:32 +1", { exact: true }).waitFor();
+  assert.equal(await field("Sorttid").innerText(), "00:01 +1");
   const changed = page.waitForResponse(r => r.url().endsWith(path + "/changes") && r.request().method() === "POST");
   await page.locator("#save:enabled").press("Enter");
   const result = await changed;
