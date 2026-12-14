@@ -33,6 +33,30 @@ const draft = {
 const page = (admin: boolean, given: Draft = draft) => renderToStaticMarkup(<DataPage admin={admin} meet="varnamo" draft={given} findings={[]} versions={[]} onTell={go} />);
 
 describe("Data (S6, PLAN-37)", () => {
+  it("shows the right day at a midnight stop and on the second night", () => {
+    const given = structuredClone(draft);
+    const train = given.package!.trains![0]!;
+    train.calls = [
+      { ...train.calls[0]!, departure: "23:40" },
+      { ...train.calls[1]!, arrival: "23:55", departure: "00:02" },
+      { ...train.calls[1]!, id: "c3", arrival: "00:09" },
+      { ...train.calls[1]!, id: "c4", arrival: "00:19", day_offset: 2 },
+    ];
+    const html = renderToStaticMarkup(<DataPage admin={false} meet="varnamo" draft={given} findings={[]} versions={[]} initialBlocks={["trains", "calls"]} />);
+    expect(html).toContain("23:55");
+    expect(html).not.toContain("23:55 +1");
+    expect(html).toContain("00:02 +1");
+    expect(html).toContain("00:09 +1");
+    expect(html.match(/00:19 \+2/g)).toHaveLength(2);
+    train.calls[0]!.departure = "99:70";
+    train.calls[1]!.arrival = "bad";
+    const typed = renderToStaticMarkup(<DataPage admin meet="varnamo" draft={given} findings={[]} versions={[]} initialBlocks={["calls"]} />);
+    expect(typed).toContain("99:70");
+    expect(typed).toContain("bad");
+    expect(typed).not.toContain("00:02 +");
+    expect(typed).toContain("00:19 +2");
+  });
+
   it("shows everyone the blocks with where each row comes from and how sure it is", () => {
     const html = page(false);
     expect(html).toContain('<button type="button" class="chip" aria-pressed="true"><b>2 </b>Driftplatser</button>');
