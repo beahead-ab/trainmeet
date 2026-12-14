@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, type Changes, type Draft, type TrackPicture } from "./api";
-import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
+import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, mappedExit, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
 import { layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
 
 // Bana (S6): the map with the places and the clearance sections, with their parts under. Choose
@@ -485,8 +485,7 @@ function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { 
           <dd id="section-exits">
             {[section.place_a, section.place_b].map((id, index) => {
               const station = pkg.places.find(item => item.id === id)?.station;
-              const exitId = station?.exit_map?.[section.id];
-              const exit = exitId ? station?.outside.exits.find(item => item.id === exitId) : undefined;
+              const exit = mappedExit(station, section);
               const side = (index === 0 ? section.side_at_a : section.side_at_b) ?? exit?.side;
               const label = side === "left" ? "vänster" : side === "right" ? "höger" : "sida saknas";
               return (
