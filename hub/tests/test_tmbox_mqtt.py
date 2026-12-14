@@ -519,6 +519,54 @@ def test_shared_box_switches_place_over_mqtt_and_refuses_a_late_key(
         bridge.stop()
 
 
+def test_old_digits_with_a_new_mqtt_picture_cannot_make_a_request(
+    broker: int, hub: TestClient
+) -> None:
+    terminals = MeetBoxes(hub.app.state.running)  # type: ignore[attr-defined]
+    bridge = Bridge(terminals, "127.0.0.1", broker, client_id=f"trainmeet-hub-{uuid4().hex[:6]}")
+    bridge.start()
+    box = FakeBox(broker, "box-713")
+    try:
+        until(lambda: bridge.client.is_connected(), timeout=10)
+        box.send("hello", device_code="713", model="TMBox", boot="b1")
+        until(lambda: box.got["frame"], timeout=5)
+        [client] = hub.get("/api/drift/1/clients").json()
+        hub.post(
+            "/api/drift/1/clients/assign",
+            json={"client_id": client["client_id"], "places": ["nby"]},
+        ).raise_for_status()
+        until(lambda: box.got["frame"][-1]["frame"]["station"] == "Norrby", timeout=5)
+        first = Frame.model_validate(box.got["frame"][-1]["frame"])
+        hub.post("/api/drift/1/clock", json={"action": "jump", "time": "05:59"}).raise_for_status()
+        until(
+            lambda: box.got["frame"][-1]["frame"]["entry"]["context"] != first.entry.context,
+            timeout=5,
+        )
+        latest = Frame.model_validate(box.got["frame"][-1]["frame"])
+        assert latest.station == first.station
+
+        def enter(n: int, frame: Frame) -> Ack:
+            box.send(
+                "command",
+                command_id=f"b1-{n}",
+                boot="b1",
+                key="#",
+                view_token=latest.view_token,
+                train_number="101",
+                entry_context=frame.entry.context,
+            )
+            until(lambda: len(box.got["ack"]) >= n, timeout=5)
+            return Ack.model_validate(box.got["ack"][n - 1])
+
+        assert enter(1, first).status == "rejected"
+        assert not hub.get("/api/drift/1/now").json()["clearances"]
+        assert enter(2, latest).status == "accepted"
+        assert len(hub.get("/api/drift/1/now").json()["clearances"]) == 1
+    finally:
+        box.close()
+        bridge.stop()
+
+
 def test_a_box_is_answered_over_a_real_broker(broker: int, terminals: FakeTerminals) -> None:
     bridge = Bridge(terminals, "127.0.0.1", broker, client_id=f"trainmeet-hub-{uuid4().hex[:6]}")
     bridge.start()
