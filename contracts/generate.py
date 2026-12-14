@@ -1322,6 +1322,12 @@ def openapi() -> str:
     original = m + "/{meet}/duties/{duty}/original.pdf"
     mine = dr + "/original.pdf"
     route("post", original, "setDutyOriginal", p + "draft", bearer=True)
+    paths[original]["post"]["responses"].update(
+        {
+            "409": {"description": "Träffens hem har ändrats. Läs in träffen igen."},
+            "412": {"description": "Utkastet har ändrats. Granska tjänsten igen."},
+        }
+    )
     route("get", original, "draftDutyOriginal", None, bearer=True)
     route("get", mine, "driverOriginal", None, driver_key=True)
     pdf_content = {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
