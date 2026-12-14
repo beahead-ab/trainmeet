@@ -444,6 +444,8 @@ class Drift:
         self.call_revision: dict[str, int] = {}
         self.place_revision: dict[str, int] = {}
         self.calls: dict[str, tuple[Train, Call]] = {}
+        # Last event that changed what a number or a track choice means at a place.
+        self.call_change_seq: dict[str, int] = {}
         # The automation (F14): who works each place, the places left to it, its settings,
         # when it first ran (model seconds), and the model time each train left and came in.
         self.manned: dict[str, str] = {}
@@ -2358,10 +2360,21 @@ class Drift:
         ]
         self._rebuild()
 
+    def _call_targets(self) -> set[tuple[str, str, str, str, str | None, bool]]:
+        return {
+            (call.place, call.id, train.id, train.number, call.track, call.stops)
+            for train, call in self.calls.values()
+        }
+
     def _rebuild(self) -> None:
         """The day's legs again from the package, and what the trains had done, for those
         still there. A case on a leg that is gone is closed; the rest see their new leg."""
+        before = self._call_targets()
         self._set_traffic_day(self.traffic_day)
+        # Replaying a change followed by its reversal must also expire a choice.
+        # Notes, times and traffic at another place leave the input alone.
+        for place, *_ in before ^ self._call_targets():
+            self.call_change_seq[place] = len(self.history) + 1
         self._prune()
         base_kinds = {p.id: p.kind for p in self.base.places}
         self.unmanned = {
