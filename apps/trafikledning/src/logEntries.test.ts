@@ -18,6 +18,22 @@ const refusal = {
 } as Refusal;
 
 describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
+  it.each([null, "101"])("matches both full and train-filtered logs to Nu (%s)", async train => {
+    const marker = new Headers({ "X-TrainMeet-Run": "second" });
+    vi.spyOn(api, "log").mockImplementation(async (_place, _number, identify) => {
+      identify?.(marker);
+      return [event(1, "meet.started")];
+    });
+    vi.spyOn(api, "refusals").mockImplementation(async identify => {
+      identify?.(marker);
+      return [];
+    });
+    try {
+      await expect(readLog(null, train, undefined, "first")).rejects.toMatchObject({ status: 409 });
+      expect((await readLog(null, train, undefined, "second")).run).toBe("second");
+    } finally { vi.restoreAllMocks(); }
+  });
+
   it("clears access even when the network fails on the other request first", async () => {
     vi.spyOn(api, "log").mockRejectedValue(new Problem("Avbrott", 0));
     vi.spyOn(api, "refusals").mockImplementation(async () => {
