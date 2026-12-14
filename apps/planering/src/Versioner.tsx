@@ -10,6 +10,22 @@ import { when } from "./text";
 // F21) keeps the version but it can no longer be started or switched to; a meet that runs it
 // goes on, with a warning in Nu (H68).
 
+export type DecisionNotice = { area: "control" | "proposals" | "deviations"; message: string };
+
+function ReviewDecision({ message, revision }: { message: string; revision?: number }) {
+  const panel = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "center" });
+  }, []);
+  return (
+    <p ref={panel} id="review-decision" className="att-kolla" tabIndex={-1}>
+      <b>{message}</b>{" "}
+      {revision === undefined ? "Ladda om sidan för att kontrollera utkastet." : `Trafikkontrollen gäller nu revision ${revision}.`}
+    </p>
+  );
+}
+
 export type VersionerProps = {
   home?: Home | null;
   planner?: boolean;
@@ -30,6 +46,7 @@ export type VersionerProps = {
   proposals?: Proposal[] | null;
   stations?: StationProposal[] | "unavailable" | null;
   changedOffer?: string | null;
+  decisionNotice?: DecisionNotice | null;
   onStation?: (proposal: StationProposal, take: boolean) => void;
   onTake?: (id: string) => void;
   onReject?: (id: string) => void;
@@ -82,11 +99,13 @@ function Contents({ draft }: { draft: Draft }) {
   );
 }
 
-export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
+export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
   const next = versions === null ? null : (versions.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
+  const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
+    ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
   const findings = check?.findings ?? [];
   const blocking = check?.blocking ?? [];
   const questions = check?.double_track ?? [];
@@ -116,6 +135,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
       <div className="versionsval">
         <section className="kort kontroll" aria-labelledby="kontroll-rubrik">
           <h2 id="kontroll-rubrik">Trafikkontroll</h2>
+          {notice("control")}
           {planned && reviewed && check && <Counts check={check} />}
           {planned && blocking.length > 0 && (
             <ul id="blocking" className="fynd">
@@ -135,10 +155,10 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                   <span>{question.message}</span>
                   {admin && (
                     <span className="rad svar">
-                      <button type="button" disabled={busy} onClick={() => onDoubleTrack?.(question, true)}>
+                      <button type="button" disabled={busy || !reviewed} onClick={() => onDoubleTrack?.(question, true)}>
                         Ja, dubbelspår
                       </button>
-                      <button type="button" disabled={busy} onClick={() => onDoubleTrack?.(question, false)}>
+                      <button type="button" disabled={busy || !reviewed} onClick={() => onDoubleTrack?.(question, false)}>
                         Nej
                       </button>
                     </span>
@@ -208,7 +228,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             </div>
           )}
         </section>
-        <Forslag admin={admin} draft={draft} next={next} proposals={proposals} busy={busy}
+        <Forslag notice={notice("proposals")} admin={admin} draft={draft} next={next} proposals={proposals} busy={busy}
           stations={stations} onStation={onStation} changedOffer={changedOffer} reviewed={reviewed} onTake={onTake} onReject={onReject} />
       </div>
       <section className="kort lista-kort" aria-labelledby="versioner-rubrik">
@@ -286,7 +306,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
           </tbody>
         </table>
       </section>
-      {planned && <Rimlighet admin={admin} meet={meet} deviations={check?.deviations ?? null} busy={busy} onLetStand={onLetStand} onTakeBack={onTakeBack} />}
+      {planned && <Rimlighet notice={notice("deviations")} admin={admin} meet={meet} deviations={check?.deviations ?? null} busy={busy || !reviewed} onLetStand={onLetStand} onTakeBack={onTakeBack} />}
       {planned && <Exportera key={meet} admin={planner} meet={meet} versions={versions ?? []} />}
       {planned && home !== null && <KopplaPi admin={admin} meet={meet} home={home} mayReclaim={mayReclaim} onSyncError={onSyncError} />}
     </div>
@@ -526,7 +546,7 @@ const how = (proposal: Proposal | StationProposal) => `Trafikledningen · ${when
 
 /** Rimlighetskontrollen (PLAN-36): each train against the other trains. Advice, not rules: it
  * never stops publishing. Rätta in the grid, or Låt stå; Ta tillbaka undoes it. */
-function Rimlighet({ admin, meet, deviations, busy, onLetStand, onTakeBack }: { admin: boolean; meet: string; deviations: Deviation[] | null; busy: boolean; onLetStand?: (deviation: Deviation) => void; onTakeBack?: (deviation: Deviation) => void }) {
+function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBack }: { notice: ReactNode; admin: boolean; meet: string; deviations: Deviation[] | null; busy: boolean; onLetStand?: (deviation: Deviation) => void; onTakeBack?: (deviation: Deviation) => void }) {
   const open = (deviations ?? []).filter((deviation) => !deviation.let_stand);
   const left = (deviations ?? []).filter((deviation) => deviation.let_stand);
   const grid = (deviation: Deviation) => `/planering/${encodeURIComponent(meet)}/data?block=calls&sok=${encodeURIComponent(deviation.train_number)}`;
@@ -548,6 +568,7 @@ function Rimlighet({ admin, meet, deviations, busy, onLetStand, onTakeBack }: { 
       <h2 tabIndex={-1} id="rimlighet-rubrik">
         Rimlighet <span className="liten">{deviations ? `· ${open.length} att granska` : ""}</span>
       </h2>
+      {notice}
       <p className="liten">Varje tåg jämförs med de andra tågen mellan samma driftplatser och på samma driftplats. Det är råd, inte regler: det stoppar aldrig publiceringen och följer inte med versionen. Rätta i rutnätet eller låt stå.</p>
       <ul id="deviations" className="fynd">
         {deviations === null ? (
@@ -633,11 +654,12 @@ type ForslagProps = Pick<VersionerProps, "draft" | "admin" | "onStation" | "chan
   stations: StationProposal[] | "unavailable" | null;
   busy: boolean;
   reviewed: boolean;
+  notice: ReactNode;
 };
 
 /** Förslag från Drift (PLAN-03, PLAN-16). A station shares the list with changes,
  * but only its own decision can add a station to the draft. */
-function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, changedOffer, onStation, onTake, onReject }: ForslagProps) {
+function Forslag({ notice, admin, draft, next, proposals, stations, reviewed, busy, changedOffer, onStation, onTake, onReject }: ForslagProps) {
   const all = [
     ...(proposals ?? []).map((proposal) => ({ kind: "change" as const, proposal })),
     ...(Array.isArray(stations) ? stations : []).map((proposal) => ({ kind: "station" as const, proposal })),
@@ -657,6 +679,7 @@ function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, chan
           {loaded ? `· ${waiting.length} väntar` : ""}
         </span>
       </h2>
+      {notice}
       {proposals === null && <p className="liten" role="status">Hämtar driftändringarna …</p>}
       {stations === null && <p className="liten" role="status">Hämtar stationsförslagen …</p>}
       {stations === "unavailable" && (
@@ -690,10 +713,10 @@ function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, chan
               </span>
               {admin && (
                 <span className="rad">
-                  <button type="button" className="primar" disabled={busy || !pkg || next === null} onClick={() => onTake?.(proposal.id)}>
+                  <button type="button" className="primar" disabled={busy || !reviewed || !pkg || next === null} onClick={() => onTake?.(proposal.id)}>
                     {next === null ? "Ta med" : `Ta med i version ${next}`}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => onReject?.(proposal.id)}>
+                  <button type="button" disabled={busy || !reviewed} onClick={() => onReject?.(proposal.id)}>
                     Avslå
                   </button>
                 </span>

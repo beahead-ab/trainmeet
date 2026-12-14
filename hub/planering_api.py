@@ -1610,6 +1610,7 @@ def router(
         section: str,
         given: planning.DoubleTrackAnswer,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1617,7 +1618,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.double_track(meet, section, given).model_dump(mode="json")
+            return store.double_track(meet, section, given, guard=still_here).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 
@@ -1627,6 +1630,7 @@ def router(
         deviation: str,
         given: planning.LetStand,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1634,7 +1638,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.let_stand(meet, deviation, given).model_dump(mode="json")
+            return store.let_stand(meet, deviation, given, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1642,7 +1646,9 @@ def router(
     def take_back(
         meet: str,
         deviation: str,
+        given: planning.LetStand,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1650,7 +1656,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.take_back(meet, deviation).model_dump(mode="json")
+            return store.take_back(meet, deviation, given, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1751,7 +1757,9 @@ def router(
     def take(
         meet: str,
         proposal: str,
+        given: planning.ReviewedDraft,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1759,7 +1767,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.take(meet, proposal).model_dump(mode="json")
+            return store.take(meet, proposal, given.revision, guard=still_here).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 
@@ -1767,7 +1777,9 @@ def router(
     def reject(
         meet: str,
         proposal: str,
+        given: planning.ReviewedDraft,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1775,7 +1787,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.reject(meet, proposal).model_dump(mode="json")
+            return store.reject(meet, proposal, given.revision, guard=still_here).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 

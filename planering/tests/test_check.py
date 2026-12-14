@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
+import planering.store as storage
 from contracts import drift as changes
 from contracts.common import Weekday
 from contracts.meet import Finding, Meet, MeetPackage, TrackKind, Train
-from contracts.planning import DoubleTrackAnswer, Draft, NewMeet
+from contracts.planning import DoubleTrackAnswer, Draft, NewMeet, PlaceChange
 from core.changes import apply
-from planering.check import check, review
-from planering.store import Planning, PlanningError
+from planering.check import Review, check, review
+from planering.store import Planning, PlanningError, StaleDraft
 from planering.tests.test_planning import MON, SUN, package, result, source
 
 
@@ -257,6 +258,42 @@ def planning(tmp_path: Path) -> Planning:
     return Planning(tmp_path / "planering.sqlite3")
 
 
+@pytest.mark.parametrize("double", [False, True])
+def test_the_draft_changes_during_the_traffic_check(
+    planning: Planning, monkeypatch: pytest.MonkeyPatch, double: bool
+) -> None:
+    meet = planning.create(NewMeet(name="Grimslöv", first_date=MON, last_date=SUN)).meet
+    src = source()
+    changed = result(src)
+    plan = moved(changed.package, ("t101", 26), ("t103", 26))
+    before = planning.add_source(meet.id, src, b"1", changed.model_copy(update={"package": plan}))
+    [asked] = planning.check(meet.id).double_track
+    answer = DoubleTrackAnswer(
+        revision=before.revision, double=double, fingerprint=asked.fingerprint
+    )
+    other = Planning(planning.path)
+
+    def someone_saves(seen: Draft) -> Review:
+        checked = review(seen)
+        other.change(meet.id, PlaceChange(place="asn", phone="317"), revision=seen.revision)
+        return checked
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "review", someone_saves)
+        with pytest.raises(StaleDraft):
+            planning.double_track(meet.id, asked.section, answer)
+    current = other.draft(meet.id)
+    assert current.revision == before.revision + 1 and current.package
+    assert next(p.phone for p in current.package.places if p.id == "asn") == "317"
+    assert planning.check(meet.id).double_track == [asked]
+    # The fingerprint is still valid. The revision is required independently.
+    with pytest.raises(StaleDraft):
+        planning.double_track(meet.id, asked.section, answer)
+    fresh = answer.model_copy(update={"revision": current.revision})
+    assert planning.double_track(meet.id, asked.section, fresh).revision == current.revision + 1
+    assert not planning.check(meet.id).double_track
+
+
 def test_ja_and_nej_to_the_double_track_question(planning: Planning) -> None:
     meet = planning.create(NewMeet(name="Grimslöv", first_date=MON, last_date=SUN)).meet
     src = source()
@@ -268,10 +305,18 @@ def test_ja_and_nej_to_the_double_track_question(planning: Planning) -> None:
     [asked] = planning.check(meet.id).double_track
     with pytest.raises(PlanningError, match="ändrats"):
         planning.double_track(
-            meet.id, "s-nby-asn", DoubleTrackAnswer(double=False, fingerprint="0" * 64)
+            meet.id,
+            "s-nby-asn",
+            DoubleTrackAnswer(
+                revision=planning.draft(meet.id).revision, double=False, fingerprint="0" * 64
+            ),
         )
     planning.double_track(
-        meet.id, "s-nby-asn", DoubleTrackAnswer(double=False, fingerprint=asked.fingerprint)
+        meet.id,
+        "s-nby-asn",
+        DoubleTrackAnswer(
+            revision=planning.draft(meet.id).revision, double=False, fingerprint=asked.fingerprint
+        ),
     )
     check = planning.check(meet.id)
     assert check.double_track == [], "Nej is kept"
@@ -294,7 +339,11 @@ def test_ja_and_nej_to_the_double_track_question(planning: Planning) -> None:
     [back] = planning.check(meet.id).double_track
     assert back.fingerprint != asked.fingerprint
     draft = planning.double_track(
-        meet.id, "s-nby-asn", DoubleTrackAnswer(double=True, fingerprint=back.fingerprint)
+        meet.id,
+        "s-nby-asn",
+        DoubleTrackAnswer(
+            revision=planning.draft(meet.id).revision, double=True, fingerprint=back.fingerprint
+        ),
     )
     assert draft.package is not None
     section = next(s for s in draft.package.sections if s.id == "s-nby-asn")
@@ -303,5 +352,9 @@ def test_ja_and_nej_to_the_double_track_question(planning: Planning) -> None:
     assert left == {"unanswered_questions"}, "the conflicts are gone"
     with pytest.raises(PlanningError, match="inte längre"):
         planning.double_track(
-            meet.id, "s-nby-asn", DoubleTrackAnswer(double=True, fingerprint=back.fingerprint)
+            meet.id,
+            "s-nby-asn",
+            DoubleTrackAnswer(
+                revision=planning.draft(meet.id).revision, double=True, fingerprint=back.fingerprint
+            ),
         )
