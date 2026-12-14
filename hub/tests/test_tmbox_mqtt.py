@@ -469,6 +469,17 @@ class FakeBox:
     def send(self, leaf: str, **body: Any) -> None:
         self.client.publish(topic(self.device, leaf), json.dumps(body), qos=1)
 
+    def rejoin_at_norrby(self, code: str) -> Frame:
+        # The assignment itself must arrive without another hello.
+        until(lambda: self.got["frame"][-1]["frame"]["station"] == "Norrby", timeout=5)
+        # The first contact after assignment mans the place, changing the token.
+        # Take that picture even when the hello while waiting was already consumed.
+        self.send("hello", device_code=code, model="TMBox", boot="b1")
+        until(lambda: self.got["frame"][-1]["boot"] == "b1", timeout=5)
+        first = Frame.model_validate(self.got["frame"][-1]["frame"])
+        assert first.station == "Norrby"
+        return first
+
     def close(self) -> None:
         self.client.disconnect()
         self.client.loop_stop()
@@ -483,7 +494,7 @@ def test_shared_box_switches_place_over_mqtt_and_refuses_a_late_key(
     box = FakeBox(broker, "box-h44")
     try:
         until(lambda: bridge.client.is_connected(), timeout=10)
-        box.send("hello", device_code="H44", model="TMBox", boot="b1")
+        box.send("hello", device_code="H44", model="TMBox", boot="b0")
         until(lambda: box.got["frame"], timeout=5)
         [client] = hub.get("/api/drift/1/clients").json()
         places = ["nby", "asn"]
@@ -492,8 +503,7 @@ def test_shared_box_switches_place_over_mqtt_and_refuses_a_late_key(
             json={"client_id": client["client_id"], "places": places},
         )
         assert response.status_code == 200
-        until(lambda: box.got["frame"][-1]["frame"]["station"] == "Norrby", timeout=5)
-        first = Frame.model_validate(box.got["frame"][-1]["frame"])
+        first = box.rejoin_at_norrby("H44")
         box.send("command", command_id="b1-1", view_token=first.view_token, key="D", boot="b1")
         until(lambda: box.got["ack"], timeout=5)
         reply = Ack.model_validate(box.got["ack"][0])
@@ -528,15 +538,14 @@ def test_old_digits_with_a_new_mqtt_picture_cannot_make_a_request(
     box = FakeBox(broker, "box-713")
     try:
         until(lambda: bridge.client.is_connected(), timeout=10)
-        box.send("hello", device_code="713", model="TMBox", boot="b1")
+        box.send("hello", device_code="713", model="TMBox", boot="b0")
         until(lambda: box.got["frame"], timeout=5)
         [client] = hub.get("/api/drift/1/clients").json()
         hub.post(
             "/api/drift/1/clients/assign",
             json={"client_id": client["client_id"], "places": ["nby"]},
         ).raise_for_status()
-        until(lambda: box.got["frame"][-1]["frame"]["station"] == "Norrby", timeout=5)
-        first = Frame.model_validate(box.got["frame"][-1]["frame"])
+        first = box.rejoin_at_norrby("713")
         hub.post("/api/drift/1/clock", json={"action": "jump", "time": "05:59"}).raise_for_status()
         until(
             lambda: box.got["frame"][-1]["frame"]["entry"]["context"] != first.entry.context,
@@ -545,22 +554,24 @@ def test_old_digits_with_a_new_mqtt_picture_cannot_make_a_request(
         latest = Frame.model_validate(box.got["frame"][-1]["frame"])
         assert latest.station == first.station
 
-        def enter(n: int, frame: Frame) -> Ack:
+        def enter(n: int, picture: Frame, digits: Frame) -> Ack:
             box.send(
                 "command",
                 command_id=f"b1-{n}",
                 boot="b1",
                 key="#",
-                view_token=latest.view_token,
+                view_token=picture.view_token,
                 train_number="101",
-                entry_context=frame.entry.context,
+                entry_context=digits.entry.context,
             )
             until(lambda: len(box.got["ack"]) >= n, timeout=5)
             return Ack.model_validate(box.got["ack"][n - 1])
 
-        assert enter(1, first).status == "rejected"
+        stale = enter(1, latest, first)
+        assert stale.status == "rejected" and stale.message == "Ogiltig eller gammal inmatning"
+        assert stale.frame.entry.context == latest.entry.context
         assert not hub.get("/api/drift/1/now").json()["clearances"]
-        assert enter(2, latest).status == "accepted"
+        assert enter(2, stale.frame, stale.frame).status == "accepted"
         assert len(hub.get("/api/drift/1/now").json()["clearances"]) == 1
     finally:
         box.close()
