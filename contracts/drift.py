@@ -85,6 +85,8 @@ from contracts.station import (
     MeetContext,
     RouteBy,
     RouteState,
+    TrackAnswer,
+    TrackQuestion,
 )
 from contracts.station import PlaceMode as PlaceMode  # Drift's operating form, kept here (FR5)
 from contracts.terminal import DisplaySize
@@ -469,6 +471,14 @@ class CoupleExit(Contract):
     exit: Id
 
 
+class CoupleTrack(Contract):
+    """Trafikledningen kopplar ett spår åt en godkänd TKL i Klienter (TRAFIK-05)."""
+
+    client_id: Id
+    place: Id
+    answer: TrackAnswer
+
+
 class Assign(Contract):
     """A TMBox gets a place and a side, as before. One box may run several places (H44).
     The language is the box's own; left out, the box keeps the one it has."""
@@ -501,6 +511,9 @@ class Client(Contract):
     station_id: Id | None = Field(default=None, description="Bara för TKL: stationens id.")
     questions: list[ExitQuestion] = Field(
         default_factory=list, description="Hubbens frågor om stationens utfarter (H26)."
+    )
+    track_questions: list[TrackQuestion] = Field(
+        default_factory=list, description="Spårnamn att svara på i Klienter (H27)."
     )
     wanted: list[ClientPlace] = Field(
         default_factory=list,
@@ -548,6 +561,7 @@ class EventKind(StrEnum):
     PLACE_LEFT = "place.left"  # lämnad till automatiken
     PLACE_TAKEN_BACK = "place.taken_back"  # tagen tillbaka från automatiken
     AUTOMATION_SET = "automation.set"
+    STATION_TRACK_LINKED = "station.track_linked"  # spårets id i stationen (H27)
     PLACE_PHONE = "place.phone"  # telefonnumret under träffen (H30)
     # Påbörjat och klart (DRIFT-47), and the version switch (DRIFT-29): made, or waiting for
     # the trains that are out, or called off.
@@ -666,6 +680,14 @@ class DayChanged(Contract):
     placed: float = Field(ge=0, description="Tiden tågen ställdes efter.")
     closed: list[Id] = Field(default_factory=list, description="Klareringarna som stängdes.")
     automatic: bool = Field(default=False, description="Skiftet kom av sig själv, inte från Nu.")
+
+
+class StationTrackLinked(Contract):
+    """Den koppling som gäller i träffen. Namnet i planen är oförändrat."""
+
+    station_id: Id
+    track: Text
+    track_id: Id
 
 
 class PhoneChanged(Contract):
@@ -1285,6 +1307,7 @@ EVENT_PAYLOADS: dict[EventKind, type[Contract]] = {
     EventKind.TIME_JUMP_UNDONE: TimeJumpUndone,
     EventKind.DAY_CHANGED: DayChanged,
     EventKind.DAY_SETTINGS: DaySettings,
+    EventKind.STATION_TRACK_LINKED: StationTrackLinked,
     EventKind.PLACE_PHONE: PhoneChanged,
     EventKind.TRANSITION_BEGUN: Transition,
     EventKind.TRANSITION_DONE: Transition,
@@ -1352,6 +1375,7 @@ _ON_A_PLACE: Final = frozenset(
         EventKind.PLACE_MANNED,
         EventKind.PLACE_LEFT,
         EventKind.PLACE_TAKEN_BACK,
+        EventKind.STATION_TRACK_LINKED,
         EventKind.PLACE_PHONE,
         EventKind.DRIVER_CHECKED_IN,
         EventKind.EXIT_SIGNAL,

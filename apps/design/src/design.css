@@ -426,3 +426,68 @@ a.tm-app:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Station track names in TKL, Klienter and Provbanan (H27). */
+.tm-track-questions {
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+  color: var(--tm-text);
+  margin-block: .6rem;
+  padding: .8rem 1rem;
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tm-track-questions[data-many] {
+  max-height: max(20rem, 40vh);
+  overflow: auto;
+  scroll-padding: .6rem;
+}
+.tm-track-questions > p, .tm-track-question small {
+  color: var(--tm-mute);
+  display: block;
+  font-size: .88rem;
+  line-height: 1.4;
+  margin: 0;
+}
+.tm-track-question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding-top: .6rem;
+}
+.tm-track-question + .tm-track-question {
+  margin-top: .6rem;
+  border-top: 1px solid var(--tm-line);
+}
+.tm-track-question label { flex: 1 1 12rem; min-width: 0; }
+.tm-track-question select, .tm-track-question button {
+  min-height: 44px;
+  max-width: 100%;
+  border-radius: .5rem;
+  padding-inline: .7rem;
+  font: inherit;
+}
+.tm-track-question select {
+  min-width: 0;
+  flex: 1 1 14rem;
+  color: var(--tm-text);
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-mute);
+}
+.tm-track-question button {
+  background: var(--tm-blue);
+  color: var(--tm-on-blue);
+  border: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tm-track-question button:disabled {
+  opacity: 1;
+  color: var(--tm-mute);
+  background: var(--tm-panel-2);
+  cursor: default;
+}
+.tm-track-question :focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 2px; }

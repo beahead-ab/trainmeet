@@ -1177,6 +1177,7 @@
         "place.left",
         "place.taken_back",
         "automation.set",
+        "station.track_linked",
         "place.phone",
         "transition.begun",
         "transition.done",

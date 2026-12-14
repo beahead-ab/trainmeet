@@ -82,6 +82,7 @@ from contracts.station_outside import StationOutside
 from core import changes as driftchanges
 from core.clock_pack import MAX_FACES
 from core.sqlite import connect, prepare, reading
+from core.station_tracks import station_track
 from planering import assembly, compare
 from planering.check import review
 from planering.sanity import deviations
@@ -1685,14 +1686,9 @@ def _station_tracks(
     found: dict[str, str] = {}
     asked: list[Question] = []
     for name in named:
-        key = name.casefold().removeprefix("spår ").strip()
-        match = [
-            t.id
-            for t in outside.tracks
-            if key in (t.id.casefold(), t.label.casefold().removeprefix("spår ").strip())
-        ]
-        if len(match) == 1:
-            found[name] = match[0]
+        match = station_track(name, outside)
+        if match is not None:
+            found[name] = match
             continue
         question_id = _question_id(f"station-track:{place.id}:", name)
         answer = answers.get(question_id)

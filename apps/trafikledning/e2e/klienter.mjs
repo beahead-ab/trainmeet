@@ -65,6 +65,10 @@ try {
         const item = clients.find(c => c.client_id === change.client_id);
         if (!item) return route.fulfill({ status: 422, json: {} });
         if (path.endsWith("/approve")) await held;
+        if (path.endsWith("/track")) {
+          item.track_questions = item.track_questions.filter(q => q.reference !== change.answer.reference);
+          return route.fulfill({ json: item });
+        }
         Object.assign(item, change, { status: "approved" });
         for (const w of item.wanted ?? []) if (change.places?.includes(w.place)) w.status = "approved";
         return route.fulfill({ json: item });
@@ -234,6 +238,42 @@ try {
     assert.doesNotMatch(await changed.innerText(), /Mellby/);
     console.log(width,"Mellby och Sjöhagen, sidval, omval och återgång till en plats OK");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    // H27. No preselection, keep the same answer across a poll, discard it
+    // when the question has changed. Only the active question may be answered.
+    const station = clients.find(c => c.client_id === "tm");
+    const q = { place: "m", track: "1", station_id: "mellby", suggested: "v", reference: "ref-1",
+      alternatives: [{ id: "v", label: "Västra" }, { id: "o", label: "Östra" }] };
+    station.track_questions = [q, { ...q, track: "2", reference: "ref-2", suggested: null }];
+    await update();
+    const group = list.getByRole("region", { name: "Koppla planens spår" });
+    const first = group.getByRole("combobox").first();
+    const send = group.getByRole("button").first();
+    await group.getByText("Förra gången valdes Västra (v)").waitFor();
+    assert.ok(await group.evaluate(e => e.scrollHeight === e.clientHeight && e.scrollWidth === e.clientWidth));
+    assert.ok(await group.locator("select,button").evaluateAll(items => items.length === 4 &&
+      items.every(item => item.getBoundingClientRect().height >= 44)));
+    assert.equal(await first.inputValue(), "");
+    assert.ok(await send.isDisabled());
+    await first.selectOption("o");
+    await update();
+    assert.equal(await first.inputValue(), "o");
+    station.track_questions[0] = { ...q, reference: "ref-3", suggested: null };
+    await update();
+    await group.getByText(/Förra gången/).waitFor({ state: "detached" });
+    assert.equal(await first.inputValue(), "");
+    assert.ok(await send.isDisabled());
+    await first.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Tab");
+    assert.ok(await send.evaluate(b => b === document.activeElement));
+    await page.keyboard.press("Enter");
+    await group.getByText(/planens spår 1/).waitFor({ state: "detached" });
+    assert.deepEqual(writes.slice(7), [{ path: "/api/drift/1/clients/track", change: {
+      client_id: "tm", place: "m", answer: { station_id: "mellby", track: "1", reference: "ref-3", track_id: "v" },
+    } }]);
+    assert.equal(await group.getByRole("combobox").count(), 1);
+    assert.ok(await send.isDisabled());
+    console.log(width, "Spårval, nytt underlag och svar med tangentbord OK");
     await page.locator("#slapp-in").waitFor();
     assert.deepEqual(errors, []);
     console.log(width, "Väntar, filter, kontaktbortfall, återkomst, koppling och godkännande OK");

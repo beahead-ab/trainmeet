@@ -67,6 +67,9 @@ class AnyRun:
     def station_exit(self, key: str, place: str, answer: station.ExitAnswer) -> station.Snapshot:
         return self._first(UnknownClient, lambda store: store.station_exit(key, place, answer))
 
+    def station_track(self, key: str, place: str, answer: station.TrackAnswer) -> station.Snapshot:
+        return self._first(UnknownClient, lambda store: store.station_track(key, place, answer))
+
     def station_track_display(
         self, key: str, place: str, change: station.TrackDisplayChange
     ) -> station.Snapshot:
