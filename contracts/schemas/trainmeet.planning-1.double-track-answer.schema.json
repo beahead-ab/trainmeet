@@ -5,6 +5,12 @@
   "additionalProperties": true,
   "description": "Ja makes the section double track; Nej keeps it single for these trains.",
   "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
     "double": {
       "title": "Double",
       "type": "boolean"
@@ -16,6 +22,7 @@
     }
   },
   "required": [
+    "revision",
     "double",
     "fingerprint"
   ],

@@ -4440,6 +4440,16 @@
             }
           }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.planning-1.reviewed-draft"
+              }
+            }
+          }
+        },
         "security": [
           {
             "clientKey": []
@@ -4476,6 +4486,16 @@
                 "schema": {
                   "$ref": "#/components/schemas/trainmeet.planning-1.proposal"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.planning-1.reviewed-draft"
               }
             }
           }
@@ -4670,6 +4690,16 @@
                 "schema": {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.planning-1.let-stand"
               }
             }
           }
@@ -52457,6 +52487,12 @@
         "additionalProperties": true,
         "description": "Ja makes the section double track; Nej keeps it single for these trains.",
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "double": {
             "title": "Double",
             "type": "boolean"
@@ -52468,6 +52504,7 @@
           }
         },
         "required": [
+          "revision",
           "double",
           "fingerprint"
         ],
@@ -52476,8 +52513,14 @@
       },
       "trainmeet.planning-1.let-stand": {
         "additionalProperties": true,
-        "description": "Låt stå: the deviation as the planner saw it.",
+        "description": "Låt stå or Ta tillbaka: the deviation as the planner saw it.",
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "fingerprint": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Fingerprint",
@@ -52485,6 +52528,7 @@
           }
         },
         "required": [
+          "revision",
           "fingerprint"
         ],
         "title": "LetStand",

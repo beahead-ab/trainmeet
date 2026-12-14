@@ -56,6 +56,8 @@ Vid Ta med sparas underlaget och kopplingen tillsammans. Frågor om spårnamn be
 
 När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.
 
+På sidan Versioner gäller detta också för Ta med och Avslå på `proposals/{proposal}/take` och `reject`. Skicka revisionen i JSON som vid publicering. Dubbelspårsfrågan, Låt stå och Ta tillbaka använder revisionen för den visade trafikkontrollen och dess `fingerprint` för den enskilda frågan eller avvikelsen. Dubbelspårsfrågan har dessutom fältet `double`. Ett svar utan revision ger HTTP 422. Ett förslag som redan besvarats eller släppts ger HTTP 409 när revisionen är aktuell.
+
 Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för ett nytt val. Upprepa aldrig den gamla åtgärden automatiskt med ett nytt nummer. Äldre klienter som utelämnar revisionen på dessa tre vägar får HTTP 422 och behöver uppdateras. Tidigare frysta versioner och deras bilagor är oförändrade.
 
 ## Driftändringar som ingår i en version (H4, H66, F5)

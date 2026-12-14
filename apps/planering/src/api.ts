@@ -73,8 +73,8 @@ export const planning = {
   versions: (id: string) => call<Version[]>(`${meet(id)}/versions`),
   publish: (id: string, revision: number) => call<Version>(`${meet(id)}/versions`, { revision }),
   doubleTrack: (id: string, section: string, answer: DoubleTrackAnswer) => call<Draft>(`${meet(id)}/double-track/${encodeURIComponent(section)}`, answer),
-  letStand: (id: string, deviation: Deviation) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { fingerprint: deviation.fingerprint }),
-  takeBack: (id: string, deviation: Deviation) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, {}),
+  letStand: (id: string, deviation: Deviation, revision: number) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { revision, fingerprint: deviation.fingerprint }),
+  takeBack: (id: string, deviation: Deviation, revision: number) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, { revision, fingerprint: deviation.fingerprint }),
   withdraw: (id: string, number: number) => call<Version>(`${meet(id)}/versions/${number}/withdraw`, {}),
   // Koppla en Pi (SYNK-02): a code for the meet, and the Pis that follow it.
   linkCode: (id: string) => call<LinkCode>(`/api/sync/1/meets/${encodeURIComponent(id)}/code`, {}),
@@ -111,8 +111,8 @@ export const planning = {
   rejectStation: (id: string, proposal: string, revision: number) =>
     call<StationProposal>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
   proposals: (id: string) => call<Proposal[]>(`${meet(id)}/proposals`),
-  take: (id: string, proposal: string) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, {}),
-  reject: (id: string, proposal: string) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, {}),
+  take: (id: string, proposal: string, revision: number) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, { revision }),
+  reject: (id: string, proposal: string, revision: number) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
   apply: (id: string, source: string, review: ImportPreview["review"]) =>
     call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, review),
   /** Anläggning från CAD (CAD-11): the planner's assemblies, and one read as a source. */

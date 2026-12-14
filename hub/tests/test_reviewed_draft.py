@@ -19,7 +19,19 @@ from fastapi.testclient import TestClient
 
 from contracts.meet import MeetPackage
 from hub.tests.test_forarna import OTHER_PDF, PDF
-from hub.tests.test_planering import API, MEET, PIN, hub, new_hub, planned, revision, save, upload
+from hub.tests.test_planering import (
+    API,
+    DRIFT,
+    MEET,
+    PIN,
+    hub,
+    new_hub,
+    planned,
+    revision,
+    run_varnamo,
+    save,
+    upload,
+)
 from hub.tests.test_station_parts import HAVN, SKUGGEVIK, skuggevik
 from hub.tests.test_stations import added
 from planering.store import Planning
@@ -158,12 +170,92 @@ def test_two_publishers_get_only_one_version(planned: TestClient, tmp_path: Path
     assert [v["number"] for v in other.get(VERSIONS).json()] == [1]
 
 
-def test_home_moves_after_authorization_before_applying_a_preview(
-    planned: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("answer", ["take", "reject"])
+def test_a_proposal_requires_the_draft_the_planner_saw(
+    planned: TestClient, tmp_path: Path, answer: str
 ) -> None:
-    seen = upload(planned).raise_for_status().json()
-    path = PLAN + "/sources/" + seen["source"]["id"] + "/apply"
+    running = run_varnamo(planned)
+    train = next(leg.train for leg in running.legs if leg.state == "planned")
+    planned.post(
+        DRIFT + "/changes", json={"change": {"kind": "note", "train": train, "text": "Ånglok"}}
+    ).raise_for_status()
+    other = signed_in(tmp_path)
+    [proposal] = other.get(PLAN + "/proposals").json()
+    path = PLAN + "/proposals/" + proposal["id"] + "/" + answer
+    current = revision(other)
+    saved = save(planned, {"place": "p4", "phone": "317"}, at=current).raise_for_status().json()
+    assert other.post(path, json={"revision": current}).status_code == 412
+    for legacy in [{}, {"revision": True}, {"revision": str(saved["revision"])}]:
+        assert other.post(path, json=legacy).status_code == 422
+    assert other.get(PLAN).json() == saved
+    assert other.get(PLAN + "/proposals").json() == [proposal]
+    assert planned.get(DRIFT + "/now").json()["changes"][0]["proposal"] == "waiting"
+    assert TestClient(planned.app).post(path, json={"revision": current}).status_code == 401
+    result = other.post(path, json={"revision": saved["revision"]})
+    assert result.status_code == 200
+    after = planned.get(PLAN).json()
+    assert after["revision"] == saved["revision"] + (answer == "take")
+    assert next(p["phone"] for p in after["package"]["places"] if p["id"] == "p4") == "317"
+    assert planned.get(DRIFT + "/now").json()["changes"][0]["proposal"] == (
+        "taken" if answer == "take" else "rejected"
+    )
+    assert other.post(path, json={"revision": after["revision"]}).status_code == 409
+    assert planned.get(PLAN).json() == after
+
+
+def test_a_late_answer_to_a_deviation_cannot_undo_a_later_choice(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    second = signed_in(tmp_path)
+    deviation = second.get(PLAN + "/check").json()["deviations"][0]
+    link = PLAN + "/deviations/" + deviation["id"]
+    shown = {"revision": revision(second), "fingerprint": deviation["fingerprint"]}
+    saved = save(planned, {"place": "p4", "phone": "317"}).raise_for_status().json()
+    assert second.post(link + "/let-stand", json=shown).status_code == 412
+    assert second.get(PLAN).json() == saved
+    left = {**shown, "revision": saved["revision"]}
+    kept = planned.post(link + "/let-stand", json=left).raise_for_status().json()
+    first = {**shown, "revision": kept["revision"]}
+    planned.post(link + "/take-back", json=first).raise_for_status()
+    again = {**shown, "revision": revision(planned)}
+    repeated = planned.post(link + "/let-stand", json=again).raise_for_status().json()
+    assert second.post(link + "/take-back", json=first).status_code == 412
+    fresh = {**shown, "revision": repeated["revision"]}
+    assert second.post(link + "/take-back", json={}).status_code == 422
+    assert (
+        second.post(link + "/take-back", json={**fresh, "fingerprint": "0" * 64}).status_code == 409
+    )
+    assert planned.get(PLAN).json() == repeated
+    assert second.post(link + "/take-back", json=fresh).is_success
+
+
+@pytest.mark.parametrize("answer", ["apply", "take", "reject", "let-stand", "take-back"])
+def test_home_moves_after_authorization_before_saving_a_decision(
+    planned: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str
+) -> None:
+    if answer == "apply":
+        seen = upload(planned).raise_for_status().json()
+        path = PLAN + "/sources/" + seen["source"]["id"] + "/apply"
+        review = seen["review"]
+    elif answer in {"take", "reject"}:
+        running = run_varnamo(planned)
+        train = next(leg.train for leg in running.legs if leg.state == "planned")
+        planned.post(
+            DRIFT + "/changes", json={"change": {"kind": "note", "train": train, "text": "Test"}}
+        ).raise_for_status()
+        [proposal] = planned.get(PLAN + "/proposals").json()
+        path = PLAN + "/proposals/" + proposal["id"] + "/" + answer
+        review = {"revision": revision(planned)}
+    else:
+        deviation = planned.get(PLAN + "/check").json()["deviations"][0]
+        link = PLAN + "/deviations/" + deviation["id"]
+        review = {"revision": revision(planned), "fingerprint": deviation["fingerprint"]}
+        if answer == "take-back":
+            planned.post(link + "/let-stand", json=review).raise_for_status()
+            review["revision"] = revision(planned)
+        path = link + "/" + answer
     before = planned.get(PLAN).json()
+    waiting = planned.get(PLAN + "/proposals").json()
     transaction = Planning._transaction
 
     @contextmanager
@@ -172,10 +264,12 @@ def test_home_moves_after_authorization_before_applying_a_preview(
         with transaction(store) as db:
             yield db
 
-    monkeypatch.setattr(Planning, "_transaction", move_first)
-    result = planned.post(path, json=seen["review"])
+    with monkeypatch.context() as patch:
+        patch.setattr(Planning, "_transaction", move_first)
+        result = planned.post(path, json=review)
     assert result.status_code == 409 and "hem" in result.json()["detail"]
     assert planned.get(PLAN).json() == before
+    assert planned.get(PLAN + "/proposals").json() == waiting
 
 
 def test_a_file_in_transit_cannot_replace_the_comparison_after_a_move(
