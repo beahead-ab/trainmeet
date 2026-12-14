@@ -32,6 +32,7 @@ export type Approve = Schemas["trainmeet.drift-1.approve"];
 export type Refuse = Schemas["trainmeet.drift-1.refuse"];
 export type Revoke = Schemas["trainmeet.drift-1.revoke"];
 export type CoupleExit = Schemas["trainmeet.drift-1.couple-exit"];
+export type CoupleTrack = Schemas["trainmeet.drift-1.couple-track"];
 export type ShowView = Schemas["trainmeet.screen-1.show"];
 export type ChangePlace = Schemas["trainmeet.drift-1.automation-place"];
 export type Preview = Schemas["trainmeet.drift-1.preview"];
@@ -87,6 +88,7 @@ export const api = {
   refuse: (change: Refuse) => call<Client>(`${DRIFT}/clients/refuse`, change),
   revoke: (change: Revoke) => call<Client>(`${DRIFT}/clients/revoke`, change),
   coupleExit: (change: CoupleExit) => call<Client>(`${DRIFT}/clients/exit`, change),
+  coupleTrack: (change: CoupleTrack) => call<Client>(`${DRIFT}/clients/track`, change),
   view: (change: ShowView) => call<Client>(`${DRIFT}/clients/view`, change),
   automation: (run?: string | null) => call<Automation>(`${DRIFT}/automation`, undefined, runHeaders(run)),
   setAutomation: (settings: AutomationSettings, run?: string | null) => call<Automation>(`${DRIFT}/automation`, settings, runHeaders(run)),
@@ -147,5 +149,6 @@ export const provbanan = {
   refuse: (change: Refuse) => call<PreviewClients>(`${PROV}/clients/refuse`, change),
   revoke: (change: Revoke) => call<PreviewClients>(`${PROV}/clients/revoke`, change),
   coupleExit: (change: CoupleExit) => call<PreviewClients>(`${PROV}/clients/exit`, change),
+  coupleTrack: (change: CoupleTrack) => call<PreviewClients>(`${PROV}/clients/track`, change),
 };
 

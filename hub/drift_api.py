@@ -25,9 +25,11 @@ from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
 from drift.engine import IncompatibleChange, Refused, now_utc
 from drift.now import now
+from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
     MissingRun,
+    NotApproved,
     PreviewStore,
     RunLimit,
     UnknownBox,
@@ -66,7 +68,9 @@ def _error(error: Exception) -> NoReturn:
         raise HTTPException(429, "Träffen har nått sin gräns.") from error
     if isinstance(error, (UnknownBox, UnknownClient)):
         raise HTTPException(404, "Klienten finns inte i träffen.") from error
-    if isinstance(error, ExitAnswered):
+    if isinstance(error, NotApproved):
+        raise HTTPException(403, TEXT_SV[Reason.NOT_APPROVED]) from error
+    if isinstance(error, (ExitAnswered, TrackConflict)):
         raise HTTPException(409, str(error)) from error
     if isinstance(error, UnknownExit):
         raise HTTPException(404, "Utfarten eller sträckan finns inte här.") from error
@@ -91,7 +95,17 @@ def router(
     or Administratör and Trafikledare at the meet in TrainMeet ID (ID3, #78). clock_source:
     FastClock as the meet's clock, when it is chosen (F12, hub/clock_source.py)."""
     routes = APIRouter(prefix="/api/drift/1")
-    failures = (MissingRun, RunLimit, Refused, UnknownBox, UnknownClient, ExitAnswered, UnknownExit)
+    failures = (
+        MissingRun,
+        RunLimit,
+        Refused,
+        UnknownBox,
+        UnknownClient,
+        ExitAnswered,
+        UnknownExit,
+        NotApproved,
+        TrackConflict,
+    )
     may = rights if rights is not None else Rights(login)
     routes.include_router(archives(running, may))
 
@@ -577,6 +591,21 @@ def router(
         run_id = dispatching(session, authorization)
         try:
             return changed(running.store.couple_exit(run_id, change), change.client_id)
+        except failures as error:
+            _error(error)
+
+    @routes.post("/clients/track")
+    def couple_track(
+        change: drift.CoupleTrack,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """Trafikledningen svarar på Hubbens fråga om ett spår (TRAFIK-05)."""
+        response.headers["Cache-Control"] = "no-store"
+        run_id = dispatching(session, authorization)
+        try:
+            return changed(running.store.couple_track(run_id, change), change.client_id)
         except failures as error:
             _error(error)
 

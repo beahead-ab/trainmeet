@@ -1,6 +1,7 @@
+import { TrackQuestions } from "@trainmeet/design";
 import { useOneTimeCode } from "./useOneTimeCode";
 import { useEffect, useRef, useState } from "react";
-import { hub, type Automation, type Client, type LetIn, type Now } from "./api";
+import { hub, type Automation, type Client, type CoupleTrack, type LetIn, type Now } from "./api";
 import { APPROVAL, CLIENT_GROUPS, KINDS, LANGUAGES, SIDES, VIEWS, clientDetails, contactAge, lostContact, modeText, placeName, waits, wantedRows, type ClientGroup } from "./drift";
 import { Chip, Chips, LoginFirst, Select } from "./ui";
 
@@ -17,6 +18,7 @@ export type ClientAction =
   | { action: "refuse"; client_id: string; places: string[] }
   | { action: "revoke"; client_id: string }
   | { action: "view"; client_id: string; view: string }
+  | ({ action: "track" } & CoupleTrack)
   | { action: "exit"; client_id: string; section: string; exit: string };
 
 type Question = NonNullable<Client["questions"]>[number];
@@ -382,12 +384,20 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
       </>
     );
   }
+  // Approved places already have a column. Keep individual answers and parts visible.
+  const showPlaces = waits(client) || client.wanted?.some(p => p.status !== "approved" || p.part_of);
   const extra = (
     <>
-      <WantedPlaces client={client} now={now} onChange={onChange} />
+      {showPlaces && <WantedPlaces client={client} now={now} onChange={onChange} />}
       {client.kind === "remote" && (
         <p className="liten">Fjärrställverket godkänns för driftplatserna i sitt fjärrområde. Det ger bara rätt att ta emot dem. Varje station lämnar över själv, och i Nu kan trafikledningen ta över och lämna tillbaka.</p>
       )}
+      <TrackQuestions
+        questions={client.track_questions}
+        placeName={(place) => placeName(now, place)}
+        busy={busy}
+        onAnswer={(place, answer) => onChange({ action: "track", client_id: id, place, answer })}
+      />
       <ExitQuestions client={client} onAnswer={(section, exit) => onChange({ action: "exit", client_id: id, section, exit })} />
     </>
   );
@@ -411,7 +421,7 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
   const status = lostContact(client) ? "Kontakt saknas"
     : active && client.kind === "screen" ? "Visar"
     : active && (box || client.kind === "tmbox_app") ? "Ansluten" : APPROVAL[client.status];
-  const more = client.kind === "remote" || Boolean(client.questions?.length || client.wanted?.some(p => p.status !== "approved" || p.part_of));
+  const more = client.kind === "remote" || Boolean(client.track_questions?.length || client.questions?.length || showPlaces);
   return (
     <>
       <tr className="klientrad" inert={busy}>
