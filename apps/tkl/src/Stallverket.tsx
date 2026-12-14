@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { Action, CallHere, Clearance, Outside, Question, Snapshot, View } from "./api";
 import type { Happening } from "./handelser";
 import { SOUND_NAMES, type Sounds } from "./ljud";
-import { allows, blocks, DRIVER, driverSaid, nameOf, SIDE, trains } from "./niva0";
+import { allows, blocks, DRIVER, driverSaid, nameOf, SIDE, trackChoices, trackLabel, trains } from "./niva0";
 
 export type Send = (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => void;
 
@@ -81,11 +81,12 @@ export function Questions({ questions, onExit }: { questions: Question[]; onExit
   );
 }
 
-function TrackChoice({ call, outside, busy, onSend }: { call: CallHere; outside: Outside | null; busy: boolean; onSend: Send }) {
+function TrackChoice({ call, snapshot, outside, busy, onSend }: { call: CallHere; snapshot: Snapshot; outside: Outside | null; busy: boolean; onSend: Send }) {
   const [open, setOpen] = useState(false);
   const shown = call.track ?? call.planned_track;
-  const label = shown ? `Spår ${shown}` : "Spår?";
-  if (!allows(call, "train.track.change") || !outside) {
+  const label = shown ? `Spår ${trackLabel(snapshot, outside, shown)}` : "Spår?";
+  const choices = trackChoices(snapshot, outside);
+  if (!allows(call, "train.track.change") || !choices.length) {
     return <span className="chip">{label}</span>;
   }
   if (!open) {
@@ -97,18 +98,18 @@ function TrackChoice({ call, outside, busy, onSend }: { call: CallHere; outside:
   }
   return (
     <span className="spar-val">
-      {outside.tracks.map((track) => (
+      {choices.map((name) => (
         <button
-          key={track.id}
+          key={name}
           type="button"
           disabled={busy}
-          aria-pressed={track.id === shown}
+          aria-pressed={name === shown}
           onClick={() => {
             setOpen(false);
-            if (track.id !== shown) onSend("train.track.change", { call: call.call, track: track.id }, call);
+            if (name !== shown) onSend("train.track.change", { call: call.call, track: name }, call);
           }}
         >
-          {track.id}
+          {trackLabel(snapshot, outside, name)}
         </button>
       ))}
     </span>
@@ -143,13 +144,13 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
               <b className="tm-mono">{train.train_number}</b> från {from}
               {exit ? ` · ${exit}` : ""}
               <span className="tm-fyll" />
-              {call ? <TrackChoice call={call} outside={outside} busy={busy} onSend={onSend} /> : null}
+              {call ? <TrackChoice call={call} snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} /> : null}
             </div>
             <DriverSaid snapshot={snapshot} trainNumber={train.train_number} />
             <p className="liten">
               Avgick {train.departed_at.slice(0, 5)}
               {call?.arrival ? ` · ankomst ${call.arrival.slice(0, 5)} enligt tidtabellen` : ""}
-              {train.planned_track ? ` · planerat spår ${train.planned_track}` : ""}
+              {train.planned_track ? ` · planerat spår ${trackLabel(snapshot, outside, train.planned_track)}` : ""}
             </p>
             <button
               type="button"
@@ -173,7 +174,7 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
               <b className="tm-mono">{call.train_number}</b>
               {to ? ` · mot ${to}` : " · slutstation"}
               <span className="tm-fyll" />
-              <TrackChoice call={call} outside={outside} busy={busy} onSend={onSend} />
+              <TrackChoice call={call} snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} />
             </div>
             <DriverSaid snapshot={snapshot} trainNumber={call.train_number} />
             <p className="liten">
@@ -224,7 +225,7 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
           {next.map(({ call, time, kind, other }) => (
             <li key={call.call}>
               <span className="tm-mono">{time.slice(0, 5)}</span> {kind} <b className="tm-mono">{call.train_number}</b> {kind === "Ank" ? "från" : "mot"} {other}
-              {call.planned_track ? <span className="liten"> · spår {call.planned_track}</span> : null}
+              {call.planned_track ? <span className="liten"> · spår {trackLabel(snapshot, outside, call.planned_track)}</span> : null}
             </li>
           ))}
         </ul>
@@ -270,7 +271,7 @@ export function Klarering({ snapshot, outside, busy, onSend }: { snapshot: Snaps
                 </p>
                 <p className="liten">
                   {block.section.exit ? `På ${block.section.exit}` : `Från ${nameOf(snapshot, c.from_place)}`}
-                  {call?.planned_track ? `, planerat spår ${call.planned_track}.` : "."}
+                  {call?.planned_track ? `, planerat spår ${trackLabel(snapshot, outside, call.planned_track)}.` : "."}
                 </p>
                 <button type="button" className="primar" disabled={busy} onClick={() => onSend("clearance.response", { clearance_id: c.clearance_id, approved: true }, undefined, c)}>
                   Ge klart

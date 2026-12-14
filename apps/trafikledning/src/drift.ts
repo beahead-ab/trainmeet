@@ -43,6 +43,7 @@ export const EVENTS: Record<string, string> = {
   "clock.jump_undone": "Tidshoppet ångrat",
   "day.changed": "Ny dag",
   "day.settings": "Dygnsskiftet ändrat",
+  "station.track_linked": "Spår kopplat",
   "place.phone": "Telefonnumret ändrat",
   "change.made": "Driftändring",
   "change.applied": "Driftändringen gäller nu",
@@ -425,6 +426,8 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
     const closed = Array.isArray(data["closed"]) ? data["closed"].length : 0;
     return `${dayTitle(data["game_day"], data["traffic_day"] as Weekday)} startade` + (data["automatic"] ? " av sig själv" : "") + (closed ? `, ${clearances(closed)} stängd${closed === 1 ? "" : "a"}` : "");
   }
+  if (event.kind === "station.track_linked")
+    return `Planens spår ${data["track"]} är spår ${data["track_id"]} i ${data["station_id"]}.`;
   if (event.kind === "place.phone") return typeof data["phone"] === "string" ? `Telefonnumret ${data["phone"]}` : "Telefonnumret borttaget";
   if (event.kind === "day.settings") {
     const how = data["mode"] === "automatic" ? "automatiskt" : "manuellt";

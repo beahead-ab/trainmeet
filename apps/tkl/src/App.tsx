@@ -6,9 +6,9 @@
 // (Fjarr.tsx, #36 del c), and a station's TKL gets the tab Fjärr while it controls a neighbour.
 // TKL in the cloud with TrainMeet ID (#88, Konto.tsx) starts with the login instead, then Dina
 // stationer; the account row stands over the pages, and a preview run is marked PROV.
-import { BottomNav, Header, type NavItem } from "@trainmeet/design";
+import { BottomNav, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type State, type Studio as StudioData, type View } from "./api";
+import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
 import { DelaStationen } from "./DelaStationen";
 import { DelSida } from "./Delar.tsx";
 import { FirstStartChoice, FjarrApp, FjarrSida } from "./Fjarr.tsx";
@@ -323,6 +323,20 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     }
   };
 
+  const answerTrack = async (at: string, answer: TrackAnswer) => {
+    if (busy || at !== place || view?.stale) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      show(await api.answerTrack(at, answer));
+    } catch (error) {
+      fail(error);
+      await readPlace();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const answerExit = async (section: string, exit: string) => {
     if (!place) return;
     try {
@@ -505,6 +519,14 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
             Stäng
           </button>
         </p>
+      ) : null}
+      {snapshot && place === snapshot.place.place && (page === "stallverket" || (page === "installningar" && part === "anslutning")) ? (
+        <TrackQuestions
+          questions={snapshot.track_questions}
+          placeName={() => snapshot.place.name}
+          busy={busy || view?.stale}
+          onAnswer={(at, answer) => void answerTrack(at, answer)}
+        />
       ) : null}
       {page === "stallverket" && connection?.connected && connection.preview ? <ProvRad hub={connection.hub_name} /> : null}
       {page === "stallverket" && (state.station?.level ?? 0) >= 1 && !state.station?.tried ? <Untried onGo={() => navigate(PROVA)} /> : null}

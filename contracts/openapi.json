@@ -200,6 +200,48 @@
         ]
       }
     },
+    "/api/station/1/places/{place}/tracks": {
+      "post": {
+        "operationId": "stationTrack",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.station-1.snapshot"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.station-1.track-answer"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/station/1/places/{place}/track-display": {
       "put": {
         "operationId": "stationTrackDisplay",
@@ -1198,6 +1240,38 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/trainmeet.drift-1.couple-exit"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ]
+      }
+    },
+    "/api/drift/1/clients/track": {
+      "post": {
+        "operationId": "coupleTrack",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.drift-1.client"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.couple-track"
               }
             }
           }
@@ -2754,6 +2828,33 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/trainmeet.drift-1.couple-exit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/provbanan/clients/track": {
+      "post": {
+        "operationId": "coupleTrackPreview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.drift-1.preview-clients"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.couple-track"
               }
             }
           }
@@ -13040,6 +13141,27 @@
             "title": "Questions",
             "type": "array"
           },
+          "track_map": {
+            "additionalProperties": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "description": "Planens spårnamn till spår-id i den kopplade stationen.",
+            "propertyNames": {
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "title": "Track Map",
+            "type": "object"
+          },
+          "track_questions": {
+            "description": "Spårnamn som stationens TKL kan koppla (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.TrackQuestion"
+            },
+            "title": "Track Questions",
+            "type": "array"
+          },
           "track_display": {
             "$ref": "#/components/schemas/trainmeet.station-1.reply.TrackDisplay",
             "description": "Spår-vyn: platsens spår i stationens ordning (BOXIOS-16)."
@@ -13087,6 +13209,30 @@
         "title": "Snapshot",
         "type": "object"
       },
+      "trainmeet.station-1.reply.StationTrack": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Det som står på skärmen, till exempel Spår 1a.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StationTrack",
+        "type": "object"
+      },
       "trainmeet.station-1.reply.TrackDisplay": {
         "additionalProperties": true,
         "description": "Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden\nones too. Set once per meet and place and shared by every app there; only presentation, it\nchanges nothing in the traffic. Ported from the old Server (docs/tmbox-sparvisning.md).",
@@ -13123,6 +13269,80 @@
         ],
         "title": "TrackKind",
         "type": "string"
+      },
+      "trainmeet.station-1.reply.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.station-1.reply.TrackShown": {
         "additionalProperties": true,
@@ -13338,6 +13558,27 @@
               "$ref": "#/components/schemas/trainmeet.station-1.snapshot.ExitQuestion"
             },
             "title": "Questions",
+            "type": "array"
+          },
+          "track_map": {
+            "additionalProperties": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "description": "Planens spårnamn till spår-id i den kopplade stationen.",
+            "propertyNames": {
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "title": "Track Map",
+            "type": "object"
+          },
+          "track_questions": {
+            "description": "Spårnamn som stationens TKL kan koppla (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.snapshot.TrackQuestion"
+            },
+            "title": "Track Questions",
             "type": "array"
           },
           "track_display": {
@@ -15244,6 +15485,30 @@
         "title": "Side",
         "type": "string"
       },
+      "trainmeet.station-1.snapshot.StationTrack": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Det som står på skärmen, till exempel Spår 1a.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StationTrack",
+        "type": "object"
+      },
       "trainmeet.station-1.snapshot.TrackDisplay": {
         "additionalProperties": true,
         "description": "Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden\nones too. Set once per meet and place and shared by every app there; only presentation, it\nchanges nothing in the traffic. Ported from the old Server (docs/tmbox-sparvisning.md).",
@@ -15280,6 +15545,80 @@
         ],
         "title": "TrackKind",
         "type": "string"
+      },
+      "trainmeet.station-1.snapshot.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.snapshot.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.station-1.snapshot.TrackShown": {
         "additionalProperties": true,
@@ -15699,6 +16038,42 @@
           "exit"
         ],
         "title": "ExitAnswer",
+        "type": "object"
+      },
+      "trainmeet.station-1.track-answer": {
+        "additionalProperties": true,
+        "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "track_id": {
+            "description": "Spårets fasta id i stationens utsida.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "track",
+          "reference",
+          "track_id"
+        ],
+        "title": "TrackAnswer",
         "type": "object"
       },
       "trainmeet.station-1.track-display-change": {
@@ -20404,6 +20779,68 @@
         "title": "CoupleExit",
         "type": "object"
       },
+      "trainmeet.drift-1.couple-track": {
+        "additionalProperties": true,
+        "description": "Trafikledningen kopplar ett spår åt en godkänd TKL i Klienter (TRAFIK-05).",
+        "properties": {
+          "client_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Client Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.couple-track.TrackAnswer"
+          }
+        },
+        "required": [
+          "client_id",
+          "place",
+          "answer"
+        ],
+        "title": "CoupleTrack",
+        "type": "object"
+      },
+      "trainmeet.drift-1.couple-track.TrackAnswer": {
+        "additionalProperties": true,
+        "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "track_id": {
+            "description": "Spårets fasta id i stationens utsida.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "track",
+          "reference",
+          "track_id"
+        ],
+        "title": "TrackAnswer",
+        "type": "object"
+      },
       "trainmeet.drift-1.client": {
         "additionalProperties": true,
         "properties": {
@@ -20544,6 +20981,14 @@
               "$ref": "#/components/schemas/trainmeet.drift-1.client.ExitQuestion"
             },
             "title": "Questions",
+            "type": "array"
+          },
+          "track_questions": {
+            "description": "Spårnamn att svara på i Klienter (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.client.TrackQuestion"
+            },
+            "title": "Track Questions",
             "type": "array"
           },
           "wanted": {
@@ -20761,6 +21206,104 @@
         ],
         "title": "Side",
         "type": "string"
+      },
+      "trainmeet.drift-1.client.StationTrack": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Det som står på skärmen, till exempel Spår 1a.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StationTrack",
+        "type": "object"
+      },
+      "trainmeet.drift-1.client.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.client.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.drift-1.event": {
         "additionalProperties": true,
@@ -21030,6 +21573,21 @@
               },
               "data": {
                 "$ref": "#/components/schemas/trainmeet.drift-1.event.DaySettings"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ]
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "station.track_linked",
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.StationTrackLinked"
               }
             },
             "required": [
@@ -21891,6 +22449,7 @@
                     "clock.jump_undone",
                     "day.changed",
                     "day.settings",
+                    "station.track_linked",
                     "place.phone",
                     "transition.begun",
                     "transition.done",
@@ -22047,6 +22606,7 @@
           "place.left",
           "place.taken_back",
           "automation.set",
+          "station.track_linked",
           "place.phone",
           "transition.begun",
           "transition.done",
@@ -22330,6 +22890,35 @@
           }
         },
         "title": "DaySettings",
+        "type": "object"
+      },
+      "trainmeet.drift-1.event.StationTrackLinked": {
+        "additionalProperties": true,
+        "description": "Den koppling som gäller i träffen. Namnet i planen är oförändrat.",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "track_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "track",
+          "track_id"
+        ],
+        "title": "StationTrackLinked",
         "type": "object"
       },
       "trainmeet.drift-1.event.PhoneChanged": {
@@ -29093,6 +29682,7 @@
           "place.left",
           "place.taken_back",
           "automation.set",
+          "station.track_linked",
           "place.phone",
           "transition.begun",
           "transition.done",
@@ -31605,6 +32195,14 @@
             "title": "Questions",
             "type": "array"
           },
+          "track_questions": {
+            "description": "Spårnamn att svara på i Klienter (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview-clients.TrackQuestion"
+            },
+            "title": "Track Questions",
+            "type": "array"
+          },
           "wanted": {
             "description": "Bara för TKL och appen: driftplatserna klienten vill köra eller är godkänd för, var och en med sitt svar (TRAFIK-35).",
             "items": {
@@ -31810,6 +32408,104 @@
         ],
         "title": "Side",
         "type": "string"
+      },
+      "trainmeet.drift-1.preview-clients.StationTrack": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Det som står på skärmen, till exempel Spår 1a.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StationTrack",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview-clients.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview-clients.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.drift-1.driver-settings": {
         "additionalProperties": true,
@@ -53080,6 +53776,7 @@
           "place.left",
           "place.taken_back",
           "automation.set",
+          "station.track_linked",
           "place.phone",
           "transition.begun",
           "transition.done",
@@ -53401,6 +54098,7 @@
           "place.left",
           "place.taken_back",
           "automation.set",
+          "station.track_linked",
           "place.phone",
           "transition.begun",
           "transition.done",
@@ -58207,6 +58905,17 @@
             ],
             "default": null
           },
+          "track_link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.relay-call.TrackAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "track_display": {
             "anyOf": [
               {
@@ -58966,6 +59675,7 @@
           "revision",
           "push",
           "exit",
+          "track_link",
           "track_display",
           "overview"
         ],
@@ -59244,6 +59954,42 @@
           "label"
         ],
         "title": "StationTrack",
+        "type": "object"
+      },
+      "trainmeet.sync-1.relay-call.TrackAnswer": {
+        "additionalProperties": true,
+        "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "track_id": {
+            "description": "Spårets fasta id i stationens utsida.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "track",
+          "reference",
+          "track_id"
+        ],
+        "title": "TrackAnswer",
         "type": "object"
       },
       "trainmeet.sync-1.relay-call.TrackDisplayChange": {
@@ -60153,6 +60899,17 @@
             ],
             "default": null
           },
+          "track_link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.relay-calls.TrackAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "track_display": {
             "anyOf": [
               {
@@ -60191,6 +60948,7 @@
           "revision",
           "push",
           "exit",
+          "track_link",
           "track_display",
           "overview"
         ],
@@ -60469,6 +61227,42 @@
           "label"
         ],
         "title": "StationTrack",
+        "type": "object"
+      },
+      "trainmeet.sync-1.relay-calls.TrackAnswer": {
+        "additionalProperties": true,
+        "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "track_id": {
+            "description": "Spårets fasta id i stationens utsida.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "track",
+          "reference",
+          "track_id"
+        ],
+        "title": "TrackAnswer",
         "type": "object"
       },
       "trainmeet.sync-1.relay-calls.TrackDisplayChange": {
@@ -63612,6 +64406,27 @@
             "title": "Questions",
             "type": "array"
           },
+          "track_map": {
+            "additionalProperties": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "description": "Planens spårnamn till spår-id i den kopplade stationen.",
+            "propertyNames": {
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "title": "Track Map",
+            "type": "object"
+          },
+          "track_questions": {
+            "description": "Spårnamn som stationens TKL kan koppla (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.TrackQuestion"
+            },
+            "title": "Track Questions",
+            "type": "array"
+          },
           "track_display": {
             "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.TrackDisplay",
             "description": "Spår-vyn: platsens spår i stationens ordning (BOXIOS-16)."
@@ -63865,6 +64680,80 @@
         ],
         "title": "TrackKind",
         "type": "string"
+      },
+      "trainmeet.sync-1.relay-answer.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.sync-1.relay-answer.TrackShown": {
         "additionalProperties": true,

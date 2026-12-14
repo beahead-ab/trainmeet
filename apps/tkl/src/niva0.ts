@@ -7,6 +7,23 @@ import type { Action, CallHere, Clearance, DriverMessage, Neighbour, Outside, Se
 export const SIDE: Record<string, string> = { left: "Väster", right: "Öster" };
 export const TRACKS: Record<string, string> = { single: "enkelspår", double: "dubbelspår" };
 
+/** H27. Commands go back to the hub in the plan's names. An unanswered
+ * question is never permission to send a coincidentally similar station id. */
+export function trackChoices(snapshot: Snapshot, outside: Outside | null): string[] {
+  if (!outside) return [];
+  const names = Object.keys(snapshot.track_map ?? {});
+  if (!names.length && !snapshot.track_questions?.length) return outside.tracks.map(t => t.id);
+  return names.filter(name => outside.tracks.some(t => t.id === snapshot.track_map?.[name]));
+}
+
+export function trackLabel(snapshot: Snapshot | null, outside: Outside | null, name: string): string {
+  const links = snapshot?.track_map;
+  if (!links || !Object.hasOwn(links, name)) return name;
+  const id = links[name];
+  const label = outside?.tracks.find(t => t.id === id)?.label ?? id;
+  return label && label !== name && label !== `Spår ${name}` ? `${name} (${label})` : name;
+}
+
 /** A place's name from the snapshot, or its id. */
 export function nameOf(snapshot: Snapshot, place: string | null | undefined): string {
   if (!place) return "";

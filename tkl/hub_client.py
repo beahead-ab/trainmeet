@@ -98,6 +98,12 @@ class HubClient:
         )
         return station.Snapshot.model_validate(given)
 
+    def track(self, place: str, answer: station.TrackAnswer) -> station.Snapshot:
+        given = self._call(
+            "POST", f"{STATION}/places/{place}/tracks", answer.model_dump(mode="json")
+        )
+        return station.Snapshot.model_validate(given)
+
     def describe(self, nearby: bool) -> FoundHub | None:
         """The hub's name and its meet; None if it cannot be reached."""
         try:

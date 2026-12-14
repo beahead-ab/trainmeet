@@ -47,6 +47,7 @@ from drift.snapshot import (
     ring_answers,
     snapshot,
 )
+from drift.station_tracks import TrackMemory, links, needs_answer
 from drift.terminal import Box, Boxes
 from drift.terminal_text import COUNTRY_LANGUAGE
 from drift.track_display import base_order, checked, shown
@@ -348,6 +349,7 @@ class PreviewStore:
         copy: EventCopy | None = None,
         max_clients: int = MAX_CLIENTS,
         exit_memory: ExitMemory | None = None,
+        track_memory: TrackMemory | None = None,
         preview: bool = False,
         on_proposal: Callable[[], None] | None = None,
     ) -> None:
@@ -371,6 +373,7 @@ class PreviewStore:
         self.max_clients = max_clients
         # Earlier meets' answers about the stations' exits, shared by the hub's meets (H26).
         self.exit_memory = exit_memory
+        self.track_memory = track_memory
         # Which package a run belongs to. A published version brings the checksum it was
         # published with, so a run keeps its package when the contracts gain a field.
         self.package_key = package_key or checksum(package.model_dump(mode="json"))
@@ -1283,12 +1286,15 @@ class PreviewStore:
             asked = station.ConnectRequest.model_validate_json(request)
             approved = list(json.loads(places))
             questions: list[dict[str, Any]] = []
+            track_questions: list[dict[str, Any]] = []
             drift = drift or self._load(db, run_id, now_utc())
             remote = asked.kind == station.ClientKind.REMOTE
             if status == station.ApprovalStatus.APPROVED.value and approved and not remote:
                 for place in approved:
                     _, asking = self._coupling(db, run_id, drift, asked, place)
                     questions += [q.model_dump(mode="json") for q in asking]
+                    _, tracks = self._track_links(run_id, drift, asked, place)
+                    track_questions += [q.model_dump(mode="json") for q in tracks]
             # A remote interlocking has no station of its own (TKL47).
             outside = None if remote else self._outside(asked, approved[0] if approved else None)
             listed.append(
@@ -1301,6 +1307,7 @@ class PreviewStore:
                     "side": "both",
                     "station_id": outside.station_id if outside else asked.station_id,
                     "questions": questions,
+                    "track_questions": track_questions,
                     "wanted": self._wanted(
                         asked, approved, self._refused_places(db, client_id), str(status)
                     ),
@@ -1473,6 +1480,7 @@ class PreviewStore:
         home = self._station_of(clients, drift, place)
         asked = request if own or home is None else home.request
         found, questions = self._coupling(db, run_id, drift, asked, place)
+        linked, tracks = self._track_links(run_id, drift, asked, place)
         # The drivers' messages go to the clearers with TKL, not to the TMBox (DRIFT-38), and to
         # whoever clears for a remote-controlled station (FR17).
         clears = request.kind == station.ClientKind.TKL or drift.controller_of(place) == client_id
@@ -1495,6 +1503,8 @@ class PreviewStore:
                     s.model_copy(update={"exit": found.get(s.section)}) for s in seen.sections
                 ],
                 "questions": questions if own else [],
+                "track_map": linked,
+                "track_questions": tracks if own else [],
                 "driver_messages": told,
                 "mode": self.automatik(run_id).mode(drift, place),
                 "remote": self._remote_here(run_id, clients, drift, place),
@@ -1505,6 +1515,79 @@ class PreviewStore:
                 "controls": drift.controlled_by(client_id),
             }
         )
+
+    def _track_part(self, request: station.ConnectRequest, place: str) -> str:
+        # A part can have its own "1". Scope proposals to its stable station id.
+        _, parts = self._station_places(request)
+        return dict(parts).get(place, "")
+
+    def _track_links(
+        self, run_id: str, drift: Drift, request: station.ConnectRequest, place: str
+    ) -> tuple[dict[str, str], list[station.TrackQuestion]]:
+        found, asked = links(drift, request, place, epoch_of(run_id))
+        if self.track_memory and asked:
+            asked = self.track_memory.suggest(asked, self._track_part(request, place))
+        return found, asked
+
+    def _link_track(
+        self,
+        db: sqlite3.Connection,
+        run_id: str,
+        client_id: str,
+        place: str,
+        answer: station.TrackAnswer,
+        now: datetime,
+        *,
+        dispatcher: bool,
+    ) -> tuple[Drift, str | None]:
+        row = db.execute(
+            "SELECT request, places FROM station_client "
+            "WHERE client_id=? AND run_id=? AND status=?",
+            (client_id, run_id, station.ApprovalStatus.APPROVED.value),
+        ).fetchone()
+        if row is None:
+            raise UnknownClient()
+        request = station.ConnectRequest.model_validate_json(row[0])
+        if place not in json.loads(row[1]) or request.kind != station.ClientKind.TKL:
+            raise NotApproved()
+        drift = self._load(db, run_id, now)
+        if not needs_answer(drift, request, place, epoch_of(run_id), answer):
+            return drift, None
+        size = len(drift.history)
+        if size >= self.max_actions:
+            raise RunLimit()
+        drift.link_station_track(place, answer, None if dispatcher else client_id, now)
+        self._save(db, run_id, drift.history[size:])
+        return drift, self._track_part(request, place)
+
+    def station_track(self, key: str, place: str, answer: station.TrackAnswer) -> station.Snapshot:
+        """TKL answers for an approved place. Remember only after the commit."""
+        with self._transaction() as db:
+            client_id, run_id, _ = self._approved(db, key)
+            now = now_utc()
+            drift, part = self._link_track(
+                db, run_id, client_id, place, answer, now, dispatcher=False
+            )
+            result = self._dressed(db, run_id, drift, client_id, snapshot(drift, place, now))
+        if self.track_memory and part is not None:
+            self.track_memory.remember(answer, part)
+        return result
+
+    def couple_track(self, run_id: str, change: events.CoupleTrack) -> list[dict[str, Any]]:
+        """The dispatcher sees and answers the same question in Klienter."""
+        with self._transaction() as db:
+            _, part = self._link_track(
+                db,
+                run_id,
+                change.client_id,
+                change.place,
+                change.answer,
+                now_utc(),
+                dispatcher=True,
+            )
+        if self.track_memory and part is not None:
+            self.track_memory.remember(change.answer, part)
+        return self.clients(run_id)
 
     def _answer_exit(
         self,

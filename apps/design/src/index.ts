@@ -5,3 +5,4 @@ export { dotsFor } from "./glyphs";
 export { planChangeText } from "./planChange";
 export { ProductName } from "./ProductName";
 export { Skylt } from "./Skylt";
+export { TrackQuestions } from "./TrackQuestions";
