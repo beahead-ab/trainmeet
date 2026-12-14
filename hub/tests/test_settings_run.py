@@ -105,3 +105,34 @@ def test_a_late_action_in_nu_never_affects_the_next_run(
     if path in ("/clock", "/day", "/changes"):
         headers = {"X-TrainMeet-Run": current.run_key}
         assert running.post(API + path, json=body, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/clock-source", None),
+        ("/clock-source", {"source": "drift"}),
+        ("/tellurian", None),
+        ("/tellurian", {"mode": "off"}),
+        ("/tellurian/log", None),
+    ],
+)
+def test_connections_are_edited_only_from_the_chosen_run(
+    running: TestClient, path: str, body: dict[str, object] | None
+) -> None:
+    old = nu(running).run_key
+    assert old
+    assert start_meet(running).status_code == 201
+    current = nu(running).run_key
+    assert current and current != old
+    method = "GET" if body is None else "POST"
+
+    def status(client: TestClient, key: str) -> int:
+        response = client.request(
+            method, "/api/hub" + path, headers={"X-TrainMeet-Run": key}, json=body
+        )
+        return int(response.status_code)
+
+    assert status(TestClient(running.app), old) == 401
+    assert status(running, old) == 412
+    assert status(running, current) == 200
