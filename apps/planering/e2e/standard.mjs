@@ -126,6 +126,25 @@ try {
   assert.equal(await reader.evaluate(() => document.documentElement.scrollWidth), 320);
   await shown.evaluate(el => el.scrollIntoView({ block: "center" }));
   await snap(reader, "las");
+  // PLAN-25. Real import and source filtering as a reader. No access to the file.
+  for (const width of [320, 1440]) {
+    await reader.setViewportSize({ width, height: width === 320 ? 844 : 980 });
+    await reader.goto("/planering/" + meet + "/data?block=sources");
+    const file = reader.locator('[aria-labelledby="block-sources"] tbody tr').filter({ hasText: source.filename });
+    await file.press("Enter");
+    assert.equal(await file.getByRole("link").count(), 0);
+    const count = frozen.trains.reduce((n, train) => n + train.calls.length, 0);
+    const label = new Intl.NumberFormat("sv-SE").format(count);
+    const show = reader.getByRole("button", { name: "Visa " + label + " tågbesök" });
+    await show.evaluate(el => el.scrollIntoView({ block: "center" }));
+    assert.equal(await reader.evaluate(() => document.documentElement.scrollWidth), width);
+    if (width === 1440) await reader.evaluate(() => scrollTo(0, 0));
+    await snap(reader, "kalla-" + width);
+    await show.press("Enter");
+    assert.equal(await reader.locator("#filter-source").inputValue(), source.id);
+    assert.ok((await reader.locator("#block-calls").textContent()).includes(label + " av " + label));
+    await reader.locator('[aria-labelledby="block-calls"] tbody tr:focus').waitFor();
+  }
   // A changed source must explain what it would drop before the planner accepts it.
   const updated = JSON.parse(gunzipSync(await readFile("integrationer/tests/fixtures/varnamo.json.gz")).toString());
   const lekby = updated.Timetable.Layout.OperationLocations.$values.find(p => p.Name === "Lekby");

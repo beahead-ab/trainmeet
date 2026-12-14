@@ -174,7 +174,7 @@ def transcribed(text: str) -> tuple[str, list[list[str]]]:
 def lists(name: str, found_pages: list[Page], transcript: Callable[[Page], str]) -> Lists:
     """The lists the pages say, read with code from each page's transcription. A page without
     a heading goes on with the list before it."""
-    found = Lists(transcribed=True)
+    found = Lists(transcribed=True, pages_read=len(found_pages))
     station = ""
     for page in found_pages:
         heading, rows = transcribed(transcript(page))

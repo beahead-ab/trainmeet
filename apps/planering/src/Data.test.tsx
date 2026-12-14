@@ -5,6 +5,7 @@ import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit }
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { Skriv, Underlag } from "./Underlag";
+import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 
 const go = () => undefined;
 const draft = {
@@ -210,6 +211,23 @@ describe("Data (S6, PLAN-37)", () => {
     expect(asked).toContain("Inget som passar filtret.");
   });
 
+  it("links a visit and its fields to the whole id, including dots (PLAN-25)", () => {
+    const given = structuredClone(draft);
+    const calls = given.package!.trains![0]!.calls;
+    calls[0]!.id = "v";
+    calls[1]!.id = "v.2";
+    const origins = (source: string) => [{ source, at: "rad" }];
+    const facts = new Facts([
+      { ref: "call:v", note: null, certainty: "sure", origins: origins("plan") },
+      { ref: "call:v.2", note: null, certainty: "sure", origins: origins("list") },
+      { ref: "call:v.2.track", note: null, certainty: "confirmed", origins: [...origins("list"), ...origins("planner")] },
+    ], given.package);
+    expect([...facts.sources("call:v")]).toEqual(["plan"]);
+    expect([...facts.sources("call:v.2")]).toEqual(["list", "planner"]);
+    expect(facts.certainty("call:v.2")).toBe("confirmed");
+    expect(facts.certainty("call:v")).toBe("sure");
+  });
+
   it("reads the facts, the days and the report as before", () => {
     const facts = new Facts(draft.facts ?? []);
     expect(facts.certainty("place:nby")).toBe("confirmed");
@@ -253,6 +271,30 @@ describe("Data · two planners edit a field (PLAN-38)", () => {
     ];
     const pending = fields.map(([kind, id]) => ({ kind, id, before: "old", after: "new" }));
     expect(changedFields(draft, pending).map(r => r.current.value)).toEqual(fields.map(f => f[2]));
+  });
+
+  it("keeps a traffic week together through undo, review and the final save", () => {
+    const before = weekText({ start_weekday: "mon", days: 6, runs_over_midnight: true });
+    const next = weekText({ start_weekday: "fri", days: 6, runs_over_midnight: true });
+    const last = weekText({ start_weekday: "fri", days: 3, runs_over_midnight: false });
+    const one: Edit = { kind: "traffic_week", id: draft.meet.id, before, after: next };
+    const pending = [one, { ...one, before: next, after: last }];
+    expect(weekFrom(weekText(undefined))).toEqual({ start_weekday: "mon", days: 1, runs_over_midnight: false });
+    expect(changesOf(pending)).toEqual([{ traffic_week: weekFrom(last) }]);
+    expect(changesOf(pending.slice(0, -1))).toEqual([{ traffic_week: weekFrom(next) }]);
+    expect(describeWeek(weekFrom(last))).toBe("fredag · 3 speldygn · ingen trafik över midnatt");
+    const fresh = { ...draft, package: { ...draft.package!, meet: { ...draft.meet, traffic_week: weekFrom(next) } } };
+    expect(changedFields(fresh, pending).map(r => r.current.value)).toEqual([next]);
+    expect(changedFields(fresh, [one])).toEqual([]);
+  });
+
+  it("shows the original and current week to a reader without controls", () => {
+    const original = { start_weekday: "mon" as const, days: 6, runs_over_midnight: true };
+    const html = renderToStaticMarkup(<Trafikvecka draft={{ ...draft, imported_week: original }}
+      value={{ ...original, start_weekday: "fri" }} pending={0} saving={false} />);
+    expect(html).toContain("fredag · 6 speldygn · trafik över midnatt");
+    expect(html).toContain("Före egna ändringar · måndag");
+    expect(html).not.toMatch(/<(button|input|select)/);
   });
 
   it("submits only the final ordered list of defaults per place and round trips plan names", () => {

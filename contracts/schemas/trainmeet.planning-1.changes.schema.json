@@ -344,6 +344,32 @@
       "title": "PlaceChange",
       "type": "object"
     },
+    "PlannedWeek": {
+      "additionalProperties": true,
+      "description": "The planner must review all three values together (F8).",
+      "properties": {
+        "start_weekday": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "days": {
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs_over_midnight": {
+          "title": "Runs Over Midnight",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start_weekday",
+        "days",
+        "runs_over_midnight"
+      ],
+      "title": "PlannedWeek",
+      "type": "object"
+    },
     "RemoteAreaChange": {
       "additionalProperties": true,
       "description": "Ett fjärrområde i utkastet (PLAN-04, PLAN-33, FR49): a name and a row of driftplatser that\nhangs together along the line. Each of them is planned as remote-controlled from the area;\na place taken out of the area is manned again. No name takes the area away.",
@@ -477,6 +503,20 @@
       ],
       "title": "TrackKind",
       "type": "string"
+    },
+    "TrafficWeekChange": {
+      "additionalProperties": true,
+      "description": "Förvalet för dag 1 i nästa publicerade version.",
+      "properties": {
+        "traffic_week": {
+          "$ref": "#/$defs/PlannedWeek"
+        }
+      },
+      "required": [
+        "traffic_week"
+      ],
+      "title": "TrafficWeekChange",
+      "type": "object"
     },
     "TrainChange": {
       "additionalProperties": true,
@@ -625,6 +665,9 @@
           },
           {
             "$ref": "#/$defs/StationChange"
+          },
+          {
+            "$ref": "#/$defs/TrafficWeekChange"
           },
           {
             "$ref": "#/$defs/DefaultTracksChange"

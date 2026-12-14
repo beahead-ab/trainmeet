@@ -61,6 +61,7 @@ class Picture:
     page: int
     places: dict[str, tuple[float, float]] = field(default_factory=dict)
     links: dict[frozenset[str], bool] = field(default_factory=dict)  # the pair: double track
+    pages_read: int | None = None
 
     def path(self, a: str, b: str, through: set[str]) -> list[str] | None:
         """The shortest way from a to b on the picture, passing only the places in through."""
@@ -111,6 +112,7 @@ def read(data: bytes) -> Picture:
             continue
         picture = _picture(page, heading)
         if len(picture.places) >= MIN_PLACES:
+            picture.pages_read = len(found)
             return picture
     raise PictureError("PDF:en har ingen sida Topologi med driftplatser och linjer.")
 
@@ -207,7 +209,7 @@ def from_photo(text: str, width: int, height: int) -> Picture:
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise PictureError("AI:ns avskrift av banbilden gick inte att läsa.") from error
     tall = PHOTO_WIDTH * height / max(width, 1)
-    picture = Picture(page=1)
+    picture = Picture(page=1, pages_read=1)
     for code, (x, y) in places.items():
         if code and 0 <= x <= 100 and 0 <= y <= 100:
             picture.places[code] = (round(x * PHOTO_WIDTH / 100, 1), round(y * tall / 100, 1))
