@@ -12,10 +12,10 @@ import asyncio
 import io
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
-from typing import Annotated, Any, NoReturn
+from typing import Any, NoReturn
 
 import segno
-from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
@@ -41,6 +41,7 @@ from hub.hubben import Authorization, SessionCookie, session_of
 from hub.id_roles import PLANS, RUNS
 from hub.local import DISPATCHER, LOCO_LEAD, PERSON, LocalLogin
 from hub.rights import NO_ROLE, NOT_LOGGED_IN, Rights
+from hub.run_scope import RunHeader, selected_run
 from hub.running import (
     PROVBANAN,
     NeedsNewerHub,
@@ -52,8 +53,6 @@ from hub.running import (
 )
 from hub.tellurian_shadow import Shadow
 from synk.store import SyncError
-
-RunHeader = Annotated[str | None, Header(alias="X-TrainMeet-Run")]
 
 STREAM_SECONDS = 300
 STREAM_INTERVAL = 0.5
@@ -118,15 +117,10 @@ def router(
         Older clients may omit the public marker (H82). It never grants access.
         """
         run_id = dispatching(session, authorization)
-        changed = "Körningen har ändrats. Granska den nya körningen och välj på nytt."
-        if expected is not None and expected != run_key(run_id):
-            raise HTTPException(412, changed)
         try:
-            with running.selected(run_id) as store:
+            with selected_run(running, run_id, expected) as store:
                 yield store, run_id
         except failures as error:
-            if isinstance(error, Refused) and error.reason == Reason.STALE_MEET_CONTEXT:
-                raise HTTPException(412, changed) from error
             _error(error)
 
     def may_start(token: str | None, meet: str, version: int) -> None:
@@ -489,7 +483,7 @@ def router(
             seen = seen.model_copy(update={"external_clock": clock_source.now(run_id)})
         if tellurian is not None:
             # Tellurian Dispatch i skugga (IMPORT-34): beside Drift, never in it.
-            seen = seen.model_copy(update={"tellurian": tellurian.now(seen)})
+            seen = seen.model_copy(update={"tellurian": tellurian.now(seen, run_id, store.package)})
         if seen.changes and seen.meet_id != PROVBANAN:
             answers = running.answers(seen.meet_id)
             seen = seen.model_copy(

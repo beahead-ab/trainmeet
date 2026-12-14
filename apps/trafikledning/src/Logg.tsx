@@ -285,7 +285,7 @@ function Logg(props: LoggProps & {archive?: History}) {
         observe={observe} blocked={!!accessError} station={places.get(place) ?? place}
         search={search} group={group} choose={(next) => { setGroup(next); setLimit(pageSize); }}
         limit={limit} more={() => setLimit(limit + pageSize)} />
-      {now?.tellurian && <TellurianLog entries={tellurian} />}
+      {now?.tellurian && <TellurianLog key={now.run_key} run={now.run_key} entries={tellurian} />}
     </>
   );
 }
@@ -448,19 +448,30 @@ function EventRow({ row, undo }: { row: LogEntry; undo?: LoggProps["onClock"] })
 
 /** Tellurian Dispatch i skugga (IMPORT-34): what Tellurian changed, beside Drift's own log and
  * never in it. Read again every five seconds. */
-export function TellurianLog({ entries: given }: { entries?: TellurianLogEntry[] }) {
+export function TellurianLog({ entries: given, run }: { entries?: TellurianLogEntry[]; run?: string | null }) {
   const [entries, setEntries] = useState<TellurianLogEntry[]>(given ?? []);
   useEffect(() => {
     if (given) return;
     let live = true;
-    const read = () => void hub.tellurianLog().then((found) => live && setEntries(found), () => undefined);
+    let reading = 0;
+    const read = async () => {
+      const current = ++reading;
+      try {
+        const found = await hub.tellurianLog(run);
+        if (live && current === reading) setEntries(found);
+      } catch (error) {
+        if (live && current === reading && error instanceof Problem && [401, 403, 412].includes(error.status)) {
+          setEntries([]);
+        }
+      }
+    };
     read();
     const timer = window.setInterval(read, 5000);
     return () => {
       live = false;
       window.clearInterval(timer);
     };
-  }, [given]);
+  }, [given, run]);
   return (
     <section id="tellurian-logg" aria-labelledby="tellurian-logg-rubrik">
       <h2 id="tellurian-logg-rubrik">Tellurian i skugga</h2>
