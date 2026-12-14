@@ -13,7 +13,7 @@ import { LEVELS, describePreview, plural } from "./data";
 
 type Read =
   | { name: string; state: "reading"; cad?: boolean }
-  | { name: string; state: "read"; preview: ImportPreview; transcribed?: string }
+  | { name: string; state: "read"; preview: ImportPreview; transcribed?: string; listedRevision?: number }
   | { name: string; state: "ai"; pages: AiPages; file?: File }
   | { name: string; state: "writing"; pages: AiPages }
   | { name: string; state: "failed"; cad?: boolean };
@@ -68,8 +68,10 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
     onFail?.(reason);
   };
 
+  // Checking the home refreshes Data's callbacks. Only focus the panel when
+  // it opens, so the person reading the module list keeps their place.
+  useEffect(() => { panel.current?.focus(); }, []);
   useEffect(() => {
-    panel.current?.focus();
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && !busy && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -100,7 +102,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
     try {
       const preview = await planning.readCad(meet, choice.id);
       if (request !== latest.current) return;
-      setRead({ name: choice.name, state: "read", preview });
+      setRead({ name: preview.cad?.name ?? choice.name, state: "read", preview, listedRevision: choice.revision });
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name: choice.name, state: "failed", cad: true });
@@ -169,6 +171,14 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
   };
 
   const preview = read?.state === "read" ? read.preview : null;
+  const assembly = preview?.source.kind === "cad_assembly" ? preview.cad : null;
+  const listedRevision = read?.state === "read" ? read.listedRevision : undefined;
+  const selection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!assembly) return;
+    selection.current?.focus({ preventScroll: true });
+    selection.current?.scrollIntoView({ block: "nearest" });
+  }, [assembly]);
   return (
     <div id="drawer" className="lada">
       <div className="lada-bakgrund" onClick={busy ? undefined : onClose} />
@@ -262,6 +272,30 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
               {preview.source.kind !== "station_lists" && preview.report.verdicts?.length ? (
                 <Domar preview={preview} text="Stationslistorna som redan är underlag får en dom var, rad för rad, mot planeringsfilen (IMPORT-27)." />
               ) : null}
+              {assembly && (
+                <section ref={selection} id="cad-review" aria-labelledby="cad-review-title" tabIndex={-1}>
+                  <h3 id="cad-review-title">{assembly.name}</h3>
+                  <p className="liten">{`Revision ${assembly.revision} · ${assembly.scale} · ${plural(assembly.modules.length, "modul", "moduler")}`}</p>
+                  {listedRevision !== undefined && listedRevision !== assembly.revision && (
+                    <p className="att-kolla" role="status">
+                      Listan visade revision {listedRevision}. Granska den hämtade revisionen innan du lägger in den.
+                    </p>
+                  )}
+                  <details open={assembly.modules.length <= 8}>
+                    <summary>Moduler som följer med</summary>
+                    <ul>
+                      {assembly.modules.map((part, i) => (
+                        <li key={i}>
+                          <span>{part.number}</span>
+                          <b>{part.name}</b>
+                          <span>Version {part.version}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <p className="liten">Hela anläggningen följer med. Ändra urvalet i CAD om du vill använda andra moduler.</p>
+                </section>
+              )}
               {preview.source.kind === "cad_assembly" ? (
                 <div className="kostnad">
                   <b>Ingen AI</b>

@@ -42,6 +42,12 @@ En förhandsvisning i Planering innehåller `review` med utkastets revision och 
 
 Om utkastet ändras under läsningen eller före Lägg in får klienten HTTP 412. Visa det nya utkastet och låt planeraren granska på nytt. Även om filens id stämmer kan en annan läsning ha ersatt förhandsvisningen. När utkastet är oförändrat ger saknat eller ersatt underlag HTTP 409. Vid ändrat utkast gäller HTTP 412 även om en annan planerare redan har lagt in filen. Läs inte om en fil och beställ inte en ny avskrift automatiskt. Äldre klienter som utelämnar `review` får HTTP 422 och behöver uppdateras.
 
+## Anläggningens moduler (K3, CAD9, PLAN-06, CAD-12)
+
+I `trainmeet.cad-assembly/1` ska varje placering ha en modul med samma id och version. Varje modul förekommer en gång och har anläggningens skala. Ordningen på modulerna kan variera. Hubben kontrollerar detta innan den sparar jämförelsen.
+
+För en anläggning visar `ImportPreview.cad` namnet, revisionen, skalan och modulernas nummer, namn och version i placeringsordning. Inga ägaruppgifter, foton eller historik ingår. En äldre Hubb kan sakna fältet. Det är fortfarande hela anläggningen som väljs i Data. Granskningen gäller samma fil som läggs till och följer med vid publicering.
+
 ## Stationens utsida som förslag (H28, PLAN-16)
 
 När trafikledningen godkänner en TKL på stationens egen driftplats kan Hubben spara `station.proposed`. Driftplatsen måste sakna förkopplad station. En väntande eller nekad förfrågan, ett fjärrställverk eller enbart en del av stationen ger inget sådant förslag. Händelsen innehåller driftplatsens namn och signatur samt stationens utsida. Kopiera aldrig anslutningsbegäran, privata klientfält, nycklar eller stationens insida.
