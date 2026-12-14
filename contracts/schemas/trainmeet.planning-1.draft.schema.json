@@ -2844,6 +2844,32 @@
       "title": "PlanTrack",
       "type": "object"
     },
+    "PlannedWeek": {
+      "additionalProperties": true,
+      "description": "The planner must review all three values together (F8).",
+      "properties": {
+        "start_weekday": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "days": {
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs_over_midnight": {
+          "title": "Runs Over Midnight",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start_weekday",
+        "days",
+        "runs_over_midnight"
+      ],
+      "title": "PlannedWeek",
+      "type": "object"
+    },
     "Question": {
       "additionalProperties": true,
       "description": "Asked only where a rule is missing or two equal sources disagree (import 3.6).",
@@ -3756,6 +3782,20 @@
       "title": "TrafficWeek",
       "type": "object"
     },
+    "TrafficWeekChange": {
+      "additionalProperties": true,
+      "description": "Förvalet för dag 1 i nästa publicerade version.",
+      "properties": {
+        "traffic_week": {
+          "$ref": "#/$defs/PlannedWeek"
+        }
+      },
+      "required": [
+        "traffic_week"
+      ],
+      "title": "TrafficWeekChange",
+      "type": "object"
+    },
     "Train": {
       "additionalProperties": true,
       "properties": {
@@ -4132,6 +4172,18 @@
     "meet": {
       "$ref": "#/$defs/Meet"
     },
+    "imported_week": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrafficWeek"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Trafikveckan i senaste underlaget, före planerarens val."
+    },
     "revision": {
       "default": 0,
       "description": "Räknas upp varje gång utkastet sparas (PLAN-38).",
@@ -4216,6 +4268,9 @@
           },
           {
             "$ref": "#/$defs/StationChange"
+          },
+          {
+            "$ref": "#/$defs/TrafficWeekChange"
           },
           {
             "$ref": "#/$defs/DefaultTracksChange"

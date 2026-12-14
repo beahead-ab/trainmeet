@@ -302,6 +302,15 @@ jobs:
           PROV_BILDER: ${{ runner.temp }}/planering-data
         run: node apps/planering/e2e/standard.mjs
 
+      - name: Trafikvecka från Data till vald version i Drift
+        timeout-minutes: 2
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/trafikvecka.mjs
+
       - name: Inställningar och Nu vid omstart av samma version
         timeout-minutes: 2
         env:
