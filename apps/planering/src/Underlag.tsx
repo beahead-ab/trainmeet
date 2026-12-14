@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
-import { LEVELS, describePreview, plural } from "./data";
+import { LEVELS, describePreview, plural, sourceType } from "./data";
 
 // Lägg till underlag (S6), opened from Data: drop or choose Tellurian's planning file (JSON) or
 // the station lists. They are read with code, without AI, and nothing is put in before Lägg in
@@ -17,8 +17,6 @@ type Read =
   | { name: string; state: "ai"; pages: AiPages; file?: File }
   | { name: string; state: "writing"; pages: AiPages }
   | { name: string; state: "failed"; cad?: boolean };
-
-const TAG: Record<string, string> = { planning_json: "JSON", station_lists: "ST", track_picture: "BILD", graph_picture: "GRAF", station_outside: "STN", cad_assembly: "CAD" };
 
 export function readLine(preview: ImportPreview): string {
   const report = preview.report;
@@ -212,10 +210,10 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
           {read && (
             <ul id="files" className="filer">
               <li>
-                <span className="kalla">{read.state === "read" ? TAG[read.preview.source.kind] : "cad" in read && read.cad ? "CAD" : /\.(odt|zip|xlsx|csv|pdf|jpe?g|png)$/i.test(read.name) ? "ST" : "JSON"}</span>
+                <span className="kalla">{read.state === "read" ? sourceType(read.preview.source.kind).tag : "cad" in read && read.cad ? "CAD" : "FIL"}</span>
                 <div>
                   <b>{read.name}</b>
-                  <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Tellurians plan"}</div>
+                  <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Underlag"}</div>
                 </div>
                 {read.state === "reading" && <span className="pill likely">Läser …</span>}
                 {read.state === "ai" && <span className="pill unsure">{read.pages.saved === read.pages.pages ? "Avskriven" : "Behöver AI"}</span>}
