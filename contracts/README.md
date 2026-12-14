@@ -52,6 +52,10 @@ Hämta förslagen med `GET /api/planering/1/meets/{meet}/station-proposals`. I t
 
 Vid Ta med sparas underlaget och kopplingen tillsammans. Frågor om spårnamn besvaras som vid annan import. Avslå lämnar utkastet orört. Varken valet eller en senare publicering ändrar den körande versionen.
 
+## Original för en tjänst (PLAN-40)
+
+Vid byte eller borttagning på `POST .../duties/{duty}/original.pdf` måste både utkastets revision och träffens hem stämma när Hubben sparar. Om hemmet har flyttats under överföringen får klienten 409, även om hemmet har hunnit tillbaka. Vid 412 ska klienten läsa in det ändrade utkastet. Välj tjänsten och granska sidorna igen innan ett nytt försök. Häftet med alla tjänster stannar i webbläsaren.
+
 ## Granska utkastet i Planering (H81, PLAN-38)
 
 När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.

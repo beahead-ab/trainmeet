@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { PDFDocument } from "pdf-lib";
-import { originalUrl, planning } from "./api";
+import { Problem } from "@trainmeet/hubben";
+import { originalUrl, planning, reviewConflict } from "./api";
 import type { ForarnaProps, Language } from "./Forarna";
 import { dutyPages } from "./dutyPages";
 
 const words = {
   sv: {
     title: "Körpapper per tjänst",
+    changed: "Utkastet har ändrats.",
+    review: "Granska revision",
+    chooseAgain: "Välj tjänsten igen och kontrollera vilka sidor som hör till den.",
     note: "Välj en PDF och de sidor som hör till en enda tjänst. Häftet stannar i webbläsaren. När du sparar skickas de valda sidorna till Hubben. I nästa version får den som tar tjänsten tillgång till dem.",
     privacy: "Använd tryckta eller skannade sidor utan personuppgifter. Länkar, formulär och PDF-kommentarer följer inte med.",
     duty: "Tjänst", choose: "Välj tjänst", file: "Välj PDF", attached: "Har PDF", open: "Hämta sparat original",
@@ -18,6 +22,9 @@ const words = {
   },
   en: {
     title: "Original duty sheets",
+    changed: "The draft has changed.",
+    review: "Review revision",
+    chooseAgain: "Select the duty again and check which pages belong to it.",
     note: "Select a PDF and the pages for a single duty. The booklet stays in your browser. Saving sends the selected pages to the hub. In the next version, the driver who takes the duty can download them.",
     privacy: "Use printed or scanned pages without personal details. Links, forms and PDF comments are omitted.",
     duty: "Duty", choose: "Select a duty", file: "Select PDF", attached: "Has PDF", open: "Download saved original",
@@ -48,6 +55,8 @@ export function Originals({ meet, duties, revision, language, saving, setSaving,
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const preview = useRef<HTMLAnchorElement>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const review = useRef<HTMLParagraphElement>(null);
   const duty = duties.find(d => d.id === id);
   const count = book?.getPageCount() ?? 0;
   const valid = Number.isInteger(+start) && Number.isInteger(+end) && +start >= 1 && +end >= +start && +end <= count;
@@ -60,6 +69,11 @@ export function Originals({ meet, duties, revision, language, saving, setSaving,
     clear();
     return () => { generation.current++; };
   }, [revision]);
+  useLayoutEffect(() => {
+    if (!notice || saving) return;
+    review.current?.focus({ preventScroll: true });
+    review.current?.scrollIntoView({ block: "center" });
+  }, [notice, saving]);
   useLayoutEffect(() => {
     if (!ready || !preview.current) return;
     const url = URL.createObjectURL(ready);
@@ -108,15 +122,32 @@ export function Originals({ meet, duties, revision, language, saving, setSaving,
       onDraft(next);
       onTell(remove ? text.removed : text.saved, true);
     } catch (reason) {
-      if (mark === generation.current) onFail(reason);
+      if (mark !== generation.current) return;
+      if (!(reason instanceof Problem) || reason.status !== 412) {
+        onFail(reason);
+        return;
+      }
+      // The local booklet is reusable. The chosen duty, page range and any
+      // confirmation to remove or replace an original belong to the old draft.
+      clear();
+      setId("");
+      const failure = await reviewConflict(reason, meet, fresh => {
+        if (mark !== generation.current) return;
+        setNotice(`${text.changed} ${text.review} ${fresh.revision}. ${text.chooseAgain}`);
+        onDraft(fresh);
+      });
+      if (mark !== generation.current) return;
+      if (failure !== reason && failure instanceof Problem) setNotice(failure.message);
+      onFail(failure);
     } finally { setSaving(false); }
   };
   return (
     <section id="forarna-original" className="kort" aria-labelledby="original-title">
       <h2 id="original-title">{text.title}</h2>
       <p className="liten">{text.note}</p>
+      {notice && <p id="original-review" ref={review} tabIndex={-1} className="att-kolla">{notice}</p>}
       <label>{text.duty}
-        <select value={id} disabled={busy} onChange={event => { clear(); setId(event.target.value); }}>
+        <select value={id} disabled={busy} onChange={event => { clear(); setNotice(null); setId(event.target.value); }}>
           <option value="">{text.choose}</option>
           {duties.map(d => <option key={d.id} value={d.id}>{d.label}{d.attached ? " · " + text.attached : ""}</option>)}
         </select>
