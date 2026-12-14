@@ -233,6 +233,40 @@ def test_små_rättelser_are_told_from_other_versions(drift: Drift) -> None:
     assert drift.version == 3
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("meet.traffic_week.days", 2),
+        ("meet.settings", {"language": "sv"}),
+        ("clock.speed", 6),
+        ("shunting", []),
+        ("display.graph_order", []),
+        ("about.sv.instructions", "Nya instruktioner."),
+        ("remote_areas", [{"id": "west", "name": "Väster", "places": ["nby", "asn"]}]),
+        ("requires_hub", "0.1.0"),
+    ],
+)
+def test_other_changes_cannot_ride_along_with_a_small_correction(field: str, value: Any) -> None:
+    """F5 applies to the whole package, even when 105's times and track can change at once."""
+    data = corrected().model_dump(mode="json")
+    *path, key = field.split(".")
+    part = data
+    for step in path:
+        part = part[step]
+    part[key] = value
+    package = MeetPackage.model_validate(data)
+    engine = Drift(first(), [], now=START, packages=lambda _: package)
+    engine.start(START)
+    assert not engine.small_correction(3)
+
+
+def test_the_traffic_check_can_change_with_a_small_correction() -> None:
+    package = corrected().model_copy(update={"findings": []})
+    engine = Drift(first(), [], now=START, packages=lambda _: package)
+    engine.start(START)
+    assert engine.small_correction(3)
+
+
 def test_a_train_that_has_run_makes_it_no_small_correction(drift: Drift) -> None:
     clearance = request(drift, "t105", "nby", "s-nby-asn", at(1))
     assert not drift.small_correction(3), "105 is out"

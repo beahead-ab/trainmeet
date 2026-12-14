@@ -1227,13 +1227,8 @@ def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestC
     assert planned.post(DRIFT + "/switch", json=decision).status_code == 409
 
 
-def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
-    planned: TestClient,
-) -> None:
-    """Små rättelser (F5, DRIFT-31) and Dra tillbaka (PLAN-18, H68) through the hub: a version
-    that only moves times of a train that has not run is taken by the automation's next step;
-    a withdrawn version can no longer be started or switched to, and Nu warns of one that
-    runs."""
+def take_time_correction(planned: TestClient) -> None:
+    """Start version 1 and take a five-minute change for a train that has not run."""
     seen = run_varnamo(planned)
     started = {leg.train for leg in seen.legs if leg.state != "planned"}
     train = next(leg.train for leg in seen.legs if leg.train not in started)
@@ -1241,6 +1236,43 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
     made = planned.post(DRIFT + "/changes", json=later)
     change_id = drift.ChangeMade.model_validate(made.json()["data"]).change_id
     assert planned.post(f"{API}/meets/{MEET}/proposals/{change_id}/take").status_code == 200
+
+
+def test_a_time_correction_with_new_instructions_waits_for_the_dispatcher(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    take_time_correction(planned)
+    text = "Läs stationsbladet före avgång."
+    assert (
+        save(planned, {"instructions": "text", "language": "sv", "text": text}).status_code == 200
+    )
+    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    running: Running = planned.app.state.running  # type: ignore[attr-defined]
+    tick_once(running)
+    assert planned.get(DRIFT + "/now").json()["version"] == 1
+    assert planned.get(DRIFT + "/package").json()["about"]["sv"]["instructions"] != text
+    assert all(
+        e["kind"] != drift.EventKind.VERSION_SWITCHED for e in planned.get(DRIFT + "/log").json()
+    )
+
+    preview = drift.SwitchPreview.model_validate(planned.get(DRIFT + "/switch/2").json())
+    decision = {"version": 2, "revision": preview.revision, "waits_for": preview.waits_for}
+    switched = planned.post(DRIFT + "/switch", json=decision)
+    assert switched.status_code == 200, switched.text
+    assert not drift.VersionSwitch.model_validate(switched.json()["data"]).small
+    reopened = new_hub(tmp_path)
+    assert reopened.get(DRIFT + "/now").json()["version"] == 2
+    assert reopened.get(DRIFT + "/package").json()["about"]["sv"]["instructions"] == text
+
+
+def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
+    planned: TestClient,
+) -> None:
+    """Små rättelser (F5, DRIFT-31) and Dra tillbaka (PLAN-18, H68) through the hub: a version
+    that only moves times of a train that has not run is taken by the automation's next step;
+    a withdrawn version can no longer be started or switched to, and Nu warns of one that
+    runs."""
+    take_time_correction(planned)
     assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
     running: Running = planned.app.state.running  # type: ignore[attr-defined]
     tick_once(running)
