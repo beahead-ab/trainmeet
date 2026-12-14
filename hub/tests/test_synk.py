@@ -383,7 +383,13 @@ def test_a_driftandring_on_the_pi_is_a_proposal_in_the_cloud(
     follower(pi).push()
     [proposal] = cloud.get(f"{API}/meets/{MEET}/proposals").json()
     assert proposal["status"] == "waiting"
-    assert cloud.post(f"{API}/meets/{MEET}/proposals/{proposal['id']}/take").status_code == 200
+    assert (
+        cloud.post(
+            f"{API}/meets/{MEET}/proposals/{proposal['id']}/take",
+            json={"revision": revision(cloud)},
+        ).status_code
+        == 200
+    )
     follower(pi).push()
     [change] = drift.Now.model_validate(pi.get(DRIFT + "/now").json()).changes
     assert change.proposal == drift.ProposalStatus.TAKEN

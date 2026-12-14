@@ -10,7 +10,7 @@ from contracts.meet import MeetPackage, Train
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.running import Running
-from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft
+from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft, revision
 from hub.tests.test_synk import cloud, follow, follower, link, pi_for, started, wire
 
 __all__ = ["cloud"]
@@ -45,7 +45,9 @@ def test_five_minutes_only_once_on_the_pi(
     assert train_101(pi).calls[0].departure == "05:10"
     first = later(pi, 5)
     follower(pi).push()
-    assert cloud.post(f"{PLAN}/proposals/{first}/take").is_success
+    assert cloud.post(
+        f"{PLAN}/proposals/{first}/take", json={"revision": revision(cloud)}
+    ).is_success
     # Exercise both arrival orders: the answer first, or the version first.
     if not automatic:
         follower(pi).push()
@@ -74,7 +76,7 @@ def test_changes_go_back_with_the_version_when_the_pi_publishes(
     assert pi.post(f"/api/hub/cloud/{MEET}/take").is_success
     assert pi.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).is_success
     change = later(pi, 5)
-    assert pi.post(f"{PLAN}/proposals/{change}/take").is_success
+    assert pi.post(f"{PLAN}/proposals/{change}/take", json={"revision": revision(pi)}).is_success
     assert publish_draft(pi).status_code == 201
     follow(pi)
     versions = cloud.get(PLAN + "/versions").json()
@@ -90,9 +92,13 @@ def test_a_later_answer_is_not_part_of_an_earlier_version(
     pi = started(pi_for(cloud, tmp_path), cloud)
     first, second, third = later(pi, 5), later(pi, 2), later(pi, 3)
     follower(pi).push()
-    assert cloud.post(f"{PLAN}/proposals/{first}/take").is_success
+    assert cloud.post(
+        f"{PLAN}/proposals/{first}/take", json={"revision": revision(cloud)}
+    ).is_success
     assert publish_draft(cloud).status_code == 201
-    assert cloud.post(f"{PLAN}/proposals/{second}/take").is_success
+    assert cloud.post(
+        f"{PLAN}/proposals/{second}/take", json={"revision": revision(cloud)}
+    ).is_success
     assert publish_draft(cloud).status_code == 201
     follower(pi).push()
     follow(pi)
