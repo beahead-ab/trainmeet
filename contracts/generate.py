@@ -1240,12 +1240,20 @@ def openapi() -> str:
         bearer=True,
     )
     route("get", m + "/{meet}/proposals", "planningProposals", p + "proposal", many=True)
-    route("post", m + "/{meet}/proposals/{proposal}/take", "takeProposal", p + "draft", bearer=True)
+    route(
+        "post",
+        m + "/{meet}/proposals/{proposal}/take",
+        "takeProposal",
+        p + "draft",
+        p + "reviewed-draft",
+        bearer=True,
+    )
     route(
         "post",
         m + "/{meet}/proposals/{proposal}/reject",
         "rejectProposal",
         p + "proposal",
+        p + "reviewed-draft",
         bearer=True,
     )
     route("get", m + "/{meet}/check", "planningCheck", p + "check")
@@ -1267,7 +1275,12 @@ def openapi() -> str:
         bearer=True,
     )
     route(
-        "post", m + "/{meet}/deviations/{deviation}/take-back", "takeBack", p + "draft", bearer=True
+        "post",
+        m + "/{meet}/deviations/{deviation}/take-back",
+        "takeBack",
+        p + "draft",
+        p + "let-stand",
+        bearer=True,
     )
     route("get", m + "/{meet}/versions", "planningVersions", p + "version", many=True)
     route(

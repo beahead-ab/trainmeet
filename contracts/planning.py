@@ -790,7 +790,7 @@ class DoubleTrackQuestion(Contract):
     message: Text
 
 
-class DoubleTrackAnswer(Contract):
+class DoubleTrackAnswer(ReviewedDraft):
     """Ja makes the section double track; Nej keeps it single for these trains."""
 
     double: bool
@@ -817,8 +817,8 @@ class Deviation(Contract):
     let_stand: bool = Field(default=False, description="Låt stå, så länge tågbesöken är desamma.")
 
 
-class LetStand(Contract):
-    """Låt stå: the deviation as the planner saw it."""
+class LetStand(ReviewedDraft):
+    """Låt stå or Ta tillbaka: the deviation as the planner saw it."""
 
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 

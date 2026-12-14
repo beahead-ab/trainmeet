@@ -739,10 +739,28 @@ class Planning:
                 raise PlanningError(f"Tiderna för tåg {train.number} kommer inte i ordning.")
         return self._save(db, draft)
 
-    def let_stand(self, meet_id: str, deviation: Id, given: LetStand) -> Draft:
-        """Låt stå (PLAN-36): the deviation is put aside until the calls it is about change."""
+    @contextmanager
+    def _decision(
+        self, meet_id: str, revision: int, guard: Callable[[], None] | None
+    ) -> Iterator[tuple[sqlite3.Connection, Draft]]:
+        """Validate Versioner decisions under the same lock as the write."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            yield db, draft
+
+    def let_stand(
+        self,
+        meet_id: str,
+        deviation: Id,
+        given: LetStand,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
+        """Låt stå (PLAN-36): the deviation is put aside until the calls it is about change."""
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
             found = next(
                 (d for d in deviations(draft.package, {}) if d.id == deviation)
                 if draft.package
@@ -756,31 +774,46 @@ class Planning:
             kept = {**draft.let_stand, deviation: given.fingerprint}
             return self._save(db, draft.model_copy(update={"let_stand": kept}))
 
-    def take_back(self, meet_id: str, deviation: Id) -> Draft:
+    def take_back(
+        self,
+        meet_id: str,
+        deviation: Id,
+        given: LetStand,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Ta tillbaka a Låt stå."""
-        with self._transaction() as db:
-            draft = self._draft(db, meet_id)
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
             if deviation not in draft.let_stand:
                 raise PlanningError("Avvikelsen står inte som lämnad.")
+            if draft.let_stand[deviation] != given.fingerprint:
+                raise PlanningError("Tåget har ändrats sedan avvikelsen visades. Titta igen.")
             kept = {k: v for k, v in draft.let_stand.items() if k != deviation}
             return self._save(db, draft.model_copy(update={"let_stand": kept}))
 
-    def double_track(self, meet_id: str, section: Id, answer: DoubleTrackAnswer) -> Draft:
+    def double_track(
+        self,
+        meet_id: str,
+        section: Id,
+        answer: DoubleTrackAnswer,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Dubbelspårsfrågan (PLAN-35): Ja makes the section double track, as the planner's
         change; Nej is kept with the fingerprint of the trains on it."""
-        asked = next(
-            (q for q in review(self.draft(meet_id)).double_track if q.section == section), None
-        )
+        # Keep the potentially long traffic check outside the writer. Compare
+        # its revision again under the lock before either answer is saved.
+        seen = self.draft(meet_id)
+        _reviewed(seen, answer.revision)
+        asked = next((q for q in review(seen).double_track if q.section == section), None)
         if asked is None:
             raise PlanningError("Frågan ställs inte längre.")
         if asked.fingerprint != answer.fingerprint:
             raise PlanningError("Tågen på sträckan har ändrats sedan frågan ställdes. Titta igen.")
-        if answer.double:
-            return self.change(
-                meet_id, SectionTracksChange(section=section, tracks=TrackKind.DOUBLE)
-            )
-        with self._transaction() as db:
-            draft = self._draft(db, meet_id)
+        with self._decision(meet_id, answer.revision, guard) as (db, draft):
+            if answer.double:
+                change = SectionTracksChange(section=section, tracks=TrackKind.DOUBLE)
+                return self._change(db, draft, (change,))
             declined = {**draft.double_track_declined, section: answer.fingerprint}
             return self._save(db, draft.model_copy(update={"double_track_declined": declined}))
 
@@ -1002,14 +1035,20 @@ class Planning:
             if proposal is not None and proposal.status == ProposalStatus.WAITING:
                 self._answer(db, proposal, ProposalStatus.WITHDRAWN)
 
-    def take(self, meet_id: str, change_id: str) -> Draft:
+    def take(
+        self,
+        meet_id: str,
+        change_id: str,
+        revision: int,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Ta med: the change is laid on the draft, and stays there when the sources are read
         again. It is made the same way as in Drift (core/changes.py)."""
-        with self._transaction() as db:
+        with self._decision(meet_id, revision, guard) as (db, draft):
             proposal = self._proposal(db, meet_id, change_id)
             if proposal.status != ProposalStatus.WAITING:
                 raise PlanningError("Förslaget är redan besvarat.")
-            draft = self._draft(db, meet_id)
             if draft.package is None:
                 raise PlanningError("Lägg till underlag först.")
             try:
@@ -1028,9 +1067,16 @@ class Planning:
             self._answer(db, proposal, ProposalStatus.TAKEN)
             return saved
 
-    def reject(self, meet_id: str, change_id: str) -> Proposal:
+    def reject(
+        self,
+        meet_id: str,
+        change_id: str,
+        revision: int,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Proposal:
         """Avslå: the next version is made without it. Drift sees the answer."""
-        with self._transaction() as db:
+        with self._decision(meet_id, revision, guard) as (db, _):
             proposal = self._proposal(db, meet_id, change_id)
             if proposal.status != ProposalStatus.WAITING:
                 raise PlanningError("Förslaget är redan besvarat.")
