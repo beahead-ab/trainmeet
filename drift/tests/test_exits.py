@@ -9,7 +9,8 @@ from contracts import station
 from contracts.common import Side
 from contracts.meet import ClearanceMode, TrackKind
 from contracts.station_outside import Exit, StationOutside, StationTrack
-from drift.exits import ExitMemory, couple
+from core.station_exits import couple
+from drift.exits import ExitMemory
 
 LEFT, RIGHT = Side.LEFT, Side.RIGHT
 NEIGHBOURS = {
@@ -90,6 +91,28 @@ def test_two_sections_guessed_onto_one_exit_are_both_asked() -> None:
         station_, "exb", [here("a", "vby", LEFT), here("c", "lmn", LEFT)], NEIGHBOURS
     )
     assert found == {} and sorted(q.section for q in asked) == ["a", "c"]
+
+
+def test_a_named_exit_across_the_graph_and_a_conflicting_guess() -> None:
+    station_ = outside(Exit(id="A", side=LEFT, name="Mot Östby"), Exit(id="B", side=RIGHT))
+    east = here("b", "oby", RIGHT)
+    assert couple(station_, "exb", [east], NEIGHBOURS) == ({"b": "A"}, [])
+    # The graph also guessed left for Västby. Both may need the exit on the
+    # other side. A question must not offer just the wrong exit.
+    found, asked = couple(station_, "exb", [east, here("a", "vby", LEFT)], NEIGHBOURS)
+    assert found == {}
+    assert {q.section: [a.exit for a in q.alternatives] for q in asked} == {
+        "a": ["A", "B"],
+        "b": ["A", "B"],
+    }
+
+
+def test_a_fresh_answer_still_beats_a_neighbours_name() -> None:
+    station_ = outside(Exit(id="A", side=LEFT, name="Mot Östby"), Exit(id="B", side=RIGHT))
+    assert couple(station_, "exb", [here("b", "oby", RIGHT)], NEIGHBOURS, answered={"b": "B"}) == (
+        {"b": "B"},
+        [],
+    )
 
 
 def test_planerings_table_and_an_unknown_exit() -> None:
