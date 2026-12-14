@@ -42,7 +42,7 @@ def preview(
     return ImportPreview(
         review=review,
         source=source,
-        report=result.report,
+        report=fresh.report if fresh.report and fresh.report.source == source.id else result.report,
         first=before is None,
         places=_difference(before.places if before else [], after.places, lambda p: p.id),
         sections=_difference(before.sections if before else [], after.sections, lambda s: s.id),
@@ -53,5 +53,5 @@ def preview(
         times=times,
         tracks=tracks,
         questions=sum(q.answer is None for q in fresh.questions),
-        kept=len(draft.changes),
+        kept=len(fresh.changes),
     )

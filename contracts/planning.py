@@ -25,6 +25,7 @@ from contracts.meet import (
     Attachment,
     ClearanceMode,
     DccAddress,
+    DefaultTrack,
     Finding,
     MapPoint,
     Meet,
@@ -289,6 +290,15 @@ class DutyVehicleChange(Contract):
         return self
 
 
+class DefaultTracksChange(Contract):
+    """Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen."""
+
+    # Keep the target distinct from PlaceChange.place. An older Hub must reject this
+    # request rather than interpreting it as an empty phone number.
+    defaults_at: Id
+    default_tracks: list[DefaultTrack]
+
+
 class YardChange(Contract):
     """Rangeringsmål för ett spår i planen. En tom lista tar bort målen (PLAN-41)."""
 
@@ -537,6 +547,7 @@ def _change_kind(value: Any) -> str:
             ("instructions", "instructions"),
             ("confirm", "confirm"),
             ("station", "station"),
+            ("default_tracks", "default_tracks"),
             ("destinations", "destinations"),
             ("vehicle_field", "vehicle_field"),
             ("call", "call"),
@@ -554,6 +565,7 @@ def _change_kind(value: Any) -> str:
         (InstructionsChange, "instructions"),
         (ConfirmChange, "confirm"),
         (StationChange, "station"),
+        (DefaultTracksChange, "default_tracks"),
         (YardChange, "destinations"),
         (DutyVehicleChange, "vehicle_field"),
         (CallChange, "call"),
@@ -578,6 +590,7 @@ _DataRow = (
     | Annotated[TrainDaysChange, Tag("days")]
     | Annotated[ConfirmChange, Tag("confirm")]
     | Annotated[StationChange, Tag("station")]
+    | Annotated[DefaultTracksChange, Tag("default_tracks")]
     | Annotated[YardChange, Tag("destinations")]
     | Annotated[DutyVehicleChange, Tag("vehicle_field")]
     | Annotated[InstructionsChange, Tag("instructions")]

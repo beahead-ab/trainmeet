@@ -46700,6 +46700,9 @@
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.StationChange"
                 },
                 {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft.DefaultTracksChange"
+                },
+                {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.YardChange"
                 },
                 {
@@ -47931,6 +47934,30 @@
           "track"
         ],
         "title": "DefaultTrack",
+        "type": "object"
+      },
+      "trainmeet.planning-1.draft.DefaultTracksChange": {
+        "additionalProperties": true,
+        "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+        "properties": {
+          "defaults_at": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Defaults At",
+            "type": "string"
+          },
+          "default_tracks": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.draft.DefaultTrack"
+            },
+            "title": "Default Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "defaults_at",
+          "default_tracks"
+        ],
+        "title": "DefaultTracksChange",
         "type": "object"
       },
       "trainmeet.planning-1.draft.Display": {
@@ -51324,6 +51351,9 @@
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.StationChange"
                 },
                 {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.changes.DefaultTracksChange"
+                },
+                {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.YardChange"
                 },
                 {
@@ -51472,6 +51502,74 @@
           "confirm"
         ],
         "title": "ConfirmChange",
+        "type": "object"
+      },
+      "trainmeet.planning-1.changes.DefaultTrack": {
+        "additionalProperties": true,
+        "description": "Standard track per train type and direction at a place (B4).",
+        "properties": {
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "train_type": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tomt betyder alla tågslag.",
+            "title": "Train Type"
+          },
+          "towards": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.changes.Side"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tomt betyder båda riktningarna."
+          }
+        },
+        "required": [
+          "track"
+        ],
+        "title": "DefaultTrack",
+        "type": "object"
+      },
+      "trainmeet.planning-1.changes.DefaultTracksChange": {
+        "additionalProperties": true,
+        "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+        "properties": {
+          "defaults_at": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Defaults At",
+            "type": "string"
+          },
+          "default_tracks": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.changes.DefaultTrack"
+            },
+            "title": "Default Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "defaults_at",
+          "default_tracks"
+        ],
+        "title": "DefaultTracksChange",
         "type": "object"
       },
       "trainmeet.planning-1.changes.DutyVehicleChange": {
@@ -51709,6 +51807,15 @@
         ],
         "title": "SectionTracksChange",
         "type": "object"
+      },
+      "trainmeet.planning-1.changes.Side": {
+        "description": "Which side of a place a section or exit leaves from, as the box shows it.",
+        "enum": [
+          "left",
+          "right"
+        ],
+        "title": "Side",
+        "type": "string"
       },
       "trainmeet.planning-1.changes.StationChange": {
         "additionalProperties": true,
@@ -57661,6 +57768,30 @@
         "title": "DefaultTrack",
         "type": "object"
       },
+      "trainmeet.sync-1.home-bundle.DefaultTracksChange": {
+        "additionalProperties": true,
+        "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+        "properties": {
+          "defaults_at": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Defaults At",
+            "type": "string"
+          },
+          "default_tracks": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.DefaultTrack"
+            },
+            "title": "Default Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "defaults_at",
+          "default_tracks"
+        ],
+        "title": "DefaultTracksChange",
+        "type": "object"
+      },
       "trainmeet.sync-1.home-bundle.Display": {
         "additionalProperties": true,
         "properties": {
@@ -57791,6 +57922,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.StationChange"
+                },
+                {
+                  "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.DefaultTracksChange"
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.YardChange"
