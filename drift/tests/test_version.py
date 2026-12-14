@@ -274,3 +274,54 @@ def test_a_train_that_has_run_makes_it_no_small_correction(drift: Drift) -> None
     send(drift, "nby", Action.TRAIN_DEPARTED, at(3), call="t105-nby")
     send(drift, "asn", Action.TRAIN_ARRIVED, at(4), call="t105-asn")
     assert not drift.small_correction(3), "105 has run"
+
+
+def test_small_correction_tells_each_station_what_the_plan_changed(drift: Drift) -> None:
+    """F5. The plan was corrected even when a local change stays on top of it."""
+    from drift.snapshot import snapshot
+
+    assert not nu(drift, at(0)).corrections
+    drift.make_change(
+        events.MakeChange(change=events.ChangeTimes(train="t105", minutes=5)), at(0), "c1"
+    )
+    drift.switch_version(events.SwitchVersion(version=3), [], at(1), small=True)
+    event = last(drift, events.EventKind.VERSION_SWITCHED)
+    corrections = events.VersionSwitch.model_validate(event.data).corrections
+    assert [row.place for row in corrections] == ["nby", "asn", "lvh", "mla", "sjv"]
+    assert {row.train_number for row in corrections} == {"105"}
+    first = corrections[0]
+    assert (first.call, first.train, first.place_name) == ("t105-nby", "t105", "Norrby")
+    assert (first.before.departure, first.after.departure) == ("08:00", "08:10")
+    assert (first.before.track, first.after.track) == ("1", "2")
+    assert first.before.arrival is first.after.arrival is None
+    assert (corrections[1].before.arrival, corrections[1].after.arrival) == ("08:08", "08:18")
+    replay = Drift(VERSIONS[1], drift.history, now=at(2), packages=VERSIONS.__getitem__)
+    for engine in (drift, replay):
+        assert nu(engine, at(2)).corrections == corrections
+        assert snapshot(engine, "nby", at(2)).corrections == [first]
+        assert engine.calls["t105-nby"][1].departure == "08:15"
+        assert snapshot(engine, "asn", at(2)).corrections == [corrections[1]]
+    # No stale notice when the next version is selected by hand.
+    switch(drift, at(3))
+    assert not nu(drift, at(3)).corrections
+    assert not snapshot(drift, "nby", at(3)).corrections
+
+
+def test_only_the_affected_call_is_announced_even_on_a_return_visit() -> None:
+    from drift.snapshot import snapshot
+
+    first_plan = first()
+    original = next(t for t in first_plan.trains if t.id == "t105")
+    back = original.calls[0].model_copy(update={"id": "t105-back", "departure": "19:00"})
+    train = original.model_copy(update={"calls": [*original.calls, back]})
+    plan = first_plan.model_copy(update={"trains": [train]})
+    correction = apply(plan, events.ChangeTrack(call=back.id, track="2"), "p1")
+    versions = {1: plan, 2: correction}
+    engine = Drift(plan, [], now=START, packages=versions.__getitem__)
+    engine.start(START)
+    assert engine.small_correction(2)
+    engine.switch_version(events.SwitchVersion(version=2), [], at(1), small=True)
+    (row,) = snapshot(engine, "nby", at(2)).corrections
+    assert row.call == back.id and row.before.departure == "19:00"
+    assert row.before.track == "1" and row.after.track == "2"
+    assert not snapshot(engine, "asn", at(2)).corrections

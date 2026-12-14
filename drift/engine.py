@@ -412,6 +412,7 @@ class Drift:
         self.can_switch = can_switch
         self.withdrawn_switch: int | None = None
         self.switch_seq = 0
+        self.corrections: list[station.CallCorrection] = []
         self.history: list[events.DriftEvent] = []
         self.traffic_day = package.meet.traffic_week.start_weekday
         self.game_day = 1
@@ -789,6 +790,37 @@ class Drift:
                 return False
         return changed
 
+    def _corrections(self, number: int) -> list[station.CallCorrection]:
+        """Compare frozen plans, never the running timetable with its local changes.
+        For a small correction both plans have the same trains and visits (F5)."""
+        new = self._version(number)
+        old = {call.id: call for train in self.base.trains for call in train.calls}
+        places = {place.id: place.name for place in new.places}
+
+        def plan(call: Call) -> station.CallPlan:
+            return station.CallPlan(
+                arrival=call.arrival,
+                departure=call.departure,
+                day_offset=call.day_offset,
+                track=call.track,
+            )
+
+        return [
+            station.CallCorrection(
+                call=call.id,
+                train=train.id,
+                train_number=train.number,
+                place=call.place,
+                place_name=places[call.place],
+                days=train.days,
+                before=plan(old[call.id]),
+                after=plan(call),
+            )
+            for train in new.trains
+            for call in train.calls
+            if old[call.id] != call
+        ]
+
     def switch_version(
         self,
         request: events.SwitchVersion,
@@ -807,13 +839,17 @@ class Drift:
         waits = self.switch_waits_for(request.version)
         if self.can_switch is not None and not self.can_switch(request.version):
             raise Refused(Reason.UNKNOWN_VERSION)
-        switch = {
+        switch: dict[str, object] = {
             "version": request.version,
             "drop": [c for c in request.drop if c in self.changes],
             "included": [c for c in included if c in self.changes],
             "forced": bool(waits) and request.force,
             "small": small,
         }
+        if small:
+            switch["corrections"] = [
+                row.model_dump(mode="json") for row in self._corrections(request.version)
+            ]
         if waits and not request.force:
             self._record(events.EventKind.VERSION_WAITING, switch, now, actor=_DISPATCHER)
             return
@@ -972,6 +1008,7 @@ class Drift:
                 self.switch_seq = event.seq
                 self.withdrawn_switch = None
                 switch = events.VersionSwitch.model_validate(event.data)
+                self.corrections = switch.corrections if switch.small else []
                 self.base = self._version(switch.version)
                 self.version = switch.version
                 for change_id in (*switch.drop, *switch.included):

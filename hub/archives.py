@@ -166,10 +166,7 @@ def _read(
         raise LookupError()
     ids = {train.id for train in plan.package.trains if train.number == number}
     rows = [
-        e
-        for e in reversed(history)
-        if (not place or place == e.place or PreviewStore._touches(plan, e, place))
-        and (not number or PreviewStore._matches_number(plan, e, number, ids))
+        e for e in reversed(history) if PreviewStore.matches_log(plan, e, place, None, number, ids)
     ]
     context = now(plan, at).model_copy(update={"jump": None})
     return drift.ArchivedLog(run=saved.item, context=context, events=rows, refusals=refusals)

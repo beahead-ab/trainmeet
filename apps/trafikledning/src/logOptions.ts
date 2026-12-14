@@ -1,4 +1,5 @@
 import type { Now } from "./api";
+import { correctedVisits } from "./drift";
 import type { Journal, LogEntry } from "./logEntries";
 
 // A number can move to another train, or disappear from the active plan altogether.
@@ -22,6 +23,10 @@ export function remember(old: Options, journal: Journal, filtered: boolean): Opt
   }
   for (const event of journal.events) {
     station(event.place);
+    for (const row of correctedVisits(event)) {
+      numbers.add(row.train_number);
+      station(row.place, row.place_name, event.seq);
+    }
     const leg = event.data?.["leg_at_event"];
     if (!leg || typeof leg !== "object") continue;
     const info = leg as Record<string, unknown>;
@@ -43,5 +48,6 @@ export function optionsFor(now: Now | null, history: Options) {
 
 /** Older hubs do not understand the number parameter. Also verify the displayed value here. */
 export function numbered(rows: LogEntry[], number: string | null) {
-  return number ? rows.filter((row) => row.event && row.train === number) : rows;
+  return number ? rows.filter((row) => row.event &&
+    (row.train === number || correctedVisits(row.event).some(visit => visit.train_number === number))) : rows;
 }

@@ -44,6 +44,9 @@ def snapshot(drift: Drift, place: str, now: datetime) -> station.Snapshot:
         place_revision=drift.place_revision.get(place, 0),
         sections=[_section(drift, place, section.id, places) for section in sections],
         calls=_calls(drift, place),
+        corrections=[
+            row for row in drift.corrections if row.place == place and row.call in drift.calls
+        ],
         on_the_way=[
             _on_section(drift, case, case.leg.departure.place)
             for case in _cases(drift)
