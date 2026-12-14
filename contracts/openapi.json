@@ -52141,6 +52141,18 @@
             "minimum": 0,
             "title": "Lengths",
             "type": "integer"
+          },
+          "cad": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.import-preview.AssemblyReview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vald anläggning och dess låsta modulversioner före Lägg in."
           }
         },
         "required": [
@@ -52150,6 +52162,44 @@
           "first"
         ],
         "title": "ImportPreview",
+        "type": "object"
+      },
+      "trainmeet.planning-1.import-preview.AssemblyReview": {
+        "additionalProperties": true,
+        "description": "The assembly actually received, in placement order. No owner, photos or history.",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scale": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Scale",
+            "type": "string"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.import-preview.PinnedModule"
+            },
+            "title": "Modules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "revision",
+          "scale",
+          "modules"
+        ],
+        "title": "AssemblyReview",
         "type": "object"
       },
       "trainmeet.planning-1.import-preview.Difference": {
@@ -52333,6 +52383,36 @@
           "agreeing"
         ],
         "title": "ListVerdict",
+        "type": "object"
+      },
+      "trainmeet.planning-1.import-preview.PinnedModule": {
+        "additionalProperties": true,
+        "description": "What the planner can check before adding the whole assembly (PLAN-06, CAD-12).",
+        "properties": {
+          "number": {
+            "pattern": "^M-\\d{3,}$",
+            "title": "Number",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "description": "Modulversionen som CAD:s anläggning använder.",
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "version"
+        ],
+        "title": "PinnedModule",
         "type": "object"
       },
       "trainmeet.planning-1.import-preview.PlaceKind": {

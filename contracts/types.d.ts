@@ -25636,6 +25636,27 @@ export interface components {
              * @default 0
              */
             lengths: number;
+            /**
+             * @description Vald anläggning och dess låsta modulversioner före Lägg in.
+             * @default null
+             */
+            cad: components["schemas"]["trainmeet.planning-1.import-preview.AssemblyReview"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AssemblyReview
+         * @description The assembly actually received, in placement order. No owner, photos or history.
+         */
+        "trainmeet.planning-1.import-preview.AssemblyReview": {
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Scale */
+            scale: string;
+            /** Modules */
+            modules: components["schemas"]["trainmeet.planning-1.import-preview.PinnedModule"][];
         } & {
             [key: string]: unknown;
         };
@@ -25764,6 +25785,23 @@ export interface components {
              * @description Det som skiljer, i klartext.
              */
             differences?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PinnedModule
+         * @description What the planner can check before adding the whole assembly (PLAN-06, CAD-12).
+         */
+        "trainmeet.planning-1.import-preview.PinnedModule": {
+            /** Number */
+            number: string;
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @description Modulversionen som CAD:s anläggning använder.
+             */
+            version: number;
         } & {
             [key: string]: unknown;
         };

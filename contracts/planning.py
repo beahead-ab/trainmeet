@@ -856,6 +856,23 @@ class SourceReview(ReviewedDraft):
     )
 
 
+class PinnedModule(Contract):
+    """What the planner can check before adding the whole assembly (PLAN-06, CAD-12)."""
+
+    number: str = Field(pattern=r"^M-\d{3,}$")
+    name: Text
+    version: int = Field(ge=1, description="Modulversionen som CAD:s anläggning använder.")
+
+
+class AssemblyReview(Contract):
+    """The assembly actually received, in placement order. No owner, photos or history."""
+
+    name: Text
+    revision: int = Field(ge=1)
+    scale: Text
+    modules: list[PinnedModule]
+
+
 class ImportPreview(Contract):
     """Lägg till underlag before anything changes: the level, what the source gave and exactly
     what changes in the draft. Laid in with Lägg in i utkastet."""
@@ -874,4 +891,7 @@ class ImportPreview(Contract):
     kept: int = Field(default=0, ge=0, description="Planerarens ändringar som står kvar.")
     lengths: int = Field(
         default=0, ge=0, description="Sträckor som får sin längd ur CAD:s anläggning (CAD-11)."
+    )
+    cad: AssemblyReview | None = Field(
+        default=None, description="Vald anläggning och dess låsta modulversioner före Lägg in."
     )

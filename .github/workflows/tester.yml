@@ -408,6 +408,9 @@ jobs:
       # modulerna i versionen, byte för byte, utan att fråga CAD. Hubbens PIN ser vägen grå.
       - name: Anläggning från CAD i importen, och Pi:n får modulerna med versionen (#89 del d3)
         timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8092
         run: |
           docker run -d --name latsas --network synk -p 127.0.0.1:8098:8098 trainmeet-hub:prov \
             python -m hub.prov_cad --port 8098 --issuer http://127.0.0.1:8098/realms/trainmeet
@@ -442,6 +445,7 @@ jobs:
           curl -fsS -b planerare.txt -H "$JSON" -d "$REVIEW" "$MOLN/provtraffen/sources/$SRC/apply" >/dev/null
           curl -fsS -b planerare.txt "$MOLN/provtraffen/cad" | grep -q '"available":true'
           curl -fsS -b pin-cad.txt "$MOLN/provtraffen/cad" | grep -q '"available":false'
+          node apps/planering/e2e/moduler.mjs
           SEEN=$(curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/cad/$ANL")
           CAD=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])' <<<"$SEEN")
           REVIEW=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["review"]))' <<<"$SEEN")
