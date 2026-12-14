@@ -400,7 +400,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
             <li>Speltiden följer träffens klocka. Verklig tid visas i din tidszon.</li>
             <li>{archive ? "Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte." : "Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen."}</li>
             <li>När klockan går påminner Drift om en obesvarad begäran var tredje minut i verklig tid.</li>
-            <li>På en automatisk slutstation kan automatiken ställa undan tåget. Då frigörs spåret.</li>
+            <li>På en automatisk slutstation kan automatiken ställa undan tåget. Spåret blir ledigt när sista tåget har flyttats.</li>
             <li>Avvisade kommandon visas med skälet. De ändrar inget i trafiken.</li>
             {!archive && <li>Efter träffen kan arrangören öppna och exportera den avslutade körningen.</li>}
           </ul>

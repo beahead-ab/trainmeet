@@ -621,7 +621,7 @@ class Boxes:
             if box.selected not in self._active_trains(box):
                 return buttons  # Never silently select or confirm another train.
         if box.selected in self._to_put_away(box):
-            buttons["#"] = ("stable", "Ställ undan")  # # puts it away and frees the track.
+            buttons["#"] = ("stable", "Ställ undan")
             return buttons
         leg = self.legs.get(box.selected or "")
         if leg is None or self._completed(leg.departure.id):
@@ -809,6 +809,7 @@ class Boxes:
             return self._waiting_frame(box, clock)
         self._advance(box)
         buttons = self._buttons(box)
+        action = buttons.get("#", ("", ""))[0]
         language = box.language
 
         def t(key: str, **values: object) -> str:
@@ -904,11 +905,7 @@ class Boxes:
         elif box.screen == "active" and not active_position:
             first = row_(t("LÄGET ÄNDRAT" if active else "INGA AKTIVA TÅG"))
             hint = "C/D B:Öv"
-        elif (
-            box.screen in {"detail", "active"}
-            and selected is not None
-            and buttons.get("#", ("",))[0] == "stable"
-        ):
+        elif box.screen in {"detail", "active"} and selected is not None and action == "stable":
             first = row_(t("{number} SLUTAR HÄR", number=selected.train.number))
             hint = "#Undan"
             middle = self._leg_rows(box, selected, t)
@@ -916,7 +913,6 @@ class Boxes:
             label, side = self._label(box.place, selected)
             first = row_(label) if side == "left" else row_("", label)
             middle = self._leg_rows(box, selected, t)
-            action = buttons.get("#", ("", ""))[0]
             hint = {
                 "request": "#Beg A:Kö",
                 "accept": "#Ja *Nej",
@@ -944,7 +940,7 @@ class Boxes:
                     if len(lcd.cells(hint)) > room:
                         hint = prefix + " " + compact(len(active))
 
-        status = self._status(box, selected, requests, active, active_position, t)
+        status = self._status(box, selected, requests, active, active_position, action, t)
         hint = t(hint)
         titles = [first]
         if box.screen == "overview" and not box.notice and not first.strip():
@@ -1001,6 +997,7 @@ class Boxes:
         requests: list[str],
         active: list[str],
         active_position: int,
+        action: str,
         t: Translate,
     ) -> str:
         status = t("Skriv tågnummer direkt, eller bläddra med C/D")
@@ -1027,11 +1024,27 @@ class Boxes:
                     box.browse_filter
                 ]
                 status = f"{position}/{len(choices)} · {t(label)} · " + status
-        if selected is not None and selected.departure.id in self._to_put_away(box):
-            status = t(
-                "Tåg {number} slutar här. # ställer undan det, så blir spåret fritt.",
-                number=selected.train.number,
+        # An arrival notice still owns #. Its acknowledgement changes no traffic.
+        if box.notice and selected is not None and selected.departure.id in self._to_put_away(box):
+            return t(
+                "Tåg {number} slutar här. # stänger meddelandet.", number=selected.train.number
             )
+        if action == "stable" and selected is not None:
+            track = self.drift.standing_track(selected.arrival.id)
+            if not track:
+                status = t(
+                    "Tåg {number} slutar här. # ställer undan det.", number=selected.train.number
+                )
+            elif self.drift.occupant(selected.arrival.place, track, selected.departure.id):
+                status = t(
+                    "Tåg {number} slutar här. # ställer undan det. Ett annat tåg står på spåret.",
+                    number=selected.train.number,
+                )
+            else:
+                status = t(
+                    "Tåg {number} slutar här. # ställer undan det, så blir spåret fritt.",
+                    number=selected.train.number,
+                )
         if box.screen == "requests":
             status = (
                 t(
@@ -1516,7 +1529,7 @@ class Boxes:
         if reason is not None:
             return REFUSED_TEXT.get(reason, TEXT_SV[reason].rstrip("."))
         if action == "stable":
-            # Put away: the track is free, and the box says so with the train's number.
+            # Acknowledge this train. Another one may still be on the track.
             box.notice, box.notice_hint = "UNDANSTÄLLT", number
             box.notice_until = self.t + NOTICE_SECONDS
             box.screen, box.selected = "overview", None
