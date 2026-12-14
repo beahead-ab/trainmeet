@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { conflicts, operation, unexpectedConflicts } from "./konflikter.mjs";
 
 const base = "http://127.0.0.1:8095";
@@ -36,20 +36,19 @@ test("Sent konfliktsvar hör till delprovet som startade anropet", () => {
   assert.deepEqual(messages, ["foto · HTTP 409 · PUT /api/cad/1/modules/{module}"]);
 });
 
-test("Även utan konsolfel stoppas provet och GitHub får ett avidentifierat fel", t => {
+test("Även utan konsolfel stoppas provet och GitHub får ett avidentifierat fel", ({ onTestFinished }) => {
   const page = new EventEmitter();
   const problems = [];
-  const output = t.mock.method(console, "error", () => {});
-  const previous = process.env.GITHUB_ACTIONS;
-  process.env.GITHUB_ACTIONS = "true";
-  t.after(() => {
-    if (previous === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = previous;
+  const output = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubEnv("GITHUB_ACTIONS", "true");
+  onTestFinished(() => {
+    output.mockRestore();
+    vi.unstubAllEnvs();
   });
   unexpectedConflicts(page, base, () => "mobil", problems);
   page.emit("request", req);
   page.emit("response", { status: () => 409, request: () => req });
   const expected = "mobil · HTTP 409 · PUT /api/cad/1/modules/{module}";
   assert.deepEqual(problems, [expected]);
-  assert.deepEqual(output.mock.calls.map(c => c.arguments), [["::error title=CAD::" + expected]]);
+  assert.deepEqual(output.mock.calls, [["::error title=CAD::" + expected]]);
 });

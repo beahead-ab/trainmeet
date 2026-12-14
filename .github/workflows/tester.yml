@@ -1515,7 +1515,7 @@ jobs:
             exit 1
           fi
           PROV_BILDER="$PROV/webblasare" node apps/cad/e2e/modulfiler.mjs
-          node --test apps/cad/e2e/konflikter.test.mjs
+          npm test -w apps/cad -- e2e/konflikter.test.mjs
           node apps/cad/e2e/tvafonster.mjs
 
       - name: Webbläsarprovets skärmbilder
