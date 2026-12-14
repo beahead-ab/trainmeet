@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -582,22 +583,45 @@ def test_one_reading_at_a_time_per_person(
 def test_at_most_ten_readings_an_hour(
     world: World, pretend: PretendMeter, database_url: str
 ) -> None:
-    for _ in range(9):
+    # The first attempt expires well before the others. Make the wait a fraction
+    # of a second too, to distinguish the deadline from a fixed 50 minutes.
+    oldest = str(uuid.uuid4())
+    for attempt in range(9):
         rows(
             database_url,
             "INSERT INTO reading (id, owner_id, person_id, kind, basis, pictures, status, month, "
             "expires_at, created_at) VALUES (%s, %s, %s, 'image', %s, 1, 'failed', '2026-11', "
-            "now(), now() - interval '10 minutes')",
-            str(uuid.uuid4()),
+            "now(), now() - %s)",
+            oldest if attempt == 0 else str(uuid.uuid4()),
             A,
             A,
             "0" * 64,
+            timedelta(minutes=10, seconds=1.5) if attempt == 0 else timedelta(minutes=5),
         )
     assert read(send(world.a)).cost == 12  # the tenth
+    # The database clock can tick while the nine attempts and the tenth
+    # reading are being prepared. Bound the exact wait by the request itself.
+    started, before = rows(
+        database_url, "SELECT created_at, now() FROM reading WHERE id = %s", oldest
+    )[0]
     eleventh = send(world.a)
+    after = rows(database_url, "SELECT now()")[0][0]
     assert (eleventh.status_code, eleventh.json()["code"]) == (429, "too_many")
-    assert 3000 <= int(eleventh.headers["Retry-After"]) <= 3000 + 60
+    until = started + timedelta(hours=1)
+    wait = int(eleventh.headers["Retry-After"])
+    assert math.ceil((until - after).total_seconds()) <= wait
+    assert wait <= math.ceil((until - before).total_seconds())
     assert len(pretend.reserved) == 1
+
+    # As soon as that one attempt ages out, a single reading is available.
+    rows(
+        database_url,
+        "UPDATE reading SET created_at = now() - interval '1 hour' WHERE id = %s",
+        oldest,
+    )
+    assert read(send(world.a)).cost == 12
+    assert send(world.a).status_code == 429
+    assert len(pretend.reserved) == 2
 
 
 # --- The consent (CAT-142) ----------------------------------------------------------------------
