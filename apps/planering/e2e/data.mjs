@@ -43,6 +43,41 @@ try {
     assert.ok(await page.locator("#save").isDisabled());
     await page.close();
   }
+  // #743. A source row is a file. The other rows can refer to more than one file.
+  for (const width of [320, 1366]) {
+    const page = await browser.newPage({ viewport: { width, height:844 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    await page.locator("#blocks").getByRole("button", { name: "6 Underlag" }).click();
+    const files = page.locator('[aria-labelledby="block-sources"] tbody');
+    const types = files.locator("td:nth-child(2)");
+    const source = page.locator("#filter-source");
+    const detail = page.locator("#detail");
+    await types.first().waitFor();
+    assert.deepEqual(await types.allTextContents(), ["JSON", "ST", "BILD", "GRAF", "STN", "CAD"]);
+    await types.first().click();
+    assert.match(await detail.innerText(), /64 tåg med 412 besök/);
+    assert.match(await detail.innerText(), /Regel från planeringsfilen/);
+    assert.match(await detail.innerText(), /Tomt omlopp/);
+    await source.selectOption("1");
+    assert.equal(await detail.count(), 0);
+    assert.deepEqual(await types.allTextContents(), ["ST"]);
+    assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 3);
+    await files.locator("tr").press("Enter");
+    assert.match(await detail.innerText(), /Stationslistor/);
+    assert.match(await detail.innerText(), /Ingen egen importrapport/);
+    assert.doesNotMatch(await detail.innerText(), /64 tåg|Regel från|Tomt omlopp/);
+    await page.locator("#clear").click();
+    for (const [term, file] of [["GRAF", "Tidtabell.pdf"], ["banbild", "Banan.pdf"], ["utsida", "Mellby.station.json"], ["från CAD", "Hallens anläggning.json"]]) {
+      await page.locator("#search").fill(term);
+      assert.equal(await types.count(), 1);
+      await types.click();
+      assert.equal(await detail.locator("h2").innerText(), file);
+      assert.doesNotMatch(await detail.innerText(), /64 tåg|Regel från|Tomt omlopp/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await page.close();
+  }
   for (const [width, height] of [[1920,1575], [1366,768], [390,844], [320,844]]) {
     const page = await browser.newPage({ viewport: { width, height } });
     page.setDefaultTimeout(4500);

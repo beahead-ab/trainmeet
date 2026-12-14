@@ -22,6 +22,8 @@ try {
     const old = "gammal.json", current = "grimslov-2027.json";
     await choose(old);
     await choose(current);
+    assert.equal(await page.locator("#files .kalla").innerText(), "FIL");
+    assert.doesNotMatch(await page.locator("#files").innerText(), /Tellurians plan/);
     await reply(current);
     await page.locator("#changes").waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -34,6 +36,7 @@ try {
     await reply(old);
     await settle();
     const files = page.locator("#files b");
+    assert.equal(await page.locator("#files .kalla").innerText(), "JSON");
     assert.equal(await files.textContent(), current);
     await choose(old);
     await choose(current);
@@ -101,6 +104,7 @@ try {
     const pdf = "omtag.pdf";
     await choose(pdf);
     await reply(pdf, "saved");
+    assert.equal(await page.locator("#files .kalla").innerText(), "FIL");
     assert.match(await page.locator("#ai-pages").innerText(), /Inget skickas till AI:n/);
     await page.locator("#rewrite-page").selectOption("7");
     await page.locator("#rewrite-price").click();
