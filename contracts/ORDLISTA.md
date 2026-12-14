@@ -140,6 +140,7 @@ Ett namn per begrepp, i specen, i gränssnittet och i kontrakten. Kontrakten skr
 | Nivå | `TklStation.level`, `StationModel.level` | Bara i TKL: hur mycket av ställverket en station har (0–3). Stationsmodellen finns från nivå 1; nivå 3 lägger till adresserna. Stationens nivå följer modellen när den importeras. Nivå 3 slås på i Koppla in när modellen har adresser och klarar kontrollerna för nivå 3 (#85). |
 | Underlagsnivå | `source.level` | Bara i importen: hur bra underlaget är (1–4). |
 | Underlag | `source` | En fil som lagts till träffen, till exempel Tellurians planeringsfil. Sparas som den kom. |
+| Lästa sidor | `source.pages_read` | PDF-sidor eller bilder som lästs vid importen, även tidigare avskrivna. I ZIP räknas PDF-sidorna. Säger inget om priset. Saknas när sidantal inte är känt. |
 | Utkast | `trainmeet.planning/1`, `Draft` | Det Planering arbetar med tills det publiceras som en version. |
 | Faktum | `fact` | Det utkastet vet om en sak, med ursprung och säkerhet. |
 | Ursprung | `origin` | Var i vilket underlag ett faktum står, eller `planner` för en ändring i Planering. |

@@ -210,6 +210,23 @@ describe("Data (S6, PLAN-37)", () => {
     expect(asked).toContain("Inget som passar filtret.");
   });
 
+  it("links a visit and its fields to the whole id, including dots (PLAN-25)", () => {
+    const given = structuredClone(draft);
+    const calls = given.package!.trains![0]!.calls;
+    calls[0]!.id = "v";
+    calls[1]!.id = "v.2";
+    const origins = (source: string) => [{ source, at: "rad" }];
+    const facts = new Facts([
+      { ref: "call:v", note: null, certainty: "sure", origins: origins("plan") },
+      { ref: "call:v.2", note: null, certainty: "sure", origins: origins("list") },
+      { ref: "call:v.2.track", note: null, certainty: "confirmed", origins: [...origins("list"), ...origins("planner")] },
+    ], given.package);
+    expect([...facts.sources("call:v")]).toEqual(["plan"]);
+    expect([...facts.sources("call:v.2")]).toEqual(["list", "planner"]);
+    expect(facts.certainty("call:v.2")).toBe("confirmed");
+    expect(facts.certainty("call:v")).toBe("sure");
+  });
+
   it("reads the facts, the days and the report as before", () => {
     const facts = new Facts(draft.facts ?? []);
     expect(facts.certainty("place:nby")).toBe("confirmed");

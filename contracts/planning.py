@@ -68,6 +68,11 @@ class Source(Contract):
     size: int = Field(ge=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     level: int = Field(ge=1, le=4, description="Underlagsnivån filen ger (import 4).")
+    pages_read: int | None = Field(
+        default=None,
+        ge=1,
+        description="Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+    )
     added: datetime
 
 
