@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { versionChange } from "./resa-version.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -16,7 +17,7 @@ const snap = async (tab, name) => {
   await tab.screenshot({ path: join(process.env.PROV_BILDER, "resa-" + name + ".png") });
 };
 try {
-  const office = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } });
+  const office = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width: 1440, height: 1000 } });
   const tab = async (context = office) => {
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
@@ -89,7 +90,7 @@ try {
   await leg.scrollIntoViewIfNeeded();
   await log.getByRole("searchbox", { name: "Sök i loggen" }).fill(trip.number);
   const box = async (name, place, station, width) => {
-    const page = await tab(await browser.newContext({ baseURL, viewport: { width, height: 900 } }));
+    const page = await tab(await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width, height: 900 } }));
     await page.goto("/box");
     await page.locator("#name").fill(name);
     await page.locator("#code").fill(code);
@@ -200,8 +201,16 @@ try {
   await row.scrollIntoViewIfNeeded();
   await Promise.all([snap(clients, "klienter"), snap(log, "logg"), snap(planning, "version")]);
   assert.deepEqual(errors, []);
-  await post(api + "/start", { data: { meet: "provbanan", version: 1, expected_run: current.run_key } });
   console.log("4103 Nättelund–Rotebro · två webbboxar, fem lägen i Nu, fyra händelser och oförändrad planversion 1");
+  await Promise.all([a.close(), b.close(), clients.close(), nu.close(), log.close()]);
+  await post(api + "/start", {
+    data: { meet, version: 1, expected_run: current.run_key, traffic_day: "fri" },
+  });
+  const practice = await get(api + "/now");
+  assert.notEqual(practice.run_key, current.run_key);
+  await versionChange({ nu: await tab(), planning, get, path, api, trip, pkg, snap });
+  assert.deepEqual(errors, []);
+  await post(api + "/start", { data: { meet: "provbanan", version: 1, expected_run: practice.run_key } });
 } finally {
   await browser.close();
 }

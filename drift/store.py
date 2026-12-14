@@ -2511,6 +2511,7 @@ class PreviewStore:
                 if (
                     number is not None
                     and event.train is not None
+                    and event.kind != events.EventKind.CHANGE_MADE
                     and (not isinstance(leg, dict) or not leg.get("train_number"))
                 ):
                     return True
@@ -2561,6 +2562,14 @@ class PreviewStore:
         leg = event.data.get("leg_at_event")
         if isinstance(leg, dict) and leg.get("train_number"):
             return bool(leg["train_number"] == number)
+        if event.kind == events.EventKind.CHANGE_MADE:
+            # H43. A change of number is filed under the train's number when
+            # made, even within the same plan version. An extra train only
+            # has the new number, never the number of the one it copies.
+            change = event.data.get("change")
+            if isinstance(change, dict) and change.get("kind") == "extra":
+                return bool(change.get("number") == number)
+            return bool(event.data.get("train_number") == number)
         return drift is not None and event.version == drift.version and event.train in ids
 
     @staticmethod

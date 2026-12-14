@@ -733,6 +733,9 @@ class ChangeMade(Contract):
     train_number: Text | None = Field(
         default=None, description="Tågets nummer när ändringen gjordes, för Logg."
     )
+    copied_number: Text | None = Field(
+        default=None, description="Numret på det kopierade tåget när extratåget skapades."
+    )
 
 
 class ChangeRef(Contract):

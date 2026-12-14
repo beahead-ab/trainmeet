@@ -30,7 +30,7 @@ const trainNumber = (pkg: Package | null, id: string, fallback?: string | null) 
 const days = (list: Weekday[]) => list.map((day) => dayName(day)).join(", ");
 
 /** What a change does, in a line, as Nu lists it and Logg says it. */
-export function changeText(change: DriftChange, pkg: Package | null, number?: string | null): string {
+export function changeText(change: DriftChange, pkg: Package | null, number?: string | null, copied?: string | null): string {
   switch (change.kind) {
     case "cancel":
       return `Inställt tåg ${trainNumber(pkg, change.train, number)}`;
@@ -38,9 +38,12 @@ export function changeText(change: DriftChange, pkg: Package | null, number?: st
       // A service run after the paper, approved: its own calls, marked so (LOK-13).
       const calls = change.calls ?? [];
       if (change.paper && calls.length) return `Extratåg ${change.number} efter pappret ${placeName(pkg, calls[0]!.place)}–${placeName(pkg, calls.at(-1)!.place)} kl. ${change.departure}`;
-      return change.copy_of
-        ? `Extratåg ${change.number}, kopia av ${trainNumber(pkg, change.copy_of)} kl. ${change.departure}`
-        : `Extratåg ${change.number} ${placeName(pkg, change.from_place)}–${placeName(pkg, change.to_place)} kl. ${change.departure}`;
+      if (change.copy_of) {
+        // Nu has the current plan. Logg passes null for an old copy without a recorded number.
+        const origin = copied === null ? "" : ` av ${trainNumber(pkg, change.copy_of, copied)}`;
+        return `Extratåg ${change.number}, kopia${origin} kl. ${change.departure}`;
+      }
+      return `Extratåg ${change.number} ${placeName(pkg, change.from_place)}–${placeName(pkg, change.to_place)} kl. ${change.departure}`;
     }
     case "times": {
       const minutes = change.minutes ? `${change.minutes > 0 ? "+" : "−"}${Math.abs(change.minutes)} min` : "nya tider";
