@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { DriftEvent, Now } from "./api";
-import { entries, type Journal } from "./logEntries";
+import { eventRows } from "./drift";
+import { entries, exportText, selectEntries, type Journal } from "./logEntries";
 import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 
 const now = { meet_id: "m", version: 2, places: [{ place: "b", name: "Mellby" }],
@@ -59,4 +60,32 @@ it("finds a version by either corrected train without counting it twice", () => 
   expect(numbered(rows, "77")).toEqual(rows);
   expect(numbered(rows, "41")).toEqual(rows);
   expect(numbered(rows, "116")).toEqual([]);
+});
+
+
+it("keeps the recorded number of a change in the filter, search, column and CSV", () => {
+  const change = (seq: number, train: string | null, kind: string, train_number: string | null, number?: string) =>
+    ({ meet_id: "m", version: 1, seq, kind: "change.made", train, wall_time: "2026-12-14T05:30:00Z",
+       model_time: "05:00", actor: { kind: "dispatcher" },
+       data: { change_id: "c" + seq, train_number, change: { kind, train, number, copy_of: "a", departure: "18:20" } } }) as unknown as DriftEvent;
+  const events = [
+    change(4, "a", "number", "41", "116"),
+    change(3, null, "extra", null, "90123"),
+    change(2, "b", "cancel", "41"),
+    change(1, "a", "cancel", "7123"),
+  ];
+  const journal = { run: "one", events, refusals: [] };
+  const rows = entries(journal, now, [], null);
+  expect(rows.map((r) => r.train)).toEqual(["41", "90123", "41", "7123"]);
+  expect(optionsFor(now, remember(emptyOptions, journal, false)).numbers).toEqual(["41", "116", "7123", "90123"]);
+  expect(numbered(rows, "116")).toEqual([]);
+  expect(numbered(rows, "41").map((r) => r.event?.seq)).toEqual([4, 2]);
+  expect(numbered(rows, "90123").map((r) => r.event?.seq)).toEqual([3]);
+  expect(selectEntries(rows, "7123", "all").selected).toEqual(numbered(rows, "7123"));
+  expect(eventRows(events, now, []).slice(1).map((cells) => cells[4])).toEqual(["7123", "41", "90123", "41"]);
+  expect(JSON.parse(exportText(rows, "json", now, [], null))).toEqual([...events].reverse());
+  const missing = { ...change(5, "a", "number", null, "116"), version: now.version };
+  const legacy = entries({ ...journal, events: [missing] }, now, [], null);
+  expect(legacy[0]?.train).toBe("");
+  expect(numbered(legacy, "116")).toEqual([]);
 });

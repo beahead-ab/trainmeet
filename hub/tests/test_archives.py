@@ -133,3 +133,46 @@ def test_new_run_of_same_plan_and_old_file_without_seconds(tmp_path: Path) -> No
     assert "model_second" not in report.json()["refusals"][0]
     with store._reading() as db:
         assert "model_second" not in {r[1] for r in db.execute("PRAGMA table_info(drift_refusal)")}
+
+
+def test_a_changes_number_in_log_and_archive_after_renumbering_and_restart(tmp_path: Path) -> None:
+    app = make_app(tmp_path, PretendIdApi())
+    owner = TestClient(app, base_url=PUBLIC)
+    owner.post("/api/hub/setup", json={"name": "Test", "pin": PIN}).raise_for_status()
+    running = app.state.running
+    _, run = running.start("provbanan", 1, None, 1, expected_run=None)
+    changes = [
+        {"kind": "note", "train": "t101", "text": "Besked vid ankomst"},
+        {"kind": "number", "train": "t101", "number": "8112"},
+        {"kind": "note", "train": "t101", "text": "Nytt nummer"},
+        {"kind": "cancel", "train": "t102"},
+        {"kind": "extra", "copy_of": "t103", "departure": "18:20", "number": "90123"},
+        {"kind": "number", "train": "t103", "number": "8051"},
+    ]
+    made = [
+        owner.post(BASE + "/changes", json={"change": change}).raise_for_status().json()
+        for change in changes
+    ]
+    assert made[4]["data"]["copied_number"] == "103"
+    assert made[4]["data"]["train_number"] is None
+    # Same id on both sides of the change, no longer in the list at all, and copied.
+    expected = {
+        "101": [made[1], made[0]],
+        "8112": [made[2]],
+        "102": [made[3]],
+        "90123": [made[4]],
+        "103": [made[5]],
+        "8051": [],
+    }
+    for number, rows in expected.items():
+        result = owner.get(BASE + "/log", params={"number": number}).raise_for_status().json()
+        assert result == rows
+    running.start("provbanan", 1, None, 2, expected_run=run_key(run))
+    other = TestClient(make_app(tmp_path, PretendIdApi()), base_url=PUBLIC)
+    other.post("/api/hub/login", json={"pin": PIN}).raise_for_status()
+    (saved,) = other.get(ARCHIVE).raise_for_status().json()
+    for number, rows in expected.items():
+        params = {"number": number}
+        archive = other.get(ARCHIVE + "/" + saved["key"], params=params).raise_for_status().json()
+        assert archive["events"] == rows
+        assert other.get(BASE + "/log", params=params).raise_for_status().json() == []

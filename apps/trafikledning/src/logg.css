@@ -144,7 +144,8 @@ main.loggsida {
 .log-list th:first-child, .log-list th:nth-child(2) { width: 118px; }
 .log-list td:first-child, .log-list td:nth-child(2) { white-space: nowrap; }
 .log-list th:nth-child(3) { width: 9%; }
-.log-list th:nth-child(4) { width: 5.5%; }
+/* Five tabular digits, also for extra trains. Keep the 1920 px reference columns. */
+.log-list th:nth-child(4) { width: 82px; }
 .log-list th:nth-child(5) { width: 10.5%; }
 .log-list th:last-child { width: 20.5%; }
 @media (min-width: 1551px) {
@@ -153,6 +154,7 @@ main.loggsida {
   .log-list th:first-child, .log-list th:nth-child(2) { width: 115px; }
   .log-list th:nth-child(3) { width: 8.85%; }
   .log-list th:last-child { width: 20.35%; }
+  .log-list td:nth-child(4) { padding-right: 5px; }
 }
 .log-list th, .log-list td { border-top: 1px solid var(--tm-line); }
 .log-list td {
@@ -185,7 +187,7 @@ main.loggsida {
   .log-list th { font-size: 12px; }
   .log-list th:first-child, .log-list th:nth-child(2) { width: 94px; }
   .log-list th:nth-child(3) { width: 110px; }
-  .log-list th:nth-child(4) { width: 62px; }
+  .log-list th:nth-child(4) { width: 74px; }
   .log-list th:nth-child(5) { width: 130px; }
   .log-list td, .log-panels aside, .loggsida .chip { font-size: 15px; }
   .log-list td:last-child, .log-list td button, .log-kind { font-size: 14px; }

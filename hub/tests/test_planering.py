@@ -12,7 +12,7 @@ import json
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1080,7 +1080,9 @@ def test_a_version_for_a_newer_hub_is_not_run(planned: TestClient, tmp_path: Pat
     assert drift.Now.model_validate(planned.get(DRIFT + "/now").json()).version == 1
 
 
-def test_two_boxes_run_a_varnamo_train(planned: TestClient) -> None:
+def test_two_boxes_run_a_varnamo_train(
+    planned: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     seen = run_varnamo(planned)
     # The meet starts at 05:00: the night's trains stand where the timetable has them, counted
     # as arrived (DRIFT-43), and the first train still to run is taken.
@@ -1098,8 +1100,17 @@ def test_two_boxes_run_a_varnamo_train(planned: TestClient) -> None:
     assert f"{leg.train_number}?" in request or f"?{leg.train_number}" in request
     receiver.press("#")  # Klart.
     sender.press("#")  # Avgång.
+    # ANK lasts three real seconds, even with a fast model clock. A busy test
+    # runner can take longer than that between the key and the next frame.
+    arrival = datetime.now(UTC)
+    monkeypatch.setattr("drift.store.now_utc", lambda: arrival)
     receiver.press("#")  # Ankomst.
-    assert receiver.frame()["lines"][0].startswith(f"{leg.train_number} ANK")
+    notice = f"{leg.train_number} ANK"
+    assert receiver.frame()["lines"][0].startswith(notice)
+    arrival += timedelta(milliseconds=2999)
+    assert receiver.frame()["lines"][0].startswith(notice)
+    arrival += timedelta(milliseconds=1)
+    assert not receiver.frame()["lines"][0].startswith(notice)
     after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
     done = next(item for item in after.legs if item.leg == leg.leg)
     assert done.state == "arrived"
