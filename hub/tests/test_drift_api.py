@@ -13,10 +13,10 @@ import pytest
 import segno
 from fastapi.testclient import TestClient
 
-from contracts import drift
+from contracts import drift, station
 from contracts.reasons import TEXT_SV, Reason
 from hub import drift_api
-from hub.app import create_app
+from hub.app import create_app, tick_once
 from hub.build_info import BuildInfo
 from hub.tests.start import start_meet
 from hub.tests.test_station_api import Client
@@ -159,6 +159,60 @@ def test_boxes_join_the_meet_with_its_code_and_are_assigned(running: TestClient)
     seen = nu(running)
     assert seen.legs[0].state == "requested"
     assert [c.train_number for c in seen.clearances] == ["101"]
+
+
+def test_the_next_mondays_request_has_its_own_answer(running: TestClient, tmp_path: Path) -> None:
+    """DRIFT-45. The two Mondays share the timetable and station client, not the decision."""
+    tkl = Client(running, code_of(running), ["asn"])
+    assert running.post(
+        API + "/clients/approve", json={"client_id": tkl.client_id, "places": ["asn"]}
+    ).is_success
+    assert tkl.poll().key
+    tkl.snapshot("asn")
+    assert running.post(API + "/clock", json={"action": "start"}).is_success
+    tick_once(running.app.state.running)  # type: ignore[attr-defined]
+    (first,) = tkl.snapshot("asn").clearances
+    assert first.train_number == "101"
+    answer = station.Action.CLEARANCE_RESPONSE
+    denied = tkl.command(answer, "asn", clearance_id=first.clearance_id, approved=False)
+    assert denied.status == station.ReplyStatus.ACCEPTED
+    tick_once(running.app.state.running)  # type: ignore[attr-defined]
+    assert not tkl.snapshot("asn").clearances
+    assert running.post(API + "/clock", json={"action": "stop"}).is_success
+    for _ in range(7):
+        assert running.post(API + "/day", json={"time": "05:59"}).is_success
+
+    again = TestClient(create_app(BuildInfo(version="0.1.0"), preview_db=tmp_path / "prov.db"))
+    tkl.hub = again
+    assert again.post("/api/hub/login", json={"pin": PIN}).is_success
+    now = nu(again)
+    assert (now.game_day, now.traffic_day, now.clock.time, now.clock.running) == (
+        8,
+        "mon",
+        "05:59",
+        False,
+    )
+    assert not tkl.snapshot("asn").clearances
+    assert again.post(API + "/clock", json={"action": "start"}).is_success
+    tick_once(again.app.state.running)  # type: ignore[attr-defined]
+    (second,) = tkl.snapshot("asn").clearances
+    assert second.train_number == "101" and second.clearance_id != first.clearance_id
+    late = tkl.command(answer, "asn", clearance_id=first.clearance_id, approved=True)
+    assert late.reason == Reason.UNKNOWN_CLEARANCE
+    assert tkl.snapshot("asn").clearances == [second]
+    accepted = tkl.command(answer, "asn", clearance_id=second.clearance_id, approved=True)
+    assert accepted.status == station.ReplyStatus.ACCEPTED
+    log = again.get(API + "/log", params={"train": "101"}).json()
+    assert [
+        (e["game_day"], e["kind"])
+        for e in log
+        if e["kind"] in {"clearance.answered", "clearance.requested"}
+    ] == [
+        (8, "clearance.answered"),
+        (8, "clearance.requested"),
+        (1, "clearance.answered"),
+        (1, "clearance.requested"),
+    ]
 
 
 def test_a_tkl_joins_the_meet_and_is_approved_through_the_api(running: TestClient) -> None:
