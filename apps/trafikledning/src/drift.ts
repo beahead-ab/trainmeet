@@ -343,6 +343,16 @@ export function correctedVisits(event: DriftEvent): NonNullable<Now["corrections
   return rows.filter(row => row?.before && row.after && row.place_name && row.train_number);
 }
 
+/** Number at the time of a change, also used in the filter and CSV (#524).
+ * A change of number belongs under the old number. Only an extra train is
+ * introduced by the change itself. Never use the number of its template. */
+export function changeNumberAtEvent(event: DriftEvent): string {
+  if (event.kind !== "change.made") return "";
+  const change = event.data?.["change"] as DriftChange | undefined;
+  const number = change?.kind === "extra" ? change.number : event.data?.["train_number"];
+  return typeof number === "string" ? number : "";
+}
+
 export function logLocation(event: DriftEvent, now: Now | null) {
   const rows = correctedVisits(event);
   if (rows.length) {
@@ -358,7 +368,9 @@ export function logLocation(event: DriftEvent, now: Now | null) {
   const station = event.place;
   const place = !station ? "" : leg?.from === station ? leg.departure : leg?.to === station ? leg.arrival
     : sameVersion ? placeName(now, station) : station;
-  const train = leg?.number || (sameVersion ? trainNumber(now, event.train) : "") || event.train || "";
+  const train = leg?.number || (event.kind === "change.made"
+    ? changeNumberAtEvent(event)
+    : (sameVersion ? trainNumber(now, event.train) : "") || event.train || "");
   return { place, train };
 }
 
@@ -394,7 +406,13 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
   const remote = remoteText(event, clients);
   if (remote) return remote;
   if (event.kind === "change.made" && data["change"]) {
-    const text = changeText(data["change"] as DriftChange, pkg, data["train_number"] as string | null);
+    const change = data["change"] as DriftChange;
+    // A current train with the same id need not have the same number.
+    const number = typeof data["train_number"] === "string"
+      ? data["train_number"]
+      : "train" in change ? "med okänt nummer" : null;
+    const copied = typeof data["copied_number"] === "string" ? data["copied_number"] : null;
+    const text = changeText(change, pkg, number, copied);
     return `Driftändring: ${text}` + (data["waiting"] ? ", väntar på tåget" : "") + (data["forced"] ? ", tvingad igenom" : "");
   }
   if (event.kind === "version.switched" && typeof data["version"] === "number") {
