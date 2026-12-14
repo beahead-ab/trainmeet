@@ -59,6 +59,10 @@ export function App() {
   const settings = useMeetSettings(page, hubState);
   const [archived, setArchived] = useState(false);
   const { automation, onPlace } = settings;
+  const logDenied = useCallback((exporting: boolean) => {
+    say((exporting ? "Exporten avbröts. " : "") + "Du har inte längre tillgång till loggen.");
+    void readInfo();
+  }, [say, readInfo]);
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -232,7 +236,7 @@ export function App() {
         )}
         {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say} />}
         {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
-          allowArchive={owner || !!info?.person} onArchive={setArchived} now={now} pkg={pkg} clients={clients}
+          allowArchive={owner || !!info?.person} onArchive={setArchived} onDenied={logDenied} now={now} pkg={pkg} clients={clients}
           navigate={navigate} onClock={(control) => void onClock(control)} />}
         {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
         {page === "provbanan" && <ProvbananPage />}

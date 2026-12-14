@@ -24,6 +24,7 @@ export type LoggProps = {
   admin: boolean;
   allowArchive?: boolean;
   onArchive?: (reading: boolean) => void;
+  onDenied?: (exporting: boolean) => void;
   now: Now | null;
   /** The package Drift goes by, for the words of the driftändringar. */
   pkg?: Package | null;
@@ -61,7 +62,7 @@ function inaccessible(error: unknown): error is Problem {
 
 /** Read the two streams together. Only the latest successful read is live. A stalled request
  * times out, and a late response from an old filter can never replace the new result. */
-function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], blocked: boolean, given?: LogRows, history?: History) {
+function useLog(place: string | null, train: string | null, observe: ResultsProps["observe"], blocked: boolean, given?: LogRows, history?: History, expectedRun?: string | null) {
   const [snapshot, setSnapshot] = useState<Snapshot>({ data: null, status: blocked ? "offline" : "loading" });
   // Resetting the filters after a denial remounts this result. Don't immediately
   // replace the error with a request for the entire (unfiltered) log.
@@ -71,13 +72,13 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
   const [busy, setBusy] = useState(false);
   // Reads and downloads share the same lifetime. A reply started before the
   // network changed cannot confirm contact or authorize saving a file.
-  const interrupt = useCallback((denied?: Problem) => {
+  const interrupt = useCallback((denied?: Problem, exporting = false) => {
     generation.current++;
     setBusy(false);
     if (history) return history.lost();
     if (denied) {
       previous.current = undefined;
-      observe(null, false, denied.message);
+      observe(null, false, denied, exporting);
     }
     setSnapshot(prev => ({data: denied ? null : prev.data, status:"offline"}));
   }, [history, observe]);
@@ -108,7 +109,7 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
         deadline = window.setTimeout(() => reject(new Error("timeout")), 10000);
       });
       try {
-        const data = await Promise.race([readLog(place, train, previous.current), timeout]);
+        const data = await Promise.race([readLog(place, train, previous.current, expectedRun), timeout]);
         if (active && start === generation.current) {
           if (previous.current && previous.current.run !== data.run) {
             generation.current++;
@@ -135,7 +136,7 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
       window.clearTimeout(timer);
       window.clearTimeout(deadline);
     };
-  }, [place, train, given, observe, history, interrupt]);
+  }, [place, train, given, observe, history, interrupt, expectedRun]);
   const state: Snapshot = given ? { status: "sample", data: { events: given.kind === "events" ? given.events : [], refusals: given.kind === "refusals" ? given.refusals : [] } } : snapshot;
   return { ...state, generation, interrupt, busy, setBusy };
 }
@@ -143,7 +144,13 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
 export function LoggPage(props: LoggProps) {
   if (props.allowArchive) return <RunPicker {...props} />;
   if (!props.admin) return <LoginFirst navigate={props.navigate} />;
-  return <Logg key={props.now?.meet_id ?? ""} {...props} />;
+  return <CurrentLog {...props} />;
+}
+
+function CurrentLog(props: LoggProps) {
+  // Drop filters, pending exports and old rows as soon as Nu sees a restart.
+  // Older hubs still provide the meet id. An open archive has its own identity.
+  return <Logg key={props.now?.run_key ?? props.now?.meet_id ?? ""} {...props} />;
 }
 
 const runDate = new Intl.DateTimeFormat("sv-SE", {dateStyle:"short", timeStyle:"medium"});
@@ -185,7 +192,7 @@ function RunPicker(props: LoggProps) {
     }
     void refresh();
     return () => { active = false; window.clearTimeout(timer); };
-  }, [key, lost, props.now?.meet_id]);
+  }, [key, lost, props.now?.meet_id, props.now?.run_key]);
   useEffect(() => {
     if (!key) return;
     let active = true;
@@ -215,7 +222,7 @@ function RunPicker(props: LoggProps) {
       <button type="button" onClick={() => setProblem("")}>Visa pågående träff</button>}</p>}
     {problem ? null : key ? history ? <Logg key={key} admin={false} now={history.saved.context} clients={[]}
       navigate={props.navigate} archive={history} /> : <p role="status">Hämtar loggen …</p>
-      : props.admin ? <Logg key={props.now?.meet_id ?? ""} {...props} /> :
+      : props.admin ? <CurrentLog {...props} /> :
         <p>{choices === null ? "Hämtar körningar …" : choices.length ?
           "Välj en körning för att läsa loggen eller hämta en fil." :
           "Du har inga avslutade körningar att visa. Loggen är tillgänglig för träffens arrangör och administratör."}</p>}
@@ -223,7 +230,7 @@ function RunPicker(props: LoggProps) {
 }
 
 function Logg(props: LoggProps & {archive?: History}) {
-  const { now, tellurian } = props;
+  const { now, tellurian, onDenied } = props;
   const [place, setPlace] = useState("");
   const [number, setNumber] = useState("");
   const [history, setHistory] = useState(emptyOptions);
@@ -233,8 +240,9 @@ function Logg(props: LoggProps & {archive?: History}) {
   const [limit, setLimit] = useState(pageSize);
   const run = useRef<string | undefined>(undefined);
   const [accessError, setAccessError] = useState("");
-  const observe = useCallback((data: Journal | null, filtered: boolean, problem = "") => {
-    setAccessError(problem);
+  const observe = useCallback<ResultsProps["observe"]>((data, filtered, problem, exporting = false) => {
+    setAccessError(problem?.message ?? "");
+    if (problem && (problem.status === 401 || problem.status === 403)) onDenied?.(exporting);
     if (run.current && run.current !== data?.run) {
       setPlace("");
       setNumber("");
@@ -244,7 +252,7 @@ function Logg(props: LoggProps & {archive?: History}) {
     }
     run.current = data?.run;
     setHistory((prev) => data ? remember(prev, data, filtered) : emptyOptions);
-  }, []);
+  }, [onDenied]);
   return (
     <>
       <h1 className="log-title">Logg</h1>
@@ -285,14 +293,14 @@ function Logg(props: LoggProps & {archive?: History}) {
 type ResultsProps = LoggProps & {
   archive?: History;
   blocked: boolean;
-  observe: (data: Journal | null, filtered: boolean, problem?: string) => void;
+  observe: (data: Journal | null, filtered: boolean, problem?: Problem, exporting?: boolean) => void;
   station: string;
   place: string | null; train: string | null; search: string; group: Group;
   choose: (group: Group) => void; limit: number; more: () => void;
 };
 
 function LogResults({ now, pkg = null, clients, place, train, observe, blocked, station, search, group, choose, limit, more, onClock, rows, archive }: ResultsProps) {
-  const { data, status, generation, interrupt, busy, setBusy } = useLog(place, train, observe, blocked, rows, archive);
+  const { data, status, generation, interrupt, busy, setBusy } = useLog(place, train, observe, blocked, rows, archive, now?.run_key);
   const { selected, counts } = selectEntries(data ? numbered(entries(data, now, clients, pkg), train) : [], search, group);
   const visible = selected.slice(0, limit);
   const filtered = !!(search.trim() || place || train || group !== "all");
@@ -316,7 +324,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
           const timeout = new Promise<never>((_, reject) => {
             deadline = window.setTimeout(() => reject(new Error("timeout")), 10000);
           });
-          return await Promise.race([archive ? earlier(archive, p, n) : readLog(p, n), timeout]);
+          return await Promise.race([archive ? earlier(archive, p, n) : readLog(p, n, undefined, now?.run_key), timeout]);
         } catch (error) {
           if (current() && !inaccessible(error)) {
             interrupt();
@@ -346,7 +354,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
       }
     } catch (error) {
       if (!current()) return;
-      if (inaccessible(error)) return interrupt(error);
+      if (inaccessible(error)) return interrupt(error, true);
       if (archive && error instanceof Problem) return archive.lost();
       setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
     } finally {

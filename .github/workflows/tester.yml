@@ -288,6 +288,7 @@ jobs:
           node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
           node apps/hubben/e2e/byt-traff.mjs
           node apps/hubben/e2e/en-start.mjs
+          node apps/trafikledning/e2e/loggkorningsbyte.mjs
 
       - name: Inställningar och Nu vid omstart av samma version
         timeout-minutes: 2
