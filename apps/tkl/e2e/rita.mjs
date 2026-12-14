@@ -267,6 +267,73 @@ async function dela(page) {
   await screenshot(page, "del-gatan");
 }
 
+/** STD-15, STV-03. Check what actually receives the pointer, even for
+ * opposing signals at the same spot and for an end lamp beside the line. */
+async function signaler(page) {
+  const panel = page.locator("svg.stv-panel");
+  const signal = (name) => panel.getByRole("button", { name: `Signal ${name}`, exact: true });
+  for (const station of ["Träkvista", "Charlottendal"]) {
+    const reset = await page.request.post(`${TKL}/api/tkl/1/stallverk/reset`, { data: { confirm: true, trains: true } });
+    check(reset.ok(), "Kunde inte nollställa provstationen.");
+    await page.goto(`${TKL}/studio/sparplan`);
+    await page.getByRole("button", { name: station, exact: true }).click();
+    await page.getByRole("heading", { name: new RegExp(station) }).first().waitFor();
+    await page.getByRole("button", { name: "Använd som min station" }).click();
+    await page.locator(".ruta .overrad", { hasText: "Min station" }).first().waitFor();
+    await page.goto(`${TKL}/`);
+    await signal(station === "Charlottendal" ? "1/1" : "4/7").waitFor();
+    for (const skin of ["59", "85", "95"]) {
+      await page.getByRole("group", { name: "Skal" }).getByRole("button", { name: skin, exact: true }).click();
+      await page.locator(`svg.stv-panel.skal-${skin}`).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const misses = await panel.evaluate((svg) => {
+        const buttons = [...svg.querySelectorAll('g[aria-label^="Signal "][role="button"]')];
+        return buttons.filter((button) => {
+          const b = button.getBoundingClientRect();
+          return !button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+        }).map((button) => button.getAttribute("aria-label"));
+      });
+      check(!misses.length, `${station} i ${skin}, annan knapp i mitten av ${misses.join(", ")}`);
+      const covered = await panel.evaluate((svg) => {
+        const labels = [...svg.querySelectorAll("text[data-signal-id]")];
+        const objects = [...labels, ...svg.querySelectorAll("g[data-signal]")].map((e) => [e, e.getBoundingClientRect()]);
+        return labels.filter((label) => {
+          const a = label.getBoundingClientRect();
+          return objects.some(([node, b]) => label !== node && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+        }).map((label) => label.textContent);
+      });
+      check(!covered.length, `${station} i ${skin}, signaler som går in i varandra: ${covered.join(", ")}`);
+    }
+  }
+  await signal("1/1").click();
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  // A dense plan also offers a readable scale without changing the route.
+  const before = page.viewportSize();
+  const zoom = page.getByRole("group", { name: "Förstoring", exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await zoom.getByRole("button", { name: "Närbild", exact: true }).click();
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await page.waitForFunction(() => {
+    const ring = document.querySelector('[data-start="1/1"]')?.getBoundingClientRect();
+    return ring && Math.abs(ring.left + ring.width / 2 - innerWidth / 2) < 3;
+  });
+  const size = await signal("1/1").boundingBox();
+  check(size && size.width >= 24, "Närbilden gav inte signal 1/1 en tydlig träffyta.");
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Närbilden gjorde sidan för bred.");
+  await screenshot(page, "charlottendal-narbild");
+  await zoom.getByRole("button", { name: "Hela stationen" }).click();
+  await page.setViewportSize(before);
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await signal("1/11").press("Enter");
+  await page.locator(".stv-svar", { hasText: "Tågväg 1/1 → 1/11 lagd" }).waitFor();
+  const state = await (await page.request.get(`${TKL}/api/tkl/1/stallverk`)).json();
+  const segments = state.routes.map((r) => [r.start, r.end].join("–")).sort();
+  check(segments.join(", ") === "1/1–1/5, 1/5–1/7, 1/7–1/9, 1/9–1/11", `Fel väg genom Charlottendal. Fick ${segments.join(", ")}`);
+  await screenshot(page, "charlottendal-genom-stationen");
+  console.log("Alla signalknappar i Charlottendal och Träkvista nåddes i 59, 85 och 95. Fyra delar lades från 1/1 till 1/11.");
+}
+
 const errors = [];
 const started = Date.now();
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
@@ -360,6 +427,30 @@ try {
   check((await panel.locator('g[data-signal="A1"]').getAttribute("data-aspect")) === "proceed", "A1 visar inte kör.");
   await screenshot(page, "stallverket-tagvag");
 
+  // Ett rutnät från Rita får egna signaltexter på rätt sida om symbolerna (STD-15).
+  const originalSize = page.viewportSize();
+  for (const skin of ["95", "85"]) {
+    await page.getByRole("group", { name: "Skal" }).getByRole("button", { name: skin, exact: true }).click();
+    await page.locator(`svg.stv-panel.skal-${skin}`).waitFor();
+    for (const size of [{ width: 390, height: 844 }, originalSize]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => document.fonts.ready);
+      const gaps = await panel.evaluate((svg) => {
+        return ["A1", "1Ö", "1V", "B1"].map((name) => {
+          const text = svg.querySelector(`text[data-signal-id="${name}"]`).getBoundingClientRect();
+          const signal = svg.querySelector(`g[data-signal="${name}"]`).getBoundingClientRect();
+          const gap = name === "1V" || name === "B1" ? text.top - signal.bottom : signal.top - text.bottom;
+          return { name, gap };
+        });
+      });
+      for (const { name, gap } of gaps) {
+        check(gap > 0, `Texten ${name} går in i symbolen i ${skin} vid ${size.width} px (${gap} px).`);
+      }
+      check((await panel.locator('g[data-signal="A1"]').getAttribute("data-aspect")) === "proceed", "Skalbytet ändrade A1.");
+    }
+    await screenshot(page, `signaltext-${skin}`);
+  }
+
   // 5b. Sidoskyddet (TKL129, STV-20): tågvägen B1 → 1V går rakt förbi växel 2, så spårspärren 3 på
   //     stickspåret läggs på och låses som skydd, gul på panelen. Först löses A1 → 1Ö ut, som korsar.
   const derailer = panel.locator('g[data-derailer="3"]');
@@ -386,6 +477,7 @@ try {
 
   // 6. Dela stationen (#87 del b): spår 2 och benet dit från växel 1 blir delen Lastplatsen.
   await dela(page);
+  await signaler(page);
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Rita i TKL: stationen ritades, togs i bruk och tågvägen A1 → 1Ö lades i Ställverket på ${Math.round((Date.now() - started) / 1000)} s.`);
   console.log("Sidoskyddet: tågvägen B1 → 1V lade spårspärren 3 på stickspåret på och låste den gul som skydd, och släppte den när vägen löstes ut.");
