@@ -196,7 +196,7 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
               changes.map((change) => (
                 <li key={change.change_id}>
                   <div className="vem">
-                    <b>{changeText(change.change, pkg, change.train_number)}</b>
+                    <b>{changeText(change.change, pkg, change)}</b>
                     {problems[change.change_id] ? (
                       <strong>Går inte att behålla. {problems[change.change_id]}</strong>
                     ) : (

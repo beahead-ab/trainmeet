@@ -30,6 +30,12 @@ Orden står i [ORDLISTA.md](ORDLISTA.md).
 - **Strukturfel stoppar publicering.** Ett paket där något pekar på något som inte finns går inte att läsa in. Trafikkontrollens konflikter och iakttagelser står i `findings` och stoppar inte.
 - **Ändras ett kontrakt ändras alla som använder det i samma PR.**
 
+## Beteckningar vid en driftändring (TRAFIK-02, TRAFIK-03, TRAFIK-20)
+
+Vid `change.made` hämtar Hubben berörda namn ur det paket som gäller innan ändringen görs. Fältet `names` finns vid behov. Där står namnet på en driftplats i `place`, sträckans signaturer i `section` eller extratågets ändpunkter i `origin` och `destination`. Vid en kopia anger `copied_number` det kopierade tågets nummer. Nu och förslaget i Planering får samma uppgifter. Beslut, kopplingar och kommandon använder fortfarande id.
+
+En äldre händelse kan sakna fälten. Ett senare paket kan ha andra platser på samma id. Logg får bara slå upp en äldre plats i ett paket för samma träff och version. Ett saknat historiskt tågnummer ska inte ersättas med dagens nummer. Planering skriver aldrig ut det nya utkastets namn eller nummer som om de hörde till ett äldre förslag.
+
 ## Stationens utsida som förslag (H28, PLAN-16)
 
 När trafikledningen godkänner en TKL på stationens egen driftplats kan Hubben spara `station.proposed`. Driftplatsen måste sakna förkopplad station. En väntande eller nekad förfrågan, ett fjärrställverk eller enbart en del av stationen ger inget sådant förslag. Händelsen innehåller driftplatsens namn och signatur samt stationens utsida. Kopiera aldrig anslutningsbegäran, privata klientfält, nycklar eller stationens insida.
