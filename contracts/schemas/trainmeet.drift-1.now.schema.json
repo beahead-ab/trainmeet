@@ -3,6 +3,122 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.drift-1.now.schema.json",
   "title": "trainmeet.drift-1.now",
   "$defs": {
+    "CallCorrection": {
+      "additionalProperties": true,
+      "description": "One changed visit in a version taken automatically, identified even on a return.",
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "place_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        },
+        "before": {
+          "$ref": "#/$defs/CallPlan"
+        },
+        "after": {
+          "$ref": "#/$defs/CallPlan"
+        }
+      },
+      "required": [
+        "call",
+        "train",
+        "train_number",
+        "place",
+        "place_name",
+        "days",
+        "before",
+        "after"
+      ],
+      "title": "CallCorrection",
+      "type": "object"
+    },
+    "CallPlan": {
+      "additionalProperties": true,
+      "description": "Planned times and track, before any Drift changes are applied (F5).",
+      "properties": {
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "day_offset": {
+          "maximum": 7,
+          "minimum": 0,
+          "title": "Day Offset",
+          "type": "integer"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        }
+      },
+      "required": [
+        "day_offset"
+      ],
+      "title": "CallPlan",
+      "type": "object"
+    },
     "CallTime": {
       "additionalProperties": true,
       "properties": {
@@ -1936,6 +2052,14 @@
       ],
       "default": null,
       "description": "Ett versionsbyte som väntar på tåg som är ute (H38)."
+    },
+    "corrections": {
+      "description": "Små rättelser i den version som nu körs (F5).",
+      "items": {
+        "$ref": "#/$defs/CallCorrection"
+      },
+      "title": "Corrections",
+      "type": "array"
     },
     "locked": {
       "anyOf": [

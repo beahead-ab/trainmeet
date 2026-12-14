@@ -3,6 +3,7 @@
 import type { Actor, AutomationPlace, Client, DayStatus, DriftEvent, LastJump, Leg, Now, Package, Refusal, Weekday } from "./api";
 import { changeText, type DriftChange } from "./changes";
 import { dayName } from "@trainmeet/hubben";
+import { planChangeText } from "@trainmeet/design";
 export { dayName, WEEKDAYS } from "@trainmeet/hubben";
 
 export const STATES: Record<Leg["state"], string> = {
@@ -334,7 +335,23 @@ function recordedLeg(event: DriftEvent) {
   };
 }
 
+/** Historical names and times belong to the version event, even after another switch. */
+export function correctedVisits(event: DriftEvent): NonNullable<Now["corrections"]> {
+  const rows = event.data?.["corrections"];
+  if (event.kind !== "version.switched" || !event.data?.["small"] || !Array.isArray(rows)) return [];
+  return rows.filter(row => row?.before && row.after && row.place_name && row.train_number);
+}
+
 export function logLocation(event: DriftEvent, now: Now | null) {
+  const rows = correctedVisits(event);
+  if (rows.length) {
+    const trains = new Set(rows.map(row => row.train_number));
+    const places = new Set(rows.map(row => row.place));
+    return {
+      train: trains.size === 1 ? rows[0]!.train_number : "",
+      place: places.size === 1 ? rows[0]!.place_name : "",
+    };
+  }
   const leg = recordedLeg(event);
   const sameVersion = !event.version || !now?.version || (event.version === now.version && event.meet_id === now.meet_id);
   const station = event.place;
@@ -380,7 +397,12 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
     return `Driftändring: ${text}` + (data["waiting"] ? ", väntar på tåget" : "") + (data["forced"] ? ", tvingad igenom" : "");
   }
   if (event.kind === "version.switched" && typeof data["version"] === "number") {
-    if (data["small"]) return `Version ${data["version"]} togs direkt: små rättelser av tider och spår`;
+    if (data["small"]) {
+      const visits = correctedVisits(event);
+      if (!visits.length) return `Version ${data["version"]} togs direkt: små rättelser av tider och spår`;
+      const lines = visits.map(row => `Tåg ${row.train_number} i ${row.place_name}, ${planChangeText(row.before, row.after)}`);
+      return `Version ${data["version"]} togs direkt. ${lines.join(". ")}`;
+    }
     return `Version ${data["version"]} körs nu` + (data["forced"] ? ", tvingad igenom" : "");
   }
   if (event.kind === "version.called_off" && typeof data["withdrawn_version"] === "number") {
