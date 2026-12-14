@@ -24,12 +24,13 @@ from fastapi import APIRouter, HTTPException, Response
 from contracts import drift as events
 from contracts import hub
 from contracts.common import Weekday
+from contracts.reasons import TEXT_SV, Reason
 from drift.engine import Refused
 from drift.store import MissingRun
 from hub.hubben import Authorization, SessionCookie
 from hub.local import LocalLogin
 from hub.rights import Rights
-from hub.run_scope import RunHeader, leading_run
+from hub.run_scope import RunHeader, leading_run, selected_run
 from hub.running import Running, run_key
 from integrationer import fastclock
 from integrationer.fastclock import ExternalClock, FastClockError
@@ -140,6 +141,11 @@ class ClockSource:
                 or self.clock.status(scope=meet) is None
             ):
                 raise HTTPException(412, "Körningen eller klockan har ändrats. Välj på nytt.")
+            # Unlike the built-in clock, this command leaves the Hub before
+            # Drift receives anything. Check the lock before the remote effect.
+            with selected_run(self.running, run_id, None) as store:
+                if store.state(run_id).locked is not None:
+                    raise HTTPException(409, TEXT_SV[Reason.DRIFT_LOCKED])
 
         try:
             self.clock.control(action.value, before_send=still_selected)
