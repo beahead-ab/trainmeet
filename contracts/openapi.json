@@ -5285,6 +5285,12 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Träffens hem har ändrats. Läs in träffen igen."
+          },
+          "412": {
+            "description": "Utkastet har ändrats. Granska tjänsten igen."
           }
         },
         "security": [
