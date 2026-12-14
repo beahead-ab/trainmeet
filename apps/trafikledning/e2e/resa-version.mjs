@@ -38,8 +38,25 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await nu.locator("#change-number").fill("90123");
   await nu.locator("#change-copy").selectOption(trip.id);
   await nu.locator("#change-departure").fill("18:20");
-  await send("#make-change", "/changes");
-  await nu.locator("#change-list").getByText(/90123/).first().waitFor();
+  // #722. The new package can be slower than the change. The dispatcher
+  // must already see the template's number, even before the next package.
+  const packageRoute = "**" + api + "/package";
+  const { promise: waiting, resolve: release } = Promise.withResolvers();
+  await nu.route(packageRoute, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  const held = nu.waitForRequest((request) => new URL(request.url()).pathname === api + "/package");
+  try {
+    await send("#make-change", "/changes");
+    await held;
+    const extra = nu.locator("#change-list li").filter({ hasText: "90123" });
+    await extra.waitFor();
+    assert.match(await extra.innerText(), /Extratåg 90123, kopia av 4103/);
+  } finally {
+    release();
+    await nu.unroute(packageRoute);
+  }
   await begin(/^Anmärkning/);
   await nu.locator("#change-train").selectOption(trip.id);
   await nu.locator("#change-text").fill(text);
@@ -56,6 +73,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await planning.reload();
   const count = planning.locator("#proposal-count");
   await count.filter({ hasText: "3 väntar" }).waitFor();
+  assert.match(await planning.locator("#proposals").innerText(), /Extratåg 90123, kopia av 4103/);
   // Waiting proposals alone must not create another version.
   const same = await publish();
   assert.equal(same.status(), 409);
@@ -88,6 +106,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await included.getByText(/Med i version 2/).waitFor();
   assert.equal(await included.getByRole("button").count(), 0);
   const keep = switching.locator("li").filter({ hasText: "90123" });
+  assert.match(await keep.innerText(), /Extratåg 90123, kopia av 4103/);
   const drop = switching.locator("li").filter({ hasText: other.number });
   const kept = (row) => row.getByRole("button", { name: "Behåll" }).getAttribute("aria-pressed");
   assert.equal(await kept(keep), "true");

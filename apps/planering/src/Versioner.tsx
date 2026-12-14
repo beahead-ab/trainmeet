@@ -185,7 +185,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                 {missing.map(({ id, change }) => (
                   <li key={id}>
                     <span className="pill observation">Ingår inte</span>
-                    <span>{changeText(change, draft?.package ?? null, proposals?.find((p) => p.id === id)?.train_number)}</span>
+                    <span>{changeText(change, draft?.package ?? null, proposals?.find((p) => p.id === id))}</span>
                   </li>
                 ))}
               </ul>
@@ -682,7 +682,7 @@ function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, chan
             <li key={proposal.id}>
               <span className="pill observation">Väntar</span>
               <span>
-                <b>{changeText(proposal.change, pkg, proposal.train_number)}</b>
+                <b>{changeText(proposal.change, pkg, proposal)}</b>
                 <br />
                 <span className="liten">{how(proposal)}</span>
               </span>

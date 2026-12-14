@@ -11332,6 +11332,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.event.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNumber
          * @description Byte av tågnummer: the same train, a new number.
          */
@@ -11628,6 +11648,7 @@ export interface components {
              * @default null
              */
             copied_number: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.event.ChangeNames"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -13054,6 +13075,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.now.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNow
          * @description A Drift change as Nu lists it, with what it waits for.
          */
@@ -13074,6 +13115,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.now.ChangeNames"] | null;
             /**
              * Made
              * @description Modelltiden när ändringen gjordes.
@@ -14175,6 +14219,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.archived-log.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNow
          * @description A Drift change as Nu lists it, with what it waits for.
          */
@@ -14195,6 +14259,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.archived-log.ChangeNames"] | null;
             /**
              * Made
              * @description Modelltiden när ändringen gjordes.
@@ -19342,6 +19409,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.screen-1.picture.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNow
          * @description A Drift change as Nu lists it, with what it waits for.
          */
@@ -19362,6 +19449,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.screen-1.picture.ChangeNames"] | null;
             /**
              * Made
              * @description Modelltiden när ändringen gjordes.
@@ -26086,6 +26176,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.planning-1.proposal.ChangeNames"] | null;
             /**
              * Made
              * Format: date-time
@@ -26147,6 +26240,26 @@ export interface components {
             train: string;
             /** Days */
             days: components["schemas"]["trainmeet.planning-1.proposal.Weekday"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.planning-1.proposal.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -28020,6 +28133,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.sync-1.home-bundle.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNumber
          * @description Byte av tågnummer: the same train, a new number.
          */
@@ -29223,6 +29356,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.sync-1.home-bundle.ChangeNames"] | null;
             /**
              * Made
              * Format: date-time

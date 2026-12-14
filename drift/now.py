@@ -57,6 +57,8 @@ def now(drift: Drift, at: datetime) -> contract.Now:
                 status=state.status,
                 forced=state.forced,
                 train_number=state.train_number,
+                copied_number=state.copied_number,
+                names=state.names,
                 made=state.made,
                 waiting_for=drift.waiting_for(state.change)
                 if state.status == contract.ChangeStatus.WAITING
