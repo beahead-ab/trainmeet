@@ -297,23 +297,23 @@ class Running:
         return max(numbers, default=None)
 
     def included(self, meet: str, version: int) -> list[str]:
-        """The driftändringar the planner took into the version: they fall away at the switch
-        (H4). Taken before the version was published, that is."""
+        """Drop only the changes included in the chosen version (H4). The follower has
+        the versions, but not necessarily the draft or even the planner's answers."""
         if meet == PROVBANAN:
             return []
         try:
-            published = next(
-                (v.published for v in self.versions.versions(meet) if v.number == version),
-                None,
-            )
-            if published is None:
+            chosen = next((v for v in self.versions.versions(meet) if v.number == version), None)
+            if chosen is None:
                 return []
+            if chosen.included_changes is not None:
+                return chosen.included_changes
+            # Versions published before the list existed: keep the old local lookup.
             return [
                 p.id
                 for p in self.planning.proposals(meet)
                 if p.status == ProposalStatus.TAKEN
                 and p.answered is not None
-                and p.answered <= published
+                and p.answered <= chosen.published
             ]
         except PlanningError:
             return []

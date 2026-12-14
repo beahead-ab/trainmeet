@@ -23781,6 +23781,12 @@ export interface components {
             id: string;
             /** Change */
             change: components["schemas"]["trainmeet.planning-1.draft.CancelTrain"] | components["schemas"]["trainmeet.planning-1.draft.ExtraTrain"] | components["schemas"]["trainmeet.planning-1.draft.ChangeTimes"] | components["schemas"]["trainmeet.planning-1.draft.ChangePlace"] | components["schemas"]["trainmeet.planning-1.draft.ChangeTrack"] | components["schemas"]["trainmeet.planning-1.draft.ChangeSectionTracks"] | components["schemas"]["trainmeet.planning-1.draft.ChangeDays"] | components["schemas"]["trainmeet.planning-1.draft.ChangeNumber"] | components["schemas"]["trainmeet.planning-1.draft.NoStop"] | components["schemas"]["trainmeet.planning-1.draft.TrainNote"];
+            /**
+             * Applied
+             * @description Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.
+             * @default true
+             */
+            applied: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -24206,6 +24212,12 @@ export interface components {
              * @default 0
              */
             observations: number;
+            /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
             /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
@@ -25191,6 +25203,12 @@ export interface components {
              */
             observations: number;
             /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
+            /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
              * @default null
@@ -25816,6 +25834,12 @@ export interface components {
              * @default 0
              */
             observations: number;
+            /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
             /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
@@ -28402,6 +28426,12 @@ export interface components {
             id: string;
             /** Change */
             change: components["schemas"]["trainmeet.sync-1.home-bundle.CancelTrain"] | components["schemas"]["trainmeet.sync-1.home-bundle.ExtraTrain"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeTimes"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangePlace"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeTrack"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeSectionTracks"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeDays"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeNumber"] | components["schemas"]["trainmeet.sync-1.home-bundle.NoStop"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainNote"];
+            /**
+             * Applied
+             * @description Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.
+             * @default true
+             */
+            applied: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -28660,6 +28690,12 @@ export interface components {
              * @default 0
              */
             observations: number;
+            /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
             /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.

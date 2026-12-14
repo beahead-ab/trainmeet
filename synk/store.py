@@ -135,7 +135,7 @@ class Versions:
     # --- Changing ----------------------------------------------------------------------------
 
     def publish(
-        self, meet: str, data: bytes, *, guard: Callable[[], None] | None = None
+        self, meet: str, data: bytes, *, review: Callable[[], list[str]] | None = None
     ) -> Version:
         """The package, as published, becomes the meet's next version. The same package as the
         latest version is not a new version."""
@@ -148,8 +148,7 @@ class Versions:
             raise SyncError("Paketet hör till en annan träff.")
         with self._transaction() as db:
             # No planner or home transfer can write between this check and the INSERT.
-            if guard is not None:
-                guard()
+            included = review() if review is not None else None
             versions = _versions(db, meet)
             if versions and _same(db, versions[-1], digest, package):
                 raise SyncError(f"Utkastet är detsamma som version {versions[-1].number}.")
@@ -158,6 +157,7 @@ class Versions:
                 number=(versions[-1].number + 1) if versions else 1,
                 published=datetime.now(UTC),
                 checksum=digest,
+                included_changes=included,
                 conflicts=sum(f.severity == "conflict" for f in package.findings),
                 observations=sum(f.severity == "observation" for f in package.findings),
             )
