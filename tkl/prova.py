@@ -732,7 +732,9 @@ def view(
         )
     kept = saved[1] if saved is not None and saved[0] == current else None
     invalidated = saved is not None and saved[0] != current
-    if kept is None:
+    # Provkör can be the first result stored for this model. It is not a run
+    # of the simulator; all of the simulator's routes are still untested.
+    if kept is None or (kept.started is None and not kept.routes and not kept.total):
         planned = ways(model)
         message = (
             "Stationsmodellen har ändrats sedan Prova kördes: prova stationen igen."

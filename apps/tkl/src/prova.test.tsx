@@ -39,7 +39,7 @@ const passedIn = route({ start: "In", end: "12", result: "passed" });
 const failed = route({ start: "In", end: "22", result: "failed", pieces: ["a", "c"], reason: "Ingen återrapport från växel 1 inom 6 sekunder." });
 const shunting = route({ kind: "shunting", start: "D", end: "22", result: "passed", pieces: ["c"] });
 
-const idleProvkor: Provkor = { available: false, reason: "Provkör kräver LocoNet anslutet till banan.", running: false, done: 0, total: 0, route: null, waiting: null, question: null, routes: [], finished: null };
+const idleProvkor: Provkor = { available: false, step_id: null, reason: "Provkör kräver LocoNet anslutet till banan.", running: false, done: 0, total: 0, route: null, waiting: null, question: null, routes: [], finished: null };
 
 const base: ProvaData = {
   level: 3,
@@ -153,6 +153,9 @@ describe("Prova", () => {
     expect(shown).toContain("På banan · Tågväg In → 22");
     expect(shown).toContain("Stämmer vägen?");
     expect(shown).not.toContain("inget går till banan");
+    expect(shown).not.toContain("låtsas-LocoNet");
+    expect(shown).toContain("LocoNet på banan");
+    expect(shown).toContain("Vägar i simulatorn");
     expect(shown).not.toContain("Provas nu · Växlingsväg D → 22");
     expect(shown).toContain('class="vag-linje tagvag"');
   });
@@ -210,7 +213,7 @@ describe("Prova", () => {
   it("asks the owner in Provkör, with LocoNet to the layout (STUDIO-05)", async () => {
     expect(render(base)).toContain("Provkör kräver LocoNet anslutet till banan.");
     expect(render(base)).toMatch(/<button type="button" disabled="">Starta Provkör<\/button>/);
-    const waiting: Provkor = { ...idleProvkor, available: true, reason: null, running: true, done: 2, total: 11, route: { kind: "train", start: "21", end: "Ut", pieces: ["a"] }, waiting: "Väntar på återrapport från växel 1 …" };
+    const waiting: Provkor = { ...idleProvkor, step_id: "steg3", available: true, reason: null, running: true, done: 2, total: 11, route: { kind: "train", start: "21", end: "Ut", pieces: ["a"] }, waiting: "Väntar på återrapport från växel 1 …" };
     const html = render({ ...base, provkor: waiting });
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain("Provkör: väg 3 av 11");
@@ -220,14 +223,18 @@ describe("Prova", () => {
     const shown = render({ ...base, provkor: asking });
     expect(shown).toContain("Visar signalen 21 kör, och ligger växlarna rätt för tågvägen 21 → Ut?");
     expect(shown).toContain('<button type="button" class="primar">Ja, det stämmer</button>');
+    const legacy = render({ ...base, provkor: { ...asking, step_id: null } });
+    expect(legacy).toContain("Uppdatera TKL och läs om Studio");
+    expect(legacy).toMatch(/disabled="">Ja, det stämmer<\/button>/);
+    expect(legacy).toMatch(/disabled="">Hoppa över<\/button>/);
     expect(provkorText(asking)).toBe("Provkör: väg 3 av 11");
     const { asked, done } = pretend(base);
     done.onProvkor();
-    done.onAnswer("right");
-    done.onAnswer("wrong");
-    done.onAnswer("skip");
+    done.onAnswer("right", "steg3");
+    done.onAnswer("wrong", "steg3");
+    done.onAnswer("skip", "steg3");
     done.onProvkorStop();
-    expect(asked).toEqual(["provkorStart()", 'provkorAnswer("right")', 'provkorAnswer("wrong")', 'provkorAnswer("skip")', "provkorStop()"]);
+    expect(asked).toEqual(["provkorStart()", 'provkorAnswer("right", "steg3")', 'provkorAnswer("wrong", "steg3")', 'provkorAnswer("skip", "steg3")', "provkorStop()"]);
     const after = render({ ...base, provkor: { ...idleProvkor, available: true, reason: null, done: 2, routes: [failed, passedIn] } });
     expect(after).toContain("Provkört 2 vägar");
   });

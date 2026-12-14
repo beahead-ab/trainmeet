@@ -176,6 +176,20 @@
           "default": null,
           "description": "Vägen som provas nu."
         },
+        "step_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Identifierar just det här steget i Provkör, även under väntan.",
+          "title": "Step Id"
+        },
         "waiting": {
           "anyOf": [
             {

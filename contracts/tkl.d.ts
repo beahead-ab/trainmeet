@@ -16543,6 +16543,12 @@ export interface components {
              */
             route: components["schemas"]["trainmeet.tkl-1.prova.TklProvaWay"] | null;
             /**
+             * Step Id
+             * @description Identifierar just det här steget i Provkör, även under väntan.
+             * @default null
+             */
+            step_id: string | null;
+            /**
              * Waiting
              * @description Vad TKL väntar på, till exempel återrapporten från en växel.
              * @default null
@@ -16578,6 +16584,12 @@ export interface components {
              * @enum {string}
              */
             answer: "right" | "wrong" | "skip";
+            /**
+             * Step Id
+             * @description Skicka step_id från visad väg. Saknat eller inaktuellt id ger 409.
+             * @default null
+             */
+            step_id: string | null;
         } & {
             [key: string]: unknown;
         };

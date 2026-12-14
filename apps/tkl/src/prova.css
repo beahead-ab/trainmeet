@@ -134,12 +134,15 @@ main.tkl:has(.prov-sida) {
 .prova svg.panel .signal.stop_lamp polygon { fill: #ff665b; stroke: #ff665b; }
 .prova svg.panel .signal text, .prova svg.panel .vaxelnummer text { fill: #dbe2e8; }
 
-.prov-arbete {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 2.5fr) minmax(310px, 1fr);
-  gap: inherit;
-  align-items: start;
+.prova .prova-status, .prova .prov-hubb { grid-column: 1 / -1; min-width: 0; }
+.prova .prov-simulator { margin: 0 0 10px; font-size: 15px; }
+.prova.pa-banan .prov-titel .primar { background: var(--tm-panel-2); color: var(--tm-text); border-color: var(--tm-line); }
+.prova .provkor .fel { margin-block: 5px; }
+@media (min-width: 901px) {
+  .prova { grid-template-columns: minmax(0, 2.5fr) minmax(310px, 1fr); align-items: start; }
+  .prova.pa-banan .prova-status, .prova.pa-banan .prov-resultat { grid-column: 1; }
+  .prova.pa-banan .provkor { grid-column: 2; grid-row: 1 / 3; }
+  .prova.pa-banan svg.panel { height: clamp(210px, calc(53dvh - 200px), 505px); }
 }
 .prova .prov-resultat, .prova .ruta { padding: 16px 20px; }
 .prova .prov-grupper { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -230,8 +233,8 @@ main.tkl:has(.prov-sida) {
   .prov-sida .studio-flikar .overrad, .prov-sida .studio-flikar .prov-station { display: none; }
 }
 @media (max-width: 900px) {
-  .prov-arbete { grid-template-columns: minmax(0, 1fr); }
-  .prova.pa-banan .provkor { grid-row: 1; }
+  .prova { grid-template-columns: minmax(0, 1fr); }
+  .prova.pa-banan .provkor { grid-row: 2; }
   .prov-sida .studio-flikar button { padding: 7px; font-size: 14px; }
   .prova .liten, .prova .prov-beskrivning { font-size: 14px; }
 }

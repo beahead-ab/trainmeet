@@ -288,7 +288,7 @@ import secrets
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from secrets import token_urlsafe
@@ -529,6 +529,8 @@ PROVKOR_BUSY = (
     "Provkör, så att inget läggs om under ett tåg."
 )
 PROVKOR_IDLE = "Provkör är inte igång."
+PROVKOR_STALE = "Svaret gäller en tidigare väg. Granska vägen som visas nu innan du svarar."
+PROVKOR_RELOAD = "Läs om Studio och kontrollera den aktuella vägen innan du svarar."
 PROVKOR_WAITS = "Provkör väntar på återrapporten. Svara när vägen ligger, eller hoppa över den."
 LOG_IN = "Logga in med TrainMeet ID."
 UPLOAD_LIMIT = 30 * 1024 * 1024 + 64 * 1024
@@ -4604,7 +4606,10 @@ def create_app(
 
     # --- Studio's Prova (#85 del c): the simulated test and Provkör ------------------------
 
-    provkors: dict[str, Provkor] = {}
+    provkors: dict[str, tuple[StationModel, Provkor]] = {}
+    # GET can advance a failed route just like an answer. Serialize both
+    # with start and stop on the local TKL. The simulator has its own lock.
+    provkor_lock = threading.Lock()
     keeping = threading.Lock()
 
     def kept_prova(found: str) -> tuple[str, prova.Saved | None] | None:
@@ -4628,27 +4633,39 @@ def create_app(
             return PROVKOR_LAYOUT
         return None
 
+    def active_provkor(found: str, model: StationModel | None) -> Provkor | None:
+        """Called under provkor_lock. Do not even release a route on a different model."""
+        pair = provkors.get(found)
+        if pair is None:
+            return None
+        if pair[0] != model:
+            del provkors[found]
+            return None
+        return pair[1]
+
     def prova_view(found: str) -> Any:
-        model = store.station_model(found)
-        current = store.model_fingerprint(found)
-        reason = provkor_reason(model)
-        running = provkors.get(found)
-        if running is not None and running.running:
-            if reason is not None:
-                running.stop()
+        # Cloud stations cannot run a physical Provkör and do not share a layout.
+        with provkor_lock if service is not None else nullcontext():
+            model = store.station_model(found)
+            current = store.model_fingerprint(found)
+            reason = provkor_reason(model)
+            running = active_provkor(found, model)
+            if running is not None and running.running:
+                if reason is not None:
+                    running.stop()
+                else:
+                    running.tick(interlocking_of(found).view())
+            saved = kept_prova(found)
+            if running is not None and running.running:
+                shown_provkor: TklProvkor = running.shown(reason is None, reason)
             else:
-                running.tick(interlocking_of(found).view())
-        saved = kept_prova(found)
-        if running is not None and running.running:
-            shown_provkor: TklProvkor = running.shown(reason is None, reason)
-        else:
-            kept = saved[1] if saved is not None and saved[0] == current else None
-            shown_provkor = idle(
-                reason is None,
-                reason,
-                kept.provkor if kept is not None else [],
-                kept.provkor_finished if kept is not None else None,
-            )
+                kept = saved[1] if saved is not None and saved[0] == current else None
+                shown_provkor = idle(
+                    reason is None,
+                    reason,
+                    kept.provkor if kept is not None else [],
+                    kept.provkor_finished if kept is not None else None,
+                )
         found_view = prova.view(model, current, saved, runner.job(found), shown_provkor)
         return found_view.model_dump(mode="json")
 
@@ -4692,20 +4709,14 @@ def create_app(
             job.thread.join(timeout=10)
         return prova_view(found)
 
-    @routes.post("/studio/prova/provkor/start")
-    def provkor_start(
-        request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
-    ) -> Any:
-        """Provkör: each route on the real layout, the switches ordered and their feedback
-        checked, and the owner asked (STUDIO-05, STUDIO-27)."""
-        found = doing(request, response, slot, session)
+    def begin_provkor(found: str) -> None:
         model = store.station_model(found)
         reason = provkor_reason(model)
         if reason is not None or model is None:
             raise HTTPException(409, reason or NO_MODEL)
-        running = provkors.get(found)
+        running = active_provkor(found, model)
         if running is not None and running.running:
-            return prova_view(found)
+            return
         state = interlocking_of(found).view()
         if state.routes or state.trains:
             raise HTTPException(409, PROVKOR_BUSY)
@@ -4720,9 +4731,26 @@ def create_app(
 
             keep(found, current, update)
 
-        made = Provkor(prova.ways(model), local().operate, on_change=changed)
-        provkors[found] = made
+        def operate(act: Callable[[Interlocking], Outcome]) -> tuple[Outcome, TklInterlocking]:
+            try:
+                return local().operate(act, expected=model)
+            except loconet.Refused as error:
+                provkors.pop(found, None)
+                raise said_no(error) from error
+
+        made = Provkor(prova.ways(model), operate, on_change=changed)
+        provkors[found] = model, made
         made.begin()
+
+    @routes.post("/studio/prova/provkor/start")
+    def provkor_start(
+        request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> Any:
+        """Provkör: each route on the real layout, the switches ordered and their feedback
+        checked, and the owner asked (STUDIO-05, STUDIO-27)."""
+        found = doing(request, response, slot, session)
+        with provkor_lock:
+            begin_provkor(found)
         return prova_view(found)
 
     @routes.post("/studio/prova/provkor/answer")
@@ -4735,14 +4763,27 @@ def create_app(
     ) -> Any:
         """The owner's answer: the signal and the path are right, wrong, or skip the route."""
         found = doing(request, response, slot, session)
-        running = provkors.get(found)
-        if running is None or not running.running:
-            raise HTTPException(409, PROVKOR_IDLE)
-        running.tick(interlocking_of(found).view())
-        try:
-            running.answer(ask.answer)
-        except NoQuestion as error:
-            raise HTTPException(409, PROVKOR_WAITS) from error
+        with provkor_lock:
+            model = store.station_model(found)
+            running = active_provkor(found, model)
+            if running is None or not running.running:
+                raise HTTPException(409, PROVKOR_IDLE)
+            if ask.step_id is None:
+                raise HTTPException(409, PROVKOR_RELOAD)
+            if ask.step_id != running.step_id:
+                raise HTTPException(409, PROVKOR_STALE)
+            reason = provkor_reason(model)
+            if reason is not None:
+                running.stop()
+                raise HTTPException(409, reason)
+            running.tick(interlocking_of(found).view())
+            # A failed or removed route may have selected its successor during tick.
+            if ask.step_id != running.step_id:
+                raise HTTPException(409, PROVKOR_STALE)
+            try:
+                running.answer(ask.answer)
+            except NoQuestion as error:
+                raise HTTPException(409, PROVKOR_WAITS) from error
         return prova_view(found)
 
     @routes.post("/studio/prova/provkor/stop")
@@ -4750,9 +4791,10 @@ def create_app(
         request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
     ) -> Any:
         found = doing(request, response, slot, session)
-        running = provkors.get(found)
-        if running is not None:
-            running.stop()
+        with provkor_lock:
+            running = active_provkor(found, store.station_model(found))
+            if running is not None:
+                running.stop()
         return prova_view(found)
 
     # --- Fjärrstyrning (#36 del c): the remote interlocking and the fjärrbild ----------------

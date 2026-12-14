@@ -28,7 +28,7 @@ export type Calls = {
   start: () => Promise<ProvaData>;
   stop: () => Promise<ProvaData>;
   provkorStart: () => Promise<ProvaData>;
-  provkorAnswer: (answer: ProvkorAnswer) => Promise<ProvaData>;
+  provkorAnswer: (answer: ProvkorAnswer, stepId: string) => Promise<ProvaData>;
   provkorStop: () => Promise<ProvaData>;
   plan: () => Promise<TrackPlan | null>;
   connection: () => Promise<Connection>;
@@ -40,7 +40,7 @@ export const provaCalls: Calls = {
   start: () => call<ProvaData>(`${P}/start`, "POST"),
   stop: () => call<ProvaData>(`${P}/stop`, "POST"),
   provkorStart: () => call<ProvaData>(`${P}/provkor/start`, "POST"),
-  provkorAnswer: (answer) => call<ProvaData>(`${P}/provkor/answer`, "POST", { answer }),
+  provkorAnswer: (answer, stepId) => call<ProvaData>(`${P}/provkor/answer`, "POST", { answer, step_id: stepId }),
   provkorStop: () => call<ProvaData>(`${P}/provkor/stop`, "POST"),
   plan: () => api.stationModel(),
   connection: () => api.connection(),
@@ -96,6 +96,10 @@ export function progressText(view: ProvaData): string {
   return `Provat ${view.done} av ${view.total} vägar${failed}`;
 }
 
+function resultText(view: ProvaData): string {
+  return `${view.passed} gick igenom · ${view.failed} gick inte · ${view.total} vägar`;
+}
+
 export function provkorText(provkor: Provkor): string {
   if (provkor.running) return `Provkör: väg ${Math.min(provkor.done + 1, provkor.total)} av ${provkor.total}`;
   return provkor.done ? `Provkört ${provkor.done} vägar` : "";
@@ -107,7 +111,7 @@ export function handlers(calls: Calls, run: (work: () => Promise<ProvaData>) => 
     onStart: () => run(calls.start),
     onStop: () => run(calls.stop),
     onProvkor: () => run(calls.provkorStart),
-    onAnswer: (answer) => run(() => calls.provkorAnswer(answer)),
+    onAnswer: (answer, stepId) => run(() => calls.provkorAnswer(answer, stepId)),
     onProvkorStop: () => run(calls.provkorStop),
     onChoose: choose,
   };
@@ -117,7 +121,7 @@ export type Handlers = {
   onStart: () => void;
   onStop: () => void;
   onProvkor: () => void;
-  onAnswer: (answer: ProvkorAnswer) => void;
+  onAnswer: (answer: ProvkorAnswer, stepId: string) => void;
   onProvkorStop: () => void;
   onChoose: (route: ProvaWay | null) => void;
 };
@@ -252,6 +256,17 @@ export function ProvaView({
   const live = stale ? null : onLayout ? view.provkor.route : view.running ? view.route : null;
   const selected = view.invalidated ? null : chosen;
   const lit = selected ?? live;
+  const layoutTest = (
+    <ProvkorPart
+      provkor={view.provkor}
+      busy={busy}
+      stale={stale}
+      error={onLayout ? error : ""}
+      chosen={selected}
+      on={on}
+      onOpen={view.tried && !onLayout && !stale ? onOpen : undefined}
+    />
+  );
   return (
     <div className={"prova" + (onLayout ? " pa-banan" : "")}>
       <section className="prova-status" aria-label="Provet">
@@ -279,8 +294,12 @@ export function ProvaView({
             )}
           </div>
         </div>
-        <p className="liten prov-beskrivning">Simulatorn kör ett tåg genom varje tågväg och växlingsväg, en väg i taget.</p>
-        {error ? <p className="fel" role="alert">{error}</p> : null}
+        <p className="liten prov-beskrivning">
+          {onLayout
+            ? "Provkör lägger vägar på banan. Starta Prova kör ett separat prov i simulatorn."
+            : "Simulatorn kör ett tåg genom varje tågväg och växlingsväg, en väg i taget."}
+        </p>
+        {error && !onLayout ? <p className="fel" role="alert">{error}</p> : null}
         <div className="prov-kort">
           <div className="prov-rubrik">
             {stale ? (
@@ -299,7 +318,7 @@ export function ProvaView({
               <strong>{view.running ? "Prova pågår" : "Simulatorn"}</strong>
             )}
             <div className="rad">
-              <span className="liten">{simulatorText(view)}</span>
+              <span className="liten">{stale ? "Senaste kända läge" : onLayout ? "Nivå 3 · LocoNet på banan" : simulatorText(view)}</span>
               {panel && (
                 <button type="button" className="lank" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
                   {zoom ? "Visa hela panelen" : "Förstora panelen"}
@@ -328,34 +347,40 @@ export function ProvaView({
               </div>
             )}
             <div className="prova-framsteg">
-              {view.running ? (
-                <span>{progressText(view)} …</span>
+              {onLayout ? (
+                <>
+                  <span>{view.provkor.done} av {view.provkor.total} provkörda på banan</span>
+                  <progress max={view.provkor.total || 1} value={view.provkor.done} aria-label="Provkör" />
+                </>
               ) : (
-                <span>{view.passed} gick igenom · {view.failed} gick inte · {view.total} vägar</span>
+                <>
+                  <span>{view.running ? progressText(view) + " …" : resultText(view)}</span>
+                  <progress max={view.total || 1} value={view.done} aria-label="Prova" />
+                </>
               )}
-              <progress max={view.total || 1} value={view.done} aria-label="Prova" />
             </div>
           </div>
         </div>
       </section>
-      <div className="prov-arbete">
-        <WayList
-          key={view.started ?? "start"}
-          routes={routes}
-          current={!stale && view.running ? view.route : null}
-          pending={view.pending ?? []}
-          running={!!view.running}
-          chosen={view.provkor.routes?.some(route => route === selected) ? null : selected}
-          onChoose={on.onChoose}
-        />
-        <ProvkorPart provkor={view.provkor} busy={busy} stale={stale} chosen={selected} on={on} onOpen={view.tried && !onLayout && !stale ? onOpen : undefined} />
-      </div>
+      {onLayout ? layoutTest : null}
+      <WayList
+        key={view.started ?? "start"}
+        summary={onLayout ? (view.running ? progressText(view) : resultText(view)) : undefined}
+        routes={routes}
+        current={!stale && view.running ? view.route : null}
+        pending={view.pending ?? []}
+        running={!!view.running}
+        chosen={view.provkor.routes?.some(route => route === selected) ? null : selected}
+        onChoose={on.onChoose}
+      />
+      {onLayout ? null : layoutTest}
       <Provkorning connecting={connecting} connection={connection} onConnect={onConnect} />
     </div>
   );
 }
 
-function WayList({ routes, current, pending, running, chosen, onChoose }: {
+function WayList({ routes, current, pending, running, chosen, onChoose, summary }: {
+  summary?: string;
   routes: ProvaRoute[];
   current: ProvaWay | null;
   pending: ProvaWay[];
@@ -377,6 +402,7 @@ function WayList({ routes, current, pending, running, chosen, onChoose }: {
   ] as const;
   return (
     <section className="prov-kort prov-resultat" aria-label="Vägarna">
+      {summary && <p className="prov-simulator"><strong>Vägar i simulatorn</strong> · {summary}</p>}
       <div className="prov-grupper" role="group" aria-label="Visa vägar">
         {options.map(([value, name, count]) => (
           <button type="button" key={value} aria-pressed={kind === value} onClick={() => {
@@ -423,27 +449,46 @@ function RouteRow({ route, chosen, onChoose }: { route: ProvaRoute; chosen: bool
 }
 
 /** Provkör (STUDIO-05, STUDIO-27): each route on the real layout, with the owner. */
-function ProvkorPart({ provkor, busy, stale, chosen, on, onOpen }: { provkor: Provkor; busy: boolean; stale: boolean; chosen: ProvaWay | null; on: Handlers; onOpen?: () => void }) {
+function ProvkorPart({ provkor, busy, stale, error, chosen, on, onOpen }: {
+  provkor: Provkor;
+  busy: boolean;
+  stale: boolean;
+  error: string;
+  chosen: ProvaWay | null;
+  on: Handlers;
+  onOpen?: () => void;
+}) {
   const routes = failuresFirst(provkor.routes ?? []);
+  const step = provkor.step_id;
+  const unavailable = busy || stale || !step;
+  function answer(choice: ProvkorAnswer) {
+    if (!unavailable && step) on.onAnswer(choice, step);
+  }
   return (
     <section className="ruta provkor" aria-label="Provkör">
       <h2>Provkör på banan</h2>
+      {error && <p className="fel" role="alert">{error}</p>}
       {onOpen && <button type="button" className="oppna-stallverk" onClick={onOpen}>Öppna Ställverket</button>}
       <p className="liten">Med LocoNet lägger TKL vägarna en i taget. Kontrollera signal och växlar på banan efter återrapporten.</p>
       {!provkor.available && !provkor.running ? <p className="liten">{provkor.reason}</p> : null}
       {provkor.running && provkor.route ? (
-        <div className="prova-fraga" role="alertdialog" aria-label="Provkör">
+        <div key={step} className="prova-fraga" role="alertdialog" aria-label="Provkör">
           <p className="overrad">{provkorText(provkor)}</p>
           <h3>{routeTitle(provkor.route)}</h3>
+          {stale ? (
+            <p className="notis varning">Vänta på ett nytt besked från TKL innan du svarar.</p>
+          ) : !step ? (
+            <p className="notis varning">Uppdatera TKL och läs om Studio innan du svarar.</p>
+          ) : null}
           {provkor.question ? <p>{provkor.question}</p> : <p className="liten">{provkor.waiting ?? "Lägger vägen …"}</p>}
           <div className="rad">
-            <button type="button" className="primar" disabled={busy || stale || !provkor.question} onClick={() => on.onAnswer("right")}>
+            <button type="button" className="primar" disabled={unavailable || !provkor.question} onClick={() => answer("right")}>
               Ja, det stämmer
             </button>
-            <button type="button" disabled={busy || stale || !provkor.question} onClick={() => on.onAnswer("wrong")}>
+            <button type="button" disabled={unavailable || !provkor.question} onClick={() => answer("wrong")}>
               Nej, fel
             </button>
-            <button type="button" disabled={busy || stale} onClick={() => on.onAnswer("skip")}>
+            <button type="button" disabled={unavailable} onClick={() => answer("skip")}>
               Hoppa över
             </button>
             <button type="button" className="lank" disabled={busy} onClick={on.onProvkorStop}>

@@ -862,6 +862,11 @@ class TklStore:
 
     def save_prova(self, slot: str, model: str, tried: bool, body: str) -> None:
         with self._transaction() as db:
+            # A background test or a late reply from the previous model must
+            # not overwrite a result saved for the new station model.
+            current = self._model(db, slot)
+            if current is None or body_fingerprint(current) != model:
+                return
             db.execute(
                 "INSERT OR REPLACE INTO prova VALUES (?, ?, ?, ?)", (slot, model, int(tried), body)
             )
