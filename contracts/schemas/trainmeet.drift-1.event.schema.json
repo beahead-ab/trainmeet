@@ -1275,6 +1275,21 @@
           "default": null,
           "description": "Tågets nummer när ändringen gjordes, för Logg.",
           "title": "Train Number"
+        },
+        "copied_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Numret på det kopierade tåget när extratåget skapades.",
+          "title": "Copied Number"
         }
       },
       "required": [
