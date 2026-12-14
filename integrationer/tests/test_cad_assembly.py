@@ -62,6 +62,37 @@ def test_an_arc_is_as_long_as_its_angle_and_a_line_as_its_ends() -> None:
     assert cad_assembly.segment_length(LineSegment(start=(0, 0), end=(300, 400))) == 500
 
 
+@pytest.mark.parametrize(
+    "fault", ["missing", "extra", "duplicate", "two_placements", "wrong_version", "wrong_scale"]
+)
+def test_only_the_placed_modules_in_the_pinned_versions_can_be_read(fault: str) -> None:
+    data = json.loads(cad_example.assembly_bytes())
+    modules = data["modules"]
+    if fault == "missing":
+        modules.pop(0)
+    elif fault == "extra":
+        modules.append(dict(modules[1], number="M-007", id=str(UUID(int=7))))
+    elif fault == "duplicate":
+        modules.append(modules[1])
+    elif fault == "two_placements":
+        data["placed"].append(data["placed"][1])
+    elif fault == "wrong_version":
+        modules[2]["version"] += 1
+    else:
+        modules[2]["scale"] = "N"
+    with pytest.raises(cad_assembly.AssemblyError, match="modul"):
+        cad_assembly.read(json.dumps(data).encode(), "u-cad")
+
+
+def test_a_different_order_of_the_module_list_does_not_change_the_map() -> None:
+    original = cad_example.assembly_bytes()
+    data = json.loads(original)
+    data["modules"].reverse()
+    assert cad_assembly.read(json.dumps(data).encode(), "u-cad") == cad_assembly.read(
+        original, "u-cad"
+    )
+
+
 def test_something_else_than_an_assembly_is_refused() -> None:
     with pytest.raises(cad_assembly.AssemblyError):
         cad_assembly.read(b'{"format": "trainmeet.meet/1"}', "u-cad")

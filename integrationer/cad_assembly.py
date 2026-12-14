@@ -49,7 +49,9 @@ from contracts.planning import (
     AssemblyLayout,
     AssemblyLink,
     AssemblyPlace,
+    AssemblyReview,
     AssemblyThrough,
+    PinnedModule,
 )
 from contracts.station_model import SwitchType
 
@@ -179,7 +181,7 @@ def _groups(assembly: MeetAssembly) -> dict[str, _Group]:
     """The places: modules with a switch or a station, joined where they meet, each module by
     its id."""
     modules = {str(m.id): m for m in assembly.modules}
-    placed = [str(p.module) for p in assembly.placed if str(p.module) in modules]
+    placed = [str(p.module) for p in assembly.placed]
     order = {ident: n for n, ident in enumerate(placed)}
     places = {i for i, m in modules.items() if m.graph.switches or m.stations}
     parent = {i: i for i in places}
@@ -226,7 +228,38 @@ def _allowed(switch: GraphSwitch | None, came: str, going: str) -> bool:
 
 def read(data: bytes, source: str) -> AssemblyLayout:
     """The assembly as places and the tracks between them, in the model's mm."""
-    assembly = parse(data)
+    return review(parse(data), source)[0]
+
+
+def review(assembly: MeetAssembly, source: str) -> tuple[AssemblyLayout, AssemblyReview]:
+    """CAD-12, PLAN-06. The same selection must give the map, the preview and the attachment."""
+    modules = {m.id: m for m in assembly.modules}
+    chosen = {part.module for part in assembly.placed}
+    if len(modules) != len(assembly.modules) or len(chosen) != len(assembly.placed):
+        raise AssemblyError("Samma modul förekommer flera gånger i anläggningen från CAD.")
+    if chosen != modules.keys():
+        raise AssemblyError("Anläggningen från CAD saknar en placerad modul eller har en extra.")
+    pinned = []
+    for part in assembly.placed:
+        module = modules[part.module]
+        if module.version != part.version:
+            raise AssemblyError(
+                f"CAD skickade modul {module.number} i version {module.version}. "
+                f"Anläggningen använder version {part.version}."
+            )
+        if module.scale != assembly.scale:
+            raise AssemblyError(
+                f"CAD skickade modul {module.number} i skala {module.scale.value}. "
+                f"Anläggningen har skala {assembly.scale.value}."
+            )
+        pinned.append(PinnedModule(number=module.number, name=module.name, version=part.version))
+    selection = AssemblyReview(
+        name=assembly.name, revision=assembly.revision, scale=assembly.scale.value, modules=pinned
+    )
+    return _layout(assembly, source), selection
+
+
+def _layout(assembly: MeetAssembly, source: str) -> AssemblyLayout:
     graph = assembly.graph
     if graph.geometry != "mm":
         raise AssemblyError("Anläggningen från CAD har ingen geometri i mm.")

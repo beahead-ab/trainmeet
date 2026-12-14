@@ -478,6 +478,24 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 .fran-cad .filer li:last-child { border-bottom: 0; padding-bottom: 0; }
 .fran-cad.gra { background: var(--tm-panel-2); color: var(--tm-mute); }
 .fran-cad.gra b { color: var(--tm-mute); }
+#cad-review { margin: 14px 0 0; padding: 14px 16px; border: 1px solid var(--tm-line);
+  border-radius: 12px; overflow-wrap: anywhere; scroll-margin-block: 8px; }
+#cad-review:focus { outline: 3px solid var(--tm-blue); outline-offset: 2px; }
+#cad-review h3 { margin: 0; font-size: 16px; }
+#cad-review p { margin: 6px 0 0; }
+#cad-review summary { font-weight: 600; cursor: pointer; padding: 12px 0 6px; }
+#cad-review ul { list-style: none; margin: 0; padding: 0; }
+#cad-review li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px;
+  padding: 7px 0; border-top: 1px solid var(--tm-line); font-size: 14px; }
+#cad-review li span { color: var(--tm-mute); font-variant-numeric: tabular-nums; }
+.lada .filer li > div { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 440px) {
+  .lada-innehall { padding: 14px; }
+  .lada-panel > footer { flex-wrap: wrap; padding: 12px 14px; }
+  .lada .nivaer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #cad-review li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; }
+  #cad-review li b { grid-column: 1 / -1; grid-row: 2; }
+}
 .fran-cad p { margin: 8px 0 0; }
 
 
