@@ -1645,14 +1645,14 @@ def router(
         token = session_of(session, authorization)
         may.require_publisher(token, id_meet_of(meet))
 
-        def reviewed() -> None:
+        def reviewed() -> list[str]:
             still_here()
-            store.require_revision(meet, given.revision)
+            return store.reviewed_changes(meet, given.revision)
 
         try:
             package = store.freeze(meet, revision=given.revision)
             may.require_publisher(token, package.meet.id_meet)
-            version = kept.publish(meet, package.model_dump_json().encode(), guard=reviewed)
+            version = kept.publish(meet, package.model_dump_json().encode(), review=reviewed)
         except (PlanningError, SyncError) as error:
             _fail(error)
         published(meet)  # a hub that follows the meet gets it at once (SYNK-10)

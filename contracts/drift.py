@@ -426,6 +426,13 @@ class SwitchPreview(Contract):
 
     version: int = Field(ge=1)
     changes: list[SwitchChange] = Field(default_factory=list)
+    drop: list[Id] = Field(
+        default_factory=list, description="Valen Släpp som förhandsvisningen räknades med."
+    )
+    cannot_keep: dict[Id, Text] = Field(
+        default_factory=dict,
+        description="Driftändringarna som inte kan behållas med dessa val och skälet för varje.",
+    )
     waits_for: list[Text] = Field(
         default_factory=list,
         description="Tåg som får ändringar i versionen och är ute eller har öppen klarering.",
@@ -1670,6 +1677,9 @@ class Now(Contract):
     )
     withdrawn_switch: int | None = Field(
         default=None, ge=1, description="Väntande byte avbröts när målversionen drogs tillbaka."
+    )
+    incompatible_switch: int | None = Field(
+        default=None, ge=1, description="Väntande byte avbröts för att skydda en driftändring."
     )
     withdrawn: bool = Field(
         default=False, description="Versionen som körs är tillbakadragen i Planering (H68)."

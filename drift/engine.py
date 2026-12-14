@@ -164,6 +164,10 @@ class Refused(Exception):
         super().__init__(reason.value)
 
 
+class IncompatibleChange(Refused):
+    """A change chosen for Behåll could not be applied to the new version (H66)."""
+
+
 def model_time(seconds: float) -> str:
     minutes = int(seconds) % SECONDS_PER_DAY // 60
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
@@ -411,6 +415,7 @@ class Drift:
         self.packages = packages
         self.can_switch = can_switch
         self.withdrawn_switch: int | None = None
+        self.incompatible_switch: int | None = None
         self.switch_seq = 0
         self.corrections: list[station.CallCorrection] = []
         self.history: list[events.DriftEvent] = []
@@ -830,6 +835,22 @@ class Drift:
             if old[call.id] != call
         ]
 
+    def switch_conflicts(
+        self, number: int, included: list[str], drop: list[str]
+    ) -> dict[str, Reason]:
+        """Try the choices without changing the train positions or the log (H4, H66).
+        Check the changes in the order Drift applied them. A later one may refer to a
+        train that an earlier one added. Waiting changes are not yet part of the plan."""
+        omit = set(included).union(drop)
+        package, conflicts = self._reapply(self._version(number), omit)
+        for state in self.changes.values():
+            if state.status == events.ChangeStatus.WAITING and state.id not in omit:
+                try:
+                    driftchanges.apply(package, state.change, state.id)
+                except driftchanges.ChangeError as error:
+                    conflicts[state.id] = error.reason
+        return conflicts
+
     def switch_version(
         self,
         request: events.SwitchVersion,
@@ -848,6 +869,9 @@ class Drift:
         waits = self.switch_waits_for(request.version)
         if self.can_switch is not None and not self.can_switch(request.version):
             raise Refused(Reason.UNKNOWN_VERSION)
+        conflicts = self.switch_conflicts(request.version, included, request.drop)
+        if conflicts:
+            raise IncompatibleChange(next(iter(conflicts.values())))
         switch: dict[str, object] = {
             "version": request.version,
             "drop": [c for c in request.drop if c in self.changes],
@@ -870,12 +894,14 @@ class Drift:
         self._apply_if_waiting(now)
 
     def _still_available(self, waiting: events.VersionSwitch, now: datetime) -> bool:
-        if self.can_switch is None or self.can_switch(waiting.version):
+        # A late change or a withdrawal must not undo the arrival that cleared the line.
+        if self.can_switch is not None and not self.can_switch(waiting.version):
+            cause = "withdrawn_version"
+        elif self.switch_conflicts(waiting.version, waiting.included, waiting.drop):
+            cause = "incompatible_version"
+        else:
             return True
-        # Keep the arrival (or other action) and record why the queued switch ended.
-        self._record(
-            events.EventKind.VERSION_CALLED_OFF, {"withdrawn_version": waiting.version}, now
-        )
+        self._record(events.EventKind.VERSION_CALLED_OFF, {cause: waiting.version}, now)
         return False
 
     def force_switch(self, now: datetime) -> None:
@@ -1007,15 +1033,19 @@ class Drift:
             case events.EventKind.VERSION_WAITING:
                 self.switch_seq = event.seq
                 self.withdrawn_switch = None
+                self.incompatible_switch = None
                 self.waiting_switch = events.VersionSwitch.model_validate(event.data)
             case events.EventKind.VERSION_CALLED_OFF:
                 self.switch_seq = event.seq
                 withdrawn = event.data.get("withdrawn_version")
                 self.withdrawn_switch = withdrawn if isinstance(withdrawn, int) else None
+                conflict = event.data.get("incompatible_version")
+                self.incompatible_switch = conflict if isinstance(conflict, int) else None
                 self.waiting_switch = None
             case events.EventKind.VERSION_SWITCHED:
                 self.switch_seq = event.seq
                 self.withdrawn_switch = None
+                self.incompatible_switch = None
                 switch = events.VersionSwitch.model_validate(event.data)
                 self.corrections = switch.corrections if switch.small else []
                 self.base = self._version(switch.version)
@@ -2294,21 +2324,30 @@ class Drift:
         self.applied.append(change_id)
         self._rebuild()
 
-    def _relay(self) -> None:
-        """A change let go: the version again, with the others laid on in their order. One that
-        leaned on the change let go goes too."""
-        self.package = self.base
-        kept: list[str] = []
+    def _reapply(
+        self, package: MeetPackage, omit: set[str]
+    ) -> tuple[MeetPackage, dict[str, Reason]]:
+        """The same order and rules for a preview, a live switch and historical replay."""
+        conflicts: dict[str, Reason] = {}
         for change_id in self.applied:
             state = self.changes[change_id]
-            if state.status != events.ChangeStatus.APPLIED:
+            if state.status != events.ChangeStatus.APPLIED or change_id in omit:
                 continue
             try:
-                self.package = driftchanges.apply(self.package, state.change, change_id)
-                kept.append(change_id)
-            except driftchanges.ChangeError:
-                self.changes[change_id] = replace(state, status=events.ChangeStatus.DROPPED)
-        self.applied = kept
+                package = driftchanges.apply(package, state.change, change_id)
+            except driftchanges.ChangeError as error:
+                conflicts[change_id] = error.reason
+        return package, conflicts
+
+    def _relay(self) -> None:
+        """A change let go: the version again, with the others laid on in their order. One that
+        leaned on the change let go goes too. Preserve older logs that already did this."""
+        self.package, conflicts = self._reapply(self.base, set())
+        for key in conflicts:
+            self.changes[key] = replace(self.changes[key], status=events.ChangeStatus.DROPPED)
+        self.applied = [
+            key for key in self.applied if self.changes[key].status == events.ChangeStatus.APPLIED
+        ]
         self._rebuild()
 
     def _rebuild(self) -> None:

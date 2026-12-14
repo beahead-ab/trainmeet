@@ -11,7 +11,8 @@ import pytest
 from contracts import drift as changes
 from contracts.drift import ProposalStatus
 from contracts.planning import NewMeet
-from planering.store import Planning, PlanningError, UnknownProposal
+from core import changes as driftchanges
+from planering.store import Planning, PlanningError, StaleDraft, UnknownProposal
 from planering.tests.test_planning import MON, SUN, result, source
 
 
@@ -60,6 +61,31 @@ def test_ta_med_lays_it_on_the_draft_and_it_stays_when_the_source_is_read_again(
     assert planning.answers(meet) == {"c1": ProposalStatus.TAKEN, "c2": ProposalStatus.TAKEN}
     package = planning.freeze(meet)
     assert "x-c2" in {t.id for t in package.trains}, "the next version has it"
+
+
+def test_only_changes_that_fit_the_current_source_are_included(
+    planning: Planning, meet: str
+) -> None:
+    propose(planning, meet, "c1", changes.ChangeTimes(train="t101", minutes=5))
+    propose(planning, meet, "c2", changes.ChangeNumber(train="t102", number="112"))
+    planning.take(meet, "c1")
+    before = planning.take(meet, "c2")
+    assert planning.reviewed_changes(meet, before.revision) == ["c1", "c2"]
+
+    fresh = source(digest="b")
+    imported = result(fresh)
+    without = driftchanges.apply(imported.package, changes.CancelTrain(train="t101"), "gone")
+    after = planning.add_source(meet, fresh, b"2", imported.model_copy(update={"package": without}))
+    with pytest.raises(StaleDraft):
+        planning.reviewed_changes(meet, before.revision)
+    assert [t.applied for t in after.taken] == [False, True]
+    assert planning.reviewed_changes(meet, after.revision) == ["c2"]
+    assert planning.answers(meet)["c1"] == ProposalStatus.TAKEN
+
+    restored = source(digest="c")
+    back = planning.add_source(meet, restored, b"3", result(restored))
+    assert planning.reviewed_changes(meet, back.revision) == ["c1", "c2"]
+    assert all(t.applied for t in back.taken)
 
 
 def test_avslå_and_an_answer_is_given_once(planning: Planning, meet: str) -> None:

@@ -46,6 +46,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const findings = check?.findings ?? [];
   const blocking = check?.blocking ?? [];
   const questions = check?.double_track ?? [];
+  const missing = (draft?.taken ?? []).filter((item) => item.applied === false);
   return (
     <>
       <div className="sidrubrik">
@@ -104,6 +105,20 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             <li className="tom">Inga fynd.</li>
           )}
         </ul>
+        {missing.length > 0 && (
+          <div id="omitted-changes">
+            <p><b>Driftändringar som saknas i utkastet</b></p>
+            <p className="liten">De här förslagen togs med tidigare men gick inte att lägga in i det nya underlaget. Kontrollera dem före publicering.</p>
+            <ul className="fynd">
+              {missing.map(({ id, change }) => (
+                <li key={id}>
+                  <span className="pill observation">Ingår inte</span>
+                  <span>{changeText(change, draft?.package ?? null, proposals?.find((p) => p.id === id)?.train_number)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {admin && !mayPublish && (
           <p className="liten" id="publish-right">
             Du planerar träffen men publicerar den inte. Klubbens administratör ger rätten att publicera i TrainMeet ID.
@@ -111,7 +126,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
         )}
         {mayPublish && (
           <div className="rad">
-            <button id="publish" type="button" className="primar" disabled={!planned || !reviewed || busy || versions === null || blocking.length > 0} onClick={onPublish}>
+            <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || versions === null || blocking.length > 0} onClick={onPublish}>
               {`Publicera version ${next}`}
             </button>
             <span className="liten" id="publish-text">
