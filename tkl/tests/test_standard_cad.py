@@ -34,7 +34,7 @@ from contracts.cad import (
 )
 from contracts.station_model import NodeType, Point, StationModel, SwitchType
 from contracts.tkl import Panel, PanelAngle
-from tkl.standard import lay_out
+from tkl.standard import checks, lay_out
 from tkl.standard.layout import SHORTENED, STATION_TRACK
 from tkl.studio import fran_cad, rita
 
@@ -290,3 +290,72 @@ def test_the_station_from_its_owners_drawing_lays_out() -> None:
     model = proposal(StudioGraph.model_validate_json(Path(given).read_text(encoding="utf-8")))
     assert model.station_tracks and not model.signals
     assert_station_tracks(model)
+
+
+def ladder(gap: float, *, split: bool = False) -> StationModel:
+    """Two switches back to back, with or without a joint between their trunks."""
+    between = f"mid {8000 + gap / 2},120 " if split else ""
+    lines = {
+        key: (track, points.replace("k2 8300,110", f"k2 {8000 + gap},120"))
+        for key, (track, points) in TRUNKS.items()
+    }
+    turns = TRUNK_SWITCHES.copy()
+    if split:
+        track, points = lines["l"]
+        lines["l"] = track, points.replace(" k2 ", f" {between}k2 ")
+        turns["g2"] = ("mid", "g1", "d0")
+        turns["k2"] = ("mid", "s2", "t2")
+    return proposal(studio(lines=lines, turnouts=turns))
+
+
+@pytest.mark.parametrize("gap", [10, 300])
+@pytest.mark.parametrize("angle", list(PanelAngle))
+def test_a_joint_is_still_on_the_diagonal_after_conversion(gap: int, angle: PanelAngle) -> None:
+    model = ladder(gap)
+    panel = lay_out(model, angle, False)
+    plan = rita.plan_of(model, panel)
+    found, _ = checks(model.model_copy(update={"panel": plan}))
+    assert found == []
+
+
+@pytest.mark.parametrize(("gap", "split", "expected"), [(3, False, 1), (3, True, 2), (6, False, 0)])
+def test_the_proposal_keeps_a_link_between_coincident_switches(
+    gap: int, split: bool, expected: int
+) -> None:
+    model = ladder(gap, split=split)
+    drawing = rita.drawing_of(model)
+    saved = rita.model_of(drawing.model_copy(update={"proposal": False}))
+    assert saved.panel
+    found, _ = checks(saved)
+    assert found == []
+    links = [t for t in saved.panel.tracks if t.link]
+    assert len(links) == expected
+    assert all(
+        t.start in {_id("g2"), _id("mid")} and t.end in {_id("mid"), _id("k2")} for t in links
+    )
+
+
+@pytest.mark.parametrize("break_at", ["geometry", "gap", "leg", "stop"])
+def test_a_short_piece_alone_is_no_switch_link(break_at: str) -> None:
+    model = ladder(3, split=True)
+    layout = lay_out(model)
+    second = next(p for p in model.pieces if p.start == _id("mid"))
+    if break_at == "geometry":
+        second.geometry.clear()
+    elif break_at == "gap":
+        second.geometry[:] = [(x + 30, y) for x, y in second.geometry]
+    elif break_at == "leg":
+        switch = next(s for s in model.switches if s.node == _id("k2"))
+        model.switches[model.switches.index(switch)] = switch.model_copy(
+            update={"trunk": switch.straight, "straight": switch.trunk}
+        )
+    else:
+        joint = next(n for n in model.nodes if n.id == _id("mid"))
+        model.nodes[model.nodes.index(joint)] = joint.model_copy(
+            update={"type": NodeType.STOP_POINT}
+        )
+    plan = rita.plan_of(model, layout)
+    assert not any(t.link for t in plan.tracks)
+    if break_at == "gap":
+        found, _ = checks(model.model_copy(update={"panel": plan}))
+        assert any("ritningen" in why for why in found)
