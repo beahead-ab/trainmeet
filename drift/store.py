@@ -38,6 +38,7 @@ from drift.engine import (
 )
 from drift.exits import ExitMemory, couple
 from drift.notices import notices
+from drift.now import now as traffic_now
 from drift.snapshot import (
     automats_asked,
     local_requests,
@@ -569,6 +570,21 @@ class PreviewStore:
                 drift.set_automation(events.AutomationSettings(enabled=False), now)
             self._save(db, run_id, drift.history)
         return run_id
+
+    def now_picture(self, run_id: str) -> events.Now:
+        """Share a replay with the station polls, never return the mutable engine."""
+        with self._transaction() as db, self._picture_state(db, run_id, now_utc()) as drift:
+            return traffic_now(drift, now_utc()).model_copy(
+                update={
+                    "run_started": drift.history[0].wall_time,
+                    "switch_revision": switch_revision(run_id, drift),
+                }
+            )
+
+    def package_picture(self, run_id: str) -> tuple[MeetPackage, Weekday, str]:
+        """The three values come from the same observation. Serialize after releasing the lock."""
+        with self._transaction() as db, self._picture_state(db, run_id, now_utc()) as drift:
+            return drift.package, drift.traffic_day, switch_revision(run_id, drift)
 
     def state(self, run_id: str) -> Drift:
         with self._transaction() as db:
