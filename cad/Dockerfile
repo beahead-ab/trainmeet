@@ -20,7 +20,7 @@ COPY apps/planering/package.json apps/planering/
 COPY apps/tkl/package.json apps/tkl/
 COPY apps/lokforaren/package.json apps/lokforaren/
 RUN npm ci --no-audit --no-fund
-COPY contracts/cad.d.ts contracts/
+COPY contracts/cad.d.ts contracts/cad.openapi.json contracts/
 COPY apps/design apps/design
 COPY apps/cad apps/cad
 # Types and tests first: a red web app never becomes an image.
