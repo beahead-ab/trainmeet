@@ -367,12 +367,16 @@ export function logLocation(event: DriftEvent, now: Now | null) {
   const leg = recordedLeg(event);
   const sameVersion = !event.version || !now?.version || (event.version === now.version && event.meet_id === now.meet_id);
   const station = event.place;
-  const names = event.kind === "change.made" ? event.data?.["names"] as ChangeNow["names"] : undefined;
+  if (event.kind === "change.made") {
+    const names = event.data?.["names"] as ChangeNow["names"];
+    const current = now && event.version === now.version && event.meet_id === now.meet_id
+      ? now.places?.find((p) => p.place === station)?.name : undefined;
+    const place = station ? names?.place ?? names?.origin ?? current ?? "" : "";
+    return { place, train: changeNumberAtEvent(event) };
+  }
   const place = !station ? "" : leg?.from === station ? leg.departure : leg?.to === station ? leg.arrival
-    : names?.place ?? names?.origin ?? (sameVersion ? placeName(now, station) : station);
-  const train = leg?.number || (event.kind === "change.made"
-    ? changeNumberAtEvent(event)
-    : (sameVersion ? trainNumber(now, event.train) : "") || event.train || "");
+    : sameVersion ? placeName(now, station) : station;
+  const train = leg?.number || (sameVersion ? trainNumber(now, event.train) : "") || event.train || "";
   return { place, train };
 }
 

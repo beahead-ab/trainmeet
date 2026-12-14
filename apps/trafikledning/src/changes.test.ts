@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from "vitest";
 import type { DriftEvent, Now } from "./api";
 import { busyTrains, buildChange, changeText, emptyDraft, KINDS, statusText, type ChangeNow, type DriftChange, type Package } from "./changes";
-import { describe, describeInRun } from "./drift";
+import { describe, describeInRun, logLocation } from "./drift";
 
 const call = (id: string, place: string, arrival: string | null, departure: string | null) => ({ id, place, arrival, departure, track: "1", day_offset: 0, stops: true, exchange: true, note: null });
 const pkg = {
@@ -78,6 +78,20 @@ group("Driftändringar (DRIFT-41, TRAFIK-02)", () => {
     expect(describeInRun(old, { ...state, version: 2 }, [], plan)).not.toContain("Norrby");
     expect(describeInRun(old, { ...state, meet_id: "b" }, [], plan)).not.toContain("Norrby");
     expect(describeInRun(old, null, [], plan)).not.toContain("Norrby");
+  });
+
+  it("uses only the location of that change in the log and CSV (#722)", () => {
+    const data = { change: { kind: "place", place: "p8", place_kind: "unmanned" } };
+    const made = { kind: "change.made", version: 1, meet_id: "a", place: "p8", data } as unknown as DriftEvent;
+    const state = { ...now, version: 1, meet_id: "a", places: [{ place: "p8", name: "Åsen", code: "Ås" }] } as Now;
+    expect(logLocation(made, state).place).toBe("Åsen");
+    expect(logLocation(made, null).place).toBe("");
+    expect(logLocation(made, { ...state, version: 2 }).place).toBe("");
+    expect(logLocation(made, { ...state, meet_id: "b" }).place).toBe("");
+    const named = { ...made, data: { ...data, names: { place: "Nättelund" } } };
+    expect(logLocation(named, null).place).toBe("Nättelund");
+    expect(logLocation(named, state).place).toBe("Nättelund");
+    expect(logLocation(named, { ...state, version: 2 }).place).toBe("Nättelund");
   });
 
   it("says where a change stands", () => {
