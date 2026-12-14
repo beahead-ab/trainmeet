@@ -20,7 +20,7 @@ from uuid import UUID
 from pydantic import Discriminator, Field, Tag, TypeAdapter, model_validator
 
 from contracts.common import Contract, Id, Language, Text, Weekday
-from contracts.drift import DriftChange, ProposalStatus
+from contracts.drift import DriftChange, ProposalStatus, StationProposed
 from contracts.meet import (
     Attachment,
     ClearanceMode,
@@ -582,6 +582,18 @@ class Changes(Contract):
 
     revision: int = Field(ge=0, description="Utkastets revision som ändringarna gjordes mot.")
     changes: list[Change] = Field(min_length=1, max_length=500)
+
+
+class StationProposal(StationProposed):
+    """En godkänd station som planeraren kan koppla i nästa version (PLAN-16)."""
+
+    id: Id
+    meet: Id
+    version: int = Field(ge=1, description="Versionen som kördes när stationen godkändes.")
+    place: Id
+    made: datetime
+    status: ProposalStatus = ProposalStatus.WAITING
+    answered: datetime | None = None
 
 
 class Proposal(Contract):
