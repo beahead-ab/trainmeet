@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { versionChange } from "./resa-version.mjs";
 import { allChanges } from "./resa-andringar.mjs";
+import { failureNotice } from "./resa-fel.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const api = "/api/drift/1";
 const plan = "/api/planering/1/meets";
+let step = "Öppna övningen";
+const stage = name => { step = name; };
 const errors = [];
 const snap = async (tab, name) => {
   if (!process.env.PROV_BILDER) return;
@@ -38,6 +41,7 @@ async function exercise() {
   await post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
   const before = await get(api + "/now");
   assert.equal(before.meet_id, "provbanan");
+  stage("Läs och publicera planen");
   const created = await (
     await post(plan, {
       data: {
@@ -80,11 +84,13 @@ async function exercise() {
   });
   if (process.argv.includes("--andringar")) {
     await planning.close();
+    stage("Prova driftändringarna");
     const run = await allChanges({ nu: await tab(), get, path, api, trip, pkg });
     assert.deepEqual(errors, []);
     await post(api + "/start", { data: { meet: "provbanan", version: 1, expected_run: run } });
     return;
   }
+  stage("Ställ in 17.50 och öppna trafikledningen");
   await post(api + "/clock", { data: { action: "jump", time: from.departure } });
   const current = await get(api + "/now");
   assert.notEqual(current.run_key, before.run_key);
@@ -110,7 +116,9 @@ async function exercise() {
     await page.locator("#box-name").filter({ hasText: station }).waitFor();
     return page;
   };
+  stage("Tilldela Nättelund");
   const a = await box("Box A", from.place, "Nättelund", 390);
+  stage("Tilldela Rotebro");
   const b = await box("Box B", to.place, "Rotebro", 920);
   const route = [from.place, to.place];
   const events = [
@@ -152,28 +160,32 @@ async function exercise() {
     await snap(nu, state);
   };
   const press = async (page) => {
-    const sent = page.waitForResponse((r) => r.url().endsWith("/keys"));
-    await page.keyboard.press("Enter");
-    const ack = await (await sent).json();
+    const [sent] = await Promise.all([page.waitForResponse(r => r.url().endsWith("/keys")), page.keyboard.press("Enter")]);
+    const ack = await sent.json();
     assert.equal(ack.status, "accepted", ack.reason);
     return ack.frame;
   };
   const lcd = (page, text) =>
     page.waitForFunction((value) => document.querySelector("#lcd")?.getAttribute("aria-label")?.includes(value), text);
+  stage("Planerat tåg 4103");
   await observe(0, "planned", "Ej begärd");
+  stage("Begär klarering");
   await a.keyboard.type(trip.number);
   await press(a);
   await lcd(b, "4103?Nlu");
   await observe(1, "requested", "Begärd");
+  stage("Ge klart");
   await press(b);
   await lcd(a, "R<4103");
   await observe(2, "cleared", "Klar att avgå");
+  stage("Anmäl avgång");
   await press(a);
   await lcd(b, "4103◀Nlu");
   await observe(3, "on_the_way", "På väg");
   await snap(a, "avgang");
   await snap(b, "inkommande");
   // The slot already has a train. The dispatcher can still receive 4103.
+  stage("Anmäl ankomst på upptaget spår");
   const arrived = await press(b);
   assert.equal(arrived.lines[0].trim(), "4103 UPPT SPÅR");
   assert.equal(arrived.keys["#"].acts, false);
@@ -182,6 +194,7 @@ async function exercise() {
   await lcd(a, "4103 MOTTAGET");
   await Promise.all([snap(a, "kvitto"), snap(b, "ankomst")]);
   await observe(4, "arrived", "Framme");
+  stage("Kontrollera klienter, logg och version 1");
   const boxes = await get(api + "/clients");
   assert.equal(boxes.length, 2);
   for (const [i, name] of ["Box A", "Box B"].entries()) {
@@ -210,19 +223,25 @@ async function exercise() {
   await Promise.all([snap(clients, "klienter"), snap(log, "logg"), snap(planning, "version")]);
   assert.deepEqual(errors, []);
   console.log("4103 Nättelund–Rotebro · två webbboxar, fem lägen i Nu, fyra händelser och oförändrad planversion 1");
+  stage("Starta om övningen");
   await Promise.all([a.close(), b.close(), clients.close(), nu.close(), log.close()]);
   await post(api + "/start", {
     data: { meet, version: 1, expected_run: current.run_key, traffic_day: "fri" },
   });
   const practice = await get(api + "/now");
   assert.notEqual(practice.run_key, current.run_key);
-  await versionChange({ nu: await tab(), planning, get, path, api, trip, pkg, snap });
+  stage("Öppna resan för versionsbyte");
+  await versionChange({ nu: await tab(), planning, get, path, api, trip, pkg, snap, stage });
   assert.deepEqual(errors, []);
+  stage("Återgå till Provbanan");
   await post(api + "/start", { data: { meet: "provbanan", version: 1, expected_run: practice.run_key } });
 }
 
 try {
   await exercise();
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS === "true") console.error(failureNotice(step, error));
+  throw error;
 } finally {
   await browser.close();
 }
