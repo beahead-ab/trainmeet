@@ -14,8 +14,9 @@ on: the clients it makes are approved under Klienter like real ones. It runs onl
 on the meet's network or on this computer (an address ending in .local, localhost or a private
 IP address), never against the cloud or production (#77). Each station client
 fetches its snapshot every other second and looks up a train now and then; each box fetches
-its frame every second. With --import FILE --meet MEET the file is imported into the meet
-over and over at the same time, to see that an import never holds Drift up (DRIFT-20). At the
+its frame every second. By default boxes wait for assignment. With --assign-boxes each
+one works at a place in the test meet. With --import FILE --meet MEET the file is imported
+into the meet repeatedly to see that an import never holds Drift up (DRIFT-20). At the
 end: the answers per kind, the median, p95, p99 and the slowest, and the errors.
 
 A phone (the TMBox app) fetches its place's snapshot every fifth second, as the app does
@@ -164,6 +165,21 @@ def station_clients(
     return made
 
 
+def box_keys(hub: Hub, admin: str, code: str, count: int, places: list[str] | None) -> list[str]:
+    """Wait for assignment (None), or work at each of the given places in turn."""
+    keys = []
+    for n in range(count):
+        box = _must(
+            hub.call("POST", "/api/terminal/session", {"name": f"Box {n + 1}", "code": code}),
+            "En box",
+        )
+        if places is not None:
+            assignment = {"client_id": box["client_id"], "places": [places[n % len(places)]]}
+            _must(hub.call("POST", "/api/drift/1/clients/assign", assignment, admin), "Tilldela")
+        keys.append(box["session_key"])
+    return keys
+
+
 def run_client(
     hub: Hub,
     client: Client,
@@ -254,6 +270,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--pin", required=True, help="Hubbens PIN-kod. Skrivs aldrig ut.")
     parser.add_argument("--start", action="store_true", help="Starta träffen med Provbanan.")
     parser.add_argument("--boxes", type=int, default=40)
+    parser.add_argument(
+        "--assign-boxes", action="store_true", help="Tilldela boxarna platser före provet."
+    )
     parser.add_argument("--clients", type=int, default=30)
     parser.add_argument("--phones", type=int, default=0, help="Telefoner med TMBox-appen.")
     parser.add_argument("--seconds", type=float, default=60.0)
@@ -280,17 +299,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     code = _must(hub.call("GET", "/api/drift/1/connect", key=admin), "Koden")["code"]
     package = _must(hub.call("GET", "/api/drift/1/package"), "Träffpaketet")
     places = [p["id"] for p in package["places"] if p["kind"] != "halt"]
+    if not places and (args.clients or args.phones or (args.assign_boxes and args.boxes)):
+        parser.error("Det finns ingen plats att tilldela i träffpaketet.")
     clients = station_clients(hub, admin, code, places, args.clients)
     phones = station_clients(hub, admin, code, places, args.phones, "tmbox_app", "Telefon")
-    boxes = [
-        _must(
-            hub.call("POST", "/api/terminal/session", {"name": f"Box {n + 1}", "code": code}),
-            "En box",
-        )["session_key"]
-        for n in range(args.boxes)
-    ]
+    boxes = box_keys(hub, admin, code, args.boxes, places if args.assign_boxes else None)
+    mode = "tilldelade" if args.assign_boxes else "väntande"
     print(
-        f"{len(clients)} stationsklienter, {len(boxes)} boxar och {len(phones)} telefoner "
+        f"{len(clients)} stationsklienter, {len(boxes)} {mode} boxar och {len(phones)} telefoner "
         f"mot {hub.base}.",
         flush=True,
     )
