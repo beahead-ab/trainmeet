@@ -305,7 +305,7 @@ def router(
                 switchable(version)
                 state = store.state(run_id)
                 waits = state.switch_waits_for(version)
-                taken = set(running.included(version))
+                taken = set(running.included(running.meet, version))
         except failures as error:
             _error(error)
         return drift.SwitchPreview(
@@ -342,7 +342,8 @@ def router(
         try:
             with running.selected(run_id) as store:
                 switchable(request.version)
-                state = store.switch(run_id, request, running.included(request.version))
+                included = running.included(running.meet, request.version)
+                state = store.switch(run_id, request, included)
         except failures as error:
             switch_error(error)
         kinds = (drift.EventKind.VERSION_SWITCHED, drift.EventKind.VERSION_WAITING)
