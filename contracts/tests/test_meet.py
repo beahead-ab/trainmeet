@@ -33,6 +33,17 @@ def place(data: dict[str, Any], place_id: str) -> dict[str, Any]:
     return found
 
 
+def test_clock_stop_choices_in_saved_packages_are_not_import_defaults() -> None:
+    data = provbanan()
+    assert MeetPackage.model_validate(data).clock.stop_reasons == ["Paus", "Lunch"]
+    data["clock"]["stop_reasons"] = []
+    saved = MeetPackage.model_validate(data)
+    del data["clock"]["stop_reasons"]
+    loaded = MeetPackage.model_validate(data)
+    assert loaded.clock.stop_reasons == []
+    assert checksum(loaded.model_dump(mode="json")) == checksum(saved.model_dump(mode="json"))
+
+
 def test_the_example_follows_the_contract() -> None:
     package = MeetPackage.model_validate(provbanan())
     assert package.meet.name == "Provbanan"
