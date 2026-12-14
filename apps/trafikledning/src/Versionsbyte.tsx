@@ -37,16 +37,16 @@ export function Rattelser({ now }: { now: Now }) {
 }
 
 /** Drift started locked: said, with Lås upp. */
-export function Spärrad({ now, onUnlock }: { now: Now; onUnlock?: () => void }) {
+export function Spärrad({ now, onUnlock, stale }: { now: Now; onUnlock?: () => void; stale?: boolean | undefined }) {
   if (!now.locked) return null;
   return (
     <section id="locked" className="kort varning" role="alert" aria-labelledby="locked-title">
       <h2 id="locked-title">Drift är spärrad</h2>
-      <p>{`${LOCKED[now.locked] ?? now.locked} påbörjades och blev aldrig klart. Läget är som det sparades; inget kan ändras förrän du låst upp.`.replace(/^./, (c) => c.toUpperCase())}</p>
-      <p className="liten">Titta på tågen och klareringarna nedan. Stämmer läget, lås upp. Annars gör ett tidshopp efteråt.</p>
-      <button id="unlock" type="button" className="primar" onClick={onUnlock}>
+      <p>{`${LOCKED[now.locked] ?? now.locked} påbörjades och blev aldrig klart.`.replace(/^./, (c) => c.toUpperCase())}</p>
+      <p className="liten">{stale ? "Vänta på kontakt med Hubben innan du låser upp." : "Kontrollera tågen och klareringarna nedan innan du låser upp. Du kan göra ett tidshopp efteråt om det behövs."}</p>
+      {!stale && <button id="unlock" type="button" className="primar" onClick={onUnlock}>
         Lås upp
-      </button>
+      </button>}
     </section>
   );
 }
