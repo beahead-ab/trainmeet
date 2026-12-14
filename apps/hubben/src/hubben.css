@@ -157,6 +157,23 @@ button.traffval[aria-expanded="true"] {
   padding: 8px 16px;
 }
 
+.startbesked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--tm-text);
+  background: var(--tm-panel);
+  border-bottom: 1px solid var(--tm-line);
+  overflow-wrap: anywhere;
+}
+
+.startbesked button {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* Byt träff: a light menu, as every menu (design.css), under the meet's name. */
 .bytpanel {
   left: 0;

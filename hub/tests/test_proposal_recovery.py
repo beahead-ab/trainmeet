@@ -17,6 +17,7 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.running import Running
 from hub.tests import test_planering, test_synk
+from hub.tests.start import start_meet
 from hub.tests.test_planering import DRIFT, MEET, new_hub, publish_draft, run_varnamo
 
 hub = test_planering.hub
@@ -90,7 +91,7 @@ def test_restart_after_selecting_another_meet(
     monkeypatch.setattr(original.planning, "propose", interrupted)
     change = add(planned, from_paper)
     assert original.planning.proposals(MEET) == []
-    assert planned.post(DRIFT + "/start", json={"version": 1}).status_code == 201
+    assert start_meet(planned).status_code == 201
     with new_hub(tmp_path) as restarted:
         current = running(restarted)
         assert current.meet == "provbanan"

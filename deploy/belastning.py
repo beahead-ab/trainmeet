@@ -273,7 +273,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     hub = Hub(args.hub, tally)
     admin = _must(hub.call("POST", "/api/hub/login", {"pin": args.pin}), "Logga in")["session_key"]
     if args.start:
-        _must(hub.call("POST", "/api/drift/1/start", {"version": 1}, admin), "Starta träffen")
+        seen = hub.call("GET", "/api/drift/1/now")
+        expected = None if seen[0] == 404 else _must(seen, "Läs körningen")["run_key"]
+        choice = {"version": 1, "expected_run": expected}
+        _must(hub.call("POST", "/api/drift/1/start", choice, admin), "Starta träffen")
     code = _must(hub.call("GET", "/api/drift/1/connect", key=admin), "Koden")["code"]
     package = _must(hub.call("GET", "/api/drift/1/package"), "Träffpaketet")
     places = [p["id"] for p in package["places"] if p["kind"] != "halt"]
