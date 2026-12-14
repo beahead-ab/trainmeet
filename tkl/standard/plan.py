@@ -54,6 +54,7 @@ from contracts.tkl import (
     PanelTrackName,
 )
 from tkl.standard.graph import SLIP_TYPES, Graph
+from tkl.standard.graph import length as piece_length
 from tkl.standard.grid import cell_text, derailers, describe, hits, straight
 from tkl.standard.routes import derive
 
@@ -319,6 +320,24 @@ class _Builder:
                     )
         return found
 
+    def _short_joints(self, skip: set[str]) -> set[tuple[Point, Point]]:
+        # CAD can cut a track only a couple of mm from a module joint. These
+        # are distinct points, even within the tolerance for joining loose ends.
+        # Keep the actual ends at each point together and still check every gap.
+        separate: set[tuple[Point, Point]] = set()
+        for node, kind in self.graph.node_type.items():
+            around = self.graph.touching[node]
+            if kind != NodeType.MODULE_JOINT or len(around) != 2:
+                continue
+            points: set[Point] = set()
+            for key in around:
+                piece = self.graph.pieces[key]
+                if key in skip or not 0 < piece_length(piece) < TOLERANCE_MM:
+                    continue
+                points.update((piece.geometry[0], piece.geometry[-1]))
+            separate.update((a, b) for a in points for b in points if a != b)
+        return separate
+
     def _like_the_drawing(self) -> list[str]:
         """The same pieces meet in the panel as in the drawing, except where the plan says it
         departs (TKL82). A rewired piece is still fixed at both ends."""
@@ -344,7 +363,13 @@ class _Builder:
             point = path[0] if end[1] == 0 else path[-1]
             return (round(point[0], 3), round(point[1], 3))
 
-        in_drawing = _groups(ends, lambda a, b: math.dist(drawn(a), drawn(b)) < TOLERANCE_MM)
+        separate = self._short_joints(excused | linked)
+
+        def meet(a: tuple[str, int], b: tuple[str, int]) -> bool:
+            p, q = drawn(a), drawn(b)
+            return math.dist(p, q) < TOLERANCE_MM and (p, q) not in separate
+
+        in_drawing = _groups(ends, meet)
         in_panel = _groups(ends, lambda a, b: shown(a) == shown(b), joined=links)
         found: list[str] = []
         for group in sorted(in_drawing - in_panel, key=sorted):
