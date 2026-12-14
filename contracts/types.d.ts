@@ -35128,6 +35128,20 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
             };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     planningProposals: {
@@ -35357,13 +35371,27 @@ export interface operations {
         };
         responses: {
             /** @description OK */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.version"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -35603,6 +35631,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

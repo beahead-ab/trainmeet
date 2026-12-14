@@ -1,0 +1,109 @@
+// Two independent planners on the local test hub. H81, PLAN-38, #403, #446 and #440.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+const baseURL = process.env.PROV_ADRESS;
+assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+try {
+  const page = async width => {
+    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const result = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
+    assert.equal(result.status(), 200);
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(10000);
+    return tab;
+  };
+  const [a, b] = await Promise.all([page(1280), page(390)]);
+  const api = "/api/planering/1/meets";
+  const post = async (path, options) => {
+    const response = await a.request.post(path, options);
+    if (!response.ok()) throw new Error(path + " " + response.status() + " " + await response.text());
+    return response.json();
+  };
+  const created = await post(api, { data: {
+    name: "Utkast " + Date.now(), first_date: "2026-10-30", last_date: "2026-11-01",
+  } });
+  const meet = created.meet.id;
+  const path = api + "/" + meet;
+  const apply = async (name, data) => {
+    const { source } = await post(path + "/sources", {
+      data, params: { name }, headers: { "Content-Type": "application/octet-stream" },
+    });
+    return post(path + "/sources/" + source.id + "/apply");
+  };
+  await apply("varnamo.json.gz", await readFile("integrationer/tests/fixtures/varnamo.json.gz"));
+  const station = await apply("lekby.station.json", Buffer.from(JSON.stringify({
+    format: "trainmeet.station-outside/1", station_id: "lekby-tkl", name: "Lekby",
+    tracks: [{ id: "1", label: "Spår 1" }, { id: "2", label: "Spår 2" }, { id: "lok", label: "Lokspåret" }],
+    exits: [{ id: "v", side: "left" }, { id: "o", side: "right" }],
+  })));
+  const draft = await post(path + "/changes", { data: {
+    revision: station.revision, changes: [{ place: "p4", station: "lekby-tkl" }],
+  } });
+  const question = draft.questions.find(q => q.cause === "station_track");
+  const open = async sub => Promise.all([a, b].map(tab => tab.goto("/planering/" + meet + "/" + sub)));
+  const send = async (tab, endpoint, expected, act) => {
+    const result = tab.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === path + "/" + endpoint);
+    await act();
+    const response = await result;
+    assert.equal(response.status(), expected, endpoint);
+    if (expected === 412) {
+      await tab.locator("#message").filter({ hasText: "Granska det nya underlaget" }).waitFor();
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, endpoint);
+    }
+    return response;
+  };
+
+  // Answering again after a conflict requires a new choice on the updated question.
+  await Promise.all([
+    a.goto("/planering/" + meet + "/data?block=places&sok=Lekby"),
+    b.goto("/planering/" + meet + "/data?block=check&sok=Lekby"),
+  ]);
+  const choice = (tab, value) => tab.locator("#detail .att-kolla").filter({ hasText: question.message })
+    .getByRole("button", { name: question.alternatives.find(a => a.value === value).label, exact: true });
+  for (const tab of [a, b]) {
+    await tab.locator("tbody tr").filter({ hasText: tab === a ? "Lekby" : question.message }).first().click();
+    await choice(tab, "lok").waitFor();
+  }
+  await send(a, "answers", 200, () => choice(a, "lok").click());
+  await send(b, "answers", 412, () => choice(b, "2").click());
+  await b.locator("#detail h2").filter({ hasText: "Besvarad" }).waitFor();
+  assert.equal(await choice(b, "lok").getAttribute("aria-pressed"), "true");
+  await send(b, "answers", 200, () => choice(b, "2").click());
+  await b.locator("#detail").waitFor({ state: "detached" });
+
+  // A stale upload cannot displace the other planner's PDF, and the same file can be chosen again.
+  await open("forarna");
+  const input = tab => tab.locator('#forarna-instruktioner input[type="file"]:enabled');
+  const choose = (tab, name) => input(tab).setInputFiles({
+    name: name + ".pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n" + name + "\n%%EOF\n"),
+  });
+  await Promise.all([a, b].map(tab => input(tab).waitFor({ state: "attached" })));
+  await send(a, "instructions.pdf", 200, () => choose(a, "Första"));
+  await send(b, "instructions.pdf", 412, () => choose(b, "Andra"));
+  await b.locator("#instruktioner-pdf a").filter({ hasText: "Första.pdf" }).waitFor();
+  await send(b, "instructions.pdf", 200, () => choose(b, "Andra"));
+
+  // No number is allocated for an old review. Only the next explicit click publishes the new draft.
+  await open("versioner");
+  const publish = b.locator("#publish:enabled");
+  await publish.waitFor();
+  const reviewed = (await (await a.request.get(path)).json()).revision;
+  const changed = await post(path + "/changes", { data: {
+    revision: reviewed, changes: [{ instructions: "text", language: "sv", text: "Ny instruktion" }],
+  } });
+  await send(b, "versions", 412, () => publish.click());
+  await b.locator("#publish-text").filter({ hasText: "revision " + changed.revision }).waitFor();
+  assert.deepEqual(await (await b.request.get(path + "/versions")).json(), []);
+  const version = await send(b, "versions", 201, () => publish.click());
+  assert.equal((await version.json()).number, 1);
+  const pkg = await (await a.request.get(path + "/versions/1")).json();
+  assert.equal(pkg.about.sv.instructions, "Ny instruktion");
+  assert.equal(pkg.attachments.find(item => item.kind === "instructions").filename, "Andra.pdf");
+  assert.equal(pkg.places.find(item => item.id === "p4").station.track_map.L, "2");
+  console.log("H81 · två planerare, tre konflikter, tre nya val, en publicerad version");
+} finally {
+  await browser.close();
+}

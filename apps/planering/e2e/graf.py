@@ -122,5 +122,5 @@ package = MeetPackage.model_validate(
     }
 )
 draft = Draft(meet=package.meet, package=package)
-result = Check(findings=check(draft))
+result = Check(revision=draft.revision, findings=check(draft))
 print(json.dumps({"draft": draft.model_dump(mode="json"), "check": result.model_dump(mode="json")}))

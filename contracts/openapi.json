@@ -3846,6 +3846,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Utkastet är ändrat. Läs in det för ny granskning."
+          },
+          "422": {
+            "description": "Revisionen saknas eller begäran är ogiltig."
           }
         },
         "requestBody": {
@@ -4211,7 +4217,7 @@
       "post": {
         "operationId": "publish",
         "responses": {
-          "200": {
+          "201": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -4220,6 +4226,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Utkastet är ändrat. Läs in det för ny granskning."
+          },
+          "422": {
+            "description": "Revisionen saknas eller begäran är ogiltig."
           }
         },
         "requestBody": {
@@ -4653,6 +4665,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Utkastet är ändrat. Läs in det för ny granskning."
+          },
+          "422": {
+            "description": "Revisionen saknas eller begäran är ogiltig."
           }
         },
         "security": [

@@ -273,11 +273,14 @@ jobs:
           if-no-files-found: ignore
 
       - name: Data vid ångra, fördröjt svar och ändrat utkast
-        timeout-minutes: 2
+        timeout-minutes: 3
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
         run: |
+          node apps/planering/e2e/utkast.mjs
           node apps/planering/e2e/data.mjs
           node apps/planering/e2e/import.mjs
           node apps/planering/e2e/bana.mjs

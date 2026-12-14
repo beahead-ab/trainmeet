@@ -148,7 +148,8 @@ def test_two_publishers_get_only_one_version(planned: TestClient, tmp_path: Path
         check = client.get(PLAN + "/check").json()
         assert check["revision"] == revision(client)
         ready.wait()
-        return client.post(VERSIONS, json={"revision": check["revision"]}).status_code
+        result = client.post(VERSIONS, json={"revision": check["revision"]})
+        return int(result.status_code)
 
     with ThreadPoolExecutor(max_workers=2) as workers:
         assert sorted(workers.map(publish, [planned, other])) == [201, 409]

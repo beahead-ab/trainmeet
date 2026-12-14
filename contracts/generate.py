@@ -1276,6 +1276,12 @@ def openapi() -> str:
         "required": True,
         "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
     }
+    published = paths[m + "/{meet}/versions"]["post"]["responses"]
+    published["201"] = published.pop("200")
+    for action in ("answers", "instructions.pdf", "versions"):
+        responses = paths[m + "/{meet}/" + action]["post"]["responses"]
+        responses["412"] = {"description": "Utkastet är ändrat. Läs in det för ny granskning."}
+        responses["422"] = {"description": "Revisionen saknas eller begäran är ogiltig."}
     for clock_path in (m + "/{meet}/clock-faces/check", m + "/{meet}/clock-faces"):
         paths[clock_path]["post"]["requestBody"] = {
             "required": True,

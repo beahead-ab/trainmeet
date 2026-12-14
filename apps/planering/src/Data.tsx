@@ -464,9 +464,12 @@ function makeBlocks(context: Context): AnyBlock[] {
   const calls = trains.flatMap((train) => train.calls.map((call, index) => ({ train, call, index })));
   type CallRow = { train: Train; call: Call; index: number };
   const offset = (call: Call | undefined) => (call?.arrival ?? "–") + (call?.day_offset ? " +1" : "");
-  const questions = (draft.questions ?? []).filter((question) => question.answer === null);
+  // Keep the selected question visible when another planner's answer arrives (H81).
+  const questions = (draft.questions ?? []).filter(question =>
+    question.answer === null || selectedRef === `finding:${question.id}`
+  );
   type CheckRow = { id: string; severity: string; message: string; refs: string[]; question?: Question };
-  const SEVERITY: Record<string, string> = { conflict: "Konflikt", observation: "Iakttagelse", question: "Fråga" };
+  const SEVERITY: Record<string, string> = { conflict: "Konflikt", observation: "Iakttagelse", question: "Fråga", answered: "Besvarad" };
 
   return [
     block<Train>({
@@ -808,7 +811,7 @@ function makeBlocks(context: Context): AnyBlock[] {
       text: "trafikkontrollens fynd; de stoppar inte publiceringen",
       rows: [
         ...findings.map((finding) => ({ id: finding.id, severity: finding.severity, message: finding.message, refs: finding.refs ?? [] })),
-        ...questions.map((question) => ({ id: question.id, severity: "question", message: question.message, refs: [], question })),
+        ...questions.map((question) => ({ id: question.id, severity: question.answer === null ? "question" : "answered", message: question.message, refs: [], question })),
       ],
       ref: (row) => `finding:${row.id}`,
       places: (row) => row.refs,
@@ -1002,6 +1005,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     setSaving(true);
     try {
       onDraft(await planning.answer(meet, { revision: draft.revision ?? 0, question, value }));
+      setSelected(current => current?.ref === `finding:${question}` ? null : current);
       onTell?.("Svaret är sparat i regelboken.", true);
     } catch (error) {
       await review(error);
@@ -1249,9 +1253,14 @@ function Detail({
 }) {
   if (!shown) return null;
   const fact = facts.byRef.get(selected.ref);
-  // The questions about the chosen row, and the question itself when it is the row (Kontroll).
-  const asked = (draft.questions ?? []).filter((question) => (question.refs ?? []).includes(selected.ref) || selected.ref === `finding:${question.id}`);
   const from = facts.of(selected.ref);
+  // A station track question refers to the place's station field. It still belongs in the
+  // place's detail after another planner has answered it and it has left Kontroll (H81).
+  const refs = new Set([selected.ref]);
+  if (shown.key === "places") for (const field of from) refs.add(field.ref);
+  const asked = (draft.questions ?? []).filter(question =>
+    selected.ref === `finding:${question.id}` || question.refs?.some(ref => refs.has(ref))
+  );
   return (
     <aside id="detail" className="vald" aria-label={shown.chosen}>
       <header>
