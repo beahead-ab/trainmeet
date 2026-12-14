@@ -15,6 +15,7 @@ from contracts import station
 from drift.store import PreviewStore
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.test_box_restart import send as send_key
 from hub.tests.test_station_api import Client, approve
 from hub.tests.test_tmbox_web import Tab, assign, started
 
@@ -175,3 +176,105 @@ def test_a_failed_write_keeps_neither_the_reply_nor_the_request(
     assert run.tkl.snapshot("asn").clearances == []
     again = run.tkl.command(Action.CLEARANCE_REQUEST, "asn", "the-same-message", **payload)
     assert again.status == station.ReplyStatus.ACCEPTED, "not a duplicate of nothing"
+
+
+def test_failed_box_commit_gives_no_answer_to_the_other_client_and_can_be_retried(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old shared_traffic. Fail after writing the row but before SQLite commits it."""
+    run.tkl.snapshot("asn")
+    first = run.norrby.frame()
+    key = {
+        "command_id": "once",
+        "view_token": first["view_token"],
+        "key": "#",
+        "entry_context": first["entry"]["context"],
+        "train_number": "101",
+    }
+    save = PreviewStore._save
+
+    def broken(store: PreviewStore, *args: Any, **kwargs: Any) -> None:
+        save(store, *args, **kwargs)
+        raise RuntimeError("skrivfel före commit")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(PreviewStore, "_save", broken)
+        with pytest.raises(RuntimeError, match="skrivfel före commit"):
+            send_key(run.norrby, key)
+    assert run.tkl.snapshot("asn").clearances == []
+    assert run.norrby.frame()["view_token"] == first["view_token"]
+    assert send_key(run.norrby, key)["status"] == "accepted"
+    (one,) = run.tkl.snapshot("asn").clearances
+    assert one.train_number == "101"
+    assert send_key(run.norrby, key)["status"] == "duplicate"
+    assert run.tkl.snapshot("asn").clearances == [one]
+
+
+def test_two_panels_cannot_move_a_train_twice_or_before_the_reply(run: Run) -> None:
+    """An old TKL form and the line action shared a movement, today both use a call."""
+    code = run.hub.get("/api/provbanan/clients").json()["code"]
+    sender = Client(run.hub, code, ["nby"])
+    approve(run.hub, sender, ["nby"])
+    assert sender.poll().key
+    sender.snapshot("nby")
+    clearance = run.box_requests_101()
+    departure = Action.TRAIN_DEPARTED
+    assert sender.command(departure, call="t101-nby").reason == "departure_not_reserved"
+    assert run.tkl.snapshot("asn").on_the_way == []
+    run.answer(clearance)
+    run.norrby.press("#")
+    assert sender.command(departure, call="t101-nby").reason == "train_already_departed"
+    (train,) = run.tkl.snapshot("asn").on_the_way
+    assert train.call == "t101-asn"
+    moved = run.tkl.command(Action.TRAIN_ARRIVED, "asn", call="t101-asn")
+    assert moved.status == station.ReplyStatus.ACCEPTED
+    late = run.tkl.command(Action.TRAIN_ARRIVED, "asn", call="t101-asn")
+    assert late.reason == "invalid_arrival"
+    assert sender.snapshot("nby").have_left == []
+    assert run.tkl.snapshot("asn").clearances == []
+
+
+def test_two_boxes_at_norrby_keep_their_own_digits_while_an_answer_arrives(run: Run) -> None:
+    code = run.hub.get("/api/provbanan/clients").json()["code"]
+    other = Tab(run.hub, "Andra boxen", code)
+    assign(run.hub, other, "nby")
+    case = run.box_requests_101()
+    old = run.norrby.frame()
+    run.answer(case)
+    # The second box cannot use the input context of the first one.
+    assert (
+        send_key(
+            other,
+            {
+                "command_id": "mixed",
+                "view_token": other.frame()["view_token"],
+                "key": "#",
+                "train_number": "102",
+                "entry_context": old["entry"]["context"],
+            },
+        )["status"]
+        == "rejected"
+    )
+    latest = run.norrby.frame()
+    assert latest["entry"]["context"] == old["entry"]["context"]
+    assert latest["view_token"] != old["view_token"]
+    shown = run.norrby.press("#", train_number="102", entry_context=old["entry"]["context"])
+    assert "FLYTTA 102 HIT?" in shown["frame"]["lines"][0]
+    assert "101>" in other.frame()["lines"][0]
+    assert not run.tkl.snapshot("asn").on_the_way
+
+
+def test_direct_clearance_is_the_same_for_tkl_and_both_boxes(run: Run) -> None:
+    code = run.hub.get("/api/provbanan/clients").json()["code"]
+    sender, receiver = Tab(run.hub, "Mellanå", code), Tab(run.hub, "Sjövik", code)
+    assign(run.hub, sender, "mla")
+    assign(run.hub, receiver, "sjv")
+    asked = run.tkl.command(
+        Action.CLEARANCE_REQUEST, "mla", call="t101-mla", section="s-mla-sjv", clearance_id="once"
+    )
+    assert asked.status == station.ReplyStatus.ACCEPTED
+    (case,) = asked.snapshot.clearances
+    assert (case.clearance_id, case.status) == ("once", station.ClearanceStatus.APPROVED)
+    assert sender.frame()["requests"]["count"] == receiver.frame()["requests"]["count"] == 0
+    assert "101>" in sender.frame()["lines"][0]
+    assert ">101" in receiver.frame()["lines"][0]

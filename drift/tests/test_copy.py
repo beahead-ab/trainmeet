@@ -101,3 +101,37 @@ def test_without_a_stick_drift_goes_on_and_says_so_once(
     on_stick = copied(usb, run)
     assert on_stick and on_stick == store.events_after(run, 0)[-len(on_stick) :]
     assert store.copy.state().writing and "kopieras till USB-minnet" in caplog.text
+
+
+def test_other_readers_see_accepted_events_before_the_copy_begins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    store = store_with(tmp_path, usb)
+    run = store.start()
+    emitted: list[events.DriftEvent] = []
+    write = EventCopy.write
+
+    def observe(copy: EventCopy, name: str, rows: list[events.DriftEvent]) -> bool:
+        # events_after opens a separate SQLite connection. It cannot see uncommitted rows.
+        if rows:
+            assert name == epoch_of(run)
+            assert store.events_after(run, rows[0].seq - 1) == rows
+            emitted.extend(rows)
+        return write(copy, name, rows)
+
+    monkeypatch.setattr(EventCopy, "write", observe)
+    store.command(
+        run,
+        station.Command(
+            message_id="unique-request",
+            client_id="tkl-nby",
+            place="nby",
+            context=store.state(run).context,
+            action=station.Action.CLEARANCE_REQUEST,
+            payload={"call": "t101-nby", "section": "s-nby-asn", "clearance_id": "case-1"},
+        ),
+    )
+    assert [row.kind for row in emitted] == [events.EventKind.CLEARANCE_REQUESTED]
+    assert copied(usb, run)[-1] == emitted[0]

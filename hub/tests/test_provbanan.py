@@ -16,6 +16,9 @@ from contracts import drift
 from drift import store
 from hub import provbanan
 from hub.app import create_app
+from hub.tests.test_station_api import API as STATION
+from hub.tests.test_station_api import Client, approve
+from hub.tests.test_tmbox_web import Tab, assign
 
 API = "/api/provbanan"
 
@@ -200,3 +203,63 @@ def test_opposite_trains_can_use_the_double_track_at_the_same_time(tmp_path: Pat
     assert command(client, state, "mla", "train.arrived", {"call": "t102-mla"}).status_code == 200
     assert request(client, state, "t101-asn", "eastbound").status_code == 200
     assert request(client, state, "t102-mla", "westbound").status_code == 200
+
+
+def test_a_run_lasts_exactly_one_day_even_for_connected_boxes_and_stations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DRIFT-37. Keep the cookie and keys past expiry to check the server too."""
+    now = datetime(2026, 12, 14, 9, tzinfo=UTC)
+
+    def clock() -> datetime:
+        return now
+
+    monkeypatch.setattr(store, "now_utc", clock)
+    monkeypatch.setattr(provbanan, "now_utc", clock)
+    app = create_app(preview_db=tmp_path / "drift.sqlite3")
+    a, b = (TestClient(app, base_url="https://testserver") for _ in range(2))
+    response = a.post(API + "/start", json={"version": 1})
+    assert response.status_code == 201
+    for part in ("Max-Age=86400", "HttpOnly", "Secure", "SameSite=strict", "Path=/api/provbanan"):
+        assert part in response.headers["set-cookie"]
+    assert b.get(API).status_code == 404
+    code = a.get(API + "/clients").json()["code"]
+    box = Tab(a, "Norrby", code)
+    assign(a, box, "nby")
+    waiting = Tab(a, "Reserv", code)
+    tkl = Client(a, code, ["asn"])
+    approve(a, tkl, ["asn"])
+    assert tkl.poll().key
+    now += timedelta(days=1, seconds=-1)
+    start(b)
+    assert a.get(API).status_code == 200
+    before = box.frame()
+    assert before["station"] == "Norrby"
+    assert waiting.frame()["waiting"]
+    tkl.snapshot("asn")
+    now += timedelta(seconds=1)
+    assert a.get(API).status_code == 404
+    assert a.get(API + "/clients").status_code == 404
+    assert b.get(API).status_code == 200
+    assert a.post("/api/terminal/session", json={"code": code, "name": "Ny"}).status_code == 404
+    for tab in (box, waiting):
+        assert a.get("/api/terminal/frame", headers=tab.headers).status_code == 401
+    assert a.get(STATION + "/places/asn", headers=tkl.headers).status_code == 401
+    assert (
+        a.post(
+            "/api/terminal/keys",
+            headers=box.headers,
+            json={
+                "command_id": "late",
+                "key": "#",
+                "entry_context": before["entry"]["context"],
+                "view_token": before["view_token"],
+                "train_number": "101",
+            },
+        ).status_code
+        == 401
+    )
+    start(a)
+    for client in (a, b):
+        assert client.get(API + "/clients").json()["clients"] == []
+    assert a.get("/api/terminal/frame", headers=box.headers).status_code == 401
