@@ -7,7 +7,7 @@
 // asks the owner. Prova connects only to a preview run in the hub, never to a real meet.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "../../../contracts/tkl";
-import { api, call, Problem, TKL, type Connection, type Route, type TrackPlan } from "./api";
+import { api, call, TKL, type Connection, type Route, type TrackPlan } from "./api";
 import "./prova.css";
 import { PanelView } from "./Sparplan.tsx";
 
@@ -109,73 +109,94 @@ export type Handlers = {
   onChoose: (route: ProvaWay | null) => void;
 };
 
+// A slow read must not disable the buttons. One outstanding read per resource,
+// and discard any observation made before a command (also if the command failed).
+function useObservation<T>(read: () => Promise<T>, show: (next: T) => void, failed: (reason: unknown) => void, period = 1000) {
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const change = useRef(0);
+  useEffect(() => {
+    if (busy) return;
+    let active = true;
+    let pending = false;
+    async function refresh() {
+      if (pending || writing.current) return;
+      const before = change.current;
+      pending = true;
+      try {
+        const next = await read();
+        if (active && before === change.current) show(next);
+      } catch (reason) {
+        if (active && before === change.current) failed(reason);
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
+    const every = setInterval(refresh, period);
+    return () => {
+      active = false;
+      clearInterval(every);
+    };
+  }, [read, show, failed, period, busy]);
+
+  async function send(work: () => Promise<T>, report: (message: string) => void) {
+    if (writing.current) return;
+    writing.current = true;
+    change.current++;
+    setBusy(true);
+    report("");
+    try {
+      show(await work());
+    } catch (reason) {
+      report(reason instanceof Error ? reason.message : "Det gick inte.");
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return { busy, send };
+}
+
 export function Prova({ calls = provaCalls, onChanged }: { calls?: Calls; onChanged?: () => void }) {
   const [view, setView] = useState<ProvaData | null>(null);
   const [plan, setPlan] = useState<TrackPlan | null>(null);
   const [chosen, setChosen] = useState<ProvaWay | null>(null);
   const [connection, setConnection] = useState<Connection | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [readError, setReadError] = useState("");
   const tried = useRef<boolean | null>(null);
 
   const show = useCallback(
     (next: ProvaData) => {
       setView(next);
+      setReadError("");
       if (tried.current !== null && tried.current !== next.tried) onChanged?.();
       tried.current = next.tried;
     },
     [onChanged],
   );
 
-  const run = useCallback(
-    async (work: () => Promise<ProvaData>) => {
-      setBusy(true);
-      setError("");
-      try {
-        show(await work());
-      } catch (failed) {
-        setError(failed instanceof Error ? failed.message : "Det gick inte.");
-      } finally {
-        setBusy(false);
-      }
-    },
-    [show],
-  );
-
-  useEffect(() => {
-    void run(calls.view);
-    calls.plan().then(setPlan).catch(() => setPlan(null));
-    calls.connection().then(setConnection).catch(() => setConnection(null));
-  }, [calls, run]);
-
-  // While the test runs in the background, or Provkör waits for the layout, ask how it stands.
+  // A second screen can also start, stop or invalidate Prova.
   const moving = !!view && (view.running || view.provkor.running);
-  useEffect(() => {
-    if (!moving) return;
-    const every = setInterval(() => {
-      calls.view().then(show).catch(() => undefined);
-    }, POLL_MS);
-    return () => clearInterval(every);
-  }, [calls, moving, show]);
+  const failed = useCallback((e: unknown) => setReadError(e instanceof Error ? e.message : "Kunde inte läsa provet."), []);
+  const test = useObservation(calls.view, show, failed, moving ? POLL_MS : 1000);
+  useObservation(calls.plan, setPlan, useCallback(() => setPlan(null), []));
+  const link = useObservation(calls.connection, setConnection, useCallback(() => setConnection(null), []));
 
-  if (!view) return <p className="tom">{error || "Läser Prova …"}</p>;
+  if (!view) return <p className="tom">{readError || "Läser Prova …"}</p>;
   return (
     <ProvaView
       view={view}
       plan={plan}
       chosen={chosen}
       connection={connection}
-      error={error}
-      busy={busy}
-      onConnect={async (address, code) => {
-        setError("");
-        try {
-          setConnection(await calls.connect(address, code));
-        } catch (failed) {
-          setError(failed instanceof Problem || failed instanceof Error ? failed.message : "Det gick inte.");
-        }
-      }}
-      {...handlers(calls, (work) => void run(work), setChosen)}
+      error={error || readError}
+      busy={test.busy}
+      connecting={link.busy}
+      onConnect={(address, code) => void link.send(() => calls.connect(address, code), setError)}
+      {...handlers(calls, (work) => void test.send(work, setError), setChosen)}
     />
   );
 }
@@ -187,6 +208,7 @@ export function ProvaView({
   connection,
   error = "",
   busy = false,
+  connecting = false,
   onConnect,
   ...on
 }: {
@@ -196,6 +218,7 @@ export function ProvaView({
   connection: Connection | null;
   error?: string;
   busy?: boolean;
+  connecting?: boolean;
   onConnect: (address: string, code: string) => void;
 } & Handlers) {
   const routes = failuresFirst(view.routes ?? []);
@@ -273,7 +296,7 @@ export function ProvaView({
         </section>
       ) : null}
       <ProvkorPart provkor={view.provkor} busy={busy} on={on} />
-      <Provkorning connection={connection} onConnect={onConnect} />
+      <Provkorning connecting={connecting} connection={connection} onConnect={onConnect} />
     </div>
   );
 }
@@ -342,7 +365,7 @@ function ProvkorPart({ provkor, busy, on }: { provkor: Provkor; busy: boolean; o
 }
 
 /** Prova with a preview run in the hub, Provbanan with its code; never a real meet (STUDIO-12). */
-function Provkorning({ connection, onConnect }: { connection: Connection | null; onConnect: (address: string, code: string) => void }) {
+function Provkorning({ connecting, connection, onConnect }: { connecting: boolean; connection: Connection | null; onConnect: (address: string, code: string) => void }) {
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   return (
@@ -371,7 +394,7 @@ function Provkorning({ connection, onConnect }: { connection: Connection | null;
             Provkörningens kod
             <input value={code} inputMode="numeric" onChange={(e) => setCode(e.target.value)} />
           </label>
-          <button type="submit" disabled={!address.trim() || !code.trim()}>
+          <button type="submit" disabled={connecting || !address.trim() || !code.trim()}>
             Koppla Prova till provkörningen
           </button>
         </form>
