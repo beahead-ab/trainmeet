@@ -194,6 +194,100 @@ const editLabels: Record<Edit["kind"], string> = {
   arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
 };
 
+type CurrentField = { label: string; value: string | null };
+type Review = { first: Edit; last: Edit; current: CurrentField };
+
+const fieldKey = (edit: Edit) => edit.kind + ":" + edit.id;
+
+// Compare with the saved value, before the grid overlays local edits. Fields on
+// different kinds of row can share an id (two fields on a call always do).
+function currentField(pkg: Package, { kind, id }: Edit): CurrentField | undefined {
+  const placeName = (key: string) => pkg.places.find(p => p.id === key)?.name ?? key;
+  switch (kind) {
+    case "place":
+    case "station": {
+      const place = pkg.places.find(p => p.id === id);
+      if (place) return { label: place.name, value: (kind === "place" ? place.phone : place.station?.station_id) ?? null };
+      break;
+    }
+    case "destinations": {
+      const place = pkg.places.find(p => p.id === id.split("/", 1)[0]);
+      const track = place?.tracks?.find(t => trackKey(place.id, t.name) === id);
+      if (place && track) return { label: `${place.name} · spår ${track.name}`, value: (track.destinations ?? []).join(",") };
+      break;
+    }
+    case "tracks":
+    case "section": {
+      const section = pkg.sections?.find(s => s.id === id);
+      if (section) return {
+        label: placeName(section.place_a) + "–" + placeName(section.place_b),
+        value: kind === "tracks" ? section.tracks : section.clearance_mode ?? null,
+      };
+      break;
+    }
+    case "number":
+    case "days":
+    case "note": {
+      const train = pkg.trains?.find(t => t.id === id);
+      if (train) return { label: trainName(train), value: kind === "days" ? train.days.join(",") : train[kind] ?? null };
+      break;
+    }
+    case "arrival":
+    case "departure":
+    case "track":
+      for (const train of pkg.trains ?? []) {
+        const call = train.calls.find(c => c.id === id);
+        if (call) return { label: trainName(train) + " · " + placeName(call.place), value: call[kind] ?? null };
+      }
+      break;
+    case "locomotive":
+    case "dcc_address":
+    case "consist":
+      for (const duty of pkg.duties ?? []) {
+        const index = duty.legs?.findIndex(leg => legKey(duty, leg) === id) ?? -1;
+        const leg = duty.legs?.[index];
+        if (leg) return { label: `${duty.name || duty.id} · del ${index + 1}`, value: leg[kind] ?? null };
+      }
+      break;
+  }
+}
+
+// The first edit remembers what was on screen. Later edits have the previous
+// local value as their 'before'. Compare the two ends of the undo chain only.
+export function changedFields(draft: Draft, pending: Edit[]): Review[] {
+  if (!draft.package) return [];
+  const fields = new Map<string, { first: Edit; last: Edit }>();
+  for (const edit of pending) {
+    if (edit.missing) continue;
+    const key = fieldKey(edit);
+    const changes = fields.get(key);
+    if (changes) changes.last = edit;
+    else fields.set(key, { first: edit, last: edit });
+  }
+  const reviews: Review[] = [];
+  for (const { first, last } of fields.values()) {
+    const current = currentField(draft.package, first);
+    if (current && current.value !== first.before && current.value !== last.after) {
+      reviews.push({ first, last, current });
+    }
+  }
+  return reviews;
+}
+
+function describeValue(draft: Draft, { kind, id }: Edit, value: string | null): string {
+  if (kind === "section") return value ? MODES[value] ?? value : `${MODES[draft.meet.clearance_mode]} (träffens)`;
+  if (!value) return "Tomt";
+  if (kind === "tracks") return TRACKS[value] ?? value;
+  if (kind === "days") return days(value.split(","));
+  if (kind === "destinations") return goalsOf(value).map(id => draft.package?.places.find(p => p.id === id)?.name ?? id).join(", ");
+  if (kind === "station") {
+    const pinned = draft.package?.places.find(place => place.id === id)?.station;
+    const station = pinned?.station_id === value ? pinned : draft.stations?.find(s => s.outside.station_id === value);
+    return station ? `${station.outside.name} · version ${station.version}` : value;
+  }
+  return value;
+}
+
 type Context = {
   draft: Draft;
   pkg: Package;
@@ -866,6 +960,33 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
     setUndone(list => list.length ? mark(list) : list);
   }, [draft]);
 
+  const reviews = useMemo(() => draft && admin ? changedFields(draft, pending) : [], [draft, pending, admin]);
+  const reviewKey = reviews.length ? JSON.stringify([draft?.revision, ...reviews.map(r => fieldKey(r.first))]) : "";
+  useLayoutEffect(() => {
+    if (!reviewKey) return;
+    const heading = document.getElementById("changed-heading");
+    heading?.focus({ preventScroll: true });
+    document.querySelector("#changed-fields fieldset")?.scrollIntoView({ block: "center" });
+  }, [reviewKey]);
+
+  const chooseValue = ({ first, current }: Review, mine: boolean) => {
+    if (saving) return;
+    if (mine) {
+      // Keep undo history. The next save must still match this revision.
+      setPending(list => list.map(edit => edit === first ? { ...edit, before: current.value } : edit));
+    } else {
+      const other = (edit: Edit) => fieldKey(edit) !== fieldKey(first);
+      setPending(list => list.filter(other));
+      setUndone(list => list.filter(other));
+    }
+    if (reviews.length === 1) {
+      requestAnimationFrame(() => {
+        const next = document.querySelector<HTMLElement>("#data #save:enabled") ?? document.getElementById("row-count");
+        next?.focus();
+      });
+    }
+  };
+
   // The refreshed draft can be rendered later than the failed request.
   // Wait for the notice to be in the actual page before returning focus.
   const compareAgain = reviewRevision !== null && reviewRevision === draft?.revision && admin;
@@ -1020,7 +1141,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
   };
 
   const save = async () => {
-    if (missing.length || saving || invalidAddress) return;
+    if (missing.length || reviews.length || saving || invalidAddress) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
@@ -1122,7 +1243,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
             Rensa
           </button>
           <span className="fyll" />
-          <span id="row-count" className="liten">
+          <span id="row-count" tabIndex={-1} className="liten">
             {plural(total, "rad", "rader") + (pending.length ? ` · ${plural(pending.length, "osparad ändring", "osparade ändringar")}` : "")}
           </span>
           {admin && (
@@ -1159,7 +1280,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
               >
                 ↷
               </button>
-              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length || invalidAddress} onClick={() => void save()}>
+              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length || !!reviews.length || invalidAddress} onClick={() => void save()}>
                 Spara
               </button>
             </>
@@ -1167,6 +1288,30 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
         </div>
         {invalidAddress && <p role="alert" className="att-kolla">Skriv DCC-adressen med en till åtta siffror eller lämna fältet tomt.</p>}
         {missingNotice}
+        {reviews.length > 0 && (
+          <section id="changed-fields" className="att-kolla" aria-labelledby="changed-heading">
+            <h2 id="changed-heading" tabIndex={-1}>Samma fält har ändrats</h2>
+            <p>Granska revision {draft.revision}. Välj ett värde för varje fält innan du sparar.</p>
+            {reviews.map(review => {
+              const { first, last, current } = review;
+              return (
+                <fieldset key={fieldKey(first)}>
+                  <legend>{editLabels[first.kind]} · {current.label}</legend>
+                  <div>
+                    <p>Sparat i utkastet</p>
+                    <strong>{describeValue(draft, first, current.value)}</strong>
+                    <button type="button" disabled={saving} onClick={() => chooseValue(review, false)}>Behåll sparat</button>
+                  </div>
+                  <div>
+                    <p>Min ändring</p>
+                    <strong>{describeValue(draft, first, last.after)}</strong>
+                    <button type="button" disabled={saving} onClick={() => chooseValue(review, true)}>Använd mitt värde</button>
+                  </div>
+                </fieldset>
+              );
+            })}
+          </section>
+        )}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">
             {tables.map(({ item, rows, limit }) => (

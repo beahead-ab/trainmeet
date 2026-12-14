@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft, ImportPreview } from "./api";
-import { changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
+import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { Skriv, Underlag } from "./Underlag";
 
@@ -128,6 +128,61 @@ describe("Data (S6, PLAN-37)", () => {
     expect(days(["mon", "wed"])).toBe("Mån, Ons");
     expect(days(["mon", "tue", "wed", "thu", "fri", "sat", "sun"])).toBe("Dagl");
     expect(reportSummary(draft.report as NonNullable<Draft["report"]>)).toContain("2 driftplatser (1 bemannade, 1 fjärrstyrda), 1 klareringssträcka, 1 tåg med 2 besök");
+  });
+});
+
+describe("Data · two planners edit a field (PLAN-38)", () => {
+  const phone: Edit = { kind: "place", id: "nby", before: "100", after: "102" };
+
+  it("compares the first saved value with the latest local one and groups by field", () => {
+    const last = { ...phone, before: "102", after: "103" };
+    const station: Edit = { kind: "station", id: "nby", before: "a", after: "b" };
+    expect(changedFields(draft, [phone, station, last])).toEqual([
+      { first: phone, last, current: { label: "Norrby", value: "101" } },
+      { first: station, last: station, current: { label: "Norrby", value: null } },
+    ]);
+    // Returning to the original value would still overwrite a different saved one.
+    expect(changedFields(draft, [phone, { ...last, after: "100" }])).toHaveLength(1);
+  });
+
+  it("leaves independent and identical edits alone and keeps deleted targets separate", () => {
+    expect(changedFields(draft, [
+      { ...phone, before: "101" }, { ...phone, before: "102", after: "103" },
+      { ...phone, id: "sjv", before: null }, { ...phone, id: "missing" },
+    ])).toEqual([]);
+    expect(changedFields(draft, [phone, { ...phone, before: "102", after: "101" }])).toEqual([]);
+    expect(changedFields(draft, [{ ...phone, missing: true }])).toEqual([]);
+    expect(changedFields({ ...draft, package: null }, [phone])).toEqual([]);
+  });
+
+  it("uses the saved section, train and call fields including empty cells", () => {
+    const fields: [Edit["kind"], string, string | null][] = [
+      ["section", "s1", null], ["tracks", "s1", "single"], ["days", "t1", "mon,tue,wed,thu,fri"],
+      ["number", "t1", "101"], ["note", "t1", null], ["departure", "c1", "06:00"],
+      ["arrival", "c2", "06:10"], ["track", "c2", null],
+    ];
+    const pending = fields.map(([kind, id]) => ({ kind, id, before: "old", after: "new" }));
+    expect(changedFields(draft, pending).map(r => r.current.value)).toEqual(fields.map(f => f[2]));
+  });
+
+  it("distinguishes the named track and each field of a duty leg", () => {
+    const plan = { ...draft, package: {
+      ...draft.package,
+      places: [{ id: "nby", name: "Norrby", tracks: [{ name: "1/2", destinations: ["sjv", "mly"] }] }],
+      duties: [{ id: "d", name: "Tidigt", legs: [
+        { train: "t1", from_call: "c1", to_call: "c2", dcc_address: "0031", locomotive: "Rc", consist: "B7" },
+      ] }],
+    } } as unknown as Draft;
+    const edits: Edit[] = [
+      { kind: "destinations", id: "nby/1/2", before: "sjv", after: "" },
+      { kind: "dcc_address", id: "d/t1/c1/c2", before: "32", after: "33" },
+      { kind: "locomotive", id: "d/t1/c1/c2", before: null, after: "Dm" },
+      { kind: "consist", id: "d/t1/c1/c2", before: null, after: "A1" },
+    ];
+    expect(changedFields(plan, edits).map(r => r.current)).toEqual([
+      { label: "Norrby · spår 1/2", value: "sjv,mly" }, { label: "Tidigt · del 1", value: "0031" },
+      { label: "Tidigt · del 1", value: "Rc" }, { label: "Tidigt · del 1", value: "B7" },
+    ]);
   });
 });
 
