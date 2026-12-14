@@ -324,6 +324,7 @@ function goToPanel(id: string) {
 
 function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
   const { admin, now, onClock } = props;
+  const canSetClock = admin && !now.locked && !props.stale;
   const pkg = admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null;
   const [picked, setPicked] = useState<View>("sections");
   const sections = pkg?.sections?.length ?? 0;
@@ -349,10 +350,11 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
           {props.stale || now.external_clock?.available === false ? "senast bekräftad tid" : now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
         </p>
       </div>
-      <Klockkort key={JSON.stringify([now.meet_id, now.game_day, now.version, now.traffic_day, now.jump?.seq, admin, !!now.external_clock])}
-        admin={admin && !props.stale} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={props.stale} onClock={onClock}
+      {admin && <Spärrad now={now} stale={props.stale} onUnlock={props.onUnlock} />}
+      <Klockkort key={JSON.stringify([now.meet_id, now.game_day, now.version, now.traffic_day, now.jump?.seq, admin, now.locked, !!now.external_clock])}
+        admin={canSetClock} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={props.stale} onClock={onClock}
         pkg={pkg}>
-        {admin && !props.stale && now.day && <details className="klockbyte" open={now.day.due || now.day.waiting || undefined}>
+        {canSetClock && now.day && <details className="klockbyte" open={now.day.due || now.day.waiting || undefined}>
           <summary>Nytt trafikdygn{now.day.due || now.day.waiting ? " · dags för byte" : ""}</summary>
           <Dygnsskifte now={now} onNewDay={props.onNewDay}/>
         </details>}
@@ -360,7 +362,6 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       <FastClock now={now} />
       <Tellurian now={now} />
       <Följer now={now} admin={props.leaderAdmin} onTakeOver={props.onTakeOver} />
-      {admin && <Spärrad now={now} onUnlock={props.onUnlock} />}
       <Tillbakadragen now={now} />
       {admin && <Rattelser now={now} />}
       <Forarna now={now} />
@@ -372,7 +373,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       {pkg && <Banan pkg={pkg} now={now} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
-          {admin ? <Andringar key={now.version} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
+          {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
             onMake={props.onChange} onDrop={props.onDrop} onForce={props.onForce} /> : filters}
           {view === "sections" && pkg && <Strackor pkg={pkg} now={now} />}
           <h2>
@@ -399,7 +400,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
           {(view === "trains" || view === "online") && <Tagtabell now={now} onLine={view === "online"} />}
         </div>
         <aside id="nu-sida" aria-label="Om driften" tabIndex={-1}>
-          {admin && props.switching}
+          {admin && !now.locked && props.switching}
           {admin && <Installningar now={now} automation={props.automation} pkg={pkg} />}
           <section className="kort">
             <h2>Vem leder</h2>
@@ -576,9 +577,9 @@ function Automatiken({ now, clients, automation, openAutomation, onPlace }: NuPr
             <tr>
               <th>Driftplats</th>
               <th>Läge</th>
-              <th>
+              {!now.locked && <th>
                 <span className="osynlig">Åtgärd</span>
-              </th>
+              </th>}
             </tr>
           </thead>
           <tbody id="auto-places">
@@ -591,9 +592,9 @@ function Automatiken({ now, clients, automation, openAutomation, onPlace }: NuPr
                 <td>
                   <span className={`pill ${place.mode}`}>{modeText(place, clientName)}</span>
                 </td>
-                <td>
+                {!now.locked && <td>
                   <PlaceActions place={place} clientName={clientName} onPlace={onPlace} />
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>
