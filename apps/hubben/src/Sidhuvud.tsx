@@ -137,7 +137,7 @@ export function Sidhuvud(props: HeaderProps) {
     : props.nowStatus === "loading" ? props.clockMessages?.loading ?? "Hämtar träffen" : null;
   // A delayed meet list must not revive an earlier restart confirmation when
   // the running version disappears from the choices and then returns.
-  const currentAvailable = props.choices.some((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
+  const currentChoice = props.choices.find((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
   const tab = (href: string) => ({ "aria-current": href === current ? ("page" as const) : undefined, onClick: linkClick(navigate, href) });
   return (
     <>
@@ -156,7 +156,7 @@ export function Sidhuvud(props: HeaderProps) {
               <span className="osynlig">Byt träff: </span>
               {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
             </button>
-            {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentAvailable, owner, admin, person])} {...props} />}
+            {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentChoice?.value, currentChoice?.startDay, owner, admin, person])} {...props} />}
           </div>
         ) : (
           <span id="meet-name" className="traffval" title={now ? meetTitle(now) : hubName}>
@@ -248,7 +248,10 @@ function runningSince(now: Now) {
 /** Byt träff (TRAFIK-29): one click changes the meet, and Drift runs the one chosen (H40). */
 function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderProps) {
   const running = now ? `${now.meet_id}:${now.version}` : null;
-  const [day, setDay] = useState<Weekday>(now?.traffic_day ?? "mon");
+  const [day, setDay] = useState<Weekday | "">("");
+  const planned = choices.some(choice => choice.startDay);
+  const fallback = now?.traffic_day ?? "mon";
+  const firstDay = (choice: MeetChoice) => day || choice.startDay || fallback;
   const [armed, setArmed] = useState(false);
   const current = choices.find((choice) => choice.value === running);
   return (
@@ -263,10 +266,10 @@ function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderP
           const runs = choice.value === running;
           return (
             <li key={choice.value}>
-              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, day)}>
+              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, firstDay(choice))}>
                 <span className="vad">
                   <b>{choice.name}</b>
-                  <span>{choice.note}</span>
+                  <span>{choice.note}{choice.startDay && <> · {runs ? "omstart" : "start"} {dayName(firstDay(choice))}</>}</span>
                 </span>
                 {runs && <span className="kor">Drift kör</span>}
                 {!runs && choice === PROVBANAN && <span className="prov">Prov</span>}
@@ -277,7 +280,8 @@ function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderP
       </ul>
       <label className="dag">
         Trafikdag{" "}
-        <select id="new-day" value={day} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday); }}>
+        <select id="new-day" value={day || (planned ? "" : fallback)} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday | ""); }}>
+          {planned && <option value="">Enligt planen</option>}
           {WEEKDAYS.map(([key, name]) => (
             <option key={key} value={key}>
               {name}
@@ -299,7 +303,7 @@ function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderP
             onClick={() => {
               if (!armed) return setArmed(true);
               setArmed(false);
-              onStart(current, day);
+              onStart(current, firstDay(current));
             }}
           >
             {armed ? "Tryck igen för att börja om" : "Börja om med samma träff"}
