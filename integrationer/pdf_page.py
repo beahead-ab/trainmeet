@@ -105,11 +105,20 @@ def pages(data: bytes, *, limit: int = MAX_PAGES) -> list[Page]:
         raise PdfError("Filen är större än 20 MB.")
     if not is_pdf(data):
         raise PdfError("Filen är inte en PDF.")
-    key = (sha256(data).hexdigest(), limit)
+    digest = sha256(data).hexdigest()
+    key = (digest, limit)
     with _read_lock:
         read = _read_lately.get(key)
         if read is not None:
             _read_lately.move_to_end(key)
+        elif limit > 0:
+            # Looking for a track picture takes at most the first twelve pages.
+            # The text-layer check may already have read forty of the same PDF.
+            for other in reversed(_read_lately):
+                if other[0] == digest and other[1] > limit:
+                    read = _read_lately[other][:limit]
+                    _read_lately.move_to_end(other)
+                    break
     if read is None:
         read = _in_own_process(data, limit)
         with _read_lock:

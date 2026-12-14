@@ -1,9 +1,13 @@
 """DRIFT-13, DRIFT-20: one LCD must not rework every other box on each poll."""
 
+import asyncio
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, Lock
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -17,6 +21,75 @@ from hub.tests.test_station_api import Client
 from hub.tests.test_tmbox_web import Tab
 
 __all__ = ["hub", "running"]
+
+
+def test_a_burst_of_screen_refreshes_leaves_room_for_a_command(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store: PreviewStore = running.app.state.running.store  # type: ignore[attr-defined]
+    code = code_of(running)
+    tab = Tab(running, "Box Norrby", code)
+    reader = Client(running, code, ["nby"])
+    assert running.post(
+        API + "/clients/approve", json={"client_id": reader.client_id, "places": ["nby"]}
+    ).is_success
+    assert reader.poll().key
+    body = {
+        "message_id": "prov-med-bildko",
+        "client_id": reader.client_id,
+        "place": "nby",
+        "context": reader.snapshot("nby").context.model_dump(mode="json"),
+        "action": "train.lookup",
+        "payload": {"train_number": "101"},
+    }
+    release, full, lock = Event(), Event(), Lock()
+    entered = 0
+
+    def wait() -> None:
+        nonlocal entered
+        with lock:
+            entered += 1
+            if entered >= 3:
+                full.set()
+        assert release.wait(10)
+
+    frame, snapshot = store.box_frame, store.place_snapshot
+
+    def slow_box(key: str) -> dict[str, Any]:
+        wait()
+        return frame(key)
+
+    def slow_station(key: str, place: str) -> station.Snapshot:
+        wait()
+        return snapshot(key, place)
+
+    monkeypatch.setattr(store, "box_frame", slow_box)
+    monkeypatch.setattr(store, "place_snapshot", slow_station)
+
+    async def dispatch() -> None:
+        transport = httpx.ASGITransport(app=running.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            pictures = asyncio.gather(
+                *(
+                    client.get("/api/terminal/frame", headers=tab.headers)
+                    if i % 2
+                    else client.get("/api/station/1/places/nby", headers=reader.headers)
+                    for i in range(44)
+                )
+            )
+            try:
+                assert await asyncio.to_thread(full.wait, 3)
+                command = client.post("/api/station/1/commands", json=body, headers=reader.headers)
+                result = await asyncio.wait_for(command, timeout=3)
+                assert result.is_success and result.json()["status"] == "accepted"
+                assert entered == 3
+            finally:
+                release.set()
+                replies = await pictures
+            assert entered == 44
+            assert all(response.is_success for response in replies)
+
+    asyncio.run(dispatch())
 
 
 def test_a_waiting_box_can_read_while_the_writer_is_busy(running: TestClient) -> None:
