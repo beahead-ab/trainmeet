@@ -8,6 +8,7 @@ import {
   KINDS,
   MODES,
   SHOWN,
+  SOURCE_KINDS,
   TRACKS,
   byStation,
   callKind,
@@ -19,6 +20,7 @@ import {
   remoteFrom,
   reportSummary,
   sourceKind,
+  sourceType,
   trainName,
   type Call,
   type Duty,
@@ -99,6 +101,8 @@ export function clockValue(text: string): string {
 }
 
 type Column<Row> = { name: string; cls?: string; text: (row: Row) => string; cell?: (row: Row) => ReactNode };
+
+const sourceSize = ({ size }: Source) => size < 1024 ? `${number(size)} byte` : `${number(Math.round(size / 1024))} kB`;
 
 type DetailRow = [label: string, value: ReactNode, className?: string];
 
@@ -924,17 +928,35 @@ function makeBlocks(context: Context): AnyBlock[] {
       ref: (source) => `source:${source.id}`,
       places: () => [],
       columns: [
-        { name: "Fil", text: (source) => source.filename, cell: (source) => (admin ? <a href={planning.sourceFile(meet, source.id)}>{source.filename}</a> : source.filename) },
-        { name: "Slag", text: () => "JSON", cell: () => <span className="kalla">JSON</span> },
+        { name: "Fil", cls: "kallfil", text: (source) => source.filename, cell: (source) => (admin ? <a href={planning.sourceFile(meet, source.id)}>{source.filename}</a> : source.filename) },
+        {
+          name: "Slag",
+          text: ({ kind }) => {
+            const { tag, name } = sourceType(kind);
+            return `${tag} ${name}`;
+          },
+          cell: ({ kind }) => {
+            const { tag, name } = sourceType(kind);
+            return <span className={kind === "station_outside" ? "kalla station" : "kalla"} title={name}>{tag}</span>;
+          },
+        },
         { name: "Nivå", text: (source) => levelText(source.level), cell: (source) => <span className="niva">{levelText(source.level)}</span> },
-        { name: "Storlek", cls: "tal", text: (source) => `${number(Math.round(source.size / 1024))} kB` },
+        { name: "Storlek", cls: "tal", text: sourceSize },
         { name: "Läst", text: (source) => when(source.added) },
       ],
       title: (source) => source.filename,
-      detail: () => {
+      detail: (source) => {
+        const file: DetailRow[] = [
+          ["Slag", sourceType(source.kind).name],
+          ["Nivå", levelText(source.level)],
+          ["Storlek", sourceSize(source)],
+          ["Läst", when(source.added)],
+        ];
+        // A check against an existing plan can leave that plan's report in the draft.
         const report = draft.report;
-        if (!report) return [];
+        if (!report?.source || report.source !== source.id) return [...file, ["Rapport", "Ingen egen importrapport för den här filen."]];
         return [
+          ...file,
           ["Gav", reportSummary(report)],
           [
             "Reglerna",
@@ -1168,16 +1190,21 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
   const selectedRow = selectedBlock?.rows.find((row) =>
     selectedBlock.ref(row) === selection?.ref && selectedBlock.subKey?.(row) === selection?.subKey
   );
-  const selected = selection && selectedRow !== undefined ? { ...selection, row: selectedRow } : null;
   const search = filters.search.trim().toLowerCase();
   const matches = (shown: AnyBlock, row: unknown) => {
     const ref = shown.ref(row);
     if (filters.place && !shown.places(row).includes(filters.place)) return false;
-    if (filters.source && !facts.sources(ref).has(filters.source)) return false;
+    if (filters.source) {
+      const fromSource = shown.key === "sources" ? ref === `source:${filters.source}` : facts.sources(ref).has(filters.source);
+      if (!fromSource) return false;
+    }
     if (filters.certainty && !facts.certainties(ref).has(filters.certainty)) return false;
     if (search && !shown.columns.map((column) => column.text(row)).join(" ").toLowerCase().includes(search)) return false;
     return true;
   };
+  const selected = selection && selectedRow !== undefined &&
+    (selectedBlock?.key !== "sources" || (chosen.has("sources") && matches(selectedBlock, selectedRow)))
+    ? { ...selection, row: selectedRow } : null;
   const findingsFor = (ref: string) => {
     const id = ref.split(":")[1] ?? "";
     return findings.filter((finding) => (finding.refs ?? []).includes(id));
@@ -1465,9 +1492,11 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
           )}
         </div>
         <p className="forklaring">
-          <span className="kalla">JSON</span> Tellurians plan <span className="kalla">ST</span> stationslistor <span className="kalla">GRAF</span> grafen{" "}
-          <span className="kalla">BILD</span> banbilden <span className="kalla station">STN</span> stationens utsida <span className="kalla">CAD</span> anläggningen{" "}
-          <span className="kalla andrad">PLAN</span> ändrat i Planering <span className="kalla regel">REGEL</span> regelboken
+          {Object.entries(SOURCE_KINDS).map(([kind, { tag, name }]) => (
+            <span key={kind}><span className={kind === "station_outside" ? "kalla station" : "kalla"}>{tag}</span> {name}</span>
+          ))}
+          <span><span className="kalla andrad">PLAN</span> Ändrat i Planering</span>
+          <span><span className="kalla regel">REGEL</span> Regelboken</span>
         </p>
       </section>
       {admin && <Fjarromraden meet={meet} draft={draft} pkg={pkg} onDraft={onDraft} onTell={onTell} onFail={onFail} />}
