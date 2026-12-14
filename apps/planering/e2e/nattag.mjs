@@ -66,6 +66,7 @@ export async function nightTrain({ page, reader, open, get, path }) {
   assert.ok(csv.includes(";Munkerød;00:01;00:31;+1;1b;"));
   assert.equal(csv.split(";+1;").length - 1, 20);
   assert.deepEqual(JSON.parse(await file(reader, "Paketets JSON", "-v1-paket.json")), version);
+  assert.deepEqual(version.clock.stop_reasons, ["Trafikstopp", "Rast", "Tekniskt stopp"]);
   const stations = await file(reader, "Stationstidtabeller", "-v1-stationstidtabeller.html");
   const sheet = await reader.context().browser().newPage({ javaScriptEnabled: false, viewport: { width: 1160, height: 840 } });
   await sheet.setContent(stations);
