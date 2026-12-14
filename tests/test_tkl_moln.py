@@ -39,7 +39,7 @@ from hub import id_login as hub_id
 from hub.app import create_app as create_hub
 from hub.build_info import BuildInfo
 from hub.tests.test_planering import API as PLANERING
-from hub.tests.test_planering import DRIFT, MEET, PIN, upload
+from hub.tests.test_planering import DRIFT, MEET, PIN, publish_draft, upload
 from hub.tests.test_relay import relaying
 from hub.tests.test_synk import follower, link, wire
 from hub.tests.test_tmbox_web import started
@@ -128,7 +128,7 @@ def cloud(tmp_path: Path, pretend: PretendIdWithApi) -> TestClient:
     assert created.status_code == 201, created.text
     source = upload(client).json()["source"]["id"]
     assert client.post(f"{PLANERING}/meets/{MEET}/sources/{source}/apply").status_code == 200
-    assert client.post(f"{PLANERING}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(client).status_code == 201
     return client
 
 

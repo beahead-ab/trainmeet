@@ -42,6 +42,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const [asking, setAsking] = useState<number | null>(null);
   const next = (versions?.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
+  const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const findings = check?.findings ?? [];
   const blocking = check?.blocking ?? [];
   const questions = check?.double_track ?? [];
@@ -110,11 +111,12 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
         )}
         {mayPublish && (
           <div className="rad">
-            <button id="publish" type="button" className="primar" disabled={!planned || busy || versions === null || blocking.length > 0} onClick={onPublish}>
+            <button id="publish" type="button" className="primar" disabled={!planned || !reviewed || busy || versions === null || blocking.length > 0} onClick={onPublish}>
               {`Publicera version ${next}`}
             </button>
             <span className="liten" id="publish-text">
-              {!planned ? "" : blocking.length ? "Rätta det som stoppar först." : "Utkastet fryses som en ny version. Den ändras aldrig."}
+              {!planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Ladda om sidan och granska igen." :
+                blocking.length ? "Rätta det som stoppar först." : `Utkastets revision ${check.revision} fryses som en ny version. Den ändras aldrig.`}
             </span>
           </div>
         )}

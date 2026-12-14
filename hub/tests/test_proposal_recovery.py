@@ -17,7 +17,7 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.running import Running
 from hub.tests import test_planering, test_synk
-from hub.tests.test_planering import DRIFT, MEET, new_hub, run_varnamo
+from hub.tests.test_planering import DRIFT, MEET, new_hub, publish_draft, run_varnamo
 
 hub = test_planering.hub
 planned = test_planering.planned
@@ -193,7 +193,7 @@ def test_retry_keeps_the_version_after_a_live_switch(
     current = running(planned)
     place = current.store.package.places[0].id
     assert test_planering.save(planned, {"place": place, "phone": "240"}).status_code == 200
-    assert planned.post(f"{test_planering.API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     preview = planned.get(DRIFT + "/switch/2").json()
     decision = {"version": 2, "revision": preview["revision"], "waits_for": preview["waits_for"]}
     assert planned.post(DRIFT + "/switch", json=decision).status_code == 200
