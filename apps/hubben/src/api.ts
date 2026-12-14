@@ -139,7 +139,17 @@ export const hub = {
     return { ...answer, run };
   },
   meets: () => call<MeetSummary[]>("/api/planering/1/meets"),
-  start: (choice: StartMeet) => call<DriftEvent>(`${DRIFT}/start`, choice),
+  start: async (choice: StartMeet) => {
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => request.abort(), 15000);
+    try {
+      const event = await call<DriftEvent>(`${DRIFT}/start`, choice, {}, undefined, request.signal);
+      if (!event?.kind) throw new Problem("Svaret på starten saknas.", 0);
+      return event;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  },
   // Släpp in en person (H56, KONTO-19): six digits, once, for 15 minutes; never shown again.
   giveCode: (name: string) => call<OneTimeCode>(`${DRIFT}/codes`, name.trim() ? { name: name.trim() } : {}),
   letIn: () => call<LetIn[]>(`${DRIFT}/let-in`),

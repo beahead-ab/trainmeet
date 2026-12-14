@@ -17,6 +17,7 @@ from contracts import driver as contract
 from contracts import planning
 from contracts.common import Language
 from contracts.meet import AttachmentKind
+from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
 from hub.tests.test_planering import (
     API,
@@ -197,5 +198,5 @@ def test_lokforaren_shows_what_the_version_has(planned: TestClient) -> None:
     assert listed.kind == "duty" and listed.services
     assert listed.services[0].level == "experienced"
     # Even restarting the same version revokes a link from the previous run.
-    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(planned, meet=MEET).status_code == 201
     assert looker.get(shown.pdf, params={"revision": revision}).status_code == 409

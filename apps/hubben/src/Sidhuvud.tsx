@@ -1,7 +1,7 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
 import { useEffect, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
-import { clockNote, clockText, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
+import { clockNote, clockText, dayName, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
 
 // The header (S2, TRAFIK-12): the same for everyone. It always has the meet with Byt träff,
@@ -59,6 +59,8 @@ export type HeaderProps = {
   tokensUrl?: string | null;
   now: Now | null;
   nowStatus?: "loading" | "ready" | "stale";
+  startNotice?: string;
+  dismissStartNotice?: () => void;
   clockMessages?: { loading: string; reconnecting: string };
   /** Milliseconds since Nu came from the hub, for the clock between its answers. */
   elapsedMs: number;
@@ -126,7 +128,7 @@ export function Sidhuvud(props: HeaderProps) {
               <span className="osynlig">Byt träff: </span>
               {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
             </button>
-            {menu === "byt" && <BytTraff key={JSON.stringify([now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, currentAvailable, owner, admin, person])} {...props} />}
+            {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentAvailable, owner, admin, person])} {...props} />}
           </div>
         ) : (
           <span id="meet-name" className="traffval">
@@ -190,6 +192,12 @@ export function Sidhuvud(props: HeaderProps) {
           )}
         </div>
       </header>
+      {owner && props.startNotice && (
+        <div className="startbesked" role="alert">
+          <div>{props.startNotice} <strong>{progress ?? (now ? runningSince(now) : "Ingen träff körs.")}</strong></div>
+          <button type="button" className="tm-knapp" onClick={props.dismissStartNotice}>Stäng</button>
+        </div>
+      )}
       {admin && !props.archive && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} {...props} />}
       {bottom && <BottomNav items={bottom.items} label={bottom.label} navigate={navigate} />}
     </>
@@ -205,8 +213,13 @@ function Gear() {
   );
 }
 
+function runningSince(now: Now) {
+  const started = now.run_started && new Date(now.run_started).toLocaleString("sv-SE");
+  return `Drift kör ${meetTitle(now)}, ${dayName(now.traffic_day)}, dag ${now.game_day}.${started ? " Startad " + started + "." : ""}`;
+}
+
 /** Byt träff (TRAFIK-29): one click changes the meet, and Drift runs the one chosen (H40). */
-function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
+function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderProps) {
   const running = now ? `${now.meet_id}:${now.version}` : null;
   const [day, setDay] = useState<Weekday>(now?.traffic_day ?? "mon");
   const [armed, setArmed] = useState(false);
@@ -216,12 +229,14 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
       <div className="tm-panel-rubrik">
         <h2>Byt träff</h2>
       </div>
+      {nowStatus !== "ready" ? <p role="status">Hämtar pågående körning …</p> :
+        now?.run_started && <p className="liten" role="status">{runningSince(now)}</p>}
       <ul className="traffar">
         {choices.map((choice) => {
           const runs = choice.value === running;
           return (
             <li key={choice.value}>
-              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs} onClick={() => onStart(choice, day)}>
+              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, day)}>
                 <span className="vad">
                   <b>{choice.name}</b>
                   <span>{choice.note}</span>
@@ -251,6 +266,7 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
           // clients let go.
           <button
             id="restart-meet"
+            disabled={nowStatus !== "ready"}
             type="button"
             className={"lankknapp" + (armed ? " fara" : "")}
             onClick={() => {

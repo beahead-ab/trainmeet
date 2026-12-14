@@ -12,6 +12,7 @@ from contracts import drift, screen
 from hub import screen_web
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 
 PIN = "482915"
 API = "/api/drift/1"
@@ -60,7 +61,7 @@ def test_stream_follows_its_own_screen_until_the_meet_changes(
                 API + "/clients/view", json={"client_id": client, "view": view}
             ).is_success
         else:
-            assert hub.post(API + "/start", json={"version": 1}).status_code == 201
+            assert start_meet(hub).status_code == 201
 
     monkeypatch.setattr(screen_web, "sleep", advance)
     result = visitor.get(path, headers=headers)
@@ -178,7 +179,7 @@ def test_a_screen_needs_the_right_code_and_its_key(hub: TestClient) -> None:
 
 def test_a_new_meet_lets_the_screens_go(hub: TestClient) -> None:
     _, headers = join(hub)
-    hub.post(API + "/start", json={"version": 1})
+    start_meet(hub)
     assert TestClient(hub.app).get("/api/screen/picture", headers=headers).status_code == 401
 
 

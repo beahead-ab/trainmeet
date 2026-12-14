@@ -5,6 +5,7 @@ Ett namn per begrepp, i specen, i gränssnittet och i kontrakten. Kontrakten skr
 | Svenska | I kontrakten | Betyder |
 | --- | --- | --- |
 | Träffpaket | `trainmeet.meet/1`, `MeetPackage` | Allt som behövs för att köra en träff, i ett paket. |
+| Körning | `Now.run_key`, `Now.run_started`, `StartMeet.expected_run` | Från en start i Drift till nästa. En omstart ger en ny körning även med samma träff, version och dag (H82). |
 | Version | – | En publicering av träffpaketet. Fryst, ändras aldrig och raderas aldrig. Synk lagrar den med kontrollsumman. |
 | Kontrollsumma | `checksum` | SHA-256 av paketets kanoniska JSON, räknad på byten som publicerades och aldrig på ett paket som lästs och skrivits om (A11). Avgör om ett paket är helt. |
 | Lägsta Hubbversion | `requires_hub` | Den äldsta Hubb som kan köra paketet (GRUND-18). En äldre hubb startar inte versionen och säger vilken version som krävs. Tomt: alla. |
