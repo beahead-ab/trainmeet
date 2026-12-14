@@ -372,6 +372,26 @@ class ProposalStatus(StrEnum):
     WITHDRAWN = "withdrawn"  # släppt i Drift innan Planering svarat
 
 
+class ChangeNames(Contract):
+    """What the places were called when the dispatcher made the change (#722).
+    For display only. Commands always use the ids in DriftChange."""
+
+    place: Text | None = Field(default_factory=lambda: None, exclude_if=lambda value: value is None)
+    section: str | None = Field(
+        default_factory=lambda: None,
+        min_length=3,
+        max_length=1001,
+        exclude_if=lambda value: value is None,
+        description="Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+    )
+    origin: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+    destination: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+
+
 class ChangeNow(Contract):
     """A Drift change as Nu lists it, with what it waits for."""
 
@@ -380,6 +400,12 @@ class ChangeNow(Contract):
     status: ChangeStatus
     forced: bool = False
     train_number: Text | None = Field(default=None, description="Tågets nummer då.")
+    copied_number: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+    names: ChangeNames | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
     made: TimeOfDay = Field(description="Modelltiden när ändringen gjordes.")
     proposal: ProposalStatus | None = Field(
         default=None, description="Svaret från Planering; tomt för Provbanan."
@@ -745,6 +771,9 @@ class ChangeMade(Contract):
     )
     copied_number: Text | None = Field(
         default=None, description="Numret på det kopierade tåget när extratåget skapades."
+    )
+    names: ChangeNames | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
     )
 
 

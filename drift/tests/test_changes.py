@@ -88,6 +88,56 @@ def test_a_change_applies_at_once_and_logg_files_it_under_the_train(drift: Drift
     assert drift.base.trains != drift.package.trains, "the version itself is never changed"
 
 
+@pytest.mark.parametrize(
+    ("request_data", "labels"),
+    [
+        (
+            {"kind": "times", "train": "t101", "minutes": 2, "from_call": "t101-nby"},
+            {"place": "Norrby"},
+        ),
+        ({"kind": "track", "call": "t101-nby", "track": "2"}, {"place": "Norrby"}),
+        ({"kind": "place", "place": "asn", "place_kind": "unmanned"}, {"place": "Åsen"}),
+        ({"kind": "place", "section": "s-nby-asn", "closed": True}, {"section": "Nby–Ån"}),
+        ({"kind": "tracks", "section": "s-nby-asn", "tracks": "double"}, {"section": "Nby–Ån"}),
+        (
+            {
+                "kind": "extra",
+                "from_place": "nby",
+                "to_place": "asn",
+                "number": "90125",
+                "departure": "18:28",
+            },
+            {"origin": "Norrby", "destination": "Åsen"},
+        ),
+        (
+            {"kind": "note", "train": "t101", "call": "t101-nby", "text": "Ring"},
+            {"place": "Norrby"},
+        ),
+    ],
+)
+def test_change_names_reach_log_and_now_before_the_package(
+    drift: Drift, request_data: dict[str, Any], labels: dict[str, str]
+) -> None:
+    key = change(drift, request_data, at(1))
+    row = drift.history[-1]
+    assert row.data["names"] == labels
+    fresh = status(drift, key)
+    assert fresh.names is not None
+    assert fresh.names.model_dump(exclude_none=True) == labels
+    assert status(Drift(drift.base, drift.history, now=at(2)), key) == fresh
+    # A previous Hub did not keep names. Replay cannot invent them.
+    old = row.model_copy(update={"data": {k: v for k, v in row.data.items() if k != "names"}})
+    again = Drift(drift.base, [*drift.history[:-1], old], now=at(3))
+    assert status(again, key).names is None
+
+
+def test_a_copy_keeps_its_original_number_even_after_renumbering(drift: Drift) -> None:
+    key = change(drift, events.ExtraTrain(number="9101", copy_of="t101", departure="07:30"), at(1))
+    change(drift, events.ChangeNumber(train="t101", number="4123"), at(2))
+    assert status(drift, key).copied_number == "101"
+    assert status(Drift(drift.base, drift.history, now=at(3)), key).copied_number == "101"
+
+
 def test_an_extra_train_runs_like_the_others(drift: Drift) -> None:
     change(
         drift,

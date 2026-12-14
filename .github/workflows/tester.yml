@@ -308,6 +308,14 @@ jobs:
           PROV_BILDER: ${{ runner.temp }}/planering-data
         run: node apps/trafikledning/e2e/resa.mjs
 
+      - name: Alla tio driftändringarna i Nu och förslagen i Planering
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+        run: node apps/trafikledning/e2e/resa.mjs --andringar
+
       - name: Från ansluten station till nästa planversion
         timeout-minutes: 3
         env:

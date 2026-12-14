@@ -185,7 +185,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                 {missing.map(({ id, change }) => (
                   <li key={id}>
                     <span className="pill observation">Ingår inte</span>
-                    <span>{changeText(change, draft?.package ?? null, proposals?.find((p) => p.id === id)?.train_number)}</span>
+                    <span>{changeText(change, null, proposals?.find((p) => p.id === id))}</span>
                   </li>
                 ))}
               </ul>
@@ -646,6 +646,8 @@ function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, chan
     .sort((a, b) => Date.parse(b.proposal.made) - Date.parse(a.proposal.made));
   const count = (status: Proposal["status"]) => all.filter(({ proposal }) => proposal.status === status).length;
   const loaded = proposals !== null && Array.isArray(stations);
+  // For Ta med only. A replacement draft can assign an earlier train or
+  // station id to something else. Display the labels that came from Drift.
   const pkg = draft?.package ?? null;
   return (
     <section id="forslag" className="kort" aria-labelledby="forslag-rubrik">
@@ -682,7 +684,7 @@ function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, chan
             <li key={proposal.id}>
               <span className="pill observation">Väntar</span>
               <span>
-                <b>{changeText(proposal.change, pkg, proposal.train_number)}</b>
+                <b>{changeText(proposal.change, null, proposal)}</b>
                 <br />
                 <span className="liten">{how(proposal)}</span>
               </span>

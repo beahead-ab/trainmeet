@@ -53,7 +53,7 @@ export function Andringar({ now, pkg, onMake, onDrop, onForce, filters, showList
             [...changes].reverse().map((change) => (
               <li key={change.change_id} className={change.status === "waiting" ? "vantar" : change.status === "dropped" ? "slappt" : undefined}>
                 <div className="vem">
-                  <b>{changeText(change.change, pkg, change.train_number)}</b>
+                  <b>{changeText(change.change, pkg, change)}</b>
                   <span className="liten">{`${statusText(change)} · gjord ${change.made}`}</span>
                 </div>
                 {!now.locked && change.status !== "dropped" && (

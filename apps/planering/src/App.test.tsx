@@ -255,13 +255,29 @@ describe("Versioner (S6)", () => {
     expect(view()).not.toContain("omitted-changes");
   });
 
+  it("never names an earlier proposal from a replacement draft (#722)", () => {
+    const change = { kind: "extra", number: "9101", departure: "10:00", copy_of: "t101" };
+    const proposal = { id: "c1", version: 1, status: "waiting", made: "2026-11-16T09:00:00Z", change } as Proposal;
+    const pkg = { places: [{ id: "p8", name: "Åsen" }], sections: [], trains: [{ id: "t101", number: "655", calls: [] }] };
+    const page = (p: Proposal) => {
+      const taken = { ...p, id: "c2", status: "taken" as const };
+      const current = { ...draft, package: pkg, taken: [{ id: taken.id, change: taken.change, applied: false }] } as unknown as Draft;
+      return renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={current} check={check} versions={versions} proposals={[p, taken]} />);
+    };
+    expect(page(proposal)).not.toContain("kopia av 655");
+    expect(page({ ...proposal, copied_number: "101" }).match(/kopia av 101/g)).toHaveLength(2);
+    const station = { ...proposal, change: { kind: "place", place: "p8", place_kind: "unmanned" } } as Proposal;
+    expect(page(station)).not.toContain("Åsen obemannad");
+    expect(page({ ...station, names: { place: "Nättelund" } }).match(/Nättelund obemannad/g)).toHaveLength(2);
+  });
+
   it("lists the proposals from Drift with Ta med and Avslå, and what was answered before (PLAN-03)", () => {
     const planned = { ...draft, package: { places: [{ id: "nby", name: "Norrby", code: "Nby", kind: "manned" }], sections: [], trains: [{ id: "t101", number: "101", calls: [] }] } } as unknown as Draft;
     const proposal = (id: string, status: Proposal["status"], change: object, number: string | null = null) =>
       ({ id, meet: "varnamo", version: 1, change, train_number: number, made: "2026-11-16T09:00:00Z", status, answered: null }) as unknown as Proposal;
     const proposals = [
       proposal("c1", "waiting", { kind: "cancel", train: "t43" }, "43"),
-      proposal("c2", "waiting", { kind: "extra", number: "9101", departure: "10:00", copy_of: "t101" }),
+      { ...proposal("c2", "waiting", { kind: "extra", number: "9101", departure: "10:00", copy_of: "t101" }), copied_number: "101" },
       proposal("c3", "taken", { kind: "cancel", train: "t101" }),
       proposal("c4", "rejected", { kind: "cancel", train: "t101" }),
     ];
