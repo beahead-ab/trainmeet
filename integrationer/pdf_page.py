@@ -20,8 +20,7 @@ import logging
 from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from multiprocessing import get_context
 from threading import Lock
@@ -108,15 +107,21 @@ def pages(data: bytes, *, limit: int = MAX_PAGES) -> list[Page]:
         raise PdfError("Filen är inte en PDF.")
     key = (sha256(data).hexdigest(), limit)
     with _read_lock:
-        if key in _read_lately:
+        read = _read_lately.get(key)
+        if read is not None:
             _read_lately.move_to_end(key)
-            return deepcopy(_read_lately[key])
-    read = _in_own_process(data, limit)
-    with _read_lock:
-        _read_lately[key] = read
-        while len(_read_lately) > KEPT:
-            _read_lately.popitem(last=False)
-    return deepcopy(read)
+    if read is None:
+        read = _in_own_process(data, limit)
+        with _read_lock:
+            _read_lately[key] = read
+            while len(_read_lately) > KEPT:
+                _read_lately.popitem(last=False)
+    # A caller may edit its pages and lists. Words, segments and coordinates
+    # are immutable. Rebuilding every word for every pass held up Drift.
+    return [
+        replace(p, words=p.words.copy(), segments=p.segments.copy(), marks=p.marks.copy())
+        for p in read
+    ]
 
 
 def _in_own_process(data: bytes, limit: int) -> list[Page]:
