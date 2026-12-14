@@ -111,7 +111,7 @@ def igen(state: Path) -> None:
 def main(argv: list[str]) -> int:
     try:
         if argv[1:2] == ["fore"]:
-            fore(argv[2], Path(argv[3]), argv[4], argv[5], argv[6], Path(argv[7]))
+            fore(argv[2], Path(argv[3]), argv[4], argv[5], argv[6], Path(argv[7]), previous=True)
         elif argv[1:2] == ["efter"]:
             efter(Path(argv[2]))
         elif argv[1:2] == ["igen"]:
