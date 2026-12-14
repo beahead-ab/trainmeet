@@ -27,11 +27,11 @@ export function Andringar({ now, pkg, onMake, onDrop, onForce, filters, showList
     <section id="changes" aria-label="Driftändringar">
       <div className="rad mellan">
         {filters}
-        <button id="new-change" className="primar" type="button" aria-expanded={open} onClick={() => (setOpen(!open), setDraft(null))}>
+        {!now.locked && <button id="new-change" className="primar" type="button" aria-expanded={open} onClick={() => (setOpen(!open), setDraft(null))}>
           Ny driftändring
-        </button>
+        </button>}
       </div>
-      {open && (
+      {open && !now.locked && (
         <div id="change-panel" className="kort">
           <p className="liten">Välj slag. Ändringen gäller direkt och blir ett förslag till nästa version i Planering.</p>
           <div className="slag" role="group" aria-label="Slag av driftändring">
@@ -56,7 +56,7 @@ export function Andringar({ now, pkg, onMake, onDrop, onForce, filters, showList
                   <b>{changeText(change.change, pkg, change.train_number)}</b>
                   <span className="liten">{`${statusText(change)} · gjord ${change.made}`}</span>
                 </div>
-                {change.status !== "dropped" && (
+                {!now.locked && change.status !== "dropped" && (
                   <span className="rad">
                     {change.status === "waiting" && (
                       <button type="button" className="fara" onClick={() => onForce?.(change.change_id)} aria-describedby="force-note">
@@ -74,7 +74,7 @@ export function Andringar({ now, pkg, onMake, onDrop, onForce, filters, showList
             <li className="tom">Inga driftändringar. Tidtabellen körs som versionen säger.</li>
           )}
         </ul>
-        {changes.some((change) => change.status === "waiting") && (
+        {!now.locked && changes.some((change) => change.status === "waiting") && (
           <p id="force-note" className="liten">
             Tvingar du igenom en ändring gäller den direkt, fast tåget är ute. Det som inte längre körs stängs.
           </p>
