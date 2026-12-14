@@ -5,6 +5,8 @@ import type { Draft } from "./api";
 
 const nothing = () => undefined;
 const draft = {
+  revision: 3,
+  meet: { id: "grimslov", name: "Grimslöv" },
   package: {
     clock: { styles: ["custom:mitt-ur"] },
     attachments: [{ id: "mitt-ur", kind: "clock_face", filename: "mitt-ur.tmclock", media_type: "application/zip", size: 800, sha256: "ab".repeat(32) }],
@@ -32,7 +34,9 @@ describe("Klockan (F13, H75)", () => {
     expect(html).toContain("träffens egna urtavlor");
     expect(html).toContain("custom:mitt-ur");
     expect(html).toContain('<p id="vald-stil">Mitt ur, egen urtavla</p>');
-    expect(html).toContain("Visas på klockskärmen");
+    expect(html).toContain("Grimslöv");
+    expect(html).toContain("Klockans stil i utkastet");
+    expect(html).toContain("Vald i utkastet");
     expect(html).toContain("Godkänd att visas");
     expect(html).toContain("av den som har PIN");
     expect(html).toContain('id="klockfil"');
@@ -49,12 +53,14 @@ describe("Klockan (F13, H75)", () => {
           save: "Lägg in de godkända",
           cancel: "Avbryt",
           replaces: "Ersätter den som redan finns.",
+          checked: "Jämfört med utkastets revision",
           noWarnings: "Inga varningar.",
         } as never}
         preview={{
+          revision: 3, fingerprint: "a".repeat(64),
           packs: [
             { id: "ur-a", name: "Ur A", version: "1", warnings: ["dial.svg: text"], replaces: false, unchanged: false, layers: { dial: "data:image/svg+xml,a" }, dark: {} },
-            { id: "ur-b", name: "Ur B", version: "1", warnings: [], replaces: true, unchanged: true, layers: {}, dark: {} },
+            { id: "ur-b", name: "Ur B", version: "1", warnings: [], replaces: true, unchanged: false, layers: {}, dark: {} },
           ],
         }}
         onSave={nothing}
@@ -63,9 +69,12 @@ describe("Klockan (F13, H75)", () => {
     );
     expect(html).toContain("Ur A");
     expect(html).toContain("Ur B");
+    expect(html).toContain("Jämfört med utkastets revision 3.");
+    expect(html).toContain("ur-b · 1");
     expect(html).toContain("dial.svg: text");
     expect(html).toContain("Ersätter den som redan finns.");
     expect(html).toContain('id="ratt"');
+    expect(html).not.toContain('checked=""');
     expect(html).toContain("disabled");
   });
 });

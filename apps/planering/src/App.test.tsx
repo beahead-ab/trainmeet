@@ -163,8 +163,11 @@ describe("Versioner (S6)", () => {
     expect(html).toContain("Är det dubbelspår på Nättelund–Mohult?");
     expect(html).toContain(">Ja, dubbelspår<");
     const older = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...asked, revision: 2 }} versions={versions} />);
-    expect(older).toMatch(/disabled=""[^>]*>Ja, dubbelspår/);
-    expect(older).toMatch(/disabled=""[^>]*>Nej/);
+    expect(older).toContain("Kontrollen gäller ett annat utkast");
+    expect(older).not.toContain("Träffen saknar första eller sista dag.");
+    expect(older).not.toContain("Är det dubbelspår");
+    expect(older).not.toContain('id="double-track"');
+    expect(older).not.toContain("Inga fynd.");
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={asked} versions={versions} />);
     expect(looking).not.toContain(">Ja, dubbelspår<");
   });
@@ -182,8 +185,11 @@ describe("Versioner (S6)", () => {
     expect(html).toContain("<summary>1 lämnade som de är</summary>");
     expect(html).toContain(">Ta tillbaka<");
     const newer = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...checked, revision: 4 }} versions={versions} />);
-    expect(newer).toMatch(/disabled=""[^>]*>Låt stå/);
-    expect(newer).toMatch(/disabled=""[^>]*>Ta tillbaka</);
+    expect(newer).toContain("Rimlighetskontroll saknas");
+    expect(newer).not.toContain("Ovanligt långt uppehåll");
+    expect(newer).not.toContain("Visa i rutnätet");
+    expect(newer).not.toContain("Låt stå");
+    expect(newer).not.toContain("Ta tillbaka");
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={checked} versions={versions} />);
     expect(looking).not.toContain(">Låt stå<");
     expect(looking).toContain("Visa i rutnätet");
@@ -227,6 +233,17 @@ describe("Versioner (S6)", () => {
     const reading = renderToStaticMarkup(<VersionerPage admin={false} mayPublish={false} mayWithdraw={false} meet="varnamo" draft={draft} check={check} versions={two} />);
     expect(reading).toContain("Kör i Drift");
     expect(reading).not.toContain("<button");
+  });
+
+  it("does not show a different revision's findings even in a read-only plan (#733)", () => {
+    for (const result of [null, { ...check, revision: 2 }, { ...check, revision: 4 }]) {
+      const reading = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={result} versions={versions} />);
+      expect(reading).toContain("Trafikkontroll saknas");
+      expect(reading).not.toContain("Två tåg på samma spår.");
+      expect(reading).not.toContain("Inga fynd.");
+      expect(reading).not.toContain('id="fyndantal"');
+      expect(reading).not.toContain("<button");
+    }
   });
 
   it("does not publish against an older traffic check (H81)", () => {

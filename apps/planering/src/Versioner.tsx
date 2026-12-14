@@ -106,9 +106,10 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
     ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
-  const findings = check?.findings ?? [];
-  const blocking = check?.blocking ?? [];
-  const questions = check?.double_track ?? [];
+  const result = reviewed ? check : null;
+  const findings = result?.findings ?? [];
+  const blocking = result?.blocking ?? [];
+  const questions = result?.double_track ?? [];
   const missing = (draft?.taken ?? []).filter((item) => item.applied === false);
   return (
     <div className="versionssida">
@@ -168,8 +169,8 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             </ul>
           )}
           <ul id="findings" className="fynd">
-            {!draft || !check ? (
-              <li className="tom">Kontrollerar …</li>
+            {!result ? (
+              <li className="tom">Trafikkontroll saknas för den här revisionen.</li>
             ) : !planned ? (
               <li className="tom">Lägg till underlag under Data först.</li>
             ) : findings.length ? (
@@ -184,7 +185,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             )}
           </ul>
           {planned && reviewed && <p className="liten">Fynden följer med versionen. Bara strukturfel stoppar publiceringen.</p>}
-          {planned && Boolean(check?.deviations?.length) && <a className="till-rimlighet" href="#rimlighet-rubrik">Se rimlighetskontrollen</a>}
+          {planned && Boolean(result?.deviations?.length) && <a className="till-rimlighet" href="#rimlighet-rubrik">Se rimlighetskontrollen</a>}
         </section>
         <section className="kort nasta" aria-labelledby="nasta-rubrik">
           <h2 tabIndex={-1} id="nasta-rubrik">Nästa version</h2>
@@ -222,7 +223,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                 {next === null ? "Publicera" : `Publicera version ${next}`}
               </button>
               <span className="liten" id="publish-text">
-                {!planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Ladda om sidan och granska igen." :
+                {!planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Hämta utkastet och granska igen." :
                   blocking.length ? "Rätta det som stoppar först." : `Utkastets revision ${check.revision} fryses som en ny version. Den ändras aldrig.`}
               </span>
             </div>
@@ -306,7 +307,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
           </tbody>
         </table>
       </section>
-      {planned && <Rimlighet notice={notice("deviations")} admin={admin} meet={meet} deviations={check?.deviations ?? null} busy={busy || !reviewed} onLetStand={onLetStand} onTakeBack={onTakeBack} />}
+      {planned && <Rimlighet notice={notice("deviations")} admin={admin} meet={meet} deviations={result?.deviations ?? null} busy={busy || !reviewed} onLetStand={onLetStand} onTakeBack={onTakeBack} />}
       {planned && <Exportera key={meet} admin={planner} meet={meet} versions={versions ?? []} />}
       {planned && home !== null && <KopplaPi admin={admin} meet={meet} home={home} mayReclaim={mayReclaim} onSyncError={onSyncError} />}
     </div>
@@ -572,7 +573,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
       <p className="liten">Varje tåg jämförs med de andra tågen mellan samma driftplatser och på samma driftplats. Det är råd, inte regler: det stoppar aldrig publiceringen och följer inte med versionen. Rätta i rutnätet eller låt stå.</p>
       <ul id="deviations" className="fynd">
         {deviations === null ? (
-          <li className="tom">Kontrollerar …</li>
+          <li className="tom">Rimlighetskontroll saknas för den här revisionen.</li>
         ) : open.length ? (
           open.map((deviation) =>
             item(
