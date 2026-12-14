@@ -54,7 +54,7 @@ try {
     assert.equal(await chosen.innerText(),"Mellbygodsbangårdens södra infart");
     assert.ok(await chosen.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     assert.match(await page.locator(".log-panels aside").innerText(),/var tredje minut/);
-    assert.match(await page.locator(".log-panels aside").innerText(),/frigör.*spår/);
+    assert.match(await page.locator(".log-panels aside").innerText(),/När det sista tåget har flyttats frigörs spåret/);
     if(width === 1920) {
       assert.equal(dimensions.search[2],386);
       assert.ok(Math.abs(dimensions.search[1]-86) <= 4);

@@ -165,6 +165,9 @@ Tåg {number} mottaget i {station}. Meddelandet försvinner automatiskt.|Train {
 Ställ undan|Put away|Hensæt|Hensett|Abstellen
 UNDAN|STABLE|HENSÆT|HENSETT|ABSTELL
 UNDANSTÄLLT|STABLED|HENSAT|HENSATT|ABGESTELLT
+Tåg {number} slutar här. # stänger meddelandet.|Train {number} ends here. # closes the message.|Tog {number} ender her. # lukker beskeden.|Tog {number} ender her. # lukker meldingen.|Zug {number} endet hier. # schließt die Meldung.
+Tåg {number} slutar här. # ställer undan det.|Train {number} ends here. # puts it away.|Tog {number} ender her. # hensætter det.|Tog {number} ender her. # hensetter det.|Zug {number} endet hier. # stellt ihn ab.
+Tåg {number} slutar här. # ställer undan det. Ett annat tåg står på spåret.|Train {number} ends here. # puts it away. Another train is on the track.|Tog {number} ender her. # hensætter det. Et andet tog står på sporet.|Tog {number} ender her. # hensetter det. Et annet tog står på sporet.|Zug {number} endet hier. # stellt ihn ab. Ein anderer Zug steht auf dem Gleis.
 Tåg {number} slutar här. # ställer undan det, så blir spåret fritt.|Train {number} ends here. # puts it away and frees the track.|Tog {number} ender her. # hensætter det, så sporet bliver frit.|Tog {number} ender her. # hensetter det, så sporet blir fritt.|Zug {number} endet hier. # stellt ihn ab, damit das Gleis frei wird.
 Till|To|Til|Til|Nach
 Från|From|Fra|Fra|Von
