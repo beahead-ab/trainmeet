@@ -440,6 +440,22 @@ class Boxes:
             box.seen = max(box.seen, last)
 
     def _told(self, box: Box, event: events.DriftEvent) -> None:
+        if box.place is None:
+            return
+        if event.kind in (
+            events.EventKind.DAY_CHANGED,
+            events.EventKind.TIME_JUMP,
+            events.EventKind.TIME_JUMP_UNDONE,
+        ):
+            # A receipt is about the old position, just as a pending choice is.
+            box.receipts, box.receipt_until = [], None
+            self._reset_choice(box)
+            return
+        if event.kind in (events.EventKind.VERSION_SWITCHED, events.EventKind.LEADER_TAKEN) or (
+            self.drift.call_change_seq.get(box.place) == event.seq
+        ):
+            self._reset_choice(box)
+            return
         clearance = event.data.get("clearance_id")
         case = self.drift.cases.get(str(clearance)) if clearance is not None else None
         if case is None:
@@ -1586,10 +1602,15 @@ class Boxes:
         picture and a number typed on it must expire, even on a stopped clock.
         """
         for box in self.boxes.values():
-            if box.place is not None:
-                self._focus_place(box, box.place)
-                if not self._automatic_here(box):
-                    self._open_here(box)
+            self._reset_choice(box)
+
+    def _reset_choice(self, box: Box) -> None:
+        # Keep the place and processed IDs. Invalidate the picture AND the digits
+        # on the device, even when the new train has the same number (#713).
+        if box.place is not None:
+            self._focus_place(box, box.place)
+            if not self._automatic_here(box):
+                self._open_here(box)
 
     def _focus_place(self, box: Box, place: str) -> None:
         assert place in box.assigned
