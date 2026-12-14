@@ -45,11 +45,12 @@ try {
     await page.route("**/api/drift/1/package",r=>r.fulfill({headers:{"X-TrainMeet-Revision":"v1","X-TrainMeet-Traffic-Day":"sat"},json:plan}));
     const url=server.resolvedUrls.local[0]+"apps/lokforaren/e2e/banbyte.html";
     await page.goto(url);
-    const show=()=>page.evaluate(()=>{
+    const show=(night=false)=>page.evaluate(night=>{
       const lok=window.lok;
       const me=window.answer("a","20");
       const offer={ ...me.service, taken:false,driver:null,level:"easy",operator:"SJ Regional",trains:["2231"],
-        start:{place:"p0",place_name:"Särö",time:"05:10"},end:{place:"p4",place_name:"Träkvista",time:"05:48"} };
+        start:{place:"p0",place_name:"Särö",time:night?"23:40":"05:10"},
+        end:{place:"p4",place_name:"Träkvista",time:night?"00:20":"05:48",day_offset:night?1:0} };
       me.service=null;
       me.planRevision="v1";
       document.documentElement.dataset.tema="morkt";
@@ -61,7 +62,7 @@ try {
       lok.state={...lok.state,phase:"app",me,meetName:"Höstträffen"};
       lok.paperHint("34");
       lok.select(offer);
-    });
+    },night);
     await show();
     await page.locator("#topologi").waitFor();
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
@@ -123,6 +124,38 @@ try {
     assert.ok(await visible("Träkvista"));
     await page.keyboard.press("End");
     assert.ok(await visible("Särö"));
+    // The duty starts before midnight. The last three visits are from
+    // an older plan without explicit offsets. The stop in Gårdsjö spans two days.
+    plan=structuredClone(pkg);
+    const calls=plan.trains[0].calls;
+    Object.assign(calls[1],{departure:"23:40"});
+    Object.assign(calls[2],{arrival:"23:55",departure:"00:02"});
+    Object.assign(calls[3],{arrival:"00:08",departure:"00:08"});
+    Object.assign(calls[4],{arrival:"00:12",departure:"00:14"});
+    Object.assign(calls[5],{arrival:"00:20"});
+    await page.goto(url);
+    await show(true);
+    await table.getByText("00:02",{exact:true}).waitFor();
+    for (const lang of ["da","nb","en","de","sv"]) {
+      await page.evaluate(l=>window.lok.setLanguage(l),lang);
+      assert.deepEqual(await table.locator("td.tm-mono").allTextContents(),
+        ["23:40","23:55","00:02+1","00:08+1","00:12+1","00:14+1","00:20+1"]);
+      assert.ok(await table.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+        [...el.querySelectorAll("td")].every(td=>td.scrollWidth<=td.clientWidth+1)),lang);
+      assert.ok(await table.evaluate(el => [...el.querySelectorAll("td small")].every(day => {
+        const time = day.previousElementSibling.getBoundingClientRect();
+        const mark = day.getBoundingClientRect();
+        return day.getClientRects().length === 1 && mark.left >= time.right &&
+          mark.top < time.bottom && mark.bottom > time.top;
+      })), "Dygn och klockslag måste rymmas på samma rad · " + lang);
+    }
+    await table.evaluate(node=>node.scrollIntoView({block:"center"}));
+    await shot("natt");
+    assert.ok(await table.evaluate(el => [...el.querySelectorAll("th, td b")].every(cell => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return text.getClientRects().length <= 1;
+    })), "Rubrikerna och stationsnamnen i exemplet ska rymmas på en rad");
     assert.deepEqual(errors,[]);
     console.log(width,"Hela tjänsten före val, anmärkningar, rätt trafikdag och fem språk OK");
     await page.close();

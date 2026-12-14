@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { callDays } from "@trainmeet/hubben";
 import { planning, reviewConflict, type Changes, type Draft, type Finding, type Version } from "./api";
 import {
   CERTAINTY,
@@ -463,7 +464,22 @@ function makeBlocks(context: Context): AnyBlock[] {
 
   const calls = trains.flatMap((train) => train.calls.map((call, index) => ({ train, call, index })));
   type CallRow = { train: Train; call: Call; index: number };
-  const offset = (call: Call | undefined) => (call?.arrival ?? "–") + (call?.day_offset ? " +1" : "");
+  const offsets = new Map(trains.flatMap(train => [...callDays(train)]));
+  type TimeField = "arrival" | "departure";
+  const timeText = (call: Call | undefined, field: TimeField, empty = "") => {
+    const time = call?.[field];
+    if (!time) return empty;
+    const day = offsets.get(call)?.[field];
+    return day ? `${time} +${day}` : time;
+  };
+  const timeCell = ({ call, train }: CallRow, field: TimeField) => {
+    const ref = `call:${call.id}`;
+    if (!open(ref)) return timeText(call, field);
+    const day = offsets.get(call)?.[field];
+    const label = `${editLabels[field]}, tåg ${trainName(train)} i ${placeName(call.place)}`;
+    const input = textCell(field, call.id, ref, call[field] ?? null, day ? `${label}, dygn +${day}` : label, true);
+    return day ? <span className="tid-dygn">{input} +{day}</span> : input;
+  };
   // Keep the selected question visible when another planner's answer arrives (H81).
   const questions = (draft.questions ?? []).filter(question =>
     question.answer === null || selectedRef === `finding:${question.id}`
@@ -485,9 +501,9 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Bolag", text: (train) => train.operator ?? "–" },
         { name: "Dagar", text: (train) => days(train.days), cell: daysCell },
         { name: "Från", text: (train) => placeName(train.calls[0]?.place ?? "") },
-        { name: "Avg", text: (train) => train.calls[0]?.departure ?? "–" },
+        { name: "Avg", text: (train) => timeText(train.calls[0], "departure", "–") },
         { name: "Till", text: (train) => placeName(train.calls.at(-1)?.place ?? "") },
-        { name: "Ank", text: (train) => offset(train.calls.at(-1)) },
+        { name: "Ank", text: (train) => timeText(train.calls.at(-1), "arrival", "–") },
         { name: "Besök", cls: "tal", text: (train) => String(train.calls.length) },
         { name: "Anmärkning", text: (train) => train.note ?? "", cell: (train) => (open(`train:${train.id}`) ? textCell("note", train.id, `train:${train.id}`, train.note ?? null, `Anmärkning, tåg ${trainName(train)}`) : <span className="liten">{train.note ?? ""}</span>) },
       ],
@@ -518,16 +534,8 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Tåg", text: (row) => trainName(row.train), cell: (row) => <b>{trainName(row.train)}</b> },
         { name: "Driftplats", text: (row) => placeName(row.call.place) },
         { name: "Spår", text: (row) => row.call.track ?? "–", cell: trackCell },
-        {
-          name: "Ank",
-          text: (row) => (row.call.arrival ?? "") + (row.call.arrival && row.call.day_offset ? " +1" : ""),
-          cell: (row) => (open(`call:${row.call.id}`) ? textCell("arrival", row.call.id, `call:${row.call.id}`, row.call.arrival ?? null, `Ankomst, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`, true) : (row.call.arrival ?? "") + (row.call.arrival && row.call.day_offset ? " +1" : "")),
-        },
-        {
-          name: "Avg",
-          text: (row) => row.call.departure ?? "",
-          cell: (row) => textCell("departure", row.call.id, `call:${row.call.id}`, row.call.departure ?? null, `Avgång, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`, true),
-        },
+        { name: "Ank", text: row => timeText(row.call, "arrival"), cell: row => timeCell(row, "arrival") },
+        { name: "Avg", text: row => timeText(row.call, "departure"), cell: row => timeCell(row, "departure") },
         { name: "Sort", text: (row) => callKind(row.train, row.call, row.index) },
         { name: "Anmärkning", text: (row) => row.call.note ?? "", cell: (row) => <span className="liten">{row.call.note ?? ""}</span> },
       ],
@@ -535,8 +543,8 @@ function makeBlocks(context: Context): AnyBlock[] {
       detail: (row) => [
         ["Tåg", trainName(row.train)],
         ["Spår", row.call.track ?? "–"],
-        ["Ankomst", row.call.arrival ?? "–"],
-        ["Avgång", row.call.departure ?? "–"],
+        ["Ankomst", timeText(row.call, "arrival", "–")],
+        ["Avgång", timeText(row.call, "departure", "–")],
         ["Sort", callKind(row.train, row.call, row.index)],
         ["Anmärkning", row.call.note ?? "–"],
       ],

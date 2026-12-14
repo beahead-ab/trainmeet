@@ -2326,6 +2326,9 @@ b + .lok-olaslig {
 .lok-tidtabell :is(th,td):nth-child(3) { width: 17%; text-align: center; }
 .lok-tidtabell :is(th,td):nth-child(4) { width: 4.8rem; text-align: right; padding-right: 12px; }
 .lok-tidtabell small { color: var(--tm-mute); margin-left: 3px; }
+.lok-tidtabell table:has(td small) :is(th,td):nth-child(3) { width: 14%; }
+.lok-tidtabell table:has(td small) :is(th,td):nth-child(4) { width: 5.4rem; }
+.lok-tidtabell td.tm-mono { white-space: nowrap; }
 .lok-tidtabell .lok-besoksnot td {
   padding: 0 14px 10px;
   border-top: none;
