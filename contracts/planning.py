@@ -222,6 +222,11 @@ class Version(Contract):
     checksum: str = Field(pattern=r"^[0-9a-f]{64}$")
     conflicts: int = Field(default=0, ge=0)
     observations: int = Field(default=0, ge=0)
+    included_changes: list[Id] | None = Field(
+        default=None,
+        description="Driftändringarna som ingår i just den här versionen (H4). "
+        "Tom lista om inga ingår. Uppgiften saknas för äldre versioner.",
+    )
     withdrawn: datetime | None = Field(
         default=None,
         description="Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.",
@@ -600,6 +605,10 @@ class TakenChange(Contract):
 
     id: Id
     change: DriftChange
+    applied: bool = Field(
+        default=True,
+        description="Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.",
+    )
 
 
 class ReviewedDraft(Contract):
