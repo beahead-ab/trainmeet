@@ -38,6 +38,13 @@ describe("Byt träff (TRAFIK-29)", () => {
     expect(runningChoice(now)).toBe("provbanan:1");
   });
 
+  it("suggests each published start day without borrowing the draft or guessing for an old hub", () => {
+    const current = { ...meets[0]!, start_days: { "1": "mon" as const, "2": "fri" as const } };
+    current.meet = { ...current.meet, traffic_week: { start_weekday: "tue", days: 1, runs_over_midnight: false } };
+    expect(meetChoices([current]).map(c => c.startDay)).toEqual(["fri", "mon", undefined]);
+    expect(meetChoices(meets)[0]?.startDay).toBeUndefined();
+  });
+
   it("takes the meet Planering asks for, if the hub has it", () => {
     const choices = meetChoices(meets);
     expect(askedChoice("?traff=grimslov&version=1", choices)).toBe("grimslov:1");

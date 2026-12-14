@@ -81,11 +81,30 @@ export class Facts {
   readonly byRef: Map<string, Fact>;
   readonly grouped = new Map<string, Fact[]>();
 
-  constructor(facts: readonly Fact[]) {
+  constructor(facts: readonly Fact[], pkg?: Draft["package"]) {
+    // Ids can contain dots. Look up the longest actual row before treating a
+    // suffix as a field: call:v.2.track must not also become a source of call:v.
+    const dotted = new Set<string>();
+    const remember = (kind: string, id: string) => {
+      if (id.includes(".")) dotted.add(`${kind}:${id}`);
+    };
+    for (const train of pkg?.trains ?? []) {
+      remember("train", train.id);
+      for (const call of train.calls) remember("call", call.id);
+    }
+    for (const place of pkg?.places ?? []) remember("place", place.id);
+    for (const section of pkg?.sections ?? []) {
+      remember("section", section.id);
+      for (const part of section.parts ?? []) remember("part", part.id);
+    }
+    for (const area of pkg?.remote_areas ?? []) remember("remote_area", area.id);
+    for (const duty of pkg?.duties ?? []) remember("duty", duty.id);
+    for (const turn of pkg?.turns ?? []) remember("turn", turn.id);
+    for (const task of pkg?.shunting ?? []) remember("shunting", task.id);
     this.byRef = new Map(facts.map((fact) => [fact.ref, fact]));
     for (const fact of facts) {
-      const dot = fact.ref.indexOf(".", fact.ref.indexOf(":"));
-      const base = dot < 0 ? fact.ref : fact.ref.slice(0, dot);
+      let base = fact.ref;
+      while (!dotted.has(base) && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
       const list = this.grouped.get(base) ?? [];
       list.push(fact);
       this.grouped.set(base, list);

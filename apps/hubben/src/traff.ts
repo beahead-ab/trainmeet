@@ -33,7 +33,7 @@ export const dayName = (day: Weekday) => (WEEKDAYS.find(([key]) => key === day)?
 export const meetTitle = (now: Now) => (now.meet_id === "provbanan" ? now.name : `${now.name} · version ${now.version}`);
 
 /** One meet the hub can run: a published version from Planering, or Provbanan (steg 4a). */
-export type MeetChoice = { value: string; meet: string; version: number; name: string; note: string };
+export type MeetChoice = { value: string; meet: string; version: number; name: string; note: string; startDay?: Weekday };
 
 export const PROVBANAN: MeetChoice = { value: "provbanan:1", meet: "provbanan", version: 1, name: "Provbanan", note: "för prov" };
 
@@ -48,6 +48,7 @@ export function meetChoices(meets: MeetSummary[]): MeetChoice[] {
         version: version.number,
         name: summary.meet.name,
         note: `version ${version.number}`,
+        startDay: summary.start_days?.[String(version.number)],
       });
     }
   }

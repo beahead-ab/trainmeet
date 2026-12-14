@@ -46614,6 +46614,18 @@
           "meet": {
             "$ref": "#/components/schemas/trainmeet.planning-1.draft.Meet"
           },
+          "imported_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.draft.TrafficWeek"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Trafikveckan i senaste underlaget, före planerarens val."
+          },
           "revision": {
             "default": 0,
             "description": "Räknas upp varje gång utkastet sparas (PLAN-38).",
@@ -46698,6 +46710,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.StationChange"
+                },
+                {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft.TrafficWeekChange"
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.draft.DefaultTracksChange"
@@ -49623,6 +49638,32 @@
         "title": "PlanTrack",
         "type": "object"
       },
+      "trainmeet.planning-1.draft.PlannedWeek": {
+        "additionalProperties": true,
+        "description": "The planner must review all three values together (F8).",
+        "properties": {
+          "start_weekday": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.draft.Weekday"
+          },
+          "days": {
+            "maximum": 31,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          },
+          "runs_over_midnight": {
+            "title": "Runs Over Midnight",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start_weekday",
+          "days",
+          "runs_over_midnight"
+        ],
+        "title": "PlannedWeek",
+        "type": "object"
+      },
       "trainmeet.planning-1.draft.Question": {
         "additionalProperties": true,
         "description": "Asked only where a rule is missing or two equal sources disagree (import 3.6).",
@@ -50159,6 +50200,20 @@
             "title": "Level",
             "type": "integer"
           },
+          "pages_read": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+            "title": "Pages Read"
+          },
           "added": {
             "format": "date-time",
             "title": "Added",
@@ -50519,6 +50574,20 @@
           }
         },
         "title": "TrafficWeek",
+        "type": "object"
+      },
+      "trainmeet.planning-1.draft.TrafficWeekChange": {
+        "additionalProperties": true,
+        "description": "Förvalet för dag 1 i nästa publicerade version.",
+        "properties": {
+          "traffic_week": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.draft.PlannedWeek"
+          }
+        },
+        "required": [
+          "traffic_week"
+        ],
+        "title": "TrafficWeekChange",
         "type": "object"
       },
       "trainmeet.planning-1.draft.Train": {
@@ -51055,6 +51124,14 @@
             "title": "Versions",
             "type": "array"
           },
+          "start_days": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.meet-summary.Weekday"
+            },
+            "description": "Trafikdag vid start per publicerat versionsnummer (F8).",
+            "title": "Start Days",
+            "type": "object"
+          },
           "home": {
             "anyOf": [
               {
@@ -51349,6 +51426,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.StationChange"
+                },
+                {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.changes.TrafficWeekChange"
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.planning-1.changes.DefaultTracksChange"
@@ -51721,6 +51801,32 @@
         "title": "PlaceChange",
         "type": "object"
       },
+      "trainmeet.planning-1.changes.PlannedWeek": {
+        "additionalProperties": true,
+        "description": "The planner must review all three values together (F8).",
+        "properties": {
+          "start_weekday": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.changes.Weekday"
+          },
+          "days": {
+            "maximum": 31,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          },
+          "runs_over_midnight": {
+            "title": "Runs Over Midnight",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start_weekday",
+          "days",
+          "runs_over_midnight"
+        ],
+        "title": "PlannedWeek",
+        "type": "object"
+      },
       "trainmeet.planning-1.changes.RemoteAreaChange": {
         "additionalProperties": true,
         "description": "Ett fjärrområde i utkastet (PLAN-04, PLAN-33, FR49): a name and a row of driftplatser that\nhangs together along the line. Each of them is planned as remote-controlled from the area;\na place taken out of the area is manned again. No name takes the area away.",
@@ -51854,6 +51960,20 @@
         ],
         "title": "TrackKind",
         "type": "string"
+      },
+      "trainmeet.planning-1.changes.TrafficWeekChange": {
+        "additionalProperties": true,
+        "description": "Förvalet för dag 1 i nästa publicerade version.",
+        "properties": {
+          "traffic_week": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.changes.PlannedWeek"
+          }
+        },
+        "required": [
+          "traffic_week"
+        ],
+        "title": "TrafficWeekChange",
+        "type": "object"
       },
       "trainmeet.planning-1.changes.TrainChange": {
         "additionalProperties": true,
@@ -52587,6 +52707,20 @@
             "minimum": 1,
             "title": "Level",
             "type": "integer"
+          },
+          "pages_read": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+            "title": "Pages Read"
           },
           "added": {
             "format": "date-time",
@@ -57838,6 +57972,18 @@
           "meet": {
             "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.Meet"
           },
+          "imported_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.TrafficWeek"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Trafikveckan i senaste underlaget, före planerarens val."
+          },
           "revision": {
             "default": 0,
             "description": "Räknas upp varje gång utkastet sparas (PLAN-38).",
@@ -57922,6 +58068,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.StationChange"
+                },
+                {
+                  "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.TrafficWeekChange"
                 },
                 {
                   "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.DefaultTracksChange"
@@ -59636,6 +59785,32 @@
         "title": "PlanTrack",
         "type": "object"
       },
+      "trainmeet.sync-1.home-bundle.PlannedWeek": {
+        "additionalProperties": true,
+        "description": "The planner must review all three values together (F8).",
+        "properties": {
+          "start_weekday": {
+            "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.Weekday"
+          },
+          "days": {
+            "maximum": 31,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          },
+          "runs_over_midnight": {
+            "title": "Runs Over Midnight",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start_weekday",
+          "days",
+          "runs_over_midnight"
+        ],
+        "title": "PlannedWeek",
+        "type": "object"
+      },
       "trainmeet.sync-1.home-bundle.Proposal": {
         "additionalProperties": true,
         "description": "Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next\nversion. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the\nanswer.",
@@ -60325,6 +60500,20 @@
             "title": "Level",
             "type": "integer"
           },
+          "pages_read": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+            "title": "Pages Read"
+          },
           "added": {
             "format": "date-time",
             "title": "Added",
@@ -60783,6 +60972,20 @@
           }
         },
         "title": "TrafficWeek",
+        "type": "object"
+      },
+      "trainmeet.sync-1.home-bundle.TrafficWeekChange": {
+        "additionalProperties": true,
+        "description": "Förvalet för dag 1 i nästa publicerade version.",
+        "properties": {
+          "traffic_week": {
+            "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.PlannedWeek"
+          }
+        },
+        "required": [
+          "traffic_week"
+        ],
+        "title": "TrafficWeekChange",
         "type": "object"
       },
       "trainmeet.sync-1.home-bundle.Train": {
