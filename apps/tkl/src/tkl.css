@@ -409,8 +409,14 @@ label.kryss input {
 /* Studio: Utsidan and Spårplan */
 .studio-flikar {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
+}
+@media (max-width: 760px) {
+  .studio-flikar button {
+    padding-inline: 9px;
+  }
 }
 .studio-flikar button[aria-current="page"] {
   background: var(--tm-blue-soft);

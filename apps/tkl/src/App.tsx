@@ -231,6 +231,11 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     setNotice(error instanceof Error ? error.message : "Något gick fel.");
   };
 
+  // The clock above ticks every second. It must not restart Studio's reads.
+  const testChanged = useCallback(() => {
+    void api.state().then(onLocked).catch(() => setNotice("Kunde inte läsa stationens läge."));
+  }, [onLocked]);
+
   const show = useCallback((next: View) => {
     setView(next);
     if (next.snapshot && !next.stale) {
@@ -409,7 +414,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         ) : dela ? (
           <DelaStationen onChanged={changedModel} />
         ) : prova ? (
-          <Prova onChanged={() => void api.state().then(onLocked)} />
+          <Prova onChanged={testChanged} />
         ) : koppla ? (
           <KopplaIn />
         ) : plan ? (
