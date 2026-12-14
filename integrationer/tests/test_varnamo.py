@@ -124,6 +124,7 @@ def test_day_variants_and_the_night(result: ImportResult) -> None:
 def test_the_plans_clock_and_game_week(result: ImportResult) -> None:
     package = result.package
     assert (package.clock.start_time, package.clock.speed) == ("05:00", 7)
+    assert package.clock.stop_reasons == ["Trafikstopp", "Rast", "Tekniskt stopp"]
     week = package.meet.traffic_week
     assert (week.start_weekday, week.days, week.runs_over_midnight) == (Weekday.MON, 6, True)
     assert (str(package.meet.first_date), str(package.meet.last_date)) == (

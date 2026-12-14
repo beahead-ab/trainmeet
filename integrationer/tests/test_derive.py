@@ -63,6 +63,15 @@ def key(train: Train, package: MeetPackage) -> tuple[str, tuple[str, ...], str, 
     return (train.number, days, names[train.calls[0].place], names[train.calls[-1].place])
 
 
+def test_new_drafts_offer_the_same_clock_stops_with_or_without_a_map(
+    derived: ImportResult,
+    drawn: ImportResult,
+) -> None:
+    for result in (derived, drawn):
+        assert result.package.clock.start_time == "06:00"
+        assert result.package.clock.stop_reasons == ["Trafikstopp", "Rast", "Tekniskt stopp"]
+
+
 def test_the_trains_are_the_plans(plan: MeetPackage, derived: ImportResult) -> None:
     """The same number on the same days between the same Från and Till is one train; trains
     that share a number (116 Skovborg–Munkerød and Munkerød–Nättelund) are two."""
