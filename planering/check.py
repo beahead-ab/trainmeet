@@ -283,7 +283,7 @@ class _Lines:
     calls: dict[str, set[tuple[str, str]]]
 
 
-def _timeline(train: Train) -> list[tuple[Call, float, float]]:
+def timeline(train: Train) -> list[tuple[Call, float, float]]:
     """The train's calls with times, in minutes from its first day. A time that goes back is
     the next day, as in the old Cloud."""
     out: list[tuple[Call, float, float]] = []
@@ -360,7 +360,7 @@ def _line_conflicts(package: MeetPackage) -> _Lines:
     runs: dict[str, list[_Run]] = defaultdict(list)
     used: dict[str, set[tuple[str, str]]] = defaultdict(set)
     for train in package.trains:
-        timed = [t for t in _timeline(train) if t[0].place in stops]
+        timed = [t for t in timeline(train) if t[0].place in stops]
         for (a, _a_in, a_out), (b, b_in, _b_out) in pairwise(timed):
             if a.place == b.place:
                 continue

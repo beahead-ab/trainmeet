@@ -16,7 +16,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from contracts.meet import Call, DriverLevel, Duty, DutyLeg, MeetPackage, Train
-from planering.export import days
+from planering.export import CallDays, call_days, days
 
 _BLUE = "#2145C8"
 _INK = "#131E32"
@@ -164,10 +164,12 @@ class _Sheet:
         if self._room(54):
             self.paragraph(again, 11, _BOLD, _BLUE)
         self._columns()
+        offsets = call_days(train)
         for call in calls:
+            offset = offsets.get(call.id, CallDays(0, 0))
             place = names.get(call.place, call.place)
             comments = [
-                f"Dygn +{call.day_offset}" if call.day_offset else None,
+                offset.label("Dygn "),
                 "Ej uppehåll" if not call.stops else None,
                 call.note,
             ]
