@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from contracts import drift, planning, sync
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
 from hub.tests.test_forarna import OTHER_PDF, PDF
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft, revision, upload
@@ -348,7 +349,7 @@ def test_the_cloud_follows_the_pis_run_live(
     ack = follower(pi).push()
     assert ack == count(pi) > 1
     # Byt träff in the cloud follows the run the Pi leads; it starts no run of its own.
-    assert cloud.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(cloud, meet=MEET).status_code == 201
     up = drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
     down = drift.Now.model_validate(pi.get(DRIFT + "/now").json())
     assert (up.clock.time, up.legs, up.version) == (down.clock.time, down.legs, down.version)
@@ -422,9 +423,7 @@ def test_original_follows_the_published_duty_and_the_home(
     assert TestClient(cloud.app).get(private).status_code in (401, 426)
 
     def drive(hub: TestClient, version: int, expected: bytes) -> None:
-        assert (
-            hub.post(DRIFT + "/start", json={"meet": MEET, "version": version}).status_code == 201
-        )
+        assert start_meet(hub, meet=MEET, version=version).status_code == 201
         driver = phone(hub.app, hub, "Anna")
         route = DRIFT + "/drivers"
         marker = driver.post(route + "/claim", json={"kind": "duty", "id": duty}).headers[
@@ -633,7 +632,7 @@ def test_ta_over_i_molnet_and_the_pi_follows_when_it_comes_back(
     pi = started(pi_for(cloud, tmp_path), cloud)
     assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).status_code == 200
     follower(pi).push()
-    assert cloud.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(cloud, meet=MEET).status_code == 201
     wrong = cloud.post(DRIFT + "/takeover", json={"confirm": "Fel träff"})
     assert wrong.status_code == 422 and "Värnamo Moduldagar" in wrong.json()["detail"]
     taken = drift.DriftEvent.model_validate(

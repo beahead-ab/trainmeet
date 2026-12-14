@@ -63,8 +63,7 @@ def _saved(running: Running, may: Rights, token: str | None, key: str | None = N
                 continue
             with closing(_open(path)) as db:
                 rows = db.execute(
-                    "SELECT id FROM preview_run WHERE expires>? AND package=? "
-                    "ORDER BY expires DESC",
+                    "SELECT id FROM preview_run WHERE expires>? AND package=? ORDER BY rowid DESC",
                     (now_utc().timestamp(), checksum),
                 ).fetchall()
                 if running.selected_version() == (meet, version):

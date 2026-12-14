@@ -64,6 +64,7 @@ hub.version = async () => ({});
 hub.clients = async () => rows(3, () => ({status: "waiting"}));
 hub.meets = planning.meets = planning.proposals = async () => [];
 hub.now = async () => ({
+  run_key: "a".repeat(64), run_started: "2026-12-14T05:30:00Z",
   meet_id: "grimslov", name: draft.meet.name, version: 4, traffic_day: "sat", game_day: 1,
   clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
 });
@@ -132,7 +133,10 @@ if (list) {
   }));
   hub.start = async d => { window.sent.push(d); };
   const initial = hub.now;
-  hub.now = async () => window.other ? { ...await initial(), meet_id: "varnamo", name: "Värnamo 2026", version: 6 } : initial();
+  hub.now = async () => window.other ? {
+    ...await initial(), run_key: "b".repeat(64), run_started: "2026-12-14T05:37:00Z",
+    meet_id: "varnamo", name: "Värnamo 2026", version: 6,
+  } : initial();
 }
 history.replaceState(null, "", list ? "/planering" : window.graphTrial ? "/planering/grimslov/graf" : "/planering/grimslov/data");
 createRoot(document.getElementById("root")).render(<App />);

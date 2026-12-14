@@ -50,6 +50,8 @@ export function useHub(): Hub {
   const clientsApplied = useRef(0);
   const [meets, setMeets] = useState<MeetSummary[]>([]);
   const [menu, setMenu] = useState<Menu>(null);
+  const starting = useRef(false);
+  const [startNotice, setStartNotice] = useState("");
   const [joining, setJoining] = useState<(Joining & { run: string }) | null>(null);
   const [joinedAt, setJoinedAt] = useState(0);
   const [message, say] = useState("");
@@ -102,7 +104,7 @@ export function useHub(): Hub {
     }
   }, []);
 
-  const clientScope = JSON.stringify([admin, owner, info?.person, info?.meet_role, now?.meet_id]);
+  const clientScope = JSON.stringify([admin, owner, info?.person, info?.meet_role, now?.meet_id, now?.run_key]);
   const currentClients = useRef(clientScope);
   useLayoutEffect(() => {
     currentClients.current = clientScope;
@@ -171,7 +173,7 @@ export function useHub(): Hub {
   // A connection code belongs only to the current panel and meet. Invalidate
   // pending reads before paint, including changes observed by polling.
   const connection = useRef(0);
-  const scope = JSON.stringify([now?.meet_id, now?.version, admin, owner, info?.logged_in, info?.person, info?.meet_role]);
+  const scope = JSON.stringify([now?.meet_id, now?.version, now?.run_key, admin, owner, info?.logged_in, info?.person, info?.meet_role]);
   useLayoutEffect(() => {
     connection.current++;
     setJoining(null);
@@ -198,12 +200,35 @@ export function useHub(): Hub {
   };
 
   const onStart = async (choice: MeetChoice, day: Weekday) => {
-    if (await act(() => hub.start({ meet: choice.meet, version: choice.version, traffic_day: day, game_day: 1 }))) {
-      connection.current++;
-      setMenu(null);
-      setJoining(null);
+    if (starting.current) return;
+    starting.current = true;
+    connection.current++;
+    setMenu(null);
+    setJoining(null);
+    setStartNotice("");
+    say("");
+    let notice = "";
+    try {
+      // H82: never reinterpret an old choice as a fresh start after reading Nu.
+      if (nowStatus !== "ready" || (now && !now.run_key)) {
+        notice = "Körningen kunde inte bekräftas. Kontrollera läget och välj på nytt.";
+      } else {
+        await hub.start({
+          meet: choice.meet, version: choice.version, traffic_day: day, game_day: 1,
+          expected_run: now?.run_key ?? null,
+        });
+      }
+    } catch (error) {
+      if (error instanceof Problem && error.status === 412) notice = error.message;
+      else if (error instanceof Problem && error.status > 0 && error.status < 500) fail(error);
+      else notice = "Svaret på starten saknas. Kontrollera körningen innan du väljer igen.";
+    } finally {
+      // Re-read on a lost response too. Do not retry the POST, even on timeout.
+      void readInfo();
+      void readClients();
       await readNow();
-      await readClients();
+      setStartNotice(notice);
+      starting.current = false;
     }
   };
 
@@ -211,6 +236,7 @@ export function useHub(): Hub {
     connection.current++;
     infoRead.current++;
     setInfo(null);
+    setStartNotice("");
     setMenu(null);
     setJoining(null);
     let away: string | null | undefined = null;
@@ -264,6 +290,8 @@ export function useHub(): Hub {
       now,
       elapsedMs,
       nowStatus,
+      startNotice,
+      dismissStartNotice: () => setStartNotice(""),
       waiting: waitingCount(clients),
       choices,
       asked,

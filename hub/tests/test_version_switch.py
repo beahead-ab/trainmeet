@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from contracts import station
 from drift.tests.test_version import VERSIONS, Action
 from hub.running import Running
+from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
 from hub.tests.test_planering import DRIFT, MEET, PIN, new_hub
 
@@ -57,7 +58,7 @@ def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> 
     assert hub.post(DRIFT + "/switch", json=decision(hub)).status_code == 200
     second = read()
     assert first != second
-    assert hub.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(hub, meet=MEET).status_code == 201
     driver = phone(hub.app, hub, "Kim")
     assert read() not in {first, second}
 
@@ -73,7 +74,7 @@ def test_log_archived_immediately_after_version_change(hub: TestClient, partial:
         run = store.current()
         with store._transaction() as db:
             db.execute("DELETE FROM preview_event WHERE run_id=? AND seq>?", (run, switch["seq"]))
-    assert hub.post(DRIFT + "/start", json={"version": 1}).status_code == 201
+    assert start_meet(hub).status_code == 201
     (item,) = hub.get(DRIFT + "/archives").json()
     log = hub.get(DRIFT + "/archives/" + item["key"]).json()
     assert switch in log["events"]
@@ -154,7 +155,7 @@ def test_new_run_refuses_old_decision(hub: TestClient, same_meet: bool) -> None:
             changed = package.meet.model_copy(update={"id": meet})
             data = package.model_copy(update={"meet": changed}).model_dump_json().encode()
             running.versions.publish(meet, data)
-    assert hub.post(DRIFT + "/start", json={"meet": meet, "version": 1}).status_code == 201
+    assert start_meet(hub, meet=meet).status_code == 201
     fresh = decision(hub)
     assert old["revision"] != fresh["revision"]
     assert hub.post(DRIFT + "/switch", json={"version": 2}).status_code == 422

@@ -9,7 +9,6 @@ from Provbanan's runs per browser (H51).
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import io
 from collections.abc import AsyncIterator
 from typing import Any, NoReturn
@@ -40,7 +39,15 @@ from hub.hubben import Authorization, SessionCookie, session_of
 from hub.id_roles import PLANS, RUNS
 from hub.local import DISPATCHER, LOCO_LEAD, PERSON, LocalLogin
 from hub.rights import NO_ROLE, NOT_LOGGED_IN, Rights
-from hub.running import PROVBANAN, NeedsNewerHub, Running, UnknownMeet, WithdrawnVersion
+from hub.running import (
+    PROVBANAN,
+    NeedsNewerHub,
+    RunChanged,
+    Running,
+    UnknownMeet,
+    WithdrawnVersion,
+    run_key,
+)
 from hub.tellurian_shadow import Shadow
 from synk.store import SyncError
 
@@ -126,9 +133,17 @@ def router(
         may_start(session_of(session, authorization), request.meet, request.version)
         try:
             store, run_id = running.start(
-                request.meet, request.version, request.traffic_day, request.game_day
+                request.meet,
+                request.version,
+                request.traffic_day,
+                request.game_day,
+                expected_run=request.expected_run,
             )
             return store.state(run_id).history[0].model_dump(mode="json")
+        except RunChanged as error:
+            raise HTTPException(
+                412, "Körningen har ändrats. Granska den pågående körningen och välj på nytt."
+            ) from error
         except WithdrawnVersion as error:
             raise HTTPException(
                 409, "Versionen är tillbakadragen i Planering och kan inte startas."
@@ -435,7 +450,11 @@ def router(
             run_id = store.current()
             state = store.state(run_id)
             seen = now(state, now_utc()).model_copy(
-                update={"switch_revision": switch_revision(run_id, state)}
+                update={
+                    "run_key": run_key(run_id),
+                    "run_started": state.history[0].wall_time,
+                    "switch_revision": switch_revision(run_id, state),
+                }
             )
         except MissingRun as error:
             _error(error)
@@ -614,7 +633,7 @@ def router(
         # actual run key. Check access again after reading, before returning either list.
         if dispatching(session, authorization) != run_id:
             raise HTTPException(409, "Körningen har bytts. Läs om loggen.")
-        response.headers["X-TrainMeet-Run"] = hashlib.sha256(run_id.encode()).hexdigest()
+        response.headers["X-TrainMeet-Run"] = run_key(run_id)
 
     @routes.get("/log")
     def log(
@@ -672,7 +691,7 @@ def router(
         code = running.store.join_code(run_id)
         if dispatching(session, authorization) != run_id:
             raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
-        response.headers["X-TrainMeet-Run"] = hashlib.sha256(run_id.encode()).hexdigest()
+        response.headers["X-TrainMeet-Run"] = run_key(run_id)
         url = f"{_origin(request)}/box#kod={code}"
         return drift.Joining(code=code, url=url).model_dump(mode="json")
 
@@ -683,7 +702,7 @@ def router(
         run_id = dispatching(session, authorization)
         # Old clients used only a timestamp. New clients pin the QR to /connect's run.
         expected = request.query_params.get("run")
-        if expected is not None and expected != hashlib.sha256(run_id.encode()).hexdigest():
+        if expected is not None and expected != run_key(run_id):
             raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
         code = running.store.join_code(run_id)
         picture = io.BytesIO()

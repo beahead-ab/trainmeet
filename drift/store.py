@@ -2076,17 +2076,21 @@ class PreviewStore:
 
     # --- The hub's own meet ---------------------------------------------------------------
 
-    def current(self) -> str:
-        """The meet that runs: the one started last. Older ones stay, archived (T11)."""
-        with self._reading() as db:
-            row = db.execute(
-                "SELECT id FROM preview_run WHERE expires>? AND package=? "
-                "ORDER BY expires DESC LIMIT 1",
-                (now_utc().timestamp(), self.package_key),
-            ).fetchone()
+    def _current(self, db: sqlite3.Connection, now: float) -> str:
+        # Insertion order decides, including after boot before the Pi's clock has settled.
+        # Expiration alone could select yesterday's run after starting a new one (H82).
+        row = db.execute(
+            "SELECT id FROM preview_run WHERE expires>? AND package=? ORDER BY rowid DESC LIMIT 1",
+            (now, self.package_key),
+        ).fetchone()
         if row is None:
             raise MissingRun()
         return str(row[0])
+
+    def current(self) -> str:
+        """The meet that runs: the one started last. Older ones stay, archived (T11)."""
+        with self._reading() as db:
+            return self._current(db, now_utc().timestamp())
 
     # --- Följa en annan hubb (SYNK-04, SYNK-14) ------------------------------------------------
 
@@ -2708,14 +2712,7 @@ class PreviewStore:
         client_id = f"screen-utgang-{output}"
         now = now_utc().timestamp()
         with self._transaction() as db:
-            row = db.execute(
-                "SELECT id FROM preview_run WHERE expires>? AND package=? "
-                "ORDER BY expires DESC LIMIT 1",
-                (now, self.package_key),
-            ).fetchone()
-            if row is None:
-                raise MissingRun()
-            run_id = str(row[0])
+            run_id = self._current(db, now)
             existing = db.execute(
                 "SELECT run_id FROM screen WHERE client_id=?", (client_id,)
             ).fetchone()
