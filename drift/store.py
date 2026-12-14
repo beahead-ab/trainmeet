@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import AbstractContextManager, ExitStack, closing, contextmanager
+from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from itertools import chain
 from pathlib import Path
 from secrets import randbelow, token_hex, token_urlsafe
 from threading import Lock, local
@@ -46,6 +47,9 @@ MAX_RUNS: Final = 256
 MAX_ACTIONS: Final = 2000
 MAX_CLIENTS: Final = 16  # boxes, station clients and screens of each kind in a Provbanan run
 MAX_REFUSALS: Final = 500
+# Bound what a store keeps between polls. A longer run still plays back in full.
+_PICTURE_EVENTS: Final = 10_000
+_PICTURE_CHARS: Final = 8_000_000
 # Drivers in a run: more than a big meet has drivers, phones changed included (LOK-40).
 MAX_DRIVERS: Final = 500
 # A driver's photo is a small picture the phone has already cut and scaled (LOK-27).
@@ -370,6 +374,7 @@ class PreviewStore:
         # once SQLite's busy handler would otherwise put each loser back to sleep.
         # Separate files, read transactions and post-commit deliveries stay independent.
         self._writer = Lock()
+        self._last_picture: tuple[str, list[tuple[str]], Drift] | None = None
         self._last_clients: (
             tuple[list[tuple[str, str, str, str]], dict[str, StationClient]] | None
         ) = None
@@ -445,22 +450,18 @@ class PreviewStore:
                 return allowed
         return pending.enter_context(self.switch_target(number))
 
-    def _load(
-        self, db: sqlite3.Connection, run_id: str, now: datetime, *, restart: bool = True
-    ) -> Drift:
+    def _boot(self, db: sqlite3.Connection, run_id: str, now: datetime) -> str:
         row = db.execute(
             "SELECT boot FROM preview_run WHERE id=? AND expires>? AND package=?",
             (run_id, now.timestamp(), self.package_key),
         ).fetchone()
         if row is None:
             raise MissingRun()
-        history = [
-            events.DriftEvent.model_validate_json(body)
-            for (body,) in db.execute(
-                "SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,)
-            )
-        ]
-        drift = Drift(
+        return str(row[0])
+
+    def _replay(self, rows: Iterable[tuple[str]], now: datetime) -> Drift:
+        history = [events.DriftEvent.model_validate_json(body) for (body,) in rows]
+        return Drift(
             self.package,
             history,
             now=now,
@@ -468,12 +469,49 @@ class PreviewStore:
             packages=self.packages,
             can_switch=self._can_switch,
         )
-        if restart and row[0] != self.boot and not _mirrored(db, run_id):
-            size = len(history)
+
+    def _load(
+        self, db: sqlite3.Connection, run_id: str, now: datetime, *, restart: bool = True
+    ) -> Drift:
+        boot = self._boot(db, run_id, now)
+        rows = db.execute("SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,))
+        drift = self._replay(rows, now)
+        if restart and boot != self.boot and not _mirrored(db, run_id):
+            size = len(drift.history)
             drift.pause_after_restart(now)
             self._save(db, run_id, drift.history[size:])
             db.execute("UPDATE preview_run SET boot=? WHERE id=?", (self.boot, run_id))
         return drift
+
+    @contextmanager
+    def _picture_state(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Iterator[Drift]:
+        """Only for polls under _writer. Keep one replay, never an answer or credentials.
+        Compare the actual ordered bodies. A higher epoch may have replaced events
+        without changing their count or the last event. Recompute time, contact,
+        permissions and the picture itself on every poll.
+        """
+        previous, self._last_picture = self._last_picture, None
+        if self._boot(db, run_id, now) != self.boot:
+            # A restart must still pause the clock and write the pause to the log.
+            yield self._load(db, run_id, now)
+            return
+        cursor = db.execute("SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,))
+        rows: list[tuple[str]] = []
+        chars = 0
+        for row in cursor:
+            rows.append(row)
+            chars += len(row[0])
+            if len(rows) > _PICTURE_EVENTS or chars > _PICTURE_CHARS:
+                yield self._replay(chain(rows, cursor), now)
+                return
+        if previous is not None and previous[0] == run_id and previous[1] == rows:
+            state = previous[2]
+        else:
+            state = self._replay(rows, now)
+        yield state
+        # A first contact can man a place. Never keep a changed or failed poll.
+        if len(state.history) == len(rows):
+            self._last_picture = (run_id, rows, state)
 
     def start(
         self, traffic_day: Weekday | None = None, game_day: int = 1, *, replace: bool = False
@@ -498,6 +536,7 @@ class PreviewStore:
                 (run_id, (now + self.lifetime).timestamp(), self.package_key, self.boot),
             )
             if replace:
+                self._last_picture = None
                 for table in (
                     "preview_box",
                     "station_client",
@@ -819,24 +858,34 @@ class PreviewStore:
         frame_only: bool = False,
     ) -> T:
         now = now_utc()
-        drift = self._load(db, run_id, now)
-        size = len(drift.history)
-        stored = self._boxes(db, run_id, heard if frame_only else None, size)
-        boxes = Boxes(
-            drift, {cid: box for cid, (box, _) in stored.items()}, epoch=epoch_of(run_id), now=now
+        source = (
+            self._picture_state(db, run_id, now)
+            if frame_only
+            else nullcontext(self._load(db, run_id, now))
         )
-        boxes.catch_up()
-        if heard is not None and heard in boxes.boxes:
-            self._heard_box(run_id, boxes, boxes.boxes[heard])
-        result = operation(boxes)
-        self._save(db, run_id, drift.history[size:])
-        for client_id, place, key, message in boxes.refusals:
-            self._refused(db, run_id, drift, now, client_id, place, f"knapp {key}", None, message)
-        for cid, box in boxes.boxes.items():
-            state = box.to_json()
-            if state != stored[cid][1]:
-                db.execute("UPDATE preview_box SET state=? WHERE client_id=?", (state, cid))
-        return result
+        with source as drift:
+            size = len(drift.history)
+            stored = self._boxes(db, run_id, heard if frame_only else None, size)
+            boxes = Boxes(
+                drift,
+                {cid: box for cid, (box, _) in stored.items()},
+                epoch=epoch_of(run_id),
+                now=now,
+            )
+            boxes.catch_up()
+            if heard is not None and heard in boxes.boxes:
+                self._heard_box(run_id, boxes, boxes.boxes[heard])
+            result = operation(boxes)
+            self._save(db, run_id, drift.history[size:])
+            for client_id, place, key, message in boxes.refusals:
+                self._refused(
+                    db, run_id, drift, now, client_id, place, f"knapp {key}", None, message
+                )
+            for cid, box in boxes.boxes.items():
+                state = box.to_json()
+                if state != stored[cid][1]:
+                    db.execute("UPDATE preview_box SET state=? WHERE client_id=?", (state, cid))
+            return result
 
     def _box_run(self, db: sqlite3.Connection, key: str) -> tuple[str, str]:
         row = db.execute(
@@ -1922,28 +1971,30 @@ class PreviewStore:
         with self._transaction() as db:
             client_id, run_id, places = self._approved(db, key)
             now = now_utc()
-            drift = self._load(db, run_id, now)
-            if place not in self._reach(drift, client_id, places):
-                raise NotApproved()
-            size = len(drift.history)
-            clients = self._run_clients(db, run_id)
-            works = self._works(clients, client_id, place)
-            self._heard(run_id, drift, client_id, place, now, works=works)
-            self._save(db, run_id, drift.history[size:])
-            return self._dressed(db, run_id, drift, client_id, snapshot(drift, place, now), clients)
+            with self._picture_state(db, run_id, now) as drift:
+                if place not in self._reach(drift, client_id, places):
+                    raise NotApproved()
+                size = len(drift.history)
+                clients = self._run_clients(db, run_id)
+                works = self._works(clients, client_id, place)
+                self._heard(run_id, drift, client_id, place, now, works=works)
+                self._save(db, run_id, drift.history[size:])
+                return self._dressed(
+                    db, run_id, drift, client_id, snapshot(drift, place, now), clients
+                )
 
     def place_revision(self, key: str, place: str) -> int:
         """For the event stream: the number that moves when the place's snapshot changes."""
         with self._transaction() as db:
             client_id, run_id, places = self._approved(db, key)
-            drift = self._load(db, run_id, now_utc())
-            if place not in self._reach(drift, client_id, places):
-                raise NotApproved()
-            if self._works(self._run_clients(db, run_id), client_id, place):
-                self.automatik(run_id).observe(client_id, place)
-            else:
-                self.automatik(run_id).touch(client_id)
-            return drift.place_revision.get(place, 0)
+            with self._picture_state(db, run_id, now_utc()) as drift:
+                if place not in self._reach(drift, client_id, places):
+                    raise NotApproved()
+                if self._works(self._run_clients(db, run_id), client_id, place):
+                    self.automatik(run_id).observe(client_id, place)
+                else:
+                    self.automatik(run_id).touch(client_id)
+                return drift.place_revision.get(place, 0)
 
     def station_command(self, key: str, command: station.Command) -> station.Reply:
         """One command from an approved client, answered with the place's snapshot. The same

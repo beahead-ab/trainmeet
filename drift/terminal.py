@@ -428,12 +428,14 @@ class Boxes:
 
     def catch_up(self) -> None:
         """Tell every box what happened since it last looked (old _notify_*)."""
-        for event in self.drift.history:
+        last = len(self.drift.history)
+        first = min((b.seen for b in self.boxes.values() if b.place is not None), default=last)
+        # Event numbers start at one. A poll normally has no messages to catch up on.
+        for event in self.drift.history[max(0, first) :]:
             for box in self.boxes.values():
                 if box.place is None or event.seq <= box.seen:
                     continue
                 self._told(box, event)
-        last = len(self.drift.history)
         for box in self.boxes.values():
             box.seen = max(box.seen, last)
 
