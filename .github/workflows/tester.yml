@@ -586,9 +586,12 @@ jobs:
             sleep 1
           done
           npm ci --no-audit --no-fund
-          node apps/tkl/e2e/ljud.mjs
-          node apps/tkl/e2e/uppdatering.mjs
-          node apps/tkl/e2e/stallverk.mjs
+          for prov in ljud uppdatering provsvar stallverk; do
+            if ! node "apps/tkl/e2e/$prov.mjs"; then
+              echo "::error file=apps/tkl/e2e/$prov.mjs::TKL misslyckades i webbläsarprovet $prov."
+              exit 1
+            fi
+          done
 
       # Fjärrstyrning (#36): tre TKL ur bilden mot samma hubb med Provbanan: stationen Åsen med
       # Gårdsjös modell, ett fjärrställverk och en granne. Stationen lämnar över, svarar på
