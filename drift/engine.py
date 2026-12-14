@@ -756,10 +756,12 @@ class Drift:
         trains that have not run yet and have no open clearance. Such a version is taken at
         once; anything else waits for Trafikledningen."""
         new = self._version(number)
-        same = ("places", "sections", "duties", "turns")
-        if any(getattr(new, part) != getattr(self.base, part) for part in same):
-            return False
-        if new.meet.clearance_mode != self.base.meet.clearance_mode:
+        # Check the trains below. Planering recomputes findings when publishing, so a change
+        # of time or track can change them too. Everything else in the package must be equal.
+        if (
+            new.model_copy(update={"trains": self.base.trains, "findings": self.base.findings})
+            != self.base
+        ):
             return False
         old_trains = {t.id: t for t in self.base.trains}
         new_trains = {t.id: t for t in new.trains}
