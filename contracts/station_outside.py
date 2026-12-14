@@ -230,6 +230,17 @@ class OverviewDrawing(Contract):
         return self
 
 
+def _declared(value: object) -> object:
+    """An explicit projection for a new proposal, not a round trip of the client's message."""
+    if isinstance(value, Contract):
+        return {key: _declared(getattr(value, key)) for key in type(value).model_fields}
+    if isinstance(value, list):
+        return [_declared(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _declared(item) for key, item in value.items()}
+    return value
+
+
 class StationOutside(Contract):
     """The outside of one station. Level 0 stations write tracks and exits as a list (TKL21)."""
 
@@ -268,6 +279,11 @@ class StationOutside(Contract):
         description="Vilket slag som får ta emot stationen: grannar, fjärrställverk eller båda. "
         "Tomt: båda. Vilka grannarna är avgörs per träff (H26).",
     )
+
+    def for_plan(self) -> StationOutside:
+        """Only published outside fields may go to planning. Never pass on opaque
+        client extensions, even on a track, a part or an element of the overview."""
+        return StationOutside.model_validate(_declared(self))
 
     @model_validator(mode="after")
     def _check(self) -> StationOutside:

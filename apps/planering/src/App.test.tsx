@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Check, Draft, MeetSummary, Proposal, Version } from "./api";
+import type { Check, Draft, MeetSummary, Proposal, StationProposal, Version } from "./api";
 import { isOwn, routeOf } from "./App";
 import { dates, levelText } from "./text";
 import { TraffarPage } from "./Traffar";
@@ -61,6 +61,51 @@ describe("Versioner (S6)", () => {
   const draft = { revision: 3, meet: { id: "varnamo", name: "Värnamo Moduldagar" }, package: {} } as unknown as Draft;
   const check = { revision: 3, findings: [{ id: "f1", severity: "conflict", code: "x", message: "Två tåg på samma spår." }] } as Check;
   const versions = summary.versions as Version[];
+
+  it("offers a connected station separately from published data and the ten changes (H28)", () => {
+    const offer = {
+      id: "station-1", meet: "varnamo", version: 1, made: "2026-12-14T05:10:00Z",
+      place: "p4", place_code: "Lek", place_name: "Lekby", status: "waiting",
+      outside: { station_id: "lekby-tkl", name: "Lekby bangård", tracks: [{ id: "l", label: "Lokspåret" }],
+        exits: [{ id: "v", side: "left", name: "Mot skogen" }], parts: [{ name: "Godsbangården" }] },
+    } as const;
+    const show = (admin: boolean, status: string, revision = 3) => renderToStaticMarkup(
+      <VersionerPage admin={admin} meet="varnamo" draft={draft} check={{ ...check, revision }}
+        versions={versions} proposals={[]} stations={[{ ...offer, status } as unknown as StationProposal]} />
+    );
+    const html = show(true, "waiting");
+    expect(html).toContain("· 1 väntar");
+    expect(html).not.toContain("Inga förslag väntar");
+    expect(html).toContain("Koppla Lekby bangård till Lekby (Lek)");
+    expect(html).toContain("Lokspåret");
+    expect(html).toContain("Mot skogen");
+    expect(html).toContain("Godsbangården");
+    expect(html).toContain("Ta med i version 2");
+    expect(html).toContain("Avslå");
+    expect(show(false, "waiting")).not.toContain("Ta med i version");
+    expect(show(false, "waiting")).not.toContain("Avslå");
+    expect(show(true, "waiting", 4)).toMatch(/disabled=""[^>]*>Ta med i version 2/);
+    expect(show(true, "taken")).toContain("1 medtaget");
+    expect(show(true, "rejected")).toContain("1 avslaget");
+    expect(show(true, "rejected")).not.toContain("Lokspåret");
+  });
+
+  it("keeps ordinary changes available even if a station proposal is delayed or unavailable", () => {
+    const proposal = { id: "c", train_number: "43", status: "waiting", made: "2026-12-14T05:10:00Z",
+      version: 1, change: { kind: "cancel", train: "t43" } } as Proposal;
+    const show = (stations: null | "unavailable") => renderToStaticMarkup(
+      <VersionerPage admin meet="varnamo" draft={draft} check={check} versions={versions}
+        proposals={[proposal]} stations={stations} />
+    );
+    for (const html of [show(null), show("unavailable")]) {
+      expect(html).toContain("43");
+      expect(html).toContain("Ta med i version 2");
+      expect(html).not.toContain("· 1 väntar");
+      expect(html).not.toContain("Inga förslag väntar");
+    }
+    expect(show(null)).toContain("Hämtar stationsförslagen");
+    expect(show("unavailable")).toContain("Kunde inte hämta stationsförslagen");
+  });
 
   it("separates the draft, current check and unanswered proposals from the last publication", () => {
     const home = { here: true, meet: "varnamo", hub_id: "h", hub_name: "Molnet", generation: 1, since: null };

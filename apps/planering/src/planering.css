@@ -866,6 +866,16 @@ main.planering .versionshem a {
 .versionsval .fynd .pill { flex: none; min-width: 0; max-width: 100%; white-space: normal; font-size: 14px; font-weight: 600; }
 .versionsval .fynd :is(.observation, .question) { color: #8a5200; }
 .versionsval .fynd .rad { margin: 6px 0 0; flex-wrap: wrap; }
+.versionsval .stationsforslag { width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.versionsval .nytt-underlag {
+  padding: 12px; background: #fff6db; border-left: 4px solid #955600; border-radius: 6px;
+}
+.versionsval .nytt-underlag a { display: inline-flex; align-items: center; min-height: 44px; }
+#proposals .stationsrad button { min-height: 44px; }
+.versionsval .stationsforslag summary {
+  display: list-item; padding: 10px 0; margin: 6px 0 10px; min-height: 44px; cursor: pointer; color: var(--tm-text);
+}
+.versionsval .stationsforslag p { margin: 0 0 8px; }
 .versionsval .fynd .rad button { max-width: 100%; }
 #fyndantal { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--tm-line); }
 #fyndantal span { padding: clamp(8px, .75vw, 16px); border: 1px solid var(--tm-line); border-radius: 12px; background: #fbfaf9; color: #60605b; }

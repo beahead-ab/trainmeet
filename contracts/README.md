@@ -30,6 +30,16 @@ Orden står i [ORDLISTA.md](ORDLISTA.md).
 - **Strukturfel stoppar publicering.** Ett paket där något pekar på något som inte finns går inte att läsa in. Trafikkontrollens konflikter och iakttagelser står i `findings` och stoppar inte.
 - **Ändras ett kontrakt ändras alla som använder det i samma PR.**
 
+## Stationens utsida som förslag (H28, PLAN-16)
+
+När trafikledningen godkänner en TKL på stationens egen driftplats kan Hubben spara `station.proposed`. Driftplatsen måste sakna förkopplad station. En väntande eller nekad förfrågan, ett fjärrställverk eller enbart en del av stationen ger inget sådant förslag. Händelsen innehåller driftplatsens namn och signatur samt stationens utsida. Kopiera aldrig anslutningsbegäran, privata klientfält, nycklar eller stationens insida.
+
+Händelsen går med övriga händelser till träffens hem. En försenad leverans eller ny anslutning med samma utsida på samma plats i samma version ska ge ett enda förslag. Beslutet ligger kvar vid omleverans. Det här är ingen driftändring i `included_changes`. När träffens hem flyttar följer förslagen med sina svar i `station_proposals` i hemflytten (H35). Ett äldre underlag kan sakna den listan.
+
+Hämta förslagen med `GET /api/planering/1/meets/{meet}/station-proposals`. I träffens hem kan en planerare skicka den granskade utkastrevisionen till `POST` på samma sökväg följd av `/{proposal}/take` eller `/{proposal}/reject`. Vid HTTP 412 hämtas utkastet på nytt och planeraren behöver göra ett nytt val. En annan befintlig koppling eller avvikande utsida för samma station kräver granskning i Data.
+
+Vid Ta med sparas underlaget och kopplingen tillsammans. Frågor om spårnamn besvaras som vid annan import. Avslå lämnar utkastet orört. Varken valet eller en senare publicering ändrar den körande versionen.
+
 ## Granska utkastet i Planering (H81, PLAN-38)
 
 När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.
