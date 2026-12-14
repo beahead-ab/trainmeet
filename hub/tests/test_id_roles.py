@@ -8,6 +8,7 @@ logged in with ID may do, asked of ID's API at every call (C35). A pretend ID an
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from hub import id_login
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.test_id_login import INTERNAL, ISSUER, PIN, PUBLIC, SECRET, PretendId, back, to_id
+from hub.tests.test_planering import upload
 
 API = "/api/planering/1"
 ID_API = "http://id-api:8080"
@@ -139,10 +141,12 @@ def test_the_organizer_makes_the_hubs_meet_from_the_meet_in_id_and_plans_it(
     listed = {s["meet"]["name"]: s["may_plan"] for s in person.get(f"{API}/meets").json()}
     assert listed == {"Höst": True, "Hubbens egen": False}
     assert all(s["may_plan"] for s in owner.get(f"{API}/meets").json())
-    assert person.post(f"{API}/meets/hubbens-egen/versions").status_code == 403
+    assert (
+        person.post(f"{API}/meets/hubbens-egen/versions", json={"revision": 0}).status_code == 403
+    )
     # Publishing is a choice per meet (PLAN-19, PLAN-24): the organizer without it plans, but
     # does not publish.
-    refused = person.post(f"{API}/meets/{meet.id}/versions")
+    refused = person.post(f"{API}/meets/{meet.id}/versions", json={"revision": 0})
     assert (refused.status_code, refused.json()["detail"]) == (
         403,
         "Du får inte publicera den här träffen. Klubbens administratör ger rätten i TrainMeet ID.",
@@ -162,7 +166,7 @@ def test_the_organizer_publishes_with_the_right_to_and_only_the_admin_withdraws(
     pretend.roles = {str(AUTUMN): ["organizer", "publisher"]}
     summary = planning.MeetSummary.model_validate(person.get(f"{API}/meets").json()[0])
     assert (summary.may_plan, summary.may_publish, summary.may_withdraw) == (True, True, False)
-    published = person.post(f"{API}/meets/{meet}/versions")
+    published = person.post(f"{API}/meets/{meet}/versions", json={"revision": 0})
     assert published.status_code not in (401, 403), published.text
     refused = person.post(f"{API}/meets/{meet}/versions/1/withdraw")
     assert (refused.status_code, refused.json()["detail"]) == (
@@ -172,7 +176,7 @@ def test_the_organizer_publishes_with_the_right_to_and_only_the_admin_withdraws(
 
     # Får publicera alone plans nothing.
     pretend.roles = {str(AUTUMN): ["publisher"]}
-    assert person.post(f"{API}/meets/{meet}/versions").status_code == 403
+    assert person.post(f"{API}/meets/{meet}/versions", json={"revision": 0}).status_code == 403
 
     pretend.roles, pretend.club_admin = {}, True
     summary = planning.MeetSummary.model_validate(person.get(f"{API}/meets").json()[0])
@@ -193,7 +197,7 @@ def test_a_reader_sees_the_plan_but_no_buttons(person: TestClient, pretend: Pret
     assert person.get(f"{API}/meets/{meet}").status_code == 200
     assert person.get(f"{API}/meets/{meet}/check").status_code == 200
     for refused in (
-        person.post(f"{API}/meets/{meet}/versions"),
+        person.post(f"{API}/meets/{meet}/versions", json={"revision": 0}),
         person.post(f"{API}/meets/{meet}/versions/1/withdraw"),
         person.post(f"{API}/meets/{meet}/sources/okänd/apply", json={}),
     ):
@@ -203,12 +207,36 @@ def test_a_reader_sees_the_plan_but_no_buttons(person: TestClient, pretend: Pret
         )
 
 
+def test_an_organizer_who_loses_the_role_during_a_pdf_upload(
+    person: TestClient, pretend: PretendIdApi
+) -> None:
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    meet = make_meet(person).json()["meet"]["id"]
+    path = f"{API}/meets/{meet}"
+    source = upload(person, meet=meet).json()["source"]["id"]
+    draft = person.post(f"{path}/sources/{source}/apply").json()
+
+    def chunks() -> Iterator[bytes]:
+        yield b"%PDF-1.7\n"
+        pretend.roles = {}
+        yield b"0" * 2048 + b"\n%%EOF\n"
+
+    sent = person.post(
+        path + "/instructions.pdf", params={"revision": draft["revision"]}, content=chunks()
+    )
+    assert sent.status_code == 403
+    assert person.get(path).json() == draft
+
+
 def test_a_role_taken_back_in_id_ends_at_once(person: TestClient, pretend: PretendIdApi) -> None:
     pretend.roles = {str(AUTUMN): ["organizer", "publisher"]}
     meet = planning.Draft.model_validate(make_meet(person).json()).meet.id
-    assert person.post(f"{API}/meets/{meet}/versions").status_code not in (401, 403)
+    assert person.post(f"{API}/meets/{meet}/versions", json={"revision": 0}).status_code not in (
+        401,
+        403,
+    )
     pretend.roles = {}
-    refused = person.post(f"{API}/meets/{meet}/versions")
+    refused = person.post(f"{API}/meets/{meet}/versions", json={"revision": 0})
     assert (refused.status_code, refused.json()["detail"]) == (
         403,
         "Du har ingen roll på den här träffen i TrainMeet ID.",

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -134,7 +134,9 @@ class Versions:
 
     # --- Changing ----------------------------------------------------------------------------
 
-    def publish(self, meet: str, data: bytes) -> Version:
+    def publish(
+        self, meet: str, data: bytes, *, guard: Callable[[], None] | None = None
+    ) -> Version:
         """The package, as published, becomes the meet's next version. The same package as the
         latest version is not a new version."""
         try:
@@ -145,6 +147,9 @@ class Versions:
         if package.meet.id != meet:
             raise SyncError("Paketet hör till en annan träff.")
         with self._transaction() as db:
+            # No planner or home transfer can write between this check and the INSERT.
+            if guard is not None:
+                guard()
             versions = _versions(db, meet)
             if versions and _same(db, versions[-1], digest, package):
                 raise SyncError(f"Utkastet är detsamma som version {versions[-1].number}.")

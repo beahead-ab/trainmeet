@@ -21,7 +21,7 @@ from hub.pi_link import ATTEMPT_COOKIE
 from hub.tests.test_id_login import PUBLIC
 from hub.tests.test_id_roles import AUTUMN, PretendIdApi
 from hub.tests.test_pi_ticket import SETTINGS
-from hub.tests.test_planering import API, MEET, upload
+from hub.tests.test_planering import API, MEET, publish_draft, upload
 from hub.tests.test_synk import SYNC, set_up, wire
 
 PI = "http://pi.local"
@@ -48,7 +48,7 @@ def cloud(tmp_path: Path, pretend: PretendIdApi) -> TestClient:
     assert client.post(API + "/meets", json=meet).status_code == 201
     source = upload(client).json()["source"]["id"]
     assert client.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
-    assert client.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(client).status_code == 201
     # The hub's own meet, not linked to ID: only the PIN plans it.
     assert client.post(API + "/meets", json={"name": "Hubbens egen"}).status_code == 201
     return client

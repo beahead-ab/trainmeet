@@ -602,7 +602,13 @@ class TakenChange(Contract):
     change: DriftChange
 
 
-class Answer(Contract):
+class ReviewedDraft(Contract):
+    """A decision based on the draft the planner has seen (H81, PLAN-38)."""
+
+    revision: int = Field(ge=0, strict=True, description="Utkastets granskade revision.")
+
+
+class Answer(ReviewedDraft):
     """The planner's answer to a question: one of its alternatives."""
 
     question: Id
@@ -794,6 +800,7 @@ class Check(Contract):
     """Trafikkontrollen of the draft (PLAN-35): what publishing would carry in its findings,
     the structural errors that stop publishing, and the double-track questions."""
 
+    revision: int = Field(ge=0, description="Revisionen som trafikkontrollen gäller.")
     findings: list[Finding] = Field(default_factory=list)
     blocking: list[Text] = Field(
         default_factory=list, description="Strukturfel. De stoppar publiceringen."

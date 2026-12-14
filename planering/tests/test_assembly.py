@@ -225,8 +225,12 @@ def test_answers_and_confirmations_are_kept_when_the_plan_is_read_again(
     src = cad_source()
     planning.stage_assembly(meet, src, b"assembly", layout())
     planning.apply(meet, src.id)
-    planning.answer(meet, Answer(question="cad-plats-m-2", value="hpl"))
-    planning.answer(meet, Answer(question="cad-spar-s2", value="double"))
+    planning.answer(
+        meet, Answer(revision=planning.draft(meet).revision, question="cad-plats-m-2", value="hpl")
+    )
+    planning.answer(
+        meet, Answer(revision=planning.draft(meet).revision, question="cad-spar-s2", value="double")
+    )
     draft = planning.change(meet, ConfirmChange(confirm="section:s1.length"))
     # Now the halt is the siding: Aby – Hpl and Hpl – Bby are the assembly's links.
     assert {f.ref for f in draft.facts if f.ref.endswith(".modules")} >= {"place:hpl.modules"}
@@ -287,8 +291,12 @@ def test_every_place_on_the_map_in_the_assembly_draws_bana_where_it_has_them(
     src = cad_source()
     planning.stage_assembly(meet, src, b"assembly", layout())
     planning.apply(meet, src.id)
-    planning.answer(meet, Answer(question="cad-plats-m-2", value="hpl"))
-    draft = planning.answer(meet, Answer(question="cad-plats-m-8", value="dby"))
+    planning.answer(
+        meet, Answer(revision=planning.draft(meet).revision, question="cad-plats-m-2", value="hpl")
+    )
+    draft = planning.answer(
+        meet, Answer(revision=planning.draft(meet).revision, question="cad-plats-m-8", value="dby")
+    )
     assert draft.package is not None
     points = draft.package.display.reference_layout
     assert set(points) == {"aby", "hpl", "bby", "cby", "dby"}
