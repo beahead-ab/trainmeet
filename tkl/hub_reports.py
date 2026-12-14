@@ -25,6 +25,7 @@ from uuid import uuid4
 from contracts import station
 from contracts.tkl import TklReport, TklReportKind
 from tkl.hub_client import HubClient, HubError, Unreachable
+from tkl.track_links import plan_track
 
 Planned = tuple[station.Action, dict[str, object], station.Revision | None]
 
@@ -72,7 +73,14 @@ def _departure(snapshot: station.Snapshot, report: TklReport) -> Planned | str:
 
 def _arrival(snapshot: station.Snapshot, report: TklReport) -> Planned | str:
     known = {t.track for t in snapshot.track_display.tracks}
-    track = report.track if report.track and (not known or report.track in known) else None
+    track = plan_track(snapshot, report.track) if report.track else None
+    if report.track and track is None:
+        return (
+            f"Välj planens spår för {_name(report)} på stationsspår {report.track} i Klarering. "
+            "Ankomsten rapporterades inte."
+        )
+    if known and track not in known:
+        track = None
     if report.call is not None:
         coming = [t for t in snapshot.on_the_way if t.call == report.call]
     else:

@@ -39,6 +39,7 @@ from contracts import station
 from contracts.tkl import TklInterlocking, TklSetRoute
 from tkl.deck.places import Geography
 from tkl.stallverk import Plant
+from tkl.track_links import outside_track
 
 OPEN: Final = (station.ClearanceStatus.WAITING, station.ClearanceStatus.APPROVED)
 
@@ -133,11 +134,25 @@ def exit_place(
     return None
 
 
-def track_place(name: str | None, plant: Plant, geo: Geography) -> str | None:
+def track_place(
+    name: str | None, plant: Plant, geo: Geography, snapshot: station.Snapshot | None = None
+) -> str | None:
     """The place of a track by the timetable's name for it: its id, its id in the outside, or
     its label."""
     if not name:
         return None
+    linked = outside_track(snapshot, name)
+    if linked is None:
+        return None
+    if snapshot and name in snapshot.track_map:
+        return next(
+            (
+                geo.track_place.get(t.id)
+                for t in plant.model.station_tracks
+                if plant.track_outside.get(t.id, t.id) == linked
+            ),
+            None,
+        )
     for track in plant.model.station_tracks:
         names = {track.id, track.label, plant.track_outside.get(track.id, track.id)}
         if name in names and track.id in geo.track_place:
@@ -197,8 +212,8 @@ def _turns(
             continue
         origin = exit_place(snapshot, call.from_place, plant, geo)
         goal = exit_place(snapshot, call.to_place, plant, geo)
-        planned = track_place(call.planned_track or call.track, plant, geo)
-        track = track_place(call.track, plant, geo) or planned
+        planned = track_place(call.planned_track or call.track, plant, geo, snapshot)
+        track = track_place(call.track, plant, geo, snapshot) if call.track else planned
         base = Turn(
             number=call.train_number,
             step=Step.WAITING,
@@ -262,7 +277,7 @@ def _in_interlocking(
     train = next(t for t in state.trains if t.id == train_id)
     mine = [r for r in state.routes if r.train == train_id]
     number = train.number or (call.train_number if call else "")
-    planned = track_place(call.planned_track or call.track, plant, geo) if call else None
+    planned = track_place(call.planned_track or call.track, plant, geo, snapshot) if call else None
     goal = exit_place(snapshot, call.to_place, plant, geo) if snapshot and call else None
     base = Turn(
         number=number,
@@ -384,7 +399,7 @@ def daily(snapshot: station.Snapshot | None, plant: Plant, geo: Geography) -> li
         return []
     found: list[tuple[str, int, Daily]] = []
     for call in snapshot.calls:
-        track = track_place(call.planned_track or call.track, plant, geo)
+        track = track_place(call.planned_track or call.track, plant, geo, snapshot)
         if track is None:
             continue
         origin = exit_place(snapshot, call.from_place, plant, geo)

@@ -245,6 +245,7 @@ class RelayKind(StrEnum):
     REVISION = "revision"  # waits until the place changes, for the event stream
     PUSH = "push"  # the phone's address for push, or none to stop
     EXIT = "exit"  # TKL answers which exit a section has (H26)
+    TRACK_LINK = "track_link"  # TKL answers about a station track (H27)
     TRACK_DISPLAY = "track_display"  # Spår-vyn for the place (BOXIOS-16)
     OVERVIEW = "overview"  # fjärrbildens data, för de driftplatser klienten frågar efter (#36)
 
@@ -265,6 +266,7 @@ class RelayCall(Contract):
     wait: float = Field(default=0.0, ge=0.0, le=RELAY_WAIT)
     push: station.PushToken | None = None
     exit: station.ExitAnswer | None = None
+    track_link: station.TrackAnswer | None = None
     track_display: station.TrackDisplayChange | None = None
     places: list[Id] = Field(
         default_factory=list, max_length=100, description="Driftplatserna i översikten (#36)."

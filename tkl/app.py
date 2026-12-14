@@ -30,6 +30,7 @@
     GET  /api/tkl/1/places/{place}        TklView
     POST /api/tkl/1/commands              TklCommand -> station.Reply
     POST /api/tkl/1/places/{place}/exits  station.ExitAnswer -> TklView
+    POST /api/tkl/1/places/{place}/tracks station.TrackAnswer -> TklView
     GET  /api/tkl/1/places/{place}/events the hub's hints, passed on (text/event-stream)
 
 Ställverket at level 1–2 (#84), for a station with a model; every answer is TklAnswer, yes or
@@ -2348,6 +2349,29 @@ def create_app(
         made = approved(found, place)
         try:
             snapshot = hub(made).exit(place, answer)
+        except Unreachable as error:
+            raise HTTPException(502, NO_CONTACT) from error
+        except HubError as error:
+            refused(found, error)
+        heard = store.remember(found, snapshot)
+        return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
+
+    @routes.post("/places/{place}/tracks")
+    def tracks(
+        place: str,
+        answer: station.TrackAnswer,
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        """Hubben frågar om ett spår; stationen svarar här (H27, TRAFIK-05)."""
+        same_site(request)
+        no_store(response)
+        found = unlocked(slot, session)
+        made = approved(found, place)
+        try:
+            snapshot = hub(made).track(place, answer)
         except Unreachable as error:
             raise HTTPException(502, NO_CONTACT) from error
         except HubError as error:
