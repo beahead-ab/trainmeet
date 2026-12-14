@@ -36,6 +36,12 @@ När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` 
 
 Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för ett nytt val. Upprepa aldrig den gamla åtgärden automatiskt med ett nytt nummer. Äldre klienter som utelämnar revisionen på dessa tre vägar får HTTP 422 och behöver uppdateras. Tidigare frysta versioner och deras bilagor är oförändrade.
 
+## En start från samma körning (H82, TRAFIK-29)
+
+Läs `GET /api/drift/1/now` före valet. Skicka den visade körningens `run_key` som `expected_run` i `POST /api/drift/1/start`, även vid byte till en annan träff. Värdet motsvarar `X-TrainMeet-Run` i Anslut och Logg. `run_started` är den verkliga starttiden. Märkningen ger ingen behörighet. En klockändring påverkar inte märkningen.
+
+Om Nu svarade 404 och ingen körning finns kan fältet vara tomt eller utelämnas. Publicering av en ny version i Planering startar ingen körning. Vid 412 eller uteblivet svar ska klienten läsa Nu, visa vad som körs och låta trafikledaren välja på nytt. Skicka aldrig automatiskt om valet med den nya märkningen. Äldre klienter utan märkning kan bara starta när inget körs. Den egna Provbanan i webbläsaren är fristående.
+
 ## Provbanan
 
 Exemplet är den påhittade provbanan för steg 2. Den har fyra driftplatser i rad (Norrby, Åsen, Mellanå, Sjövik) med var sitt leknummer och hållplatsen Lövhult på dubbelspåret mellan Åsen och Mellanå. Mellanå–Sjövik har direktklarering. Tio tåg går en måndag, fem åt varje håll. Åsens station är kopplad i förväg med sin utsida.

@@ -805,6 +805,10 @@ def openapi() -> str:
     route("post", "/api/terminal/keys", "terminalKey", t + "ack", t + "key-press", bearer=True)
     route("get", "/api/terminal/events", "terminalEvents", t + "frame", bearer=True, stream=True)
     route("post", "/api/drift/1/start", "startMeet", d + "event", d + "start", bearer=True)
+    started = paths["/api/drift/1/start"]["post"]["responses"]
+    started["201"] = started.pop("200")
+    started["412"] = {"description": "Körningen är ändrad. Läs Nu och välj på nytt."}
+    started["422"] = {"description": "Ogiltig startbegäran."}
     route("post", "/api/drift/1/clock", "driftClock", d + "event", d + "clock", bearer=True)
     route("post", "/api/drift/1/day", "newDay", d + "event", d + "new-day", bearer=True)
     route(

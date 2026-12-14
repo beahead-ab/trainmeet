@@ -528,7 +528,9 @@ try {
     await toggle.click();
     assert.match(await restart.innerText(), /^Börja om/);
     await menu.getByText("Grimslöv 2027").click();
-    assert.deepEqual(await page.evaluate(() => window.sent), [{meet:"grimslov", version:4, traffic_day:"sat", game_day:1}]);
+    assert.deepEqual(await page.evaluate(() => window.sent), [{
+      meet:"grimslov", version:4, traffic_day:"sat", game_day:1, expected_run:"b".repeat(64),
+    }]);
     await page.close();
   }
   for (const width of [320, 390, 760, 768, 820, 1024, 1920]) {
