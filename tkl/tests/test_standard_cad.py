@@ -359,3 +359,52 @@ def test_a_short_piece_alone_is_no_switch_link(break_at: str) -> None:
     if break_at == "gap":
         found, _ = checks(model.model_copy(update={"panel": plan}))
         assert any("ritningen" in why for why in found)
+
+
+def near_joint(*, switch: bool) -> StationModel:
+    """A distinct 2.5 mm piece at a module edge, exactly connected at both ends."""
+    lines = TRUNKS.copy()
+    if switch:
+        for key in ("a", "e"):
+            track, points = lines[key]
+            lines[key] = track, points.replace("t3 3000,0", "t3 3002.5,0")
+    else:
+        track, points = lines["e"]
+        lines["e"] = track, points.replace(" es ", " joint 6002.5,-150 es ")
+    return proposal(studio(lines=lines, turnouts=TRUNK_SWITCHES))
+
+
+@pytest.mark.parametrize("switch", [True, False])
+def test_a_short_piece_near_a_module_joint_is_still_a_piece(switch: bool) -> None:
+    model = near_joint(switch=switch)
+    drawing = rita.drawing_of(model)
+    saved = rita.model_of(drawing.model_copy(update={"proposal": False}))
+    assert saved.panel
+    found, _ = checks(saved)
+    assert found == []
+    a, b = ("a3000", "t3") if switch else ("e6000", "joint")
+    placed = next(t for t in saved.panel.tracks if t.start == _id(a) and t.end == _id(b))
+    assert not placed.link
+    assert saved.panel.nodes[placed.start] != saved.panel.nodes[placed.end]
+    assert saved.pieces == model.pieces
+
+
+@pytest.mark.parametrize("error", ["gap", "unrelated", "panel"])
+def test_a_module_joint_does_not_hide_a_bad_connection(error: str) -> None:
+    model = near_joint(switch=False)
+    plan = rita.drawing_of(model).model.panel
+    assert plan
+    if error == "gap":
+        next_piece = next(p for p in model.pieces if p.start == _id("joint"))
+        x, y = next_piece.geometry[0]
+        next_piece.geometry[0] = (x + 25, y)
+    elif error == "unrelated":
+        loose = next(p for p in model.pieces if p.start == _id("va"))
+        end = next(p for p in model.pieces if p.end == _id("joint"))
+        loose.geometry[0] = end.geometry[-1]
+    else:
+        plan.nodes[_id("joint")] = plan.nodes[_id("e6000")]
+    found, _ = checks(model.model_copy(update={"panel": plan}))
+    assert found
+    if error != "panel":
+        assert any("ritningen" in why for why in found)
