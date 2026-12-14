@@ -112,16 +112,20 @@ export function trafficDays(pkg: Package): string[] {
 
 export type Point = [minute: number, row: number, call: Call];
 
-/** The runs of one train along the line on a day: points of [minute, row]. A train from the day
- * before that runs on past midnight comes in at the left edge. */
-export function runs(train: Train, rows: Map<string, number>, day: string): Point[][] {
-  const index = WEEK.indexOf(day as (typeof WEEK)[number]);
-  const days = train.days as string[];
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function timeline(train: Train) {
   // Match Planering's timeline, also for older calls whose times roll back without
   // an explicit day_offset. A run can continue for more than one day.
   let last = 0;
   const calls = train.calls.map((call) => {
-    let { arrival, departure } = times(call);
+    // Ignore malformed times still being edited in Data before comparing
+    // the two clock values. A typo must not move the following visits.
+    let { arrival, departure } = times({
+      day_offset: call.day_offset,
+      arrival: call.arrival && clockTime.test(call.arrival) ? call.arrival : null,
+      departure: call.departure && clockTime.test(call.departure) ? call.departure : null,
+    });
     const first = arrival ?? departure;
     if (first !== null) {
       const shift = Math.max(0, Math.ceil((last - first) / DAY)) * DAY;
@@ -131,6 +135,24 @@ export function runs(train: Train, rows: Map<string, number>, day: string): Poin
     }
     return { call, arrival, departure };
   });
+  return { calls, last };
+}
+
+/** A stop can start before midnight and end the following day. Resolve the
+ * whole route before picking a single visit or a part of a driver's duty. */
+export function callDays(train: Train) {
+  const day = (minute: number | null) => minute === null ? 0 : Math.floor(minute / DAY);
+  return new Map(timeline(train).calls.map(({ call, arrival, departure }) => [
+    call, { arrival: day(arrival), departure: day(departure) },
+  ]));
+}
+
+/** The runs of one train along the line on a day: points of [minute, row]. A train from the day
+ * before that runs on past midnight comes in at the left edge. */
+export function runs(train: Train, rows: Map<string, number>, day: string): Point[][] {
+  const index = WEEK.indexOf(day as (typeof WEEK)[number]);
+  const days = train.days as string[];
+  const { calls, last } = timeline(train);
   const shifts: number[] = [];
   for (let d = 0; d <= Math.floor(last / DAY); d++) {
     const weekday = WEEK[(index + 7 - (d % 7)) % 7];

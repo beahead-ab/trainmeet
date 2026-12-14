@@ -1,13 +1,13 @@
 """Exporten (PLAN-07, F25): the timetable out of Planering, for people.
 
-- Stationstidtabeller: one page per place where trains stop or pass, to print or save as PDF
+- Stationstidtabeller: each place starts on a fresh page, to print or save as PDF
   from the browser. Every text is escaped; the page has no script.
 - Hela tidtabellen and köruppdragen: CSV for a spreadsheet, with semicolons and a byte order
   mark so that Excel in Swedish reads å, ä and ö.
 - Paketets JSON: the package as Drift reads it.
 - Underlaget: the sources as they came, in a ZIP.
 
-The graph is saved as SVG from Graf in the browser.
+Graf prints one line or all lines on A3 from the browser.
 """
 
 from __future__ import annotations
@@ -19,9 +19,10 @@ import re
 import unicodedata
 import zipfile
 from collections.abc import Iterable
-from typing import Final
+from typing import Final, NamedTuple
 
 from contracts.meet import Call, MeetPackage, PlaceKind, Train
+from planering.check import DAY, timeline
 
 DAY_NAMES: Final = {
     "mon": "Mån",
@@ -61,8 +62,34 @@ def _csv(rows: list[list[str]]) -> bytes:
     return ("﻿" + out.getvalue()).encode("utf-8")
 
 
-def _sort_time(call: Call) -> str:
-    return call.departure or call.arrival or "99:99"
+class CallDays(NamedTuple):
+    """Days from the start of the train. One stop may span midnight."""
+
+    arrival: int
+    departure: int
+
+    def label(self, prefix: str = "") -> str:
+        if self.arrival != self.departure:
+            return f"Ank +{self.arrival}, avg +{self.departure}"
+        return f"{prefix}+{self.arrival}" if self.arrival else ""
+
+
+def call_days(train: Train) -> dict[str, CallDays]:
+    # Use the whole train even when the driver's duty starts partway along
+    # the route. Older plans leave the roll-over to the traffic check.
+    return {
+        call.id: CallDays(int(start // DAY), int(end // DAY))
+        for call, start, end in timeline(train)
+    }
+
+
+def _at(time: str | None, offset: int) -> str:
+    return f"{time} +{offset}" if time and offset else time or ""
+
+
+def _sort_time(call: Call, offset: CallDays) -> tuple[bool, int, str]:
+    time = call.departure or call.arrival
+    return time is None, offset.departure, time or ""
 
 
 def timetable_csv(package: MeetPackage) -> bytes:
@@ -84,7 +111,14 @@ def timetable_csv(package: MeetPackage) -> bytes:
             "Anmärkning",
         ]
     ]
-    for train in sorted(package.trains, key=lambda t: (_sort_time(t.calls[0]), t.number)):
+    trains = [(train, call_days(train)) for train in package.trains]
+
+    def order(item: tuple[Train, dict[str, CallDays]]) -> tuple[tuple[bool, int, str], str]:
+        train, offsets = item
+        first = train.calls[0]
+        return _sort_time(first, offsets.get(first.id, CallDays(0, 0))), train.number
+
+    for train, offsets in sorted(trains, key=order):
         for index, call in enumerate(train.calls, start=1):
             rows.append(
                 [
@@ -96,7 +130,7 @@ def timetable_csv(package: MeetPackage) -> bytes:
                     names.get(call.place, call.place),
                     call.arrival or "",
                     call.departure or "",
-                    f"+{call.day_offset}" if call.day_offset else "",
+                    offsets.get(call.id, CallDays(0, 0)).label(),
                     call.track or "",
                     "ja" if call.stops else "passerar",
                     "; ".join(n for n in (train.note, call.note) if n),
@@ -110,6 +144,7 @@ def duties_csv(package: MeetPackage) -> bytes:
     names = {p.id: p.name for p in package.places}
     trains = {t.id: t for t in package.trains}
     calls = {c.id: c for t in package.trains for c in t.calls}
+    offsets = {key: value for t in package.trains for key, value in call_days(t).items()}
     rows = [["Köruppdrag", "Del", "Tåg", "Dagar", "Från", "Avgång", "Till", "Ankomst"]]
     for duty in package.duties:
         for index, leg in enumerate(duty.legs, start=1):
@@ -122,9 +157,16 @@ def duties_csv(package: MeetPackage) -> bytes:
                     train.number if train else leg.train,
                     days(train.days) if train else "",
                     names.get(start.place, start.place) if start else "",
-                    (start.departure or start.arrival or "") if start else "",
+                    _at(
+                        start.departure or start.arrival,
+                        offsets.get(start.id, CallDays(0, 0)).departure,
+                    )
+                    if start
+                    else "",
                     names.get(end.place, end.place) if end else "",
-                    (end.arrival or end.departure or "") if end else "",
+                    _at(end.arrival or end.departure, offsets.get(end.id, CallDays(0, 0)).arrival)
+                    if end
+                    else "",
                 ]
             )
     return _csv(rows)
@@ -139,15 +181,27 @@ _PAGE: Final = """<!doctype html>
 <style>
   body {{ font: 14px/1.4 system-ui, sans-serif; color: #111; margin: 24px; }}
   h1 {{ font-size: 20px; margin: 0 0 4px; }}
-  h2 {{ font-size: 17px; margin: 0 0 8px; }}
+  h2 {{ font-size: 17px; margin: 0 0 3px; }}
   p {{ margin: 0 0 16px; color: #444; }}
-  section {{ break-after: page; margin-bottom: 32px; }}
+  section {{ break-after: page; margin-bottom: 32px; overflow-wrap: anywhere; }}
   table {{ border-collapse: collapse; width: 100%; }}
   th, td {{ text-align: left; padding: 4px 8px; border-bottom: 1px solid #ccc; }}
   th {{ font-size: 12px; text-transform: uppercase; color: #444; }}
-  td.tid {{ font-variant-numeric: tabular-nums; font-weight: 600; }}
+  td.tid {{ font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }}
+  td.plats {{ border: 0; padding: 0; }}
+  .plats p {{ margin: 0 0 10px; }}
+  .utgava {{ display: block; font-size: 12px; margin: 0 0 4px; }}
   .liten {{ color: #555; font-size: 12px; }}
-  @media print {{ body {{ margin: 0; }} }}
+  @media print {{
+    @page {{ margin: 12mm; }}
+    body {{ margin: 0; font-size: 12px; }}
+    main:has(section) > :is(h1, p) {{ display: none; }}
+    section {{ margin: 0; }}
+    thead {{ display: table-header-group; break-inside: avoid; }}
+    tr {{ break-inside: avoid; }}
+    th, td {{ padding: 3px 6px; overflow-wrap: anywhere; }}
+    th {{ font-size: 10px; }}
+  }}
 </style>
 </head>
 <body>
@@ -161,15 +215,17 @@ _PAGE: Final = """<!doctype html>
 """
 
 
-def _row(train: Train, call: Call, names: dict[str, str]) -> tuple[str, str]:
+def _row(
+    train: Train, call: Call, names: dict[str, str], offset: CallDays
+) -> tuple[tuple[bool, int, str], str]:
     first, last = train.calls[0], train.calls[-1]
     passing = not call.stops
     origin = names.get(first.place, first.place) if call is not first else "–"
     cells = [
         f"<td><b>{html.escape(train.number)}</b></td>",
         f"<td>{html.escape(origin)}</td>",
-        f'<td class="tid">{html.escape(call.arrival or "")}</td>',
-        f'<td class="tid">{html.escape(call.departure or "")}</td>',
+        f'<td class="tid">{html.escape(_at(call.arrival, offset.arrival))}</td>',
+        f'<td class="tid">{html.escape(_at(call.departure, offset.departure))}</td>',
         f"<td>{html.escape(names.get(last.place, last.place)) if call is not last else '–'}</td>",
         f"<td>{html.escape(call.track or '–')}</td>",
         f"<td>{html.escape(days(train.days))}</td>",
@@ -179,20 +235,25 @@ def _row(train: Train, call: Call, names: dict[str, str]) -> tuple[str, str]:
         )
         + "</td>",
     ]
-    return _sort_time(call), "<tr>" + "".join(cells) + "</tr>"
+    return _sort_time(call, offset), "<tr>" + "".join(cells) + "</tr>"
 
 
 def station_timetables(package: MeetPackage, title: str, subtitle: str) -> bytes:
-    """One page per place with trains, the trains in time order."""
+    """One table per place with trains. Repeat the station on each printed page."""
     names = {p.id: p.name for p in package.places}
-    by_place: dict[str, list[tuple[str, str]]] = {p.id: [] for p in package.places}
+    by_place: dict[str, list[tuple[tuple[bool, int, str], str]]] = {
+        p.id: [] for p in package.places
+    }
     for train in package.trains:
+        offsets = call_days(train)
         for call in train.calls:
             if call.place in by_place:
-                by_place[call.place].append(_row(train, call, names))
+                by_place[call.place].append(
+                    _row(train, call, names, offsets.get(call.id, CallDays(0, 0)))
+                )
     head = (
-        "<thead><tr><th>Tåg</th><th>Från</th><th>Ank</th><th>Avg</th><th>Till</th>"
-        "<th>Spår</th><th>Dagar</th><th>Anmärkning</th></tr></thead>"
+        "<tr><th>Tåg</th><th>Från</th><th>Ank</th><th>Avg</th><th>Till</th>"
+        "<th>Spår</th><th>Dagar</th><th>Anmärkning</th></tr>"
     )
     sections = []
     for place in package.places:
@@ -203,12 +264,17 @@ def station_timetables(package: MeetPackage, title: str, subtitle: str) -> bytes
         kind = " · industri eller hållplats" if place.kind == PlaceKind.HALT else ""
         phone = f" · telefon {html.escape(place.phone)}" if place.phone else ""
         sections.append(
-            f"<section><h2>{html.escape(place.name)}</h2>"
+            '<section><table><thead><tr><td class="plats" colspan="8">'
+            f'<span class="utgava">{html.escape(title)} · {html.escape(subtitle)}</span>'
+            f"<h2>{html.escape(place.name)}</h2>"
             f'<p class="liten">{html.escape(place.code)}{kind}{phone} · {len(rows)} tåg</p>'
-            f"<table>{head}<tbody>{''.join(r for _, r in rows)}</tbody></table></section>"
+            f"</td></tr>{head}</thead><tbody>"
+            f"{''.join(r for _, r in rows)}</tbody></table></section>"
         )
     page = _PAGE.format(
-        title=html.escape(title), subtitle=html.escape(subtitle), sections="\n".join(sections)
+        title=html.escape(title),
+        subtitle=html.escape(subtitle),
+        sections="\n".join(sections) or "<p>Inga tågbesök att skriva ut.</p>",
     )
     return page.encode("utf-8")
 
