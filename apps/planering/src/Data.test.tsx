@@ -57,6 +57,16 @@ describe("Data (S6, PLAN-37)", () => {
     expect(html).toContain('<select class="cell" aria-label="Klareringsläge">');
   });
 
+  it("distinguishes a missing traffic check from a completed check with no findings (#733)", () => {
+    const render = (ready: boolean) => renderToStaticMarkup(
+      <DataPage admin={false} meet="varnamo" draft={draft} findings={ready ? [] : null} versions={[]} initialBlocks={["check"]} />,
+    );
+    expect(render(false)).toContain("Kontroll <b>…</b>");
+    expect(render(false)).toContain("Trafikkontroll saknas");
+    expect(render(false)).not.toContain("Kontroll <b>0</b>");
+    expect(render(true)).not.toContain("Trafikkontroll saknas");
+  });
+
   it("asks for a source first when the meet has none", () => {
     const empty = { ...draft, package: null } as unknown as Draft;
     expect(page(false, empty)).toContain("Inget underlag än");

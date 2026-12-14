@@ -57,6 +57,12 @@
   },
   "additionalProperties": true,
   "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
     "faces": {
       "items": {
         "$ref": "#/$defs/ClockStamp"
@@ -65,5 +71,8 @@
       "type": "array"
     }
   },
+  "required": [
+    "revision"
+  ],
   "type": "object"
 }
