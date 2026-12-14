@@ -97,6 +97,8 @@ h3 {
   padding: 20px;
   margin: 0 0 16px;
 }
+.rattelser summary { cursor: pointer; font-weight: 650; }
+.rattelser .vem { overflow-wrap: anywhere; min-width: 0; }
 .startsida .kort {
   padding: 24px;
 }

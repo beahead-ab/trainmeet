@@ -118,6 +118,18 @@ try {
     await page.evaluate(() => window.access(false, true));
     await map.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => window.sent), []);
+    // A correction appears after polling, with no switch action to repeat (F5).
+    await load();
+    await visit("a-f5");
+    const panel = page.locator("#plan-corrections");
+    await panel.getByText("Version 2 togs direkt · ett rättat tågbesök").press("Enter");
+    await panel.getByText("Tåg 105 · Norrby").waitFor();
+    assert.match(await panel.innerText(), /avgång 08:00 till 08:10, spår 1 till 2/);
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await page.locator("#switch-open").count(), 0);
+    await visit("a5");
+    await panel.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
     assert.deepEqual(errors, []);
     console.log("Versionsbyte", width, "poll, sena svar, omstart, väntande byte, rättigheter och utloggning OK");
     await page.close();

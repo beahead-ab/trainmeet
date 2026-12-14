@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DriftEvent, Now, PlanVersion } from "./api";
 import { describe as text, shown } from "./drift";
-import { Följer, newer, Spärrad, Tillbakadragen, Versionsbyte } from "./Versionsbyte";
+import { Följer, newer, Rattelser, Spärrad, Tillbakadragen, Versionsbyte } from "./Versionsbyte";
 
 const now = { meet_id: "varnamo", switch_revision: "run-a", version: 1, changes: [{ change_id: "c1", change: { kind: "cancel", train: "t43" }, status: "applied", train_number: "43", made: "06:00", waiting_for: [] }, { change_id: "c2", change: { kind: "number", train: "t44", number: "144" }, status: "applied", train_number: "44", made: "06:01", waiting_for: [] }] } as unknown as Now;
 const versions = [1, 2].map((number) => ({ meet: "varnamo", number, published: "2026-11-16T09:00:00Z", checksum: "a".repeat(64) })) as PlanVersion[];
@@ -96,4 +96,21 @@ describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
     expect(silent).toContain('id="take-over-button" type="button" class="fara" disabled=""');
     expect(silent).toContain("Klockan stannar där Låtsas-Pi senast var");
   });
+});
+
+it("shows the frozen times, track and days of the affected visits in Nu and Logg", () => {
+  const before = { arrival: null, departure: "08:00", day_offset: 0, track: "1" };
+  const after = { ...before, departure: "08:10", track: "2" };
+  const corrections: Now["corrections"] = [{
+    call: "t105-nby", place: "nby", place_name: "Norrby", train: "t105",
+    train_number: "105", days: ["sat", "sun"], before, after,
+  }];
+  expect(renderToStaticMarkup(<Rattelser now={now} />)).toBe("");
+  const html = renderToStaticMarkup(<Rattelser now={{ ...now, version: 3, corrections }} />);
+  expect(html).toContain("Version 3 togs direkt · ett rättat tågbesök");
+  expect(html).toContain("Tåg 105 · Norrby");
+  expect(html).toContain("avgång 08:00 till 08:10, spår 1 till 2");
+  expect(html).toContain("Lördag, Söndag");
+  const event = { kind: "version.switched", data: { version: 3, small: true, corrections } } as unknown as DriftEvent;
+  expect(text(event)).toBe("Version 3 togs direkt. Tåg 105 i Norrby, avgång 08:00 till 08:10, spår 1 till 2");
 });
