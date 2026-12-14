@@ -1,6 +1,7 @@
-// Two independent planners on the local test hub. H81, PLAN-38, #403, #446 and #440.
+// Two independent planners on the local test hub. H81, PLAN-38, #403, #446, #440 and #724.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { chromium } from "playwright-core";
 
 const baseURL = process.env.PROV_ADRESS;
@@ -23,15 +24,15 @@ try {
     return response.json();
   };
   const created = await post(api, { data: {
-    name: "Utkast " + Date.now(), first_date: "2026-10-30", last_date: "2026-11-01",
+    name: process.env.PROV_BILDER ? "Moduldagarna" : "Utkast " + Date.now(), first_date: "2026-10-30", last_date: "2026-11-01",
   } });
   const meet = created.meet.id;
   const path = api + "/" + meet;
   const apply = async (name, data) => {
-    const { source } = await post(path + "/sources", {
+    const { source, review } = await post(path + "/sources", {
       data, params: { name }, headers: { "Content-Type": "application/octet-stream" },
     });
-    return post(path + "/sources/" + source.id + "/apply");
+    return post(path + "/sources/" + source.id + "/apply", { data: review });
   };
   await apply("varnamo.json.gz", await readFile("integrationer/tests/fixtures/varnamo.json.gz"));
   const station = await apply("lekby.station.json", Buffer.from(JSON.stringify({
@@ -104,6 +105,99 @@ try {
   assert.equal(pkg.attachments.find(item => item.kind === "instructions").filename, "Andra.pdf");
   assert.equal(pkg.places.find(item => item.id === "p4").station.track_map.L, "2");
   console.log("H81 · två planerare, tre konflikter, tre nya val, en publicerad version");
+
+  // Applying an old preview must not merge it into someone else's draft.
+  const snapshot = async name => {
+    if (process.env.PROV_BILDER) {
+      await b.evaluate(() => document.fonts.ready);
+      await b.screenshot({ path: join(process.env.PROV_BILDER, name + ".png"), animations: "disabled" });
+    }
+  };
+  await b.goto("/planering/" + meet + "/data?block=places&sok=Lekby");
+  const file = {
+    name: "asen.station.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      format: "trainmeet.station-outside/1", station_id: "asen-tkl", name: "Åsen",
+      tracks: [{ id: "1", label: "Spår 1" }, { id: "2", label: "Spår 2" }],
+      exits: [{ id: "v", side: "left" }, { id: "o", side: "right" }],
+    })),
+  };
+  const upload = b.locator("#add-source");
+  const applyPreview = b.locator("#apply:enabled");
+  const compare = async (choice = file) => {
+    await upload.press("Enter");
+    const result = await send(b, "sources", 201, () => b.locator("#file").setInputFiles(choice));
+    const compared = await result.json();
+    await b.locator("#preview-revision").filter({ hasText: "revision " + compared.review.revision + "." }).waitFor();
+    await applyPreview.waitFor();
+    const changes = await b.locator("#changes").innerText();
+    assert.match(changes, /Stationen Åsen/);
+    assert.doesNotMatch(changes, /Inget ändras/);
+    return compared;
+  };
+  const attempts = [];
+  b.on("request", r => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.startsWith(path + "/sources")) attempts.push(r);
+  });
+  const first = await compare();
+  await snapshot("underlag-fore");
+  const saved = await post(path + "/changes", { data: {
+    revision: first.review.revision, changes: [{ place: "p4", phone: "317" }],
+  } });
+  const applyPath = "sources/" + first.source.id + "/apply";
+  await send(b, applyPath, 412, () => applyPreview.click());
+  await b.locator("#drawer").waitFor({ state: "detached" });
+  const notice = b.locator("#source-review");
+  const checkReview = async revision => {
+    await b.locator("#add-source:focus").waitFor();
+    await notice.filter({ hasText: "Granska revision " + revision }).waitFor();
+    for (const item of [notice, upload]) {
+      assert.equal(await item.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const header = document.querySelector(".hubbhuvud");
+        return box.top >= (header?.getBoundingClientRect().bottom ?? 0) && box.bottom <= innerHeight;
+      }), true);
+    }
+  };
+  await checkReview(saved.revision);
+  const place = b.locator("tbody tr").filter({ hasText: "Lekby" }).first();
+  await place.getByRole("cell", { name: "317", exact: true }).waitFor();
+  assert.deepEqual(await (await a.request.get(path)).json(), saved);
+  assert.equal(saved.sources.some(s => s.id === first.source.id), false);
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[1].postDataJSON(), first.review);
+  await snapshot("underlag-efter");
+
+  const second = await compare();
+  assert.equal(await notice.count(), 0);
+  assert.equal(second.review.revision, saved.revision);
+  assert.notEqual(first.review.fingerprint, second.review.fingerprint);
+  const added = await (await send(b, applyPath, 200, () => applyPreview.press("Enter"))).json();
+  assert.equal(attempts.length, 4);
+  assert.deepEqual(attempts[3].postDataJSON(), second.review);
+  assert.equal(added.revision, saved.revision + 1);
+  assert.equal(added.sources.filter(s => s.id === second.source.id).length, 1);
+  assert.equal(added.package.places.find(p => p.id === "p4").phone, "317");
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  console.log("Lägg till underlag · gammal jämförelse stoppad, nummer 317 kvar, filen inlagd efter nytt val, version 1 orörd");
+
+  // A second tab applies the very same comparison first. The pending file
+  // is gone, but the first tab must still see the draft it has become.
+  await b.locator("#drawer").waitFor({ state: "detached" });
+  await b.setViewportSize({ width: 320, height: 640 });
+  const third = await compare({
+    ...file, buffer: Buffer.from(file.buffer.toString().replace("Spår 2", "Reservspåret")),
+  });
+  const replacePath = "sources/" + third.source.id + "/apply";
+  const won = await post(path + "/" + replacePath, { data: third.review });
+  await send(b, replacePath, 412, () => applyPreview.press("Enter"));
+  await checkReview(won.revision);
+  await snapshot("underlag-tva");
+  assert.equal(won.revision, added.revision + 1);
+  assert.equal(won.stations.find(s => s.outside.station_id === "asen-tkl").version, 2);
+  assert.deepEqual(await (await a.request.get(path)).json(), won);
+  assert.equal(attempts.length, 6);
+  console.log("Åsen · samma jämförelse i två fönster, en ny revision och synligt besked även vid 320 × 640");
 } finally {
   await browser.close();
 }

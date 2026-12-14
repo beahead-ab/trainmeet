@@ -46,11 +46,19 @@ try {
     await page.locator("#apply").click();
     await page.waitForFunction(() => window.applied);
     assert.equal(await page.evaluate(() => window.applied), current);
+    assert.deepEqual(await page.evaluate(() => window.review), { revision: 3, fingerprint: "a".repeat(64) });
     assert.ok(await page.locator("#file").isDisabled());
     await page.keyboard.press("Escape");
     assert.ok(await page.locator("#drawer").isVisible());
     await page.evaluate(() => window.failApply());
     await page.locator("#drawer-problem").waitFor();
+    // A replaced comparison must be read again even when its filename is unchanged.
+    await page.locator("#apply").click();
+    await page.waitForFunction(() => window.applyCount === 2);
+    await page.evaluate(() => window.failApply(409));
+    await page.locator("#drawer-problem").filter({ hasText: "väntar inte längre" }).waitFor();
+    assert.ok(await page.locator("#apply").isDisabled());
+    assert.equal(await page.locator("#preview").count(), 0);
     for (const [mode, label, by] of [
       ["ai", "TrainMeets AI", "trainmeet"],
       ["local", "Egen AI på hubben", "own"],
@@ -125,6 +133,24 @@ try {
     await settle();
     assert.equal(await page.locator("#drawer-problem").count(), 0);
     assert.ok(await page.locator("#apply").isDisabled());
+    // A paid attempt was underway during an edit. Refresh only the draft.
+    await choose(pdf);
+    await reply(pdf, "ai");
+    await page.locator('[value="trainmeet"]').check();
+    await page.locator("#transcribe").click();
+    await page.waitForFunction(n => window.ready(n), pdf);
+    const reads = await page.evaluate(() => window.readCount);
+    assert.equal(await page.evaluate(() => window.lastRequest.by), "trainmeet");
+    await reply(pdf, "conflict");
+    await page.locator("#source-review").filter({ hasText: "Granska revision 4" }).waitFor();
+    await page.locator("#add-source:focus").waitFor();
+    assert.ok(await page.locator("#drawer").count() === 0);
+    await page.keyboard.press("Enter");
+    await page.locator("#drawer").waitFor();
+    assert.ok(await page.locator("#apply").isDisabled());
+    assert.equal(await page.locator("#ai-pages").count(), 0);
+    assert.equal(await page.evaluate(() => window.readCount), reads);
+    assert.equal(await page.evaluate(() => window.applyCount), 2);
     await page.close();
   }
 } finally {

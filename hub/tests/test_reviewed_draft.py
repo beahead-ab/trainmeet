@@ -7,8 +7,10 @@ the test writes through a second hub process's stores on the same files.
 from __future__ import annotations
 
 import hashlib
+import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Barrier
 
@@ -17,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from contracts.meet import MeetPackage
 from hub.tests.test_forarna import OTHER_PDF, PDF
-from hub.tests.test_planering import API, MEET, PIN, hub, new_hub, planned, revision, save
+from hub.tests.test_planering import API, MEET, PIN, hub, new_hub, planned, revision, save, upload
 from hub.tests.test_station_parts import HAVN, SKUGGEVIK, skuggevik
 from hub.tests.test_stations import added
 from planering.store import Planning
@@ -154,6 +156,43 @@ def test_two_publishers_get_only_one_version(planned: TestClient, tmp_path: Path
     with ThreadPoolExecutor(max_workers=2) as workers:
         assert sorted(workers.map(publish, [planned, other])) == [201, 409]
     assert [v["number"] for v in other.get(VERSIONS).json()] == [1]
+
+
+def test_home_moves_after_authorization_before_applying_a_preview(
+    planned: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = upload(planned).raise_for_status().json()
+    path = PLAN + "/sources/" + seen["source"]["id"] + "/apply"
+    before = planned.get(PLAN).json()
+    transaction = Planning._transaction
+
+    @contextmanager
+    def move_first(store: Planning) -> Iterator[sqlite3.Connection]:
+        Homes(tmp_path / "planering.sqlite3").move(MEET, "pi", "Pi", 1)
+        with transaction(store) as db:
+            yield db
+
+    monkeypatch.setattr(Planning, "_transaction", move_first)
+    result = planned.post(path, json=seen["review"])
+    assert result.status_code == 409 and "hem" in result.json()["detail"]
+    assert planned.get(PLAN).json() == before
+
+
+def test_a_file_in_transit_cannot_replace_the_comparison_after_a_move(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    from hub.tests.test_planering import VARNAMO
+
+    before = revision(planned)
+
+    def chunks() -> Iterator[bytes]:
+        yield VARNAMO[:128]
+        Homes(tmp_path / "planering.sqlite3").move(MEET, "pi", "Pi", 1)
+        yield VARNAMO[128:]
+
+    result = planned.post(PLAN + "/sources", params={"name": "sen.json.gz"}, content=chunks())
+    assert result.status_code == 409 and "hem" in result.json()["detail"]
+    assert revision(planned) == before
 
 
 def test_home_moves_during_a_pdf_upload(planned: TestClient, tmp_path: Path) -> None:

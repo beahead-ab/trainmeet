@@ -852,7 +852,17 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
+  const [reviewRevision, setReviewRevision] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // The refreshed draft can be rendered later than the failed request.
+  // Wait for the notice to be in the actual page before returning focus.
+  const compareAgain = reviewRevision !== null && reviewRevision === draft?.revision && admin;
+  useLayoutEffect(() => {
+    if (!compareAgain) return;
+    document.querySelector<HTMLElement>("#add-source, #add-first")?.focus({ preventScroll: true });
+    document.getElementById("source-review")?.scrollIntoView({ block: "center" });
+  }, [compareAgain, reviewRevision]);
 
   // A change of home must not silently unmount an unsaved grid.
   const dirty = pending.length > 0;
@@ -898,7 +908,31 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     setSelected(null);
     onTell?.("Underlaget är inlagt i utkastet.", true);
   };
-  const drawerNode = admin && drawer ? <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail} /> : null;
+  const showLatest = (fresh: Draft) => {
+    const mark = markMissing(fresh);
+    setPending(mark);
+    setUndone(mark);
+    onDraft?.(fresh);
+  };
+  const sourceNotice = compareAgain && (
+    <p id="source-review" className="att-kolla">
+      <b>Utkastet har ändrats.</b> Granska revision {draft.revision} här i Data.
+      Kontrollera vilka underlag som redan finns innan du väljer igen.
+    </p>
+  );
+  const chooseSource = () => {
+    setReviewRevision(null);
+    setDrawer(true);
+  };
+  const drawerNode = admin && drawer ? (
+    <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail}
+      onReview={(fresh) => {
+        showLatest(fresh);
+        setDrawer(false);
+        setSelected(null);
+        setReviewRevision(fresh.revision);
+      }} />
+  ) : null;
 
   const missing = pending.filter((change) => change.missing);
   const invalidAddress = [...latestAddresses(pending).values()].some(edit => !edit.missing && badAddress(edit.after));
@@ -924,10 +958,11 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
         <section className="kort data-kort" id="empty" aria-labelledby="empty-rubrik">
           {missingNotice}
           <h2 id="empty-rubrik">Inget underlag än</h2>
+          {sourceNotice}
           <p className="liten">Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.</p>
           {admin && (
             <div className="rad">
-              <button id="add-first" type="button" className="sekundar" onClick={() => setDrawer(true)}>
+              <button id="add-first" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
                 + Lägg till underlag
               </button>
             </div>
@@ -974,12 +1009,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     });
 
   const review = async (error: unknown) => {
-    const problem = await reviewConflict(error, meet, fresh => {
-      const mark = markMissing(fresh);
-      setPending(mark);
-      setUndone(mark);
-      onDraft?.(fresh);
-    });
+    const problem = await reviewConflict(error, meet, showLatest);
     onFail?.(problem);
   };
 
@@ -1050,11 +1080,12 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
             })}
           </div>
           {admin && (
-            <button id="add-source" type="button" className="sekundar" onClick={() => setDrawer(true)}>
+            <button id="add-source" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
               + Lägg till underlag
             </button>
           )}
         </div>
+        {sourceNotice}
         <div className="filterrad">
           <input id="search" type="search" placeholder="Sök i all data" aria-label="Sök i all data" value={filters.search} onChange={(event) => setFilter({ search: event.target.value })} />
           <select id="filter-place" aria-label="Driftplats" value={filters.place} onChange={(event) => setFilter({ place: event.target.value })}>
