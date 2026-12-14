@@ -1,5 +1,5 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
 import { clockNote, clockText, dayName, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
@@ -8,7 +8,7 @@ import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang
 // the meet clock, Anslut and Väntar; logged in, one also gets the buttons (S1). Planering and
 // Drift are tabs side by side, as in the spec's picture of the header.
 
-// Förare and Förarna came with Lokföraren: nine pages in all (TRAFIK-14, H77).
+// Förare and Förarna came with Lokföraren: ten pages in all (TRAFIK-14, H77).
 export const DRIFT_TABS: [string, string][] = [
   ["Nu", "/drift"],
   ["Klienter", "/drift/klienter"],
@@ -100,9 +100,37 @@ function useOutputLock(leave: (href: string) => void): (() => void) | null {
   return output === null ? null : lock;
 }
 
+// A direct link can open Drift before the six planning tabs have arrived.
+// Scroll this row only. Leave the user's own scroll alone on every clock tick.
+function useVisibleTab(current: string, plan: string | null | undefined) {
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = tabs.current;
+    if (!row) return;
+    function reveal(link: Element | null) {
+      if (!row || !link || !row.clientWidth) return;
+      const bounds = row.getBoundingClientRect();
+      const tab = link.getBoundingClientRect();
+      if (tab.left < bounds.left) row.scrollLeft -= Math.ceil(bounds.left - tab.left);
+      else if (tab.right > bounds.right) row.scrollLeft += Math.ceil(tab.right - bounds.right);
+    }
+    const selected = row.querySelector('a[aria-current="page"]');
+    reveal(selected);
+    const resize = new ResizeObserver(() => {
+      const focus = document.activeElement;
+      reveal(focus && row.contains(focus) ? focus : selected);
+    });
+    resize.observe(row);
+    for (const child of row.children) resize.observe(child);
+    return () => resize.disconnect();
+  }, [current, plan]);
+  return tabs;
+}
+
 export function Sidhuvud(props: HeaderProps) {
   const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
+  const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
   const stale = props.nowStatus === "stale";
   const progress = stale ? props.clockMessages?.reconnecting ?? "Återansluter"
@@ -124,18 +152,18 @@ export function Sidhuvud(props: HeaderProps) {
         <span className="tm-streck" aria-hidden="true" />
         {props.archive ? <span className="traffval">Loggarkiv</span> : owner ? (
           <div className="tm-meny-ankare">
-            <button id="change-meet" type="button" className="traffval" aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
+            <button id="change-meet" type="button" className="traffval" title={now ? meetTitle(now) : hubName} aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
               <span className="osynlig">Byt träff: </span>
               {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
             </button>
             {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentAvailable, owner, admin, person])} {...props} />}
           </div>
         ) : (
-          <span id="meet-name" className="traffval">
+          <span id="meet-name" className="traffval" title={now ? meetTitle(now) : hubName}>
             {now ? meetTitle(now) : hubName}
           </span>
         )}
-        <nav className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
+        <nav ref={tabs} className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
           <span className="grupp">Planering</span>
           {planningTabs(now, viewed).map(([label, href]) => (
             <a key={href} href={href} {...tab(href)}>
@@ -149,7 +177,6 @@ export function Sidhuvud(props: HeaderProps) {
             </a>
           ))}
         </nav>
-        <span className="tm-fyll" />
         <div className="tm-hoger">
           {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? "Träffklockan"}>
             <span className="lampa" aria-hidden="true" />
@@ -162,10 +189,6 @@ export function Sidhuvud(props: HeaderProps) {
               Lås skärmen
             </button>
           )}
-          {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
-          <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
-            <Gear />
-          </a>
           {admin && !props.archive && (
             <>
               <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-controls="connect-panel" onClick={() => toggle("anslut")}>
@@ -176,6 +199,10 @@ export function Sidhuvud(props: HeaderProps) {
               </a>
             </>
           )}
+          {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
+          <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
+            <Gear />
+          </a>
           {loggedIn && tokens != null && tokensUrl ? (
             <a id="tokens" className="hknapp" href={tokensUrl} title="Saldot i TrainMeet ID. Där köper du fler.">
               {tokens.toLocaleString("sv-SE")} tokens
