@@ -38199,6 +38199,20 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
             };
+            /** @description Träffens hem har ändrats. Läs in träffen igen. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Utkastet har ändrats. Granska tjänsten igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driverOriginal: {
