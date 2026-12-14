@@ -37,6 +37,7 @@ import {
   type Turn,
 } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
+import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { sectionLabel } from "./karta";
 import { levelText, number, when } from "./text";
 import { Underlag } from "./Underlag";
@@ -49,7 +50,7 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: VehicleField | "place" | "station" | "destinations" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
+export type Edit = { kind: VehicleField | "place" | "station" | "destinations" | "default_tracks" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean; placeCode?: string };
 
 type Leg = NonNullable<Duty["legs"]>[number];
 const vehicleFields = ["locomotive", "dcc_address", "consist"] as const;
@@ -141,7 +142,12 @@ export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, orig
  * call's time or track, a train's number, note or days. */
 export function changesOf(pending: Edit[]): AnyChange[] {
   const addresses = latestAddresses(pending);
-  return pending.filter(edit => edit.kind !== "dcc_address" || addresses.get(edit.id) === edit).map((change): AnyChange => {
+  const defaults = new Map(pending.filter(e => e.kind === "default_tracks").map(e => [e.id, e]));
+  return pending.filter(edit => {
+    if (edit.kind === "dcc_address") return addresses.get(edit.id) === edit;
+    if (edit.kind === "default_tracks") return defaults.get(edit.id) === edit;
+    return true;
+  }).map((change): AnyChange => {
     switch (change.kind) {
       case "locomotive":
       case "dcc_address":
@@ -154,6 +160,8 @@ export function changesOf(pending: Edit[]): AnyChange[] {
         return { place: change.id, phone: change.after };
       case "station":
         return { place: change.id, station: change.after };
+      case "default_tracks":
+        return { defaults_at: change.id, default_tracks: defaultsFrom(change.after) };
       case "destinations": {
         const split = change.id.indexOf("/");
         return { place: change.id.slice(0, split), track: change.id.slice(split + 1), destinations: goalsOf(change.after) };
@@ -187,10 +195,17 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
   const targets = {
     locomotive: legs, dcc_address: legs, consist: legs,
     destinations: new Set(pkg?.places.flatMap(p => (p.tracks ?? []).map(t => trackKey(p.id, t.name)))),
-    place: places, station: places, tracks: sections, section: sections,
+    place: places, station: places, default_tracks: places, tracks: sections, section: sections,
     arrival: calls, departure: calls, track: calls, number: trains, note: trains, days: trains,
   };
+  const types = new Set(pkg ? trainTypes(pkg) : []);
   return (edits) => edits.map(edit => {
+    if (edit.kind === "default_tracks") {
+      const place = pkg?.places.find(p => p.id === edit.id);
+      const invalid = defaultsFrom(edit.after).some(r =>
+        !place?.tracks?.some(t => t.name === r.track) || (r.train_type && !types.has(r.train_type)));
+      if (!place || place.code !== edit.placeCode || invalid) return { ...edit, missing: true };
+    }
     const lostGoal = edit.kind === "destinations" && goalsOf(edit.after).some(id => !places.has(id));
     return !lostGoal && targets[edit.kind].has(edit.id) ? edit : { ...edit, missing: true };
   });
@@ -198,7 +213,7 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
 
 const editLabels: Record<Edit["kind"], string> = {
   locomotive: "Dragfordon", dcc_address: "DCC-adress", consist: "Vagnsätt",
-  destinations: "Rangeringsmål",
+  destinations: "Rangeringsmål", default_tracks: "Standardspår",
   place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
   arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
 };
@@ -217,6 +232,11 @@ function currentField(pkg: Package, { kind, id }: Edit): CurrentField | undefine
     case "station": {
       const place = pkg.places.find(p => p.id === id);
       if (place) return { label: place.name, value: (kind === "place" ? place.phone : place.station?.station_id) ?? null };
+      break;
+    }
+    case "default_tracks": {
+      const place = pkg.places.find(p => p.id === id);
+      if (place) return { label: place.name, value: defaultsText(place.default_tracks) };
       break;
     }
     case "destinations": {
@@ -286,6 +306,7 @@ export function changedFields(draft: Draft, pending: Edit[]): Review[] {
 function describeValue(draft: Draft, { kind, id }: Edit, value: string | null): string {
   if (kind === "section") return value ? MODES[value] ?? value : `${MODES[draft.meet.clearance_mode]} (träffens)`;
   if (!value) return "Tomt";
+  if (kind === "default_tracks") return describeDefaults(value);
   if (kind === "tracks") return TRACKS[value] ?? value;
   if (kind === "days") return days(value.split(","));
   if (kind === "destinations") return goalsOf(value).map(id => draft.package?.places.find(p => p.id === id)?.name ?? id).join(", ");
@@ -351,6 +372,21 @@ function makeBlocks(context: Context): AnyBlock[] {
   }));
   const placeName = (id: string) => places.find((place) => place.id === id)?.name ?? id;
   type TrackRow = { place: Place; track: NonNullable<Place["tracks"]>[number] };
+  const types = trainTypes(pkg);
+  const standard = (place: Place): DetailRow[] => {
+    const before = value("default_tracks", place.id, defaultsText(place.default_tracks));
+    const rules = defaultsFrom(before);
+    if (!rules.length && (!admin || !place.tracks?.length)) return [];
+    return [["Standardspår", (
+      <StandardTracks
+        key={JSON.stringify([place.id, place.code, place.tracks?.map(t => t.name), types])}
+        place={place} types={types} rules={rules}
+        change={admin ? next => edit({
+          kind: "default_tracks", id: place.id, placeCode: place.code, before, after: defaultsText(next),
+        }) : undefined}
+      />
+    ), "standard"]];
+  };
   const destinations = ({place, track}: TrackRow) =>
     goalsOf(value("destinations", trackKey(place.id, track.name), (track.destinations ?? []).join(",")));
   const goalNames = (row: TrackRow) => destinations(row).map(placeName).join(", ") || "–";
@@ -744,6 +780,7 @@ function makeBlocks(context: Context): AnyBlock[] {
             .join(" ") || "–",
         ],
         ...stationDetails(place),
+        ...standard(place),
         ["Instruktioner", Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
       ],
     }),
@@ -1153,7 +1190,9 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
       <p>Kontrollera ändringarna nedan. Ta bort dem eller använd Ångra innan du sparar. Övriga ändringar finns kvar.</p>
       <ul>
         {missing.map((edit, index) => (
-          <li key={index}>{editLabels[edit.kind]} · {edit.id} · {edit.before ?? "–"} → {edit.after ?? "–"}</li>
+          <li key={index}>{editLabels[edit.kind]} · {edit.placeCode ?? edit.id} · {edit.kind === "default_tracks"
+            ? describeDefaults(edit.after)
+            : <>{edit.before ?? "–"} → {edit.after ?? "–"}</>}</li>
         ))}
       </ul>
       <button type="button" onClick={() => setPending((list) => list.filter((edit) => !edit.missing))}>
@@ -1601,7 +1640,8 @@ function Detail({
             {from.flatMap((item) =>
               item.origins.map((origin, index) => {
                 const [label, kind] = sourceKind(origin, draft.sources);
-                const field = item.ref === selected.ref ? "" : ` (${item.ref.slice(selected.ref.length + 1)})`;
+                const name = item.ref.slice(selected.ref.length + 1);
+                const field = !name ? "" : ` (${name === "default_tracks" ? "standardspår" : name})`;
                 return (
                   <li key={`${item.ref}-${index}`}>
                     <span className={`kalla ${kind}`.trim()}>{label}</span>

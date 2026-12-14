@@ -1218,6 +1218,30 @@
       "title": "DefaultTrack",
       "type": "object"
     },
+    "DefaultTracksChange": {
+      "additionalProperties": true,
+      "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+      "properties": {
+        "defaults_at": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Defaults At",
+          "type": "string"
+        },
+        "default_tracks": {
+          "items": {
+            "$ref": "#/$defs/DefaultTrack"
+          },
+          "title": "Default Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "defaults_at",
+        "default_tracks"
+      ],
+      "title": "DefaultTracksChange",
+      "type": "object"
+    },
     "Display": {
       "additionalProperties": true,
       "properties": {
@@ -1348,6 +1372,9 @@
               },
               {
                 "$ref": "#/$defs/StationChange"
+              },
+              {
+                "$ref": "#/$defs/DefaultTracksChange"
               },
               {
                 "$ref": "#/$defs/YardChange"

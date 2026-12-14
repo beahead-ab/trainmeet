@@ -40,6 +40,7 @@ Ett namn per begrepp, i specen, i gränssnittet och i kontrakten. Kontrakten skr
 | Boxspråk | `language` | TMBoxens språk: `sv`, `en`, `da`, `nb` eller `de`. Trafikledningen väljer per box; träffens land ger förvalet. Platsnamn, koder, tågnummer och spår översätts aldrig. |
 | Displaystorlek | `display` | 16×2 eller 20×4, som boxen säger när den ansluter. Allt annat räknas som 16×2. |
 | Planspår | `place.tracks[].name` | Spårets namn i planen. Tågbesöket behåller det. |
+| Standardspår | `place.default_tracks`, `DefaultTracksChange` | När tågbesöket saknar eget spår prövar Drift de lediga alternativen i ordning för tågets tågslag och färdriktning. Ett tomt tågslag gäller alla och en tom riktning gäller båda håll. |
 | Spårtabell | `station.track_map` | Översätter planens spårnamn till stationens spår-id. |
 | Spår-vyn | `station.TrackDisplay`, `station.TrackDisplayChange`, `Snapshot.track_display` | Vilka av driftplatsens spår apparna visar och i vilken ordning, satt en gång per träff och plats och gemensam för alla appar där (BOXIOS-16, H65). Bara visning: den ändrar ingenting i trafiken och blir ingen drifthändelse. Revisionen räknar upp vid varje sparning och återställning, så ingen skriver över någon annans val. |
 | Sträcka | `section` | Planens klareringssträcka mellan två driftplatser, från infartssignal till infartssignal. Tåget får klart en gång för hela sträckan. |

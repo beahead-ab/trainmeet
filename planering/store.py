@@ -28,6 +28,7 @@ from contracts.meet import (
     AttachmentKind,
     Clock,
     CoupledStation,
+    DefaultTrack,
     Meet,
     MeetPackage,
     Place,
@@ -53,6 +54,7 @@ from contracts.planning import (
     ClockStamps,
     ClockStyleChoice,
     ConfirmChange,
+    DefaultTracksChange,
     DoubleTrackAnswer,
     Draft,
     DutyVehicleChange,
@@ -727,6 +729,8 @@ class Planning:
                 _check_clock(change)
             elif isinstance(change, RemoteAreaChange):
                 _check_area(draft.package, change)
+            elif isinstance(change, DefaultTracksChange):
+                _check_defaults(draft.package, change)
             elif isinstance(change, YardChange):
                 _check_destinations(draft.package, change)
             elif target not in known[kind]:
@@ -1355,6 +1359,8 @@ def _target(change: Change) -> tuple[str, Id]:
         return "clock", change.face or ""
     if isinstance(change, PlaceChange):
         return "place", change.place
+    if isinstance(change, DefaultTracksChange):
+        return "default_tracks", change.defaults_at
     if isinstance(change, YardChange):
         return "destinations", json.dumps([change.place, change.track])
     if isinstance(change, DutyVehicleChange):
@@ -1463,6 +1469,24 @@ def _apply_clock(
     return others + list(faces.values()), clock
 
 
+def _check_defaults(package: MeetPackage, change: DefaultTracksChange) -> None:
+    place = next((p for p in package.places if p.id == change.defaults_at), None)
+    if place is None:
+        raise PlanningError("Driftplatsen finns inte i utkastet.")
+    tracks = {t.name for t in place.tracks}
+    types = {t.train_type for t in package.trains}
+    seen = set()
+    for rule in change.default_tracks:
+        if rule.track not in tracks:
+            raise PlanningError(f"Spåret {rule.track} finns inte på {place.name}.")
+        if rule.train_type is not None and rule.train_type not in types:
+            raise PlanningError(f"Tågslaget {rule.train_type} finns inte i planen.")
+        key = (rule.track, rule.train_type, rule.towards)
+        if key in seen:
+            raise PlanningError("Välj samma standardspår bara en gång per tågslag och riktning.")
+        seen.add(key)
+
+
 def _check_destinations(package: MeetPackage, change: YardChange) -> None:
     places = {p.id: p for p in package.places}
     place = places.get(change.place)
@@ -1559,6 +1583,42 @@ def _train_of(package: MeetPackage, change: Change) -> Id | None:
     return None
 
 
+def _carry_defaults(draft: Draft, package: MeetPackage) -> tuple[list[Change], list[str]]:
+    """Keep the order on reimport. Retire a lost target even if its id later returns."""
+    before = {p.id: p for p in draft.package.places} if draft.package else {}
+    after = {p.id: p for p in package.places}
+    types = {t.train_type for t in package.trains}
+    kept: list[Change] = []
+    lost: list[str] = []
+    for change in draft.changes:
+        if not isinstance(change, DefaultTracksChange):
+            kept.append(change)
+            continue
+        old = before.get(change.defaults_at)
+        place = after.get(change.defaults_at)
+        label = old.name[:100] if old else change.defaults_at
+        if not place or not old or old.code != place.code:
+            lost.append(f"Standardspår i {label} utgår. Platsen saknas eller har ny signatur.")
+            continue
+        tracks = {t.name for t in place.tracks}
+        rules: list[DefaultTrack] = []
+        for rule in change.default_tracks:
+            if rule.track not in tracks:
+                lost.append(
+                    f"Standardspår {rule.track[:100]} i {label} följer inte med. Spåret saknas."
+                )
+            elif rule.train_type is not None and rule.train_type not in types:
+                lost.append(
+                    f"Standardspår {rule.track[:100]} i {label} följer inte med. "
+                    f"Tågslaget {rule.train_type[:100]} saknas."
+                )
+            else:
+                rules.append(rule)
+        if rules or not change.default_tracks:
+            kept.append(change.model_copy(update={"default_tracks": rules}))
+    return kept, lost
+
+
 def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
     """The draft with the source in it, the meet's own name and dates kept, and the planner's
     changes and answers on top."""
@@ -1584,6 +1644,8 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
     answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
     # Once the leg is gone, never reattach its address to a later reuse of those IDs.
     parts = _duty_parts(result.package)
+    kept, lost = _carry_defaults(draft, result.package)
+    report = result.report.model_copy(update={"left_out": [*result.report.left_out, *lost]})
     fresh = Draft(
         meet=meet,
         revision=draft.revision,
@@ -1592,12 +1654,8 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         rulebook=result.rulebook,
         sources=[s for s in draft.sources if s.kind != source.kind] + [source],
         questions=result.questions,
-        report=result.report,
-        changes=[
-            c
-            for c in draft.changes
-            if not isinstance(c, DutyVehicleChange) or _target(c)[1] in parts
-        ],
+        report=report,
+        changes=[c for c in kept if not isinstance(c, DutyVehicleChange) or _target(c)[1] in parts],
         taken=draft.taken,
         double_track_declined=draft.double_track_declined,
         let_stand=draft.let_stand,
@@ -1757,6 +1815,10 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
             legs[index] = legs[index].model_copy(update={change.vehicle_field: change.value})
             duties[duty.id] = duty.model_copy(update={"legs": legs})
             ref = f"duty:{duty.id}.leg{index + 1}.{change.vehicle_field}"
+        elif isinstance(change, DefaultTracksChange) and change.defaults_at in places:
+            place = places[change.defaults_at]
+            places[place.id] = place.model_copy(update={"default_tracks": change.default_tracks})
+            ref = f"place:{place.id}.default_tracks"
         elif isinstance(change, YardChange) and change.place in places:
             place = places[change.place]
             if not any(track.name == change.track for track in place.tracks):
