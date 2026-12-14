@@ -223,8 +223,7 @@ def test_small_correction_in_now_log_and_archive(hub: TestClient) -> None:
     assert changes(log, "asn", "101") == [event]
     assert not changes(log, "asn", "105")
     assert not changes(log, "nby", "101")
-    choice = {"version": 1, "expected_run": seen.get("run_key")}
-    assert hub.post(DRIFT + "/start", json=choice).status_code == 201
+    assert start_meet(hub, meet=MEET).status_code == 201
     (item,) = hub.get(DRIFT + "/archives").json()
     archive = DRIFT + "/archives/" + item["key"]
     assert changes(archive, "nby", "105") == [event]
