@@ -872,6 +872,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "drop",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "En gång för varje driftändring som ska släppas vid bytet."
           }
         ]
       }
@@ -889,6 +900,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Bytet gick inte att utföra. Granska läget och valen på nytt."
           }
         },
         "requestBody": {
@@ -921,6 +935,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Bytet gick inte att utföra. Granska läget och valen på nytt."
           }
         },
         "requestBody": {
@@ -20177,6 +20194,27 @@
             "title": "Changes",
             "type": "array"
           },
+          "drop": {
+            "description": "Valen Släpp som förhandsvisningen räknades med.",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "Drop",
+            "type": "array"
+          },
+          "cannot_keep": {
+            "description": "Driftändringarna som inte kan behållas med dessa val och skälet för varje.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "title": "Cannot Keep",
+            "type": "object"
+          },
           "waits_for": {
             "description": "Tåg som får ändringar i versionen och är ute eller har öppen klarering.",
             "items": {
@@ -25636,6 +25674,20 @@
             "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
             "title": "Withdrawn Switch"
           },
+          "incompatible_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts för att skydda en driftändring.",
+            "title": "Incompatible Switch"
+          },
           "withdrawn": {
             "default": false,
             "description": "Versionen som körs är tillbakadragen i Planering (H68).",
@@ -29807,6 +29859,20 @@
             "default": null,
             "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
             "title": "Withdrawn Switch"
+          },
+          "incompatible_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts för att skydda en driftändring.",
+            "title": "Incompatible Switch"
           },
           "withdrawn": {
             "default": false,
@@ -39740,6 +39806,20 @@
             "default": null,
             "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
             "title": "Withdrawn Switch"
+          },
+          "incompatible_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts för att skydda en driftändring.",
+            "title": "Incompatible Switch"
           },
           "withdrawn": {
             "default": false,

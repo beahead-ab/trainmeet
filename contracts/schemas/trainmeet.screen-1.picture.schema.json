@@ -1651,6 +1651,20 @@
           "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
           "title": "Withdrawn Switch"
         },
+        "incompatible_switch": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Väntande byte avbröts för att skydda en driftändring.",
+          "title": "Incompatible Switch"
+        },
         "withdrawn": {
           "default": false,
           "description": "Versionen som körs är tillbakadragen i Planering (H68).",

@@ -12,10 +12,10 @@ import asyncio
 import io
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
-from typing import Any, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import segno
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
@@ -23,7 +23,7 @@ from contracts import drift, hub, screen
 from contracts.common import Id, Text
 from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
-from drift.engine import Refused, now_utc
+from drift.engine import IncompatibleChange, Refused, now_utc
 from drift.now import now
 from drift.store import (
     ExitAnswered,
@@ -308,6 +308,7 @@ def router(
     def switch_preview(
         version: int,
         response: Response,
+        drop: Annotated[list[Id] | None, Query()] = None,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -320,12 +321,16 @@ def router(
                 switchable(version)
                 state = store.state(run_id)
                 waits = state.switch_waits_for(version)
-                taken = set(running.included(running.meet, version))
+                included = running.included(running.meet, version)
+                conflicts = state.switch_conflicts(version, included, drop or [])
         except failures as error:
             _error(error)
+        taken = set(included)
         return drift.SwitchPreview(
             revision=switch_revision(run_id, state),
             version=version,
+            drop=drop or [],
+            cannot_keep={key: TEXT_SV[reason] for key, reason in conflicts.items()},
             changes=[
                 drift.SwitchChange(change_id=change_id, included=change_id in taken)
                 for change_id, change in state.changes.items()
@@ -335,6 +340,13 @@ def router(
         ).model_dump(mode="json")
 
     def switch_error(error: Exception) -> NoReturn:
+        if isinstance(error, IncompatibleChange):
+            raise HTTPException(
+                409,
+                "Det går inte att behålla alla valda driftändringar. "
+                + TEXT_SV[error.reason]
+                + " Granska versionsbytet på nytt.",
+            ) from error
         if isinstance(error, Refused) and error.reason in {
             Reason.STALE_MEET_CONTEXT,
             Reason.STALE_REVISION,
@@ -382,6 +394,10 @@ def router(
         # Commit the cancellation first, then report that forcing it was refused.
         if state.withdrawn_switch is not None:
             _error(Refused(Reason.UNKNOWN_VERSION))
+        if state.incompatible_switch is not None:
+            raise HTTPException(
+                409, "Bytet avbröts för att behålla en driftändring. Granska bytet på nytt."
+            )
         return _latest(state.history, drift.EventKind.VERSION_SWITCHED).model_dump(mode="json")
 
     @routes.post("/switch/call-off")

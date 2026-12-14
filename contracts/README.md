@@ -42,6 +42,10 @@ När Planering publicerar ett granskat utkast fryser Synk listan `included_chang
 
 Vid både automatiskt och manuellt byte utgår Drift från den valda versionens lista, även på en följande Hubb. En tom lista betyder att ingen driftändring ska tas bort automatiskt. Om listan saknas på en äldre version används de daterade svar som finns lokalt. Enbart svaret Ta med i synken säger inget om vilken version som innehåller ändringen.
 
+Vid förhandsvisningen av ett versionsbyte kan klienten skicka frågeparametern `drop` en gång för varje ändring som valts för Släpp. Svaret återger urvalet i `drop` och skälet per ändring som inte kan behållas i `cannot_keep`. Vänta på en kontroll av det aktuella urvalet före byte, även när valet gäller ett tåg som är ute.
+
+Hubben kontrollerar valen igen vid bytet. Om Behåll är omöjligt krävs ett nytt val, även vid Tvinga igenom. Ett direkt försök får HTTP 409. Ett redan väntande byte avbryts om en senare driftändring inte kan följa med. Nu anger då den avbrutna versionen i `incompatible_switch`. En liten rättelse som skulle tappa en ändring får vänta på trafikledningen.
+
 ## En start från samma körning (H82, TRAFIK-29)
 
 Läs `GET /api/drift/1/now` före valet. Skicka den visade körningens `run_key` som `expected_run` i `POST /api/drift/1/start`, även vid byte till en annan träff. Värdet motsvarar `X-TrainMeet-Run` i Anslut och Logg. `run_started` är den verkliga starttiden. Märkningen ger ingen behörighet. En klockändring påverkar inte märkningen.

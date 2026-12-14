@@ -49,7 +49,10 @@ api.versions = meet => {
   const versions = held.versions === true ? [1, 2, 3] : [1, 2];
   return respond("versions", versions.map(n => ({ meet, number: n })));
 };
-api.switchPreview = version => respond("preview", { version, revision, changes: [], waits_for: trains() });
+api.switchPreview = (version, drop = []) => respond("preview", {
+  version, revision, changes: [], waits_for: trains(), drop,
+  cannot_keep: revision === "a-conflict" && !drop.includes("c1") ? { c1: "Tåget finns inte i träffen." } : {},
+});
 window.sent = [];
 const write = kind => async body => { window.sent.push([kind, body]); return respond("write", {}); };
 api.switchVersion = write("switch");

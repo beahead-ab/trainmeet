@@ -45,6 +45,27 @@
       "title": "Changes",
       "type": "array"
     },
+    "drop": {
+      "description": "Valen Släpp som förhandsvisningen räknades med.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+        "type": "string"
+      },
+      "title": "Drop",
+      "type": "array"
+    },
+    "cannot_keep": {
+      "description": "Driftändringarna som inte kan behållas med dessa val och skälet för varje.",
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "Cannot Keep",
+      "type": "object"
+    },
     "waits_for": {
       "description": "Tåg som får ändringar i versionen och är ute eller har öppen klarering.",
       "items": {

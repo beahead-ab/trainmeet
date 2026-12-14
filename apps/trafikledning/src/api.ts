@@ -70,7 +70,11 @@ export const api = {
   }),
   // Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47).
   versions: (meet: string) => call<PlanVersion[]>(`/api/planering/1/meets/${encodeURIComponent(meet)}/versions`),
-  switchPreview: (version: number) => call<SwitchPreview>(`${DRIFT}/switch/${version}`),
+  switchPreview: (version: number, drop: string[] = []) => {
+    const query = new URLSearchParams();
+    for (const id of drop) query.append("drop", id);
+    return call<SwitchPreview>(`${DRIFT}/switch/${version}${drop.length ? "?" + query : ""}`);
+  },
   switchVersion: (request: SwitchVersion) => call<DriftEvent>(`${DRIFT}/switch`, request),
   forceSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/force`, check),
   callOffSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/call-off`, check),

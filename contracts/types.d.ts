@@ -9642,6 +9642,18 @@ export interface components {
             /** Changes */
             changes?: components["schemas"]["trainmeet.drift-1.switch-preview.SwitchChange"][];
             /**
+             * Drop
+             * @description Valen Släpp som förhandsvisningen räknades med.
+             */
+            drop?: string[];
+            /**
+             * Cannot Keep
+             * @description Driftändringarna som inte kan behållas med dessa val och skälet för varje.
+             */
+            cannot_keep?: {
+                [key: string]: string;
+            };
+            /**
              * Waits For
              * @description Tåg som får ändringar i versionen och är ute eller har öppen klarering.
              */
@@ -12145,6 +12157,12 @@ export interface components {
              */
             withdrawn_switch: number | null;
             /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
+            /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
              * @default false
@@ -14205,6 +14223,12 @@ export interface components {
              * @default null
              */
             withdrawn_switch: number | null;
+            /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
             /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
@@ -19239,6 +19263,12 @@ export interface components {
              * @default null
              */
             withdrawn_switch: number | null;
+            /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
             /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
@@ -33290,7 +33320,10 @@ export interface operations {
     };
     switchPreview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description En gång för varje driftändring som ska släppas vid bytet. */
+                drop?: string[];
+            };
             header?: never;
             path: {
                 version: string;
@@ -33332,6 +33365,13 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Bytet gick inte att utföra. Granska läget och valen på nytt. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     forceSwitch: {
@@ -33355,6 +33395,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Bytet gick inte att utföra. Granska läget och valen på nytt. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
