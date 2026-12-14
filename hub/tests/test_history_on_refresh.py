@@ -40,6 +40,7 @@ def test_one_replay_for_many_frames_even_when_the_clock_runs(
     ).is_success
     box.frame()
     run = store.current()
+    unassigned = Tab(running, "Reserv", code_of(running))
     with store._transaction() as db:
         now = now_utc()
         state = store._load(db, run, now)
@@ -63,6 +64,7 @@ def test_one_replay_for_many_frames_even_when_the_clock_runs(
     assert shown["clock"]["seconds"] == before.clock.seconds
     for _ in range(3):
         box.frame()
+        assert unassigned.frame()["waiting"]
         store.place_revision(key, "nby")
         assert (
             running.get(API + "/package").headers["X-TrainMeet-Revision"]
@@ -77,6 +79,48 @@ def test_one_replay_for_many_frames_even_when_the_clock_runs(
     assert applied == [event.seq for event in store.events_after(run, 0)]
 
 
+def test_waiting_boxes_only_share_the_clock_for_an_identical_history(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, _ = station(running)
+    run = store.current()
+    code = code_of(running)
+    a = Tab(running, "Box Norrby", code)
+    b = Tab(running, "Box Åsen", code, {"rows": 4, "cols": 20})
+    # Two boxes waiting for assignment. Both must keep their own identity, entry
+    # context, display and revision, and must read again after a history change.
+    assert running.post(API + "/clock", json={"action": "start"}).is_success
+    stamp = now_utc()
+    monkeypatch.setattr(storage, "now_utc", lambda: stamp)
+    original = store._replay
+    calls: list[int] = []
+
+    def counted(*args: Any, **kwargs: Any) -> Drift:
+        state = original(*args, **kwargs)
+        calls.append(len(state.history))
+        return state
+
+    monkeypatch.setattr(store, "_replay", counted)
+    first, other = a.frame(), b.frame()
+    assert first["waiting"] and other["waiting"]
+    assert first["device_id"] != other["device_id"]
+    assert first["entry"]["context"] != other["entry"]["context"]
+    assert first["view_token"] != other["view_token"]
+    assert len(first["lines"]) == 2 and len(other["lines"]) == 4
+    stamp += timedelta(minutes=2)
+    later = a.frame()
+    assert later["entry"]["lines"] != first["entry"]["lines"]
+    assert later["view_token"] == first["view_token"]
+    assert calls == [first["revision"]]
+    assert running.post(API + "/clock", json={"action": "stop"}).is_success
+    after = a.frame()
+    assert after["revision"] > first["revision"]
+    assert after["view_token"] != first["view_token"]
+    assert b.frame()["revision"] == after["revision"]
+    assert calls[-1] == after["revision"]
+    assert store.current() == run
+
+
 def test_a_replacement_with_the_same_length_and_last_event_is_not_the_same_history(
     running: TestClient,
 ) -> None:
@@ -85,6 +129,8 @@ def test_a_replacement_with_the_same_length_and_last_event_is_not_the_same_histo
     store.place_snapshot(key, "nby")
     assert len(store.events_after(run, 0)) >= 2
     assert store.place_snapshot(key, "nby").clock.time == "06:00"
+    unassigned = Tab(running, "Åsen", code_of(running))
+    assert unassigned.frame()["entry"]["lines"][-1].endswith("06:00")
     # Change an earlier event from another connection. Sync can replace a suffix.
     with sqlite3.connect(store.path) as db:
         db.execute(
@@ -94,6 +140,7 @@ def test_a_replacement_with_the_same_length_and_last_event_is_not_the_same_histo
         )
     assert running.get(API + "/now").json()["clock"]["time"] == "08:20"
     assert store.place_snapshot(key, "nby").clock.time == "08:20"
+    assert unassigned.frame()["entry"]["lines"][-1].endswith("08:20")
     assert running.post(API + "/clock", json={"action": "speed", "speed": 6}).is_success
     assert store.place_snapshot(key, "nby").clock.speed == 6
     assert start_meet(running).is_success
@@ -137,6 +184,10 @@ def test_a_long_log_is_read_in_full_but_not_kept_between_frames(
     assert running.get(API + "/now").json()["clock"]["speed"] == 3
     assert running.get(API + "/package").is_success
     assert store._last_picture is None
+    assert store._last_clock is None
+    box = Tab(running, "Utan plats", code_of(running))
+    assert box.frame()["revision"] == len(store.events_after(store.current(), 0))
+    assert store._last_clock is None
 
 
 def test_now_and_package_share_only_a_replay_for_identical_events(

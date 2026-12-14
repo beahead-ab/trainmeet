@@ -187,6 +187,72 @@ Buttons = dict[str, tuple[str, str]]
 Translate = Callable[..., str]
 
 
+def _view_token(epoch: str, box: Box, revision: int) -> str:
+    text = f"{epoch}:{box.client_id}:{box.place}:{box.revision}:{revision}"
+    return sha256(text.encode()).hexdigest()[:24]
+
+
+def _entry_context(epoch: str, box: Box) -> str:
+    return f"{epoch}:{box.client_id}:{box.place or '-'}:{box.place_revision}"
+
+
+def _entry(epoch: str, box: Box, last: str) -> dict[str, Any]:
+    """The picture while a train number is typed; the digits go at row 0, column 5."""
+    language = box.language
+    width, blank = box.cols, " " * box.cols
+    first = lcd.row(terminal_text.text(language, "TÅG: _____"), "", width)
+    lines = [first, blank, blank, last] if box.rows == 4 else [first, last]
+    return {
+        "context": _entry_context(epoch, box),
+        "max_length": 5,
+        "lines": lines,
+        "lcd": lcd.encode(lines),
+        "row": 0,
+        "column": 5,
+        "commit": "#",
+        "cancel": "*",
+        "erase": "B",
+        "shortcut": "A",
+    }
+
+
+def waiting_frame(epoch: str, box: Box, clock: str, revision: int) -> dict[str, Any]:
+    """A box nobody has assigned yet: it says so and waits (Väntar in Klienter)."""
+    language = box.language
+    width = box.cols
+    lines = [
+        lcd.centered(terminal_text.text(language, "VÄNTAR PÅ"), width),
+        lcd.centered(terminal_text.text(language, "TILLDELNING"), width),
+    ]
+    lines += [" " * width] * (box.rows - 2)
+    last = lcd.row(terminal_text.text(language, "#Sök B:Del"), clock, width)
+    entry = _entry(epoch, box, last)
+    return {
+        "profile": PROFILE,
+        "device_id": box.client_id,
+        "station": box.name,
+        "station_code": "-",
+        "rows": box.rows,
+        "cols": width,
+        "lines": lines,
+        "lcd": lcd.encode(lines),
+        "attention": {"epoch": epoch, "seq": box.attention_seq, "kind": None},
+        "view_token": _view_token(epoch, box, revision),
+        "revision": revision,
+        "view_revision": box.revision,
+        "input_guard_ms": 500,
+        "language": language,
+        "keys": {},
+        "entry": {key: entry[key] for key in ("context", "max_length", "lines", "lcd")},
+        "status": terminal_text.text(
+            language,
+            "{name} väntar på att trafikledningen tilldelar en driftplats.",
+            name=box.name,
+        ),
+        "waiting": True,
+    }
+
+
 class Boxes:
     """The boxes of one run over one Drift. `now` is the wall clock, not the model clock."""
 
@@ -733,10 +799,6 @@ class Boxes:
         titles = [lcd.centered(name, width)] if len(name) <= width else []
         return [*titles, lcd.centered(place.code, width), " " * width]
 
-    def _token(self, box: Box) -> str:
-        text = f"{self.epoch}:{box.client_id}:{box.place}:{box.revision}:{len(self.drift.history)}"
-        return sha256(text.encode()).hexdigest()[:24]
-
     def _clock(self) -> str:
         return model_time(self.drift.clock.at(self.now))
 
@@ -824,7 +886,7 @@ class Boxes:
         Rows one and four of a 20×4 say what a 16×2 says; two and three are extra."""
         clock = self._clock()
         if box.place is None:
-            return self._waiting_frame(box, clock)
+            return waiting_frame(self.epoch, box, clock, len(self.drift.history))
         self._advance(box)
         buttons = self._buttons(box)
         action = buttons.get("#", ("", ""))[0]
@@ -1161,7 +1223,7 @@ class Boxes:
                 "seq": box.attention_seq,
                 "kind": box.attention_kind,
             },
-            "view_token": self._token(box),
+            "view_token": _view_token(self.epoch, box, len(self.drift.history)),
             "revision": len(self.drift.history),
             "view_revision": box.revision,
             "input_guard_ms": 500,
@@ -1175,7 +1237,7 @@ class Boxes:
                 for key, (action, text) in buttons.items()
             },
             "entry": {
-                **self._entry(box, clock),
+                **_entry(self.epoch, box, self._footer(box, t("#Sök B:Del"), clock)),
                 "labels": {
                     "#": t("Sök tåg (begär direkt)"),
                     "*": t("Avbryt inmatning"),
@@ -1212,64 +1274,6 @@ class Boxes:
         line = f"{code} {hint}".rstrip()
         return lcd.row(line, clock if len(line) + len(clock) < box.cols else "", box.cols)
 
-    def _entry_context(self, box: Box) -> str:
-        return f"{self.epoch}:{box.client_id}:{box.place or '-'}:{box.place_revision}"
-
-    def _entry(self, box: Box, clock: str) -> dict[str, Any]:
-        """The picture while a train number is typed; the digits go at row 0, column 5."""
-        language = box.language
-        width, blank = box.cols, " " * box.cols
-        first = lcd.row(terminal_text.text(language, "TÅG: _____"), "", width)
-        last = self._footer(box, terminal_text.text(language, "#Sök B:Del"), clock)
-        lines = [first, blank, blank, last] if box.rows == 4 else [first, last]
-        return {
-            "context": self._entry_context(box),
-            "max_length": 5,
-            "lines": lines,
-            "lcd": lcd.encode(lines),
-            "row": 0,
-            "column": 5,
-            "commit": "#",
-            "cancel": "*",
-            "erase": "B",
-            "shortcut": "A",
-        }
-
-    def _waiting_frame(self, box: Box, clock: str) -> dict[str, Any]:
-        """A box nobody has assigned yet: it says so and waits (Väntar in Klienter)."""
-        language = box.language
-        width = box.cols
-        lines = [
-            lcd.centered(terminal_text.text(language, "VÄNTAR PÅ"), width),
-            lcd.centered(terminal_text.text(language, "TILLDELNING"), width),
-        ]
-        lines += [" " * width] * (box.rows - 2)
-        entry = self._entry(box, clock)
-        return {
-            "profile": PROFILE,
-            "device_id": box.client_id,
-            "station": box.name,
-            "station_code": "-",
-            "rows": box.rows,
-            "cols": width,
-            "lines": lines,
-            "lcd": lcd.encode(lines),
-            "attention": {"epoch": self.epoch, "seq": box.attention_seq, "kind": None},
-            "view_token": self._token(box),
-            "revision": len(self.drift.history),
-            "view_revision": box.revision,
-            "input_guard_ms": 500,
-            "language": language,
-            "keys": {},
-            "entry": {key: entry[key] for key in ("context", "max_length", "lines", "lcd")},
-            "status": terminal_text.text(
-                language,
-                "{name} väntar på att trafikledningen tilldelar en driftplats.",
-                name=box.name,
-            ),
-            "waiting": True,
-        }
-
     # --- A key press ---------------------------------------------------------------------
 
     def press(self, box: Box, body: dict[str, Any]) -> dict[str, Any]:
@@ -1287,7 +1291,7 @@ class Boxes:
                 return self._answer(box, command_id, accepted, message, duplicate=True)
         if box.place is None:
             result = (False, "Boxen väntar på tilldelning")
-        elif body.get("view_token") != self._token(box):
+        elif body.get("view_token") != _view_token(self.epoch, box, len(self.drift.history)):
             result = (False, "Läget ändrades. Läs displayen och försök igen.")
         else:
             result = self._dispatch(box, body)
@@ -1384,7 +1388,7 @@ class Boxes:
 
     def _enter(self, box: Box, body: dict[str, Any]) -> tuple[bool, str]:
         number = body["train_number"]
-        context = self._entry_context(box)
+        context = _entry_context(self.epoch, box)
         if body.get("entry_context") != context or not (
             isinstance(number, str) and number.isascii() and number.isdigit() and len(number) <= 5
         ):
