@@ -50159,6 +50159,20 @@
             "title": "Level",
             "type": "integer"
           },
+          "pages_read": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+            "title": "Pages Read"
+          },
           "added": {
             "format": "date-time",
             "title": "Added",
@@ -52587,6 +52601,20 @@
             "minimum": 1,
             "title": "Level",
             "type": "integer"
+          },
+          "pages_read": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+            "title": "Pages Read"
           },
           "added": {
             "format": "date-time",
@@ -60324,6 +60352,20 @@
             "minimum": 1,
             "title": "Level",
             "type": "integer"
+          },
+          "pages_read": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+            "title": "Pages Read"
           },
           "added": {
             "format": "date-time",

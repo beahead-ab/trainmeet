@@ -24580,6 +24580,12 @@ export interface components {
              */
             level: number;
             /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
+            /**
              * Added
              * Format: date-time
              */
@@ -25874,6 +25880,12 @@ export interface components {
              * @description Underlagsnivån filen ger (import 4).
              */
             level: number;
+            /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
             /**
              * Added
              * Format: date-time
@@ -29817,6 +29829,12 @@ export interface components {
              * @description Underlagsnivån filen ger (import 4).
              */
             level: number;
+            /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
             /**
              * Added
              * Format: date-time

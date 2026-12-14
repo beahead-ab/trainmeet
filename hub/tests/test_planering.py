@@ -800,6 +800,7 @@ def test_the_track_picture_builds_on_the_lists(hub: TestClient) -> None:
     )
     hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply", json=lists.review.model_dump())
     seen = planning.ImportPreview.model_validate(upload(hub, data=picture, name="Banan.pdf").json())
+    assert seen.source.pages_read == 2
     assert seen.source.kind == planning.SourceKind.TRACK_PICTURE and seen.report.level == 2
     assert seen.report.source == seen.source.id and not seen.first
     draft = planning.Draft.model_validate(
@@ -951,6 +952,7 @@ def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> N
         written = send(True)
         assert written.status_code == 201, written.text
         seen = planning.ImportPreview.model_validate(written.json())
+        assert seen.source.pages_read == 1
         assert seen.source.kind == planning.SourceKind.STATION_LISTS
         assert seen.report.trains > 20 and "som AI har skrivit av" in seen.report.notes[0]
         assert len(fake.asked) == before + 1
@@ -1008,6 +1010,7 @@ def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) ->
         written = send("picture")
         assert written.status_code == 201, written.text
     seen = planning.ImportPreview.model_validate(written.json())
+    assert seen.source.pages_read == 1
     assert seen.source.kind == planning.SourceKind.TRACK_PICTURE and seen.report.level == 2
     draft = planning.Draft.model_validate(
         hub.post(
@@ -1063,6 +1066,7 @@ def test_the_graph_as_a_picture_gives_the_lines(hub: TestClient) -> None:
         asked = len(fake.asked)
         seen = planning.ImportPreview.model_validate(send().json())
         assert len(fake.asked) == asked, "the graph's page was written down already"
+    assert seen.source.pages_read == 1
     assert seen.source.kind == planning.SourceKind.GRAPH_PICTURE and seen.report.level == 3
     draft = planning.Draft.model_validate(
         hub.post(
@@ -1085,6 +1089,14 @@ def test_station_lists_as_pdf(hub: TestClient) -> None:
     assert seen.status_code == 201, seen.text
     preview = planning.ImportPreview.model_validate(seen.json())
     assert preview.source.kind == planning.SourceKind.STATION_LISTS and preview.report.trains > 30
+    # Four pages for Munkerød and two for Lekby, including the continuation sheets.
+    assert preview.source.pages_read == 6
+    response = hub.post(
+        f"{API}/meets/{MEET}/sources/{preview.source.id}/apply", json=preview.review.model_dump()
+    )
+    draft = planning.Draft.model_validate(response.json())
+    assert [file.pages_read for file in draft.sources] == [6]
+    assert hub.get(f"{API}/meets/{MEET}").json()["sources"][0]["pages_read"] == 6
     other = upload(hub, data=b"%PDF-1.4\n", name="x.pdf")
     assert other.status_code == 422 and "PDF:en gick inte att läsa" in other.json()["detail"]
 

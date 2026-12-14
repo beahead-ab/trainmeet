@@ -321,6 +321,8 @@ function describeValue(draft: Draft, { kind, id }: Edit, value: string | null): 
 }
 
 type Context = {
+  facts: Facts;
+  showVisits: (source: string) => void;
   draft: Draft;
   pkg: Package;
   admin: boolean;
@@ -1006,12 +1008,29 @@ function makeBlocks(context: Context): AnyBlock[] {
       ],
       title: (source) => source.filename,
       detail: (source) => {
+        // Match the same visits as the source filter, once per call even when
+        // the file occurs in several fields. A report can belong to another file.
+        const count = calls.filter(({ call }) => context.facts.sources(`call:${call.id}`).has(source.id)).length;
+        const checks = source.kind === "station_lists" && draft.sources?.some(s => s.kind === "planning_json")
+          ? draft.report?.verdicts ?? [] : [];
+        const agreed = checks.reduce((total, check) => total + check.agreeing, 0);
+        const rows = checks.reduce((total, check) => total + check.rows, 0);
         const file: DetailRow[] = [
           ["Slag", sourceType(source.kind).name],
           ["Nivå", levelText(source.level)],
           ["Storlek", sourceSize(source)],
           ["Läst", when(source.added)],
+          ["Läge", checks.length ? "Jämförd med planeringsfilen" : "Inlagd i utkastet"],
         ];
+        if (source.pages_read != null) {
+          const pdf = source.filename.toLowerCase().endsWith(".zip");
+          file.push([pdf ? "Lästa PDF-sidor" : "Lästa sidor", number(source.pages_read)]);
+        }
+        if (checks.length) file.push(["Jämförelse", `${number(agreed)} av ${number(rows)} rader stämmer.`]);
+        file.push(["Tågbesök", count ?
+          <button type="button" className="lank" onClick={() => context.showVisits(source.id)}>
+            Visa {number(count)} tågbesök
+          </button> : "Inga med filen som källa"]);
         // A check against an existing plan can leave that plan's report in the draft.
         const report = draft.report;
         if (!report?.source || report.source !== source.id) return [...file, ["Rapport", "Ingen egen importrapport för den här filen."]];
@@ -1155,7 +1174,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
     return () => window.removeEventListener("beforeunload", ask);
   }, [pending.length]);
 
-  const facts = useMemo(() => new Facts(draft?.facts ?? []), [draft]);
+  const facts = useMemo(() => new Facts(draft?.facts ?? [], draft?.package), [draft]);
   const edit = (change: Edit) => {
     if (change.before === change.after) return;
     setPending((list) => [...list, change]);
@@ -1246,7 +1265,18 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
     );
   }
 
-  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selection?.subKey === undefined ? selection?.ref ?? null : null, edit });
+  const showVisits = (source: string) => {
+    setChosen(new Set(["calls"]));
+    setFilters({ ...NO_FILTERS, source });
+    setOpened(new Set());
+    setSelected(null);
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>('[aria-labelledby="block-calls"] tbody tr[tabindex="0"]');
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: "center" });
+    });
+  };
+  const blocks = makeBlocks({ facts, showVisits, draft, pkg, admin, meet, findings, pending, selectedRef: selection?.subKey === undefined ? selection?.ref ?? null : null, edit });
   // A save or refresh replaces the draft. Resolve the selection against the new rows.
   const selectedBlock = blocks.find((item) => item.key === selection?.block);
   const selectedRow = selectedBlock?.rows.find((row) =>
