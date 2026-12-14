@@ -29,6 +29,7 @@ from drift.drivers import messages_here, release
 from drift.engine import (
     OFFER_SECONDS,
     Caller,
+    Clock,
     Drift,
     IncompatibleChange,
     Outcome,
@@ -49,7 +50,7 @@ from drift.snapshot import (
     snapshot,
 )
 from drift.station_tracks import TrackMemory, links, needs_answer
-from drift.terminal import Box, Boxes
+from drift.terminal import Box, Boxes, waiting_frame
 from drift.terminal_text import COUNTRY_LANGUAGE
 from drift.track_display import base_order, checked, shown
 
@@ -392,6 +393,9 @@ class PreviewStore:
         # Separate files, read transactions and post-commit deliveries stay independent.
         self._writer = Lock()
         self._last_picture: tuple[str, list[tuple[str]], Drift] | None = None
+        # A waiting box reads alongside the writer. It only needs the immutable
+        # clock and the event count. Never share a mutable engine between readers.
+        self._last_clock: tuple[str, list[tuple[str]], Clock] | None = None
         self._last_clients: (
             tuple[list[tuple[str, str, str, str]], dict[str, StationClient]] | None
         ) = None
@@ -508,6 +512,37 @@ class PreviewStore:
             db.execute("UPDATE preview_run SET boot=? WHERE id=?", (self.boot, run_id))
         return drift
 
+    @staticmethod
+    def _picture_events(
+        db: sqlite3.Connection, run_id: str
+    ) -> tuple[Iterable[tuple[str]], list[tuple[str]] | None]:
+        """Return all events, and the same rows for comparison if within the limit."""
+        cursor = db.execute("SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,))
+        rows: list[tuple[str]] = []
+        chars = 0
+        for row in cursor:
+            rows.append(row)
+            chars += len(row[0])
+            if len(rows) > _PICTURE_EVENTS or chars > _PICTURE_CHARS:
+                return chain(rows, cursor), None
+        return rows, rows
+
+    def _waiting_box(
+        self, db: sqlite3.Connection, run_id: str, box: Box, now: datetime
+    ) -> dict[str, Any]:
+        self._boot(db, run_id, now)
+        history, rows = self._picture_events(db, run_id)
+        # Another poll can publish a different clock in the meantime. Compare a
+        # single immutable reading with this transaction's own complete history.
+        previous = self._last_clock
+        if previous is not None and previous[0] == run_id and previous[1] == rows:
+            clock, count = previous[2], len(rows)
+        else:
+            state = self._replay(history, now)
+            clock, count = state.clock, len(state.history)
+            self._last_clock = (run_id, rows, clock) if rows is not None else None
+        return waiting_frame(epoch_of(run_id), box, model_time(clock.at(now)), count)
+
     @contextmanager
     def _picture_state(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Iterator[Drift]:
         """Only for polls under _writer. Keep one replay, never an answer or credentials.
@@ -520,23 +555,18 @@ class PreviewStore:
             # A restart must still pause the clock and write the pause to the log.
             yield self._load(db, run_id, now)
             return
-        cursor = db.execute("SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,))
-        rows: list[tuple[str]] = []
-        chars = 0
-        for row in cursor:
-            rows.append(row)
-            chars += len(row[0])
-            if len(rows) > _PICTURE_EVENTS or chars > _PICTURE_CHARS:
-                yield self._replay(chain(rows, cursor), now)
-                return
+        history, rows = self._picture_events(db, run_id)
         if previous is not None and previous[0] == run_id and previous[1] == rows:
             state = previous[2]
         else:
-            state = self._replay(rows, now)
+            state = self._replay(history, now)
         yield state
         # A first contact can man a place. Never keep a changed or failed poll.
-        if len(state.history) == len(rows):
+        if rows is not None and len(state.history) == len(rows):
             self._last_picture = (run_id, rows, state)
+            self._last_clock = (run_id, rows, state.clock)
+        elif rows is None:
+            self._last_clock = None
 
     def start(
         self, traffic_day: Weekday | None = None, game_day: int = 1, *, replace: bool = False
@@ -980,9 +1010,7 @@ class PreviewStore:
                 run_id, state = row
                 box = Box.from_json(state)
                 if not box.assigned:
-                    drift = self._load(db, run_id, now, restart=False)
-                    boxes = Boxes(drift, {box.client_id: box}, epoch=epoch_of(run_id), now=now)
-                    return boxes.frame(box)
+                    return self._waiting_box(db, run_id, box, now)
 
             db.rollback()
             db.execute("PRAGMA query_only=OFF")
