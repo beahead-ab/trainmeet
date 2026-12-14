@@ -45,7 +45,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await nu.route(packageRoute, async (route) => {
     await waiting;
     await route.continue();
-  });
+  }, { times: 1 });
   const held = nu.waitForRequest((request) => new URL(request.url()).pathname === api + "/package");
   try {
     await send("#make-change", "/changes");
@@ -55,8 +55,9 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
     assert.match(await extra.innerText(), /Extratåg 90123, kopia av 4103/);
   } finally {
     release();
-    await nu.unroute(packageRoute);
   }
+  const reply = await (await held).response();
+  assert.ok(reply?.ok());
   await begin(/^Anmärkning/);
   await nu.locator("#change-train").selectOption(trip.id);
   await nu.locator("#change-text").fill(text);
