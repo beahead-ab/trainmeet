@@ -19,7 +19,7 @@ from pydantic import Field, model_validator
 from contracts import station
 from contracts.common import Contract, Id, Text
 from contracts.drift import DriftEvent, ProposalStatus
-from contracts.planning import Draft, Proposal, Version
+from contracts.planning import Draft, Proposal, StationProposal, Version
 from contracts.station_outside import StationOutside
 
 PROTOCOL: Final = "trainmeet.sync/1"
@@ -215,7 +215,20 @@ class HomeBundle(Contract):
     draft: Draft
     sources: list[SourceFile] = Field(default_factory=list)
     proposals: list[Proposal] = Field(default_factory=list)
+    station_proposals: list[StationProposal] = Field(
+        default_factory=list,
+        exclude_if=lambda items: not items,
+        description="Stationsförslag och deras svar i träffens hem (H28, H35).",
+    )
     originals: list[SourceFile] = Field(default_factory=list, exclude_if=lambda files: not files)
+
+    @model_validator(mode="after")
+    def _station_proposals(self) -> HomeBundle:
+        if any(item.meet != self.meet for item in self.station_proposals):
+            raise ValueError("Stationsförslaget hör till en annan träff.")
+        if len({item.id for item in self.station_proposals}) != len(self.station_proposals):
+            raise ValueError("Ett stationsförslag förekommer mer än en gång.")
+        return self
 
 
 class SentVersion(Contract):

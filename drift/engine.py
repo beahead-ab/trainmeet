@@ -1095,6 +1095,10 @@ class Drift:
                 self.changes[change_id] = replace(state, status=events.ChangeStatus.DROPPED)
                 if change_id in self.applied:
                     self._relay()
+            case events.EventKind.STATION_PROPOSED:
+                # The event delivers a proposal to the home. Only a later
+                # published version can actually pin the station.
+                pass
             case events.EventKind.STATION_TRACK_LINKED:
                 assert event.place is not None
                 link = events.StationTrackLinked.model_validate(event.data)
@@ -1480,6 +1484,19 @@ class Drift:
         this place to it. A place nobody has worked yet is automatic too, but the first box
         or TKL there simply mans it."""
         return self.automation.enabled and (place in self.left or place in self.unmanned)
+
+    def propose_station(self, place: str, given: events.StationProposed, now: datetime) -> None:
+        """H28. Reconnecting in the same version offers the same outside just once."""
+        data = given.model_dump(mode="json")
+        if any(
+            event.kind == events.EventKind.STATION_PROPOSED
+            and event.version == self.version
+            and event.place == place
+            and event.data == data
+            for event in reversed(self.history)
+        ):
+            return
+        self._record(events.EventKind.STATION_PROPOSED, data, now, place=place, actor=_DISPATCHER)
 
     def man(self, place: str, client: str, now: datetime) -> bool:
         """The first box or TKL that works a place mans it. Not a place left to the

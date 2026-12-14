@@ -20,8 +20,8 @@ from pathlib import Path
 from threading import Lock
 from typing import Final
 
-from contracts.common import Id, Language
-from contracts.drift import DriftChange, ProposalStatus
+from contracts.common import Id, Language, canonical_json, checksum
+from contracts.drift import DriftChange, ProposalStatus, StationProposed
 from contracts.meet import (
     About,
     Attachment,
@@ -71,6 +71,7 @@ from contracts.planning import (
     Source,
     SourceKind,
     StationChange,
+    StationProposal,
     StationVersion,
     TakenChange,
     TrainChange,
@@ -120,6 +121,11 @@ CREATE TABLE IF NOT EXISTS pending (
     source TEXT NOT NULL, body BLOB NOT NULL, result TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS proposal (
+    meet_id TEXT NOT NULL REFERENCES meet(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, made REAL NOT NULL, body TEXT NOT NULL,
+    PRIMARY KEY (meet_id, id)
+);
+CREATE TABLE IF NOT EXISTS station_proposal (
     meet_id TEXT NOT NULL REFERENCES meet(id) ON DELETE CASCADE,
     id TEXT NOT NULL, made REAL NOT NULL, body TEXT NOT NULL,
     PRIMARY KEY (meet_id, id)
@@ -306,7 +312,7 @@ class Planning:
 
     def export(
         self, meet_id: str
-    ) -> tuple[datetime, Draft, list[tuple[str, bytes]], list[Proposal]]:
+    ) -> tuple[datetime, Draft, list[tuple[str, bytes]], list[Proposal], list[StationProposal]]:
         """Everything the meet's home takes along: when it was made, the draft, the sources as
         they came and the proposals from Drift."""
         with self._reading() as db:
@@ -326,7 +332,8 @@ class Planning:
                     "SELECT body FROM proposal WHERE meet_id=? ORDER BY made", (meet_id,)
                 )
             ]
-        return datetime.fromtimestamp(row[0], UTC), draft, files, proposals
+            stations = self._station_proposals(db, meet_id)
+        return datetime.fromtimestamp(row[0], UTC), draft, files, proposals, stations
 
     def adopt(
         self,
@@ -334,12 +341,13 @@ class Planning:
         draft: Draft,
         files: list[tuple[str, bytes]],
         proposals: list[Proposal],
+        stations: list[StationProposal],
     ) -> Draft:
         """The meet as the hub it comes from had it: it takes the place of what was here."""
         meet_id = draft.meet.id
         with self._transaction() as db:
             # Updated in place: in a file from step 4 the versions still point at the meet.
-            for table in ("source_file", "proposal", "pending"):
+            for table in ("source_file", "proposal", "station_proposal", "pending"):
                 db.execute(f"DELETE FROM {table} WHERE meet_id=?", (meet_id,))
             db.execute(
                 "INSERT INTO meet VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET"
@@ -353,6 +361,10 @@ class Planning:
             db.executemany(
                 "INSERT INTO proposal VALUES (?, ?, ?, ?)",
                 ((meet_id, p.id, p.made.timestamp(), p.model_dump_json()) for p in proposals),
+            )
+            db.executemany(
+                "INSERT INTO station_proposal VALUES (?, ?, ?, ?)",
+                ((meet_id, p.id, p.made.timestamp(), p.model_dump_json()) for p in stations),
             )
             # CAD's assembly is also the package's attachment (CAD-12): kept by its checksum.
             bodies = dict(files)
@@ -539,6 +551,16 @@ class Planning:
         nothing (IMPORT-31); a new one for the same station gets the next number, and a place
         coupled to the station follows it into the next version."""
         draft = self._draft(db, meet_id)
+        updated = self._with_station(db, draft, source, body)
+        if updated is draft:
+            return draft
+        answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
+        return self._save(db, _replay(updated, answers))
+
+    @staticmethod
+    def _with_station(db: sqlite3.Connection, draft: Draft, source: Source, body: bytes) -> Draft:
+        """Share source handling with H28. Save the outside and its coupling in one revision."""
+        meet_id = draft.meet.id
         outside = StationOutside.model_validate_json(body)
         before = next(
             (s for s in draft.stations if s.outside.station_id == outside.station_id), None
@@ -557,11 +579,9 @@ class Planning:
         )
         stations = [s for s in draft.stations if s.outside.station_id != outside.station_id]
         sources = [s for s in draft.sources if before is None or s.id != before.source]
-        updated = draft.model_copy(
+        return draft.model_copy(
             update={"stations": [*stations, kept], "sources": [*sources, source]}
         )
-        answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
-        return self._save(db, _replay(updated, answers))
 
     def _add_assembly(
         self,
@@ -772,6 +792,121 @@ class Planning:
         )
 
     # --- Förslag från Drift (4.4, PLAN-03) ------------------------------------------------------
+
+    def propose_station(
+        self, meet_id: str, version: int, place: str, made: datetime, given: StationProposed
+    ) -> None:
+        """H28. A redelivery, also after a later answer, never reopens the question."""
+        outside = given.outside.for_plan()
+        key = checksum(
+            {"version": version, "place": place, "outside": outside.model_dump(mode="json")}
+        )
+        proposal = StationProposal(
+            id=f"station-{key[:32]}",
+            meet=meet_id,
+            version=version,
+            place=place,
+            place_code=given.place_code,
+            place_name=given.place_name,
+            made=made,
+            outside=outside,
+        )
+        with self._transaction() as db:
+            if db.execute("SELECT 1 FROM meet WHERE id=?", (meet_id,)).fetchone():
+                db.execute(
+                    "INSERT OR IGNORE INTO station_proposal VALUES (?, ?, ?, ?)",
+                    (meet_id, proposal.id, made.timestamp(), proposal.model_dump_json()),
+                )
+
+    def station_proposals(self, meet_id: str) -> list[StationProposal]:
+        with self._reading() as db:
+            self._draft(db, meet_id)
+            return self._station_proposals(db, meet_id)
+
+    @staticmethod
+    def _station_proposals(db: sqlite3.Connection, meet_id: str) -> list[StationProposal]:
+        return [
+            StationProposal.model_validate_json(body)
+            for (body,) in db.execute(
+                "SELECT body FROM station_proposal WHERE meet_id=? ORDER BY made DESC, id",
+                (meet_id,),
+            )
+        ]
+
+    def answer_station(
+        self,
+        meet_id: str,
+        proposal_id: str,
+        revision: int,
+        *,
+        take: bool,
+        guard: Callable[[], None],
+    ) -> Draft | StationProposal:
+        """Review and apply against the same draft under one write lock (H28, H81)."""
+        with self._transaction() as db:
+            guard()
+            draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            row = db.execute(
+                "SELECT body FROM station_proposal WHERE meet_id=? AND id=?",
+                (meet_id, proposal_id),
+            ).fetchone()
+            if row is None:
+                raise UnknownProposal("Stationsförslaget finns inte.")
+            proposal = StationProposal.model_validate_json(row[0])
+            if proposal.status != ProposalStatus.WAITING:
+                raise PlanningError("Förslaget är redan besvarat.")
+            if take:
+                draft = self._take_station(db, draft, proposal)
+            status = ProposalStatus.TAKEN if take else ProposalStatus.REJECTED
+            answer = proposal.model_copy(update={"status": status, "answered": datetime.now(UTC)})
+            db.execute(
+                "UPDATE station_proposal SET body=? WHERE meet_id=? AND id=?",
+                (answer.model_dump_json(), meet_id, proposal_id),
+            )
+            return draft if take else answer
+
+    def _take_station(
+        self, db: sqlite3.Connection, draft: Draft, proposal: StationProposal
+    ) -> Draft:
+        outside = proposal.outside
+        station_id = outside.station_id
+        places = draft.package.places if draft.package else []
+        place = next((p for p in places if p.id == proposal.place), None)
+        if (
+            place is None
+            or place.part_of is not None
+            or place.kind == PlaceKind.HALT
+            or (place.name, place.code) != (proposal.place_name, proposal.place_code)
+        ):
+            raise PlanningError("Driftplatsen har ändrats eller saknas. Kontrollera den i Data.")
+        if place.station is not None and place.station.station_id != station_id:
+            raise PlanningError("En annan station är redan kopplad till driftplatsen. Se Data.")
+        if any(s.outside.station_id == station_id and s.outside != outside for s in draft.stations):
+            raise PlanningError("Utkastet har en annan utsida för stationen. Granska den i Data.")
+        if any(
+            p.id != place.id
+            and p.part_of is None
+            and p.station
+            and p.station.station_id == station_id
+            for p in places
+        ):
+            raise PlanningError("Stationen är redan kopplad till en annan driftplats. Se Data.")
+        body = canonical_json(outside.model_dump(mode="json"))
+        digest = hashlib.sha256(body).hexdigest()
+        source = Source(
+            id=f"u-{digest[:12]}",
+            kind=SourceKind.STATION_OUTSIDE,
+            filename=f"{slug(outside.name)}.station.json",
+            size=len(body),
+            sha256=digest,
+            level=draft.report.level if draft.report else 4,
+            added=datetime.now(UTC),
+        )
+        updated = self._with_station(db, draft, source, body)
+        if place.station is not None and updated is draft:
+            return draft
+        return self._change(db, updated, (StationChange(place=place.id, station=station_id),))
 
     def propose(
         self,

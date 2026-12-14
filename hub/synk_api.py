@@ -124,7 +124,7 @@ def router(
 
     def bundle(meet: str, generation: int) -> HomeBundle:
         """What moves with the home: the draft, the sources and the proposals (H35)."""
-        created, draft, files, proposals = plans.export(meet)
+        created, draft, files, proposals, stations = plans.export(meet)
         try:
             papers = originals.pack(plans, meet, draft.package)
         except SyncError as error:
@@ -136,6 +136,7 @@ def router(
             draft=draft,
             sources=[SourceFile(id=s, data=base64.b64encode(b).decode()) for s, b in files],
             proposals=proposals,
+            station_proposals=stations,
             originals=papers,
         )
 
@@ -150,7 +151,7 @@ def router(
             files = [(f.id, base64.b64decode(f.data, validate=True)) for f in given.sources]
         except (binascii.Error, ValueError) as error:
             raise HTTPException(422, "Underlagen i flytten gick inte att läsa.") from error
-        plans.adopt(given.created, given.draft, files, given.proposals)
+        plans.adopt(given.created, given.draft, files, given.proposals, given.station_proposals)
 
     def admin(session: str | None, authorization: str | None) -> None:
         require_admin(login, session, authorization)

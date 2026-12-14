@@ -1,6 +1,6 @@
 import { changeText } from "@trainmeet/hubben";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Finding, type Follower, type Home, type LinkCode, type Proposal, type Version } from "./api";
+import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Finding, type Follower, type Home, type LinkCode, type Proposal, type StationProposal, type Version } from "./api";
 import { days } from "./data";
 import { when } from "./text";
 
@@ -28,6 +28,9 @@ export type VersionerProps = {
   onPublish?: () => void;
   /** Förslag från Drift, newest first. */
   proposals?: Proposal[] | null;
+  stations?: StationProposal[] | "unavailable" | null;
+  changedOffer?: string | null;
+  onStation?: (proposal: StationProposal, take: boolean) => void;
   onTake?: (id: string) => void;
   onReject?: (id: string) => void;
   onWithdraw?: (number: number) => void;
@@ -79,7 +82,7 @@ function Contents({ draft }: { draft: Draft }) {
   );
 }
 
-export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
+export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
   const next = versions === null ? null : (versions.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
@@ -205,7 +208,8 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             </div>
           )}
         </section>
-        <Forslag admin={admin} draft={draft} next={next} proposals={proposals} busy={busy} onTake={onTake} onReject={onReject} />
+        <Forslag admin={admin} draft={draft} next={next} proposals={proposals} busy={busy}
+          stations={stations} onStation={onStation} changedOffer={changedOffer} reviewed={reviewed} onTake={onTake} onReject={onReject} />
       </div>
       <section className="kort lista-kort" aria-labelledby="versioner-rubrik">
         <h2 tabIndex={-1} id="versioner-rubrik">Versioner</h2>
@@ -518,10 +522,8 @@ function Exportera({ admin, meet, versions }: { admin: boolean; meet: string; ve
   );
 }
 
-const how = (proposal: Proposal) => `Trafikledningen · ${when(proposal.made)} · körde version ${proposal.version}`;
+const how = (proposal: Proposal | StationProposal) => `Trafikledningen · ${when(proposal.made)} · körde version ${proposal.version}`;
 
-/** Förslag från Drift (4.4, PLAN-03): each driftändring, to take into the next version or to
- * reject. Drift sees the answer. One let go in Drift before an answer is withdrawn. */
 /** Rimlighetskontrollen (PLAN-36): each train against the other trains. Advice, not rules: it
  * never stops publishing. Rätta in the grid, or Låt stå; Ta tillbaka undoes it. */
 function Rimlighet({ admin, meet, deviations, busy, onLetStand, onTakeBack }: { admin: boolean; meet: string; deviations: Deviation[] | null; busy: boolean; onLetStand?: (deviation: Deviation) => void; onTakeBack?: (deviation: Deviation) => void }) {
@@ -582,23 +584,101 @@ function Rimlighet({ admin, meet, deviations, busy, onLetStand, onTakeBack }: { 
   );
 }
 
-function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { admin: boolean; draft: Draft | null; next: number | null; proposals: Proposal[] | null; busy: boolean; onTake?: (id: string) => void; onReject?: (id: string) => void }) {
-  const waiting = (proposals ?? []).filter((proposal) => proposal.status === "waiting");
-  const count = (status: Proposal["status"]) => (proposals ?? []).filter((proposal) => proposal.status === status).length;
+function StationDetails({ proposal, draft, updated }: { proposal: StationProposal; draft: Draft | null; updated: boolean }) {
+  const { outside, place_name, place_code } = proposal;
+  const place = draft?.package?.places?.find((p) => p.id === proposal.place);
+  const review = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!updated) return;
+    review.current?.focus({ preventScroll: true });
+    review.current?.scrollIntoView({ block: "center" });
+  }, [updated, draft?.revision]);
+  const what = outside.name === place_name ? "stationen" : outside.name;
+  return (
+    <div className="stationsforslag">
+      <b>Koppla {what} till {place_name} ({place_code})</b>
+      <div className="liten">{how(proposal)}</div>
+      <details>
+        <summary>Visa stationens utsida</summary>
+        <p>Station {outside.name}</p>
+        <p><b>Spår</b> {outside.tracks.map((t) => t.label).join(", ")}</p>
+        <p><b>Utfarter</b> {outside.exits.map((e) =>
+          `${e.name || e.id} (${e.side === "left" ? "vänster" : "höger"})`).join(", ")}</p>
+        {!!outside.parts?.length && <p><b>Egna driftplatser</b> {outside.parts.map((part) => part.name).join(", ")}</p>}
+        <p>Välj Ta med för att koppla stationen i utkastet. Granska spårnamnen i Data innan du publicerar.</p>
+      </details>
+      {updated && (
+        <div className="nytt-underlag" ref={review} role="status" tabIndex={-1}>
+          <b>Utkastet har ändrats</b>
+          <p>Granska revision {draft?.revision} och välj igen.</p>
+          {place ? (
+            <>
+              <p>{place.name} ({place.code}) · {place.phone ? "leknummer " + place.phone : "inget leknummer"}</p>
+              {!!place.tracks?.length && <p>Spår {place.tracks.map((t) => t.name).join(", ")}</p>}
+              <p>{place.station ? "Kopplad till " + place.station.outside.name : "Ingen station kopplad"}</p>
+              <a href={`/planering/${encodeURIComponent(proposal.meet)}/data?block=places&sok=${encodeURIComponent(place.name)}`}>
+                Granska {place.name} i Data
+              </a>
+            </>
+          ) : <p>Driftplatsen saknas i det nya utkastet.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type ForslagProps = Pick<VersionerProps, "draft" | "admin" | "onStation" | "changedOffer" | "onTake" | "onReject"> & {
+  next: number | null;
+  proposals: Proposal[] | null;
+  stations: StationProposal[] | "unavailable" | null;
+  busy: boolean;
+  reviewed: boolean;
+};
+
+/** Förslag från Drift (PLAN-03, PLAN-16). A station shares the list with changes,
+ * but only its own decision can add a station to the draft. */
+function Forslag({ admin, draft, next, proposals, stations, reviewed, busy, changedOffer, onStation, onTake, onReject }: ForslagProps) {
+  const all = [
+    ...(proposals ?? []).map((proposal) => ({ kind: "change" as const, proposal })),
+    ...(Array.isArray(stations) ? stations : []).map((proposal) => ({ kind: "station" as const, proposal })),
+  ];
+  const waiting = all.filter(({ proposal }) => proposal.status === "waiting")
+    .sort((a, b) => Date.parse(b.proposal.made) - Date.parse(a.proposal.made));
+  const count = (status: Proposal["status"]) => all.filter(({ proposal }) => proposal.status === status).length;
+  const loaded = proposals !== null && Array.isArray(stations);
   const pkg = draft?.package ?? null;
   return (
     <section id="forslag" className="kort" aria-labelledby="forslag-rubrik">
       <h2 tabIndex={-1} id="forslag-rubrik">
         Förslag från Drift{" "}
         <span id="proposal-count" className="liten">
-          {proposals ? `· ${waiting.length} väntar` : ""}
+          {loaded ? `· ${waiting.length} väntar` : ""}
         </span>
       </h2>
+      {proposals === null && <p className="liten" role="status">Hämtar driftändringarna …</p>}
+      {stations === null && <p className="liten" role="status">Hämtar stationsförslagen …</p>}
+      {stations === "unavailable" && (
+        <p className="varning" role="status">Kunde inte hämta stationsförslagen. Ladda om sidan för att försöka igen.</p>
+      )}
       <ul id="proposals" className="fynd">
-        {proposals === null ? (
-          <li className="tom">Hämtar förslagen …</li>
-        ) : waiting.length ? (
-          waiting.map((proposal) => (
+        {waiting.length ? (
+          waiting.map(({ kind, proposal }) => kind === "station" ? (
+            <li key={"station:" + proposal.id} className="stationsrad">
+              <span className="pill observation">Väntar</span>
+              <StationDetails proposal={proposal} draft={draft} updated={changedOffer === proposal.id && reviewed && !busy} />
+              {admin && (
+                <span className="rad">
+                  <button type="button" className="primar" disabled={busy || !reviewed || !pkg || next === null}
+                    onClick={() => onStation?.(proposal, true)}>
+                    {next === null ? "Ta med" : `Ta med i version ${next}`}
+                  </button>
+                  <button type="button" disabled={busy || !reviewed} onClick={() => onStation?.(proposal, false)}>
+                    Avslå
+                  </button>
+                </span>
+              )}
+            </li>
+          ) : (
             <li key={proposal.id}>
               <span className="pill observation">Väntar</span>
               <span>
@@ -618,12 +698,12 @@ function Forslag({ admin, draft, next, proposals, busy, onTake, onReject }: { ad
               )}
             </li>
           ))
-        ) : (
+        ) : loaded && (
           <li className="tom">Inga förslag väntar.</li>
         )}
       </ul>
       <p className="liten">Driftändringarna görs i Nu och gäller direkt. Väntande förslag ingår ännu inte i utkastet.</p>
-      {proposals !== null && proposals.length > waiting.length && (
+      {loaded && all.length > waiting.length && (
         <p id="proposal-history" className="liten">
           {[
             "Tidigare beslut",
