@@ -9,6 +9,7 @@ import { api, hub, Problem } from "../src/api";
 
 let meet = "Grimslöv";
 let version = 4;
+let run = 1;
 let admin = true;
 const timers = new Map();
 let number = 0;
@@ -16,6 +17,7 @@ window.setInterval = (fn, delay) => { timers.set(++number, { fn, delay }); retur
 window.clearInterval = id => timers.delete(id);
 window.tick = ms => [...timers.values()].filter(t => t.delay === ms).forEach(t => t.fn());
 window.visit = (name, v = 4) => { meet = name; version = v; window.tick(2000); };
+window.restart = () => { run++; window.tick(2000); };
 
 const pending = new Map();
 window.sent = [];
@@ -36,7 +38,7 @@ window.release = (name, status) => { pending.get(name)(status); pending.delete(n
 hub.info = async () => ({ name: "Provhubben", admin, logged_in: admin, person: admin ? "CW" : null });
 hub.version = async () => null;
 hub.now = async () => ({
-  meet_id: meet, name: meet, version, traffic_day: "sat", game_day: 1,
+  meet_id: meet, name: meet, version, run_key: String(run).padStart(64, "0"), traffic_day: "sat", game_day: 1,
   clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
   day: { mode: "manual", fixed: false, time: "05:00" },
   places: [{ place: "mly", name: "Mellby", code: "Mly" }, { place: "nby", name: "Norrby", code: "Nby" }],
