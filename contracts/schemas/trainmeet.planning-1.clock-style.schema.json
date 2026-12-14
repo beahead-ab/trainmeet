@@ -5,6 +5,12 @@
   "additionalProperties": true,
   "description": "Vilken stil den analoga klockskärmen visar.",
   "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
     "style": {
       "description": "analog eller custom:<urtavlans id>.",
       "maxLength": 48,
@@ -13,6 +19,7 @@
     }
   },
   "required": [
+    "revision",
     "style"
   ],
   "type": "object"

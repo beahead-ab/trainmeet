@@ -69,6 +69,18 @@
   "additionalProperties": true,
   "description": "Vad en uppladdad fil innehåller, utan att något sparas.",
   "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "fingerprint": {
+      "description": "Avtryck av träff, revision och klockfil. Skicka med vid godkännandet.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint",
+      "type": "string"
+    },
     "packs": {
       "items": {
         "$ref": "#/$defs/ClockPackSeen"
@@ -77,5 +89,9 @@
       "type": "array"
     }
   },
+  "required": [
+    "revision",
+    "fingerprint"
+  ],
   "type": "object"
 }

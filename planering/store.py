@@ -48,7 +48,10 @@ from contracts.planning import (
     Change,
     Check,
     ClockChange,
+    ClockRemove,
     ClockStamp,
+    ClockStamps,
+    ClockStyleChoice,
     ConfirmChange,
     DoubleTrackAnswer,
     Draft,
@@ -82,7 +85,8 @@ from contracts.planning import (
 from contracts.reasons import TEXT_SV
 from contracts.station_outside import StationOutside
 from core import changes as driftchanges
-from core.clock_pack import MAX_FACES
+from core.clock_pack import MAX_FACES, ClockPack, style_id
+from core.clock_pack import MEDIA as CLOCK_MEDIA
 from core.sqlite import connect, prepare, reading
 from core.station_tracks import station_track
 from planering import assembly, compare
@@ -157,6 +161,10 @@ class PlanningError(Exception):
 
 
 class UnknownMeet(PlanningError):
+    status = 404
+
+
+class UnknownClockFace(PlanningError):
     status = 404
 
 
@@ -669,10 +677,18 @@ class Planning:
         )
         return self._save(db, _laid_in(draft, source, result))
 
-    def change(self, meet_id: str, *changes: Change, revision: int | None = None) -> Draft:
+    def change(
+        self,
+        meet_id: str,
+        *changes: Change,
+        revision: int | None = None,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """The planner's changes, kept in order; the last change per field counts. Made against
         a revision that is no longer the draft's, they are refused (PLAN-38)."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
             if revision is not None and revision != draft.revision:
                 raise StaleDraft(
@@ -743,7 +759,7 @@ class Planning:
     def _decision(
         self, meet_id: str, revision: int, guard: Callable[[], None] | None
     ) -> Iterator[tuple[sqlite3.Connection, Draft]]:
-        """Validate Versioner decisions under the same lock as the write."""
+        """Validate the reviewed draft and its home under the same lock as the write."""
         with self._transaction() as db:
             if guard is not None:
                 guard()
@@ -1161,56 +1177,87 @@ class Planning:
             changed = package.model_copy(update={"duties": duties})
             return self._save(db, draft.model_copy(update={"package": changed}))
 
-    def remember_clock(
-        self, meet_id: str, face: str, name: str, filename: str, actor: str, warnings: list[str]
-    ) -> None:
-        """Intyget om rätten att använda tavlan: vem och när, utan personens namn."""
-        stamp = ClockStamp(
-            id=face,
-            name=name,
-            filename=filename,
-            at=datetime.now(UTC),
-            by=actor,
-            warnings=warnings,
-        )
-        with self._transaction() as db:
-            self._draft(db, meet_id)
+    def add_clock_faces(
+        self,
+        meet_id: str,
+        revision: int,
+        chosen: list[tuple[bytes, ClockPack]],
+        *,
+        single: bool,
+        filename: str,
+        actor: str,
+        guard: Callable[[], None],
+    ) -> Draft:
+        """F13. File, confirmation and selection are part of the same draft change."""
+        with self._decision(meet_id, revision, guard) as (db, draft):
+            changes = []
+            at = datetime.now(UTC).isoformat()
+            for body, pack in chosen:
+                use_name = single and filename.lower().endswith(".tmclock")
+                face = Attachment(
+                    id=pack.id,
+                    kind=AttachmentKind.CLOCK_FACE,
+                    filename=filename if use_name else f"{pack.id}.tmclock",
+                    media_type=CLOCK_MEDIA,
+                    size=len(body),
+                    sha256=_keep_file(db, body, CLOCK_MEDIA),
+                )
+                changes.append(ClockChange(clock="add", face=pack.id, attachment=face))
+                db.execute(
+                    "INSERT OR REPLACE INTO clock_right VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (meet_id, pack.id, pack.name, filename, actor, at, json.dumps(pack.warnings)),
+                )
+            # _change also checks the total face limit. Any error rolls back all three writes.
+            return self._change(db, draft, tuple(changes))
+
+    def clock_choice(
+        self,
+        meet_id: str,
+        given: ClockRemove | ClockStyleChoice,
+        guard: Callable[[], None],
+    ) -> Draft:
+        """A face with the same id may have been replaced by another planner."""
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
+            if draft.package is None:
+                raise PlanningError("Lägg till underlag först.")
+            face = given.face if isinstance(given, ClockRemove) else style_id(given.style)
+            if face is not None and not any(
+                a.id == face and a.kind == AttachmentKind.CLOCK_FACE
+                for a in draft.package.attachments
+            ):
+                raise UnknownClockFace("Urtavlan finns inte.")
+            if isinstance(given, ClockStyleChoice):
+                return self._change(db, draft, (ClockChange(clock="style", style=given.style),))
+            changes = [ClockChange(clock="remove", face=given.face)]
+            if f"custom:{given.face}" in draft.package.clock.styles:
+                changes.append(ClockChange(clock="style", style="analog"))
             db.execute(
-                "INSERT OR REPLACE INTO clock_right VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    meet_id,
-                    face,
-                    stamp.name,
-                    stamp.filename,
-                    stamp.by,
-                    stamp.at.isoformat(),
-                    json.dumps(stamp.warnings),
-                ),
+                "DELETE FROM clock_right WHERE meet_id=? AND face_id=?", (meet_id, given.face)
             )
+            return self._change(db, draft, tuple(changes))
 
-    def forget_clock(self, meet_id: str, face: str) -> None:
-        with self._transaction() as db:
-            db.execute("DELETE FROM clock_right WHERE meet_id=? AND face_id=?", (meet_id, face))
-
-    def clock_stamps(self, meet_id: str) -> list[ClockStamp]:
+    def clock_stamps(self, meet_id: str) -> ClockStamps:
         with self._reading() as db:
-            self._draft(db, meet_id)
+            revision = self._draft(db, meet_id).revision
             rows = db.execute(
                 "SELECT face_id, name, filename, actor, at, warnings FROM clock_right "
                 "WHERE meet_id=? ORDER BY face_id",
                 (meet_id,),
             ).fetchall()
-        return [
-            ClockStamp(
-                id=row[0],
-                name=row[1],
-                filename=row[2],
-                by=row[3],
-                at=datetime.fromisoformat(row[4]),
-                warnings=json.loads(row[5]),
-            )
-            for row in rows
-        ]
+        return ClockStamps(
+            revision=revision,
+            faces=[
+                ClockStamp(
+                    id=row[0],
+                    name=row[1],
+                    filename=row[2],
+                    by=row[3],
+                    at=datetime.fromisoformat(row[4]),
+                    warnings=json.loads(row[5]),
+                )
+                for row in rows
+            ],
+        )
 
     def file(self, digest: str) -> tuple[str, bytes] | None:
         """The file with the checksum, as kept: its media type and its bytes."""
