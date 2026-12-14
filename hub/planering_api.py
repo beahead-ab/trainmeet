@@ -1013,10 +1013,11 @@ def router(
             added=datetime.now(UTC),
         )
         try:
-            layout = cad_assembly.read(data, source.id)
-            return store.stage_assembly(
+            layout, selection = cad_assembly.review(given, source.id)
+            preview = store.stage_assembly(
                 meet, source, data, layout, revision=revision, guard=still_here
-            ).model_dump(mode="json")
+            )
+            return preview.model_copy(update={"cad": selection}).model_dump(mode="json")
         except cad_assembly.AssemblyError as error:
             raise HTTPException(422, str(error)) from None
         except PlanningError as error:

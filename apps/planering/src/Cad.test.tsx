@@ -51,9 +51,32 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     expect(empty).toContain("Du har inga anläggningar i CAD än.");
   });
 
+  it("shows the pinned module versions and points out a changed CAD revision before Lägg in", () => {
+    const cad = {
+      name: "Den hämtade banan", revision: 4, scale: "H0",
+      modules: [
+        { number: "M-009", name: "Aby station", version: 3 },
+        { number: "M-002", name: "Linje 1", version: 17 },
+      ],
+    };
+    const show = (listedRevision: number) => renderToStaticMarkup(
+      <Underlag meet="m" onClose={go} onApplied={go} initial={{ name: cad.name, state: "read", preview: { ...preview, cad }, listedRevision }} cad={listed} />,
+    );
+    const html = show(3);
+    expect(html).toContain("Revision 4 · H0 · 2 moduler");
+    expect(html).toContain("Listan visade revision 3");
+    expect(html).toContain("Moduler som följer med");
+    expect(html).toContain("<span>M-009</span><b>Aby station</b><span>Version 3</span>");
+    expect(html).toContain("<span>M-002</span><b>Linje 1</b><span>Version 17</span>");
+    expect(html.indexOf("M-009")).toBeLessThan(html.indexOf("M-002"));
+    expect(html.indexOf("M-002")).toBeLessThan(html.indexOf('id="apply"'));
+    expect(show(4)).not.toContain("Listan visade revision");
+  });
+
   it("shows what the assembly gives before it is laid in", () => {
     const html = renderToStaticMarkup(<Underlag meet="m" onClose={go} onApplied={go} initial={{ name: "Provträffens anläggning", state: "read", preview }} cad={listed} />);
     expect(html).toContain("Jämfört med utkastets revision 8.");
+    expect(html).not.toContain('id="cad-review"'); // No invented module list on an older Hub.
     expect(html).not.toContain(preview.review.fingerprint);
     expect(readLine(preview)).toBe("Anläggning från CAD · 2 sträckor får längd");
     expect(html).toContain('<span class="kalla">CAD</span>');

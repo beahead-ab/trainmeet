@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from contracts import planning, sync
@@ -26,7 +27,7 @@ from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
 from hub.tests.test_id_roles import AUTUMN, SETTINGS, PretendIdApi
 from hub.tests.test_planering import publish_draft
 from hub.tests.test_synk import wire
-from integrationer import cad_example
+from integrationer import cad_assembly, cad_example
 from integrationer.tests.test_cad_assembly import TOKEN, pretend_cad
 from integrationer.tests.test_planning_json import plan
 
@@ -146,6 +147,20 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     assert asked.status_code == 201, asked.text
     preview = planning.ImportPreview.model_validate(asked.json())
     assert preview.source.kind == planning.SourceKind.CAD_ASSEMBLY
+    assert preview.cad is not None
+    assert (preview.cad.name, preview.cad.scale, preview.cad.revision) == (
+        "Provträffens anläggning",
+        "H0",
+        3,
+    )
+    assert [(m.number, m.version) for m in preview.cad.modules] == [
+        (f"M-00{n}", 1) for n in range(1, 7)
+    ]
+    assert preview.cad.modules[0].model_dump() == {
+        "number": "M-001",
+        "name": "Aby station",
+        "version": 1,
+    }
     kept_as_it_came = hashlib.sha256(cad_example.assembly_bytes()).hexdigest()
     assert preview.source.sha256 == kept_as_it_came
     assert preview.lengths == 1 and preview.places.changed == 0
@@ -204,6 +219,43 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     # Only a Pi that follows the meet gets the file, and only a file a version names.
     stranger = owner.get(f"/api/sync/1/meets/{meet}/files/{'0' * 64}")
     assert stranger.status_code == 401
+
+
+def test_bad_cad_selection_leaves_the_review_draft_and_published_version_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pretend = PretendIdWithAccess()
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    owner, person = cloud_with(tmp_path, pretend, [])
+    url = f"{API}/meets/{planned_meet(person)}"
+    assert publish_draft(owner, url).status_code == 201
+    published = owner.get(f"{url}/versions/1").json()
+    before = person.get(url).json()
+    cad = f"{url}/cad/{cad_example.ASSEMBLY}"
+    data = json.loads(cad_example.assembly_bytes())
+    data["modules"].reverse()  # Assembly order comes from the placements.
+    data["placed"][1]["version"] = 4
+    data["modules"][-2]["version"] = 4
+
+    def give(self: cad_assembly.CadClient, token: str, ident: object) -> bytes:
+        return json.dumps(data).encode()
+
+    monkeypatch.setattr(cad_assembly.CadClient, "assembly", give)
+    previous = person.post(cad)
+    assert previous.status_code == 201
+    seen = previous.json()
+    assert seen["cad"]["modules"][1] == {"number": "M-002", "name": "Linje 1", "version": 4}
+    data["modules"][-2]["version"] = 5
+    bad = person.post(cad)
+    assert bad.status_code == 422
+    assert "modul" in bad.text
+    assert person.get(url).json() == before
+    assert owner.get(f"{url}/versions/1").json() == published
+    kept = person.post(f"{url}/sources/{seen['source']['id']}/apply", json=seen["review"])
+    assert kept.status_code == 200
+    assert kept.json()["assembly"]["modules"] == 6
+    assert owner.get(f"{url}/versions/1").json() == published
 
 
 def test_cad_needs_a_new_comparison_if_the_plan_changed(tmp_path: Path) -> None:
