@@ -98,6 +98,30 @@ try {
     assert.equal(sent.length, 4);
     assert.equal(sent[3].view_token, "16");
     console.log(width, "Oförändrad bild, nytt tåg och ny stämpel OK");
+    // A held Enter must not send a new command once the 500 ms guard expires (#696).
+    // Check native button activation as well as the box's keyboard shortcut.
+    for (const focused of [false, true]) {
+      if (focused) await page.locator('button[data-key="#"]').focus();
+      const before = sent.length;
+      const keySent = () => page.waitForResponse(r => r.url().endsWith("/keys"));
+      const firstPress = keySent();
+      await page.keyboard.down("Enter");
+      await (await firstPress).finished();
+      await page.waitForTimeout(600);
+      await page.keyboard.down("Enter");  // The key is still down. The browser marks it repeat.
+      await page.keyboard.up("Enter");
+      const nextPress = keySent();
+      await page.keyboard.press("Enter");
+      await (await nextPress).finished();
+      assert.deepEqual(sent.slice(before).map(s => s.key), ["#", "#"]);
+    }
+    await page.keyboard.down("1");
+    await page.keyboard.down("1");
+    await page.keyboard.up("1");
+    await page.keyboard.type("02");
+    assert.match(await lcd.getAttribute("aria-label"), /102__/);
+    console.log(width, "Ett tryck per tangent även när Enter eller en siffra hålls nere");
+
     await page.close();
   }
   // Bild 10. Simulated web session, including the terminal's own button assignments.
