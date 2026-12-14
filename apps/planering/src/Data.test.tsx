@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Draft, ImportPreview } from "./api";
 import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
+import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { Skriv, Underlag } from "./Underlag";
 
 const go = () => undefined;
@@ -221,6 +222,54 @@ describe("Data · two planners edit a field (PLAN-38)", () => {
     ];
     const pending = fields.map(([kind, id]) => ({ kind, id, before: "old", after: "new" }));
     expect(changedFields(draft, pending).map(r => r.current.value)).toEqual(fields.map(f => f[2]));
+  });
+
+  it("submits only the final ordered list of defaults per place and round trips plan names", () => {
+    const before = defaultsText([{ track: "1", train_type: null, towards: null }]);
+    const first = defaultsText([{ track: "2, 3/4", train_type: "P", towards: "left" }]);
+    const last = defaultsText([{ track: "1", train_type: null, towards: "right" }, ...defaultsFrom(first)]);
+    const edit: Edit = { kind: "default_tracks", id: "nby", placeCode: "Nby", before, after: first };
+    const other = { ...edit, id: "sjv", placeCode: "Sjv", after: "[]" };
+    expect(changesOf([edit, other, { ...edit, before: first, after: last }])).toEqual([
+      { defaults_at: "sjv", default_tracks: [] },
+      { defaults_at: "nby", default_tracks: [
+        { track: "1", train_type: null, towards: "right" },
+        { track: "2, 3/4", train_type: "P", towards: "left" },
+      ] },
+    ]);
+    expect(describeDefaults(last)).toBe("Spår 1 · alla tågslag · åt höger, Spår 2, 3/4 · P · åt vänster");
+    expect(describeDefaults("[]")).toBe("Inga standardspår");
+    expect(defaultsFrom(defaultsText([{ track: "4", train_type: null, towards: null, future: "kept" }]))[0]).toMatchObject({ future: "kept" });
+  });
+
+  it("handles a simultaneous order change like other edits to the same field", () => {
+    const given = structuredClone(draft);
+    const place = given.package!.places[0]!;
+    const before = defaultsText([{ track: "1", train_type: null, towards: null }]);
+    const after = defaultsText([{ track: "1", train_type: null, towards: null }, { track: "2", train_type: "P", towards: null }]);
+    const edit: Edit = { kind: "default_tracks", id: "nby", placeCode: "Nby", before, after };
+    place.default_tracks = [{ track: "1", towards: null, train_type: null }];
+    expect(changedFields(given, [edit])).toEqual([]);
+    place.default_tracks = defaultsFrom(after);
+    expect(changedFields(given, [edit])).toEqual([]);
+    place.default_tracks.reverse();
+    expect(changedFields(given, [edit])).toEqual([{
+      first: edit, last: edit, current: { label: "Norrby", value: defaultsText(place.default_tracks) },
+    }]);
+  });
+
+  it("offers only the place's tracks and the plan's train types, with a read-only list for a reader", () => {
+    const pkg = draft.package!;
+    const props = { place: pkg.places[0]!, types: trainTypes(pkg), rules: [{ track: "1", train_type: null, towards: null }] };
+    const reader = renderToStaticMarkup(<StandardTracks {...props} />);
+    expect(reader).toContain("Spår 1 · alla tågslag · båda håll");
+    expect(reader).not.toMatch(/button|select/);
+    const writer = renderToStaticMarkup(<StandardTracks {...props} change={go} />);
+    expect(writer).toContain("Lägg till standardspår");
+    expect(writer).toContain('value="1">1</option>');
+    expect(writer).toContain('value="P">P</option>');
+    expect(writer).toContain("Färdriktning");
+    expect(writer).toContain("Båda håll");
   });
 
   it("distinguishes the named track and each field of a duty leg", () => {
