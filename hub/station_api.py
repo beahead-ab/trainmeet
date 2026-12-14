@@ -21,7 +21,6 @@ from secrets import token_hex
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from contracts import station
@@ -155,12 +154,15 @@ def router(
         return reply.model_copy(update={"relay": relay()}).model_dump(mode="json")
 
     @routes.get("/places/{place}")
-    def place_snapshot(
+    async def place_snapshot(
         place: PlaceId, response: Response, authorization: Authorization = None
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
+        key = _key(authorization)
         try:
-            return store.place_snapshot(_key(authorization), place).model_dump(mode="json")
+            return await store.picture(
+                lambda: store.place_snapshot(key, place).model_dump(mode="json")
+            )
         except failures as error:
             _error(error)
 
@@ -239,7 +241,7 @@ def router(
         """A hint that the place changed, never the change itself: fetch the snapshot."""
         key = _key(authorization)
         try:
-            first = await run_in_threadpool(store.place_revision, key, place)
+            first = await store.picture(lambda: store.place_revision(key, place))
         except failures as error:
             _error(error)
 
@@ -257,7 +259,7 @@ def router(
                 if await request.is_disconnected():
                     return
                 try:
-                    current = await run_in_threadpool(store.place_revision, key, place)
+                    current = await store.picture(lambda: store.place_revision(key, place))
                 except failures:
                     yield "event: gone\ndata: {}\n\n"
                     return
