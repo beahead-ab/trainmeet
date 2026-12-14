@@ -1072,6 +1072,7 @@ def router(
         duty: str,
         request: Request,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         revision: int = Query(ge=0),
         remove: bool = False,
         session: SessionCookie = None,
@@ -1093,7 +1094,9 @@ def router(
         def keep() -> dict[str, Any]:
             planner(meet, session, authorization)
             try:
-                saved = store.set_original(meet, duty, revision, None if remove else bytes(data))
+                saved = store.set_original(
+                    meet, duty, revision, None if remove else bytes(data), guard=still_here
+                )
                 return saved.model_dump(mode="json")
             except PlanningError as error:
                 _fail(error)

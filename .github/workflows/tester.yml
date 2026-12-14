@@ -316,6 +316,15 @@ jobs:
           PROV_PIN: "482915"
         run: node apps/trafikledning/e2e/resa.mjs --andringar
 
+      - name: Granska sidorna i tjänstens original efter en annan planerares ändring
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/original.mjs
+
       - name: Granska förslag och trafikfrågor efter en annan planerares ändring
         timeout-minutes: 3
         env:
