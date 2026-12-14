@@ -245,3 +245,25 @@ def test_the_event_stream_says_when_to_fetch_again(
     assert text.startswith('event: changed\ndata: {"place_revision": ')
     forbidden = tkl.hub.get(f"{API}/places/asn/events", headers=tkl.headers)
     assert forbidden.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "part",
+    [{"protocol": "tmbox/v2"}, {"protocol": "trainmeet.station/2"}, {"action": "legacy.update"}],
+)
+def test_an_unknown_protocol_or_action_never_moves_the_train(
+    tkl: Client, part: dict[str, str]
+) -> None:
+    before = tkl.snapshot("nby")
+    body = {
+        "message_id": "not-supported",
+        "client_id": tkl.client_id,
+        "place": "nby",
+        "context": before.context.model_dump(mode="json"),
+        "action": "clearance.request",
+        "payload": {"call": "t101-nby", "section": "s-nby-asn", "clearance_id": "c-1"},
+        **part,
+    }
+    assert tkl.hub.post(API + "/commands", json=body, headers=tkl.headers).status_code == 422
+    after = tkl.snapshot("nby")
+    assert not after.clearances and after.place_revision == before.place_revision
