@@ -195,7 +195,8 @@ def fore(base: str, mails: Path, id_app: str, cloud: str, pi: str, state: Path) 
     )
     check(source.status_code == 201, f"Planeringsfilen svarade {source.status_code}.")
     applied = in_cloud.app.post(
-        f"{PLAN}/meets/{meet}/sources/{source.json()['source']['id']}/apply"
+        f"{PLAN}/meets/{meet}/sources/{source.json()['source']['id']}/apply",
+        json=source.json()["review"],
     )
     check(applied.status_code == 200, f"Att ta in filen svarade {applied.status_code}.")
     published = in_cloud.app.post(

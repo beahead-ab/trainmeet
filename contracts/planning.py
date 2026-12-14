@@ -851,7 +851,8 @@ class SourceReview(ReviewedDraft):
 
     fingerprint: str = Field(
         pattern=r"^[0-9a-f]{64}$",
-        description="Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.",
+        description="Hubbens avtryck av förhandsvisningen på den här revisionen. "
+        "Skickas tillbaka oförändrat vid Lägg in.",
     )
 
 

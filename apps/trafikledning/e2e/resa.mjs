@@ -49,14 +49,14 @@ async function exercise() {
   ).json();
   const meet = created.meet.id;
   const path = plan + "/" + meet;
-  const { source } = await (
+  const { source, review } = await (
     await post(path + "/sources", {
       data: await readFile("integrationer/tests/fixtures/varnamo.json.gz"),
       params: { name: "varnamo.json.gz" },
       headers: { "Content-Type": "application/octet-stream" },
     })
   ).json();
-  await post(path + "/sources/" + source.id + "/apply");
+  await post(path + "/sources/" + source.id + "/apply", { data: review });
   const planning = await tab();
   await planning.goto("/planering/" + meet + "/versioner");
   await planning.locator("#publish:enabled").click();

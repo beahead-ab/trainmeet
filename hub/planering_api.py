@@ -230,6 +230,7 @@ def router(
         meet: str,
         request: Request,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         name: str = Query(min_length=1, max_length=300),
         transcribe: Literal["lists", "picture", "graph"] | None = Query(default=None),
         quote_for: Literal["lists", "picture", "graph"] | None = Query(default=None),
@@ -258,11 +259,14 @@ def router(
             raise HTTPException(422, "Filen är tom.")
         # Even the text-layer check can wait for the PDF reader. Keep the
         # event loop free for Drift while that worker reads the file (DRIFT-20).
-        if await run_in_threadpool(scanned.needs_ai, data, filename(name)):
+        needs_ai = await run_in_threadpool(scanned.needs_ai, data, filename(name))
+        await run_in_threadpool(still_here)
+        if needs_ai:
             token = session_of(session, authorization)
             try:
                 asked = await run_in_threadpool(
                     _scanned,
+                    still_here,
                     meet,
                     filename(name),
                     data,
@@ -279,6 +283,7 @@ def router(
                 await run_in_threadpool(planner, meet, session, authorization)
                 asked = await run_in_threadpool(
                     _scanned,
+                    still_here,
                     meet,
                     filename(name),
                     data,
@@ -294,9 +299,9 @@ def router(
                 response.status_code = 202
                 return asked.model_dump(mode="json")
             return asked
-        return await run_in_threadpool(_read, meet, filename(name), data)
+        return await run_in_threadpool(_read, still_here, meet, filename(name), data)
 
-    def _read(meet: str, name: str, data: bytes) -> dict[str, Any]:
+    def _read(still_here: Callable[[], None], meet: str, name: str, data: bytes) -> dict[str, Any]:
         lower = name.casefold()
         lists = station_lists.is_lists(name)
         drawn = lower.endswith(".pdf")
@@ -317,11 +322,11 @@ def router(
             _fail(error)
         digest = hashlib.sha256(data).hexdigest()
         if _is_outside(data):
-            return _station(meet, name, data, current, digest)
+            return _station(still_here, meet, name, data, current, digest)
         if drawn and track_picture.is_picture(data):
-            return _picture(meet, name, data, current, digest)
+            return _picture(still_here, meet, name, data, current, digest)
         if lists or drawn:
-            return _lists(meet, name, data, current, digest)
+            return _lists(still_here, meet, name, data, current, digest)
         source = planning.Source(
             id=f"u-{digest[:12]}",
             kind=planning.SourceKind.PLANNING_JSON,
@@ -341,14 +346,19 @@ def router(
         try:
             if added is not None and (found := _stored_lists(meet, added)) is not None:
                 result = station_lists.judged_anew(found, result)
-            return store.preview(meet, source, data, result, revision=current.revision).model_dump(
-                mode="json"
-            )
+            return store.preview(
+                meet, source, data, result, revision=current.revision, guard=still_here
+            ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
     def _station(
-        meet: str, name: str, data: bytes, current: planning.Draft, digest: str
+        still_here: Callable[[], None],
+        meet: str,
+        name: str,
+        data: bytes,
+        current: planning.Draft,
+        digest: str,
     ) -> dict[str, Any]:
         """Stationens utsida från TKL (IMPORT-10): its tracks and exits, to couple to a place
         in Data. The plan's track names that differ become questions (IMPORT-18)."""
@@ -366,7 +376,9 @@ def router(
             added=datetime.now(UTC),
         )
         try:
-            review = store.stage_station(meet, source, data, revision=current.revision)
+            review = store.stage_station(
+                meet, source, data, revision=current.revision, guard=still_here
+            )
         except PlanningError as error:
             _fail(error)
         before = next(
@@ -441,6 +453,7 @@ def router(
             return None, None
 
     def _scanned(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -665,7 +678,7 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except (track_picture.PictureError, station_lists.ListError) as error:
                 raise HTTPException(422, str(error)) from error
-            return _picture(meet, name, data, current, digest, picture, links)
+            return _picture(still_here, meet, name, data, current, digest, picture, links)
         if transcribe == "graph":
             try:
                 found_lines = [
@@ -675,14 +688,14 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except graph_picture.GraphError as error:
                 raise HTTPException(422, str(error)) from error
-            return _graph(meet, name, data, current, digest, found_lines, links)
+            return _graph(still_here, meet, name, data, current, digest, found_lines, links)
         try:
             found = scanned.lists(name, pages, transcript)
         except ai.AiError as error:
             raise HTTPException(502, f"Avskriften stannade: {error}") from None
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
-        return _lists(meet, name, data, current, digest, found, links)
+        return _lists(still_here, meet, name, data, current, digest, found, links)
 
     def _trainmeet_ai(
         meet: str, token: str | None, pages: int
@@ -720,6 +733,7 @@ def router(
         return "u-" + hashlib.sha256(key).hexdigest()[:24]
 
     def _lists(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -763,7 +777,7 @@ def router(
             raise HTTPException(422, str(error)) from error
         try:
             return store.preview(
-                meet, source, data, result, links, revision=current.revision
+                meet, source, data, result, links, revision=current.revision, guard=still_here
             ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
@@ -791,6 +805,7 @@ def router(
             return None, None
 
     def _picture(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -846,7 +861,7 @@ def router(
                     422, "Lägg till stationslistorna först. Banbilden bygger vidare på dem."
                 )
             return store.preview(
-                meet, source, data, result, links, revision=current.revision
+                meet, source, data, result, links, revision=current.revision, guard=still_here
             ).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
@@ -854,6 +869,7 @@ def router(
             _fail(error)
 
     def _graph(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -905,7 +921,7 @@ def router(
                     422, "Lägg till stationslistorna först. Grafen bygger vidare på dem."
                 )
             return store.preview(
-                meet, source, data, result, links, revision=current.revision
+                meet, source, data, result, links, revision=current.revision, guard=still_here
             ).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
@@ -958,6 +974,7 @@ def router(
         meet: str,
         assembly: UUID,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -998,9 +1015,9 @@ def router(
         )
         try:
             layout = cad_assembly.read(data, source.id)
-            return store.stage_assembly(meet, source, data, layout, revision=revision).model_dump(
-                mode="json"
-            )
+            return store.stage_assembly(
+                meet, source, data, layout, revision=revision, guard=still_here
+            ).model_dump(mode="json")
         except cad_assembly.AssemblyError as error:
             raise HTTPException(422, str(error)) from None
         except PlanningError as error:
@@ -1012,6 +1029,7 @@ def router(
         source: str,
         review: planning.SourceReview,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1019,7 +1037,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.apply(meet, source, review).model_dump(mode="json")
+            return store.apply(meet, source, review, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 

@@ -348,7 +348,13 @@ class Planning:
         meet_id = draft.meet.id
         with self._transaction() as db:
             # Updated in place: in a file from step 4 the versions still point at the meet.
-            for table in ("source_file", "proposal", "station_proposal", "pending"):
+            for table in (
+                "source_file",
+                "proposal",
+                "station_proposal",
+                "pending",
+                "pending_assembly",
+            ):
                 db.execute(f"DELETE FROM {table} WHERE meet_id=?", (meet_id,))
             db.execute(
                 "INSERT INTO meet VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET"
@@ -436,10 +442,13 @@ class Planning:
         pages: Mapping[str, tuple[str, str]] | None = None,
         *,
         revision: int,
+        guard: Callable[[], None] | None = None,
     ) -> ImportPreview:
         """Lägg till underlag, first step: what the source would change. Nothing changes in the
         draft; the source waits until it is laid in (one per meet, the newest)."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
             _reviewed(draft, revision)
             if pages:
@@ -454,11 +463,19 @@ class Planning:
             return compare.preview(draft, _laid_in(draft, source, result), source, result, review)
 
     def stage_station(
-        self, meet_id: str, source: Source, body: bytes, *, revision: int
+        self,
+        meet_id: str,
+        source: Source,
+        body: bytes,
+        *,
+        revision: int,
+        guard: Callable[[], None] | None = None,
     ) -> SourceReview:
         """Stationens utsida (IMPORT-10) waits to be laid in, as other sources do. It is coupled
         to a place of the plan, so the plan comes first."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
             _reviewed(draft, revision)
             if draft.package is None:
@@ -471,11 +488,20 @@ class Planning:
             return _stage(db, draft, source, body, result)
 
     def stage_assembly(
-        self, meet_id: str, source: Source, body: bytes, layout: AssemblyLayout, *, revision: int
+        self,
+        meet_id: str,
+        source: Source,
+        body: bytes,
+        layout: AssemblyLayout,
+        *,
+        revision: int,
+        guard: Callable[[], None] | None = None,
     ) -> ImportPreview:
         """CAD:s anläggning (CAD-11, K4) waits to be laid in, as other sources do: what it would
         give the plan's places and sections. It is matched to the plan, so the plan comes first."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
             _reviewed(draft, revision)
             if draft.package is None:
@@ -507,10 +533,22 @@ class Planning:
             preview = compare.preview(draft, fresh, source, result, review)
             return preview.model_copy(update={"lengths": 0 if same else given})
 
-    def apply(self, meet_id: str, source_id: str, review: SourceReview) -> Draft:
+    def apply(
+        self,
+        meet_id: str,
+        source_id: str,
+        review: SourceReview,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Lägg in i utkastet only if the comparison is still current (PLAN-38)."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            # A different tab may already have applied this preview. Even
+            # with no pending row the planner needs to see the new draft.
+            _reviewed(draft, review.revision)
             row = db.execute(
                 "SELECT p.source, p.body, p.result, a.layout FROM pending p "
                 "LEFT JOIN pending_assembly a ON a.meet_id=p.meet_id WHERE p.meet_id=?",
@@ -518,7 +556,6 @@ class Planning:
             ).fetchone()
             if row is None:
                 raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
-            _reviewed(draft, review.revision)
             source = Source.model_validate_json(row[0])
             expected = _source_review(meet_id, draft.revision, row[0], row[2], row[3] or "")
             if source.id != source_id or review.fingerprint != expected.fingerprint:

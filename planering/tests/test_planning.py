@@ -474,7 +474,7 @@ def test_a_preview_counts_what_would_change_and_changes_nothing(planning: Planni
         planning.apply(meet.id, first.id, preview.review)
     draft = planning.apply(meet.id, second.id, preview.review)
     assert draft.package is not None and len(draft.package.trains) == 9
-    with pytest.raises(PlanningError, match="väntar inte"):
+    with pytest.raises(StaleDraft):
         planning.apply(meet.id, second.id, preview.review)
 
 
@@ -518,7 +518,7 @@ def test_only_the_preview_actually_reviewed_can_be_applied(planning: Planning) -
     assert actual.revision == saved.revision + 1 and actual.package is not None
     assert len(actual.package.trains) == len(changed.package.trains)
     assert next(p.phone for p in actual.package.places if p.id == "asn") == "317"
-    with pytest.raises(PlanningError, match="väntar inte"):
+    with pytest.raises(StaleDraft):
         planning.apply(meet, file.id, last.review)
 
 

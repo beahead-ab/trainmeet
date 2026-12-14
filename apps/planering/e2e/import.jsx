@@ -1,21 +1,30 @@
 // Reuse the isolated App and draft from the Data test. No files leave the browser.
 import "./data.jsx";
 import { planning } from "../src/api";
+import { Problem } from "@trainmeet/hubben";
 
 planning.cadAssemblies = async () => ({ available: false, reason: "CAD är inte anslutet.", assemblies: [] });
 const pending = new Map();
+window.readCount = 0;
+window.applyCount = 0;
 planning.read = (_, file, kind, by, quoteFor, quote, rewrite) => new Promise((resolve, reject) => {
+  window.readCount++;
   window.lastRequest = { kind, by, quoteFor, quote, rewrite };
   pending.set(file.name, { resolve, reject, kind, by, quoteFor, rewrite });
 });
-planning.apply = (_, id) => new Promise((_, reject) => {
+planning.apply = (_, id, review) => new Promise((_, reject) => {
+  window.applyCount++;
+  window.review = review;
   window.applied = id;
-  window.failApply = () => reject(new Error("Kunde inte lägga in"));
+  window.failApply = status => reject(status === 409
+    ? new Problem("Underlaget väntar inte längre.", 409)
+    : new Error("Kunde inte lägga in"));
 });
 window.ready = name => pending.has(name);
 window.finish = (name, action) => {
   const request = pending.get(name);
   pending.delete(name);
+  if (action === "conflict") return request.reject(new Problem("Utkastet har ändrats. Granska det nya underlaget.", 412));
   if (action === "error") return request.reject(new Error("Läsfel"));
   if (action) {
     const own = action === "account";
@@ -32,6 +41,7 @@ window.finish = (name, action) => {
   }
   window.chosen = request.by;
   request.resolve({ preview: {
+    review: { revision: 3, fingerprint: "a".repeat(64) },
     source: { kind: request.kind ? "track_picture" : "planning_json", id: name },
     report: { level: 4, trains: 64, places: { manned: 8 }, sections: 5 },
     first: false, trains: { added: 3 }, times: 12, questions: 1,

@@ -183,6 +183,7 @@ describe("where a fact comes from", () => {
 
 describe("Lägg till underlag", () => {
   const preview = {
+    review: { revision: 4, fingerprint: "b".repeat(64) },
     source: { id: "src2", filename: "varnamo.json" },
     report: { level: 4, places: { manned: 12 }, sections: 11, trains: 228 },
     first: false,

@@ -40,7 +40,7 @@ En äldre händelse kan sakna fälten. Ett senare paket kan ha andra platser på
 
 En förhandsvisning i Planering innehåller `review` med utkastets revision och ett avtryck av just den läsningen. Det gäller även stationens utsida, en avskrift och en anläggning från CAD. Skicka hela `review` som JSON i POST till `/api/planering/1/meets/{meet}/sources/{source}/apply`. Avtrycket ersätter ingen behörighetskontroll.
 
-Om utkastet ändras under läsningen eller före Lägg in får klienten HTTP 412. Visa det nya utkastet och låt planeraren granska på nytt. Även om filens id stämmer kan en annan läsning ha ersatt förhandsvisningen. Saknat eller ersatt underlag ger HTTP 409. Läs inte om en fil och beställ inte en ny avskrift automatiskt. Äldre klienter som utelämnar `review` får HTTP 422 och behöver uppdateras.
+Om utkastet ändras under läsningen eller före Lägg in får klienten HTTP 412. Visa det nya utkastet och låt planeraren granska på nytt. Även om filens id stämmer kan en annan läsning ha ersatt förhandsvisningen. När utkastet är oförändrat ger saknat eller ersatt underlag HTTP 409. Vid ändrat utkast gäller HTTP 412 även om en annan planerare redan har lagt in filen. Läs inte om en fil och beställ inte en ny avskrift automatiskt. Äldre klienter som utelämnar `review` får HTTP 422 och behöver uppdateras.
 
 ## Stationens utsida som förslag (H28, PLAN-16)
 
