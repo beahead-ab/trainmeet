@@ -63,8 +63,12 @@ def host(site: World, path: Path, varnamo: bool = False) -> tuple[TestClient, Lo
             },
         )
         assert created.status_code == 201, created.text
-        source = upload(admin).json()["source"]["id"]
-        assert admin.post(f"{root}/{MEET}/sources/{source}/apply").status_code == 200
+        preview = upload(admin).json()
+        source = preview["source"]["id"]
+        assert (
+            admin.post(f"{root}/{MEET}/sources/{source}/apply", json=preview["review"]).status_code
+            == 200
+        )
         assert run_varnamo(admin).meet_id == MEET
     else:
         assert admin.post("/api/drift/1/start", json={"version": 1}).status_code == 201

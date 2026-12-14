@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.source-review.schema.json",
+  "title": "trainmeet.planning-1.source-review",
+  "additionalProperties": true,
+  "description": "What was compared in Lägg till underlag (PLAN-37, PLAN-38).",
+  "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "fingerprint": {
+      "description": "Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint",
+      "type": "string"
+    }
+  },
+  "required": [
+    "revision",
+    "fingerprint"
+  ],
+  "type": "object"
+}

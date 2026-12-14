@@ -113,7 +113,8 @@ export const planning = {
   proposals: (id: string) => call<Proposal[]>(`${meet(id)}/proposals`),
   take: (id: string, proposal: string) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, {}),
   reject: (id: string, proposal: string) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, {}),
-  apply: (id: string, source: string) => call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, {}),
+  apply: (id: string, source: string, review: ImportPreview["review"]) =>
+    call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, review),
   /** Anläggning från CAD (CAD-11): the planner's assemblies, and one read as a source. */
   cadAssemblies: (id: string) => call<CadAssemblies>(`${meet(id)}/cad`),
   readCad: (id: string, assembly: string) => call<ImportPreview>(`${meet(id)}/cad/${encodeURIComponent(assembly)}`, {}),

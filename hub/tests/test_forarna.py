@@ -42,8 +42,12 @@ def planned(tmp_path: Path) -> TestClient:
     hub = new_hub(tmp_path)
     assert hub.post("/api/hub/setup", json={"name": "Hubben", "pin": PIN}).status_code == 201
     assert hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"}).status_code == 201
-    source = upload(hub).json()["source"]["id"]
-    assert hub.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
+    preview = upload(hub).json()
+    source = preview["source"]["id"]
+    assert (
+        hub.post(f"{API}/meets/{MEET}/sources/{source}/apply", json=preview["review"]).status_code
+        == 200
+    )
     return hub
 
 
