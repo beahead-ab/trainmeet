@@ -108,9 +108,10 @@ const makeHandlers = () => ({
   onMark: vi.fn<(marked: Marked) => void>(),
   onUse: vi.fn<() => void>(),
   onForget: vi.fn<() => void>(),
+  onRetry: vi.fn<() => void>(),
 });
 type Handlers = ReturnType<typeof makeHandlers>;
-const page = (parts: StationPart[], shown: Dela, given: { tool?: Tool; marked?: Marked; saving?: boolean } = {}) => {
+const page = (parts: StationPart[], shown: Dela, given: { tool?: Tool; marked?: Marked; saving?: boolean; saveError?: string } = {}) => {
   const handlers: Handlers = makeHandlers();
   const props = {
     plan,
@@ -121,6 +122,7 @@ const page = (parts: StationPart[], shown: Dela, given: { tool?: Tool; marked?: 
     side: "right" as const,
     marked: given.marked ?? null,
     saving: given.saving ?? false,
+    saveError: given.saveError ?? null,
     busy: false,
     message: "",
     problems: [],
@@ -257,32 +259,82 @@ describe("the checks", () => {
 });
 
 describe("saving", () => {
-  it("saves the draft a moment after the last change, only the newest answer counts, and Använd sends what waits first", async () => {
+  it("keeps a single writer until the latest edit has reached the station", async () => {
     vi.useFakeTimers();
-    const answers: ((value: Dela) => void)[] = [];
+    const answers: (() => void)[] = [];
     const send = vi.fn((parts: StationPart[]) => new Promise<Dela>((done) => answers.push(() => done(view(parts)))));
     const shown = vi.fn();
     const saving = vi.fn();
     const saver = new DraftSaver(send, shown, vi.fn(), saving, 400);
     saver.later([yard({ name: "A" })]);
     saver.later([yard({ name: "B" })]);
+    expect(saving).toHaveBeenLastCalledWith(true);
     expect(send).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]?.[0][0]?.name).toBe("B");
     saver.later([yard({ name: "C" })]);
-    const flushed = saver.flush();
-    expect(send).toHaveBeenCalledTimes(2);
-    answers[0]?.(view([]));
-    answers[1]?.(view([]));
-    await flushed;
-    expect(shown).toHaveBeenCalledTimes(1);
-    expect((shown.mock.calls[0]?.[0] as Dela).parts?.[0]?.name).toBe("C");
-    expect(saving.mock.calls.at(-1)).toEqual([false]);
+    await vi.advanceTimersByTimeAsync(500);
     saver.later([yard({ name: "D" })]);
-    saver.drop();
+    const flushed = saver.flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(saver.drop()).toBe(false);
+    answers[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.calls.map(([parts]) => parts[0]?.name)).toEqual(["B", "D"]);
+    expect(shown).not.toHaveBeenCalled();
+    expect(saving).not.toHaveBeenCalledWith(false);
+    answers[1]?.();
+    expect(await flushed).toBe(true);
+    expect(shown).toHaveBeenCalledExactlyOnceWith(view([yard({ name: "D" })]));
+    expect(saving).toHaveBeenLastCalledWith(false);
+    saver.later([yard({ name: "E" })]);
+    expect(saver.drop()).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an unsaved draft for retry and a replacement edit supersedes an earlier failure", async () => {
+    vi.useFakeTimers();
+    const shown = vi.fn();
+    const failed = vi.fn();
+    const send = vi.fn(async (parts: StationPart[]) => view(parts));
+    send.mockRejectedValueOnce(new Error("Avbrott"));
+    const saver = new DraftSaver(send, shown, failed, vi.fn());
+    const parts = [yard({ name: "Lokstallet" })];
+    saver.later(parts);
+    expect(await saver.flush()).toBe(false);
+    expect(failed).toHaveBeenLastCalledWith("Avbrott");
+    expect(shown).not.toHaveBeenCalled();
+    expect(await saver.flush()).toBe(true);
+    expect(send).toHaveBeenLastCalledWith(parts);
+    expect(shown).toHaveBeenLastCalledWith(view(parts));
+    expect(failed).toHaveBeenLastCalledWith(null);
+
+    send.mockRejectedValueOnce(new Error("Avbrott igen"));
+    saver.later([yard({ name: "Före" })]);
+    const saving = saver.flush();
+    const latest = [yard({ name: "Efter" })];
+    saver.later(latest);
+    expect(await saving).toBe(true);
+    expect(failed).not.toHaveBeenCalledWith("Avbrott igen");
+    expect(shown).toHaveBeenLastCalledWith(view(latest));
+  });
+
+  it("never offers a stale approval while saving or after an error", () => {
+    const parts = [yard()];
+    const draft = view(parts);
+    const pending = page(parts, draft, { saving: true });
+    expect(byLabel(pending.found, "Använd").props.disabled).toBe(true);
+    expect(byLabel(pending.found, "Släng utkastet").props.disabled).toBe(true);
+    expect(pending.markup).not.toContain("sparat på datorn");
+    const error = page(parts, draft, { saveError: "Tillfälligt avbrott" });
+    expect(error.markup).toContain("Ej sparat");
+    expect(error.markup).toContain("Tillfälligt avbrott");
+    expect(error.markup).not.toContain("delarna kan användas");
+    expect(error.markup).not.toContain("varje gata leder till sitt spår");
+    expect(error.markup).toContain("kontrollerar ändringarna när de sparas");
+    expect(byLabel(error.found, "Använd").props.disabled).toBe(true);
+    byLabel(error.found, "Spara igen").props.onClick();
+    expect(error.handlers.onRetry).toHaveBeenCalledOnce();
   });
 
   it("names a new part, keeps its id with the name, and makes the id from the name", () => {
