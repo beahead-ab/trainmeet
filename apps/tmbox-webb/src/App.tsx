@@ -400,13 +400,18 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!frameRef.current || event.target instanceof HTMLInputElement || event.metaKey || event.ctrlKey) return;
+      const key = keyFor(event.key);
+      if (!key) return;
+      // Holding a key is one press, even if the next frame offers a new action.
+      // Also suppress the browser's repeated activation of a focused button.
+      if (event.repeat) {
+        event.preventDefault();
+        return;
+      }
       // Enter on a focused control must activate it, never send a second key to Drift.
       if (event.key === "Enter" && event.target instanceof Element && event.target.closest("button, a")) return;
-      const key = keyFor(event.key);
-      if (key) {
-        event.preventDefault();
-        onPress(key);
-      }
+      event.preventDefault();
+      onPress(key);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
