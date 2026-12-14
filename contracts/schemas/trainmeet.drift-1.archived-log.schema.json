@@ -291,6 +291,67 @@
       "title": "ChangeDays",
       "type": "object"
     },
+    "ChangeNames": {
+      "additionalProperties": true,
+      "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 1001,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+          "title": "Section"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Origin"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Destination"
+        }
+      },
+      "title": "ChangeNames",
+      "type": "object"
+    },
     "ChangeNow": {
       "additionalProperties": true,
       "description": "A Drift change as Nu lists it, with what it waits for.",
@@ -372,6 +433,29 @@
           "default": null,
           "description": "Tågets nummer då.",
           "title": "Train Number"
+        },
+        "copied_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Copied Number"
+        },
+        "names": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeNames"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "made": {
           "description": "Modelltiden när ändringen gjordes.",

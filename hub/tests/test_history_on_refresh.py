@@ -2,6 +2,7 @@
 
 import sqlite3
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -58,11 +59,20 @@ def test_one_replay_for_many_frames_even_when_the_clock_runs(
     monkeypatch.setattr(Drift, "_apply", counted)
     monkeypatch.setattr(storage, "now_utc", lambda: stamp)
     before = store.place_snapshot(key, "nby")
+    shown = running.get(API + "/now").raise_for_status().json()
+    assert shown["clock"]["seconds"] == before.clock.seconds
     for _ in range(3):
         box.frame()
         store.place_revision(key, "nby")
+        assert (
+            running.get(API + "/package").headers["X-TrainMeet-Revision"]
+            == shown["switch_revision"]
+        )
         stamp += timedelta(seconds=3)
     after = store.place_snapshot(key, "nby")
+    latest = running.get(API + "/now").raise_for_status().json()
+    assert latest["clock"]["seconds"] == after.clock.seconds
+    assert latest["switch_revision"] == shown["switch_revision"]
     assert after.clock.seconds > before.clock.seconds
     assert applied == [event.seq for event in store.events_after(run, 0)]
 
@@ -82,6 +92,7 @@ def test_a_replacement_with_the_same_length_and_last_event_is_not_the_same_histo
             "WHERE run_id=? AND seq=1",
             (run,),
         )
+    assert running.get(API + "/now").json()["clock"]["time"] == "08:20"
     assert store.place_snapshot(key, "nby").clock.time == "08:20"
     assert running.post(API + "/clock", json={"action": "speed", "speed": 6}).is_success
     assert store.place_snapshot(key, "nby").clock.speed == 6
@@ -123,4 +134,55 @@ def test_a_long_log_is_read_in_full_but_not_kept_between_frames(
     assert store.place_snapshot(key, "nby").clock.speed == 6
     assert running.post(API + "/clock", json={"action": "speed", "speed": 3}).is_success
     assert store.place_snapshot(key, "nby").clock.speed == 3
+    assert running.get(API + "/now").json()["clock"]["speed"] == 3
+    assert running.get(API + "/package").is_success
     assert store._last_picture is None
+
+
+def test_now_and_package_share_only_a_replay_for_identical_events(
+    running: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store: PreviewStore = running.app.state.running.store  # type: ignore[attr-defined]
+    run = store.current()
+    original = store._replay
+    calls: list[int] = []
+
+    def counted(*args: Any, **kwargs: Any) -> Drift:
+        result = original(*args, **kwargs)
+        calls.append(len(result.history))
+        return result
+
+    # Start with a changed train. Reading its line, callers and revision
+    # must not apply the same change afresh for every spectator.
+    reply = running.post(
+        API + "/changes", json={"change": {"kind": "number", "train": "t101", "number": "19981"}}
+    )
+    assert reply.is_success, reply.text
+    monkeypatch.setattr(store, "_replay", counted)
+    first = running.get(API + "/now").raise_for_status().json()
+    assert any(item["train_number"] == "19981" for item in first["legs"])
+    assert len(calls) == 1
+    for _ in range(2):
+        response = running.get(API + "/package").raise_for_status()
+        assert response.headers["X-TrainMeet-Revision"] == first["switch_revision"]
+        assert response.headers["X-TrainMeet-Traffic-Day"] == first["traffic_day"]
+        trains = response.json()["trains"]
+        assert next(t["number"] for t in trains if t["id"] == "t101") == "19981"
+        assert running.get(API + "/now").json()["changes"] == first["changes"]
+    assert len(calls) == 1
+    # A writable state returned to a command remains independent.
+    isolated = store.state(run)
+    isolated.changes.clear()
+    assert running.get(API + "/now").json()["changes"] == first["changes"]
+    assert len(calls) == 2
+    key = first["changes"][0]["change_id"]
+    assert running.post(API + "/changes/" + key + "/drop", json={}).is_success
+    before = len(calls)
+    updated = running.get(API + "/package").raise_for_status()
+    assert updated.headers["X-TrainMeet-Revision"] != first["switch_revision"]
+    assert next(t["number"] for t in updated.json()["trains"] if t["id"] == "t101") == "101"
+    second = running.get(API + "/now").raise_for_status().json()
+    assert second["switch_revision"] == updated.headers["X-TrainMeet-Revision"]
+    assert second["changes"][0]["status"] == "dropped"
+    assert len(calls) == before + 1

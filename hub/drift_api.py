@@ -24,7 +24,6 @@ from contracts.common import Id, Text
 from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
 from drift.engine import IncompatibleChange, Refused, now_utc
-from drift.now import now
 from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
@@ -450,10 +449,10 @@ def router(
         try:
             store = running.store
             run_id = store.current()
-            state = store.state(run_id)
-            response.headers["X-TrainMeet-Revision"] = switch_revision(run_id, state)
-            response.headers["X-TrainMeet-Traffic-Day"] = state.traffic_day.value
-            return state.package.model_dump(mode="json")
+            current, day, revision = store.package_picture(run_id)
+            response.headers["X-TrainMeet-Revision"] = revision
+            response.headers["X-TrainMeet-Traffic-Day"] = day.value
+            return current.model_dump(mode="json")
         except MissingRun as error:
             _error(error)
 
@@ -490,14 +489,7 @@ def router(
         try:
             store = running.store
             run_id = store.current()
-            state = store.state(run_id)
-            seen = now(state, now_utc()).model_copy(
-                update={
-                    "run_key": run_key(run_id),
-                    "run_started": state.history[0].wall_time,
-                    "switch_revision": switch_revision(run_id, state),
-                }
-            )
+            seen = store.now_picture(run_id).model_copy(update={"run_key": run_key(run_id)})
         except MissingRun as error:
             _error(error)
         if running.withdrawn(seen.meet_id, seen.version):

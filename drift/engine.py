@@ -392,6 +392,8 @@ class ChangeState:
     forced: bool
     made: str
     train_number: str | None = None
+    copied_number: str | None = None
+    names: events.ChangeNames | None = None
 
 
 class Drift:
@@ -1077,6 +1079,8 @@ class Drift:
                     made.forced,
                     event.model_time,
                     made.train_number,
+                    made.copied_number,
+                    made.names,
                 )
                 if not made.waiting:
                     self._lay(made.change_id)
@@ -2277,6 +2281,9 @@ class Drift:
         if isinstance(request.change, events.ExtraTrain) and request.change.copy_of:
             # The template can be renumbered while the extra train still runs.
             details["copied_number"] = self._number(request.change.copy_of)
+        names = self._change_names(request.change)
+        if names is not None:
+            details["names"] = names.model_dump(mode="json", exclude_none=True)
         self._record(
             events.EventKind.CHANGE_MADE,
             details,
@@ -2340,6 +2347,43 @@ class Drift:
                 kind = events.EventKind.CHANGE_DROPPED
             train, place = self._target(state.change)
             self._record(kind, {"change_id": state.id}, now, train=train, place=place)
+
+    def _change_names(self, change: events.DriftChange) -> events.ChangeNames | None:
+        """Resolve only this change, against the package in force before it is applied."""
+        if isinstance(change, events.ExtraTrain):
+            if change.copy_of:
+                return None
+            first = change.calls[0].place if change.calls else change.from_place
+            last = change.calls[-1].place if change.calls else change.to_place
+            places = {p.id: p.name for p in self.package.places}
+            if first and last and first in places and last in places:
+                return events.ChangeNames(origin=places[first], destination=places[last])
+            return None
+        if isinstance(change, (events.ChangeSectionTracks, events.ChangePlace)) and change.section:
+            section = self._section(change.section)
+            codes = {p.id: p.code for p in self.package.places}
+            if section and section.place_a in codes and section.place_b in codes:
+                return events.ChangeNames(
+                    section=f"{codes[section.place_a]}–{codes[section.place_b]}"
+                )
+            return None
+        place = change.place if isinstance(change, events.ChangePlace) else None
+        call = (
+            change.from_call
+            if isinstance(change, events.ChangeTimes)
+            else getattr(change, "call", None)
+        )
+        if call:
+            try:
+                train, index = driftchanges.train_of_call(self.package, call)
+            except driftchanges.ChangeError:
+                return None
+            place = train.calls[index].place
+        if place:
+            name = next((p.name for p in self.package.places if p.id == place), None)
+            if name:
+                return events.ChangeNames(place=name)
+        return None
 
     def _target(self, change: events.DriftChange) -> tuple[str | None, str | None]:
         """What Logg files a change under: its train, or its place."""
