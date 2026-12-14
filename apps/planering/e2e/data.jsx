@@ -28,6 +28,7 @@ const sources = rows(6, (i) => ({
   filename: ["Grimslöv.json", "Stationer.zip", "Banan.pdf", "Tidtabell.pdf", "Mellby.station.json", "Hallens anläggning.json"][i],
   kind: ["planning_json", "station_lists", "track_picture", "graph_picture", "station_outside", "cad_assembly"][i],
   size: 2048 * (i + 1), level: [4, 1, 2, 3, 4, 2][i], added: "2026-11-14T08:00:00Z",
+  pages_read: [null, null, 2, 1, null, null][i],
 }));
 const outside = {
   format: "trainmeet.station-outside/1", station_id: "mly-tkl", name: "TKL Mellby",
@@ -120,6 +121,15 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
     resolve(current);
   };
 });
+if (location.search.includes("filer")) {
+  const origins = [{ source: "0", at: "Tågbesök" }];
+  for (const train of draft.package.trains) {
+    for (const call of train.calls) {
+      draft.facts.push({ ref: "call:" + call.id, certainty: "sure", origins });
+    }
+  }
+  draft.facts.push({ ref: "call:0-2.track", certainty: "sure", origins });
+}
 if (location.search.includes("besok")) {
   places.find(place => place.id === "Mly").aliases = ["Vid kanalen", "Mellby C"];
   // 8572 comes back to Mellby after midnight. Both visits count.

@@ -269,6 +269,14 @@
       "title": "Versions",
       "type": "array"
     },
+    "start_days": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Weekday"
+      },
+      "description": "Trafikdag vid start per publicerat versionsnummer (F8).",
+      "title": "Start Days",
+      "type": "object"
+    },
     "home": {
       "anyOf": [
         {

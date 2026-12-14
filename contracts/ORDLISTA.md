@@ -54,6 +54,7 @@ Ett namn per begrepp, i specen, i gränssnittet och i kontrakten. Kontrakten skr
 | Inget utbyte | `call.exchange = false` | Tåget står, men varken lastar eller släpper av. Ett vanligt uppehåll i tidtabellen. |
 | Manuellt tåg | `train.manual` | Ett tåg utan tid, sträcka eller med omöjlig gångtid. Körs för hand, och automatiken rör det inte. |
 | Trafikdag | `train.days`, `Weekday` | Tidtabellens veckodag. |
+| Trafikvecka | `meet.traffic_week`, `TrafficWeekChange` | Planerarens förval för första trafikdag, antal speldygn och trafik över midnatt. Varje publicerad version har sin startdag i `MeetSummary.start_days`. Trafikledaren kan välja en annan dag för en enskild körning (F8). |
 | Speldygn | `traffic_week` | Dag 1…N på träffen. Inte samma sak som trafikdag: en åttadagarsträff har två måndagar. |
 | Träffens klocka | `ClockSource`, `ExternalClockNow`, `/api/hub/clock-source` | Drifts egen klocka, eller FastClock som Drift följer (F12, IMPORT-35). Med FastClock ändras tiden och hastigheten där; utan svar står senaste tiden kvar med en varning, och ingen annan klocka tar över. Byte tillbaka till Drifts klocka behåller tiden och lämnar klockan stoppad. Inställningen gäller träffen, och lösenordet visas aldrig. |
 | Tellurian i skugga | `TellurianShadow`, `Now.tellurian`, `/api/hub/tellurian` | Hubben läser Tellurian Dispatch och visar dess klareringar bredvid Drifts i Nu och Logg, med skillnaderna markerade (IMPORT-34). Inget skickas till Tellurian, och Drift påverkas aldrig. Av är förval, per träff. Ordet är skillnad, inte avvikelse, som Drift redan använder för tågen. |
@@ -140,6 +141,7 @@ Ett namn per begrepp, i specen, i gränssnittet och i kontrakten. Kontrakten skr
 | Nivå | `TklStation.level`, `StationModel.level` | Bara i TKL: hur mycket av ställverket en station har (0–3). Stationsmodellen finns från nivå 1; nivå 3 lägger till adresserna. Stationens nivå följer modellen när den importeras. Nivå 3 slås på i Koppla in när modellen har adresser och klarar kontrollerna för nivå 3 (#85). |
 | Underlagsnivå | `source.level` | Bara i importen: hur bra underlaget är (1–4). |
 | Underlag | `source` | En fil som lagts till träffen, till exempel Tellurians planeringsfil. Sparas som den kom. |
+| Lästa sidor | `source.pages_read` | PDF-sidor eller bilder som lästs vid importen, även tidigare avskrivna. I ZIP räknas PDF-sidorna. Säger inget om priset. Saknas när sidantal inte är känt. |
 | Utkast | `trainmeet.planning/1`, `Draft` | Det Planering arbetar med tills det publiceras som en version. |
 | Faktum | `fact` | Det utkastet vet om en sak, med ursprung och säkerhet. |
 | Ursprung | `origin` | Var i vilket underlag ett faktum står, eller `planner` för en ändring i Planering. |

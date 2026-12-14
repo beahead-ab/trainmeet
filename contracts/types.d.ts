@@ -22744,6 +22744,11 @@ export interface components {
             format: "trainmeet.planning/1";
             meet: components["schemas"]["trainmeet.planning-1.draft.Meet"];
             /**
+             * @description Trafikveckan i senaste underlaget, före planerarens val.
+             * @default null
+             */
+            imported_week: components["schemas"]["trainmeet.planning-1.draft.TrafficWeek"] | null;
+            /**
              * Revision
              * @description Räknas upp varje gång utkastet sparas (PLAN-38).
              * @default 0
@@ -22767,7 +22772,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.TrafficWeekChange"] | components["schemas"]["trainmeet.planning-1.draft.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -24284,6 +24289,19 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PlannedWeek
+         * @description The planner must review all three values together (F8).
+         */
+        "trainmeet.planning-1.draft.PlannedWeek": {
+            start_weekday: components["schemas"]["trainmeet.planning-1.draft.Weekday"];
+            /** Days */
+            days: number;
+            /** Runs Over Midnight */
+            runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Question
          * @description Asked only where a rule is missing or two equal sources disagree (import 3.6).
          */
@@ -24580,6 +24598,12 @@ export interface components {
              */
             level: number;
             /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
+            /**
              * Added
              * Format: date-time
              */
@@ -24757,6 +24781,15 @@ export interface components {
              * @default false
              */
             runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrafficWeekChange
+         * @description Förvalet för dag 1 i nästa publicerade version.
+         */
+        "trainmeet.planning-1.draft.TrafficWeekChange": {
+            traffic_week: components["schemas"]["trainmeet.planning-1.draft.PlannedWeek"];
         } & {
             [key: string]: unknown;
         };
@@ -25030,6 +25063,13 @@ export interface components {
             /** Versions */
             versions?: components["schemas"]["trainmeet.planning-1.meet-summary.Version"][];
             /**
+             * Start Days
+             * @description Trafikdag vid start per publicerat versionsnummer (F8).
+             */
+            start_days?: {
+                [key: string]: components["schemas"]["trainmeet.planning-1.meet-summary.Weekday"];
+            };
+            /**
              * Home
              * @description Molnhubben träffen följs från (SYNK-02): utkastet finns där, versionerna här.
              * @default null
@@ -25190,7 +25230,7 @@ export interface components {
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.TrafficWeekChange"] | components["schemas"]["trainmeet.planning-1.changes.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -25367,6 +25407,19 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PlannedWeek
+         * @description The planner must review all three values together (F8).
+         */
+        "trainmeet.planning-1.changes.PlannedWeek": {
+            start_weekday: components["schemas"]["trainmeet.planning-1.changes.Weekday"];
+            /** Days */
+            days: number;
+            /** Runs Over Midnight */
+            runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * RemoteAreaChange
          * @description Ett fjärrområde i utkastet (PLAN-04, PLAN-33, FR49): a name and a row of driftplatser that
          *     hangs together along the line. Each of them is planned as remote-controlled from the area;
@@ -25436,6 +25489,15 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.changes.TrackKind": "single" | "double";
+        /**
+         * TrafficWeekChange
+         * @description Förvalet för dag 1 i nästa publicerade version.
+         */
+        "trainmeet.planning-1.changes.TrafficWeekChange": {
+            traffic_week: components["schemas"]["trainmeet.planning-1.changes.PlannedWeek"];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrainChange
          * @description One field of a train in the draft (PLAN-01): its number or its note. Empty clears the
@@ -25874,6 +25936,12 @@ export interface components {
              * @description Underlagsnivån filen ger (import 4).
              */
             level: number;
+            /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
             /**
              * Added
              * Format: date-time
@@ -28582,6 +28650,11 @@ export interface components {
             format: "trainmeet.planning/1";
             meet: components["schemas"]["trainmeet.sync-1.home-bundle.Meet"];
             /**
+             * @description Trafikveckan i senaste underlaget, före planerarens val.
+             * @default null
+             */
+            imported_week: components["schemas"]["trainmeet.sync-1.home-bundle.TrafficWeek"] | null;
+            /**
              * Revision
              * @description Räknas upp varje gång utkastet sparas (PLAN-38).
              * @default 0
@@ -28605,7 +28678,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrafficWeekChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -29471,6 +29544,19 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PlannedWeek
+         * @description The planner must review all three values together (F8).
+         */
+        "trainmeet.sync-1.home-bundle.PlannedWeek": {
+            start_weekday: components["schemas"]["trainmeet.sync-1.home-bundle.Weekday"];
+            /** Days */
+            days: number;
+            /** Runs Over Midnight */
+            runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Proposal
          * @description Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next
          *     version. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the
@@ -29818,6 +29904,12 @@ export interface components {
              */
             level: number;
             /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
+            /**
              * Added
              * Format: date-time
              */
@@ -30046,6 +30138,15 @@ export interface components {
              * @default false
              */
             runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrafficWeekChange
+         * @description Förvalet för dag 1 i nästa publicerade version.
+         */
+        "trainmeet.sync-1.home-bundle.TrafficWeekChange": {
+            traffic_week: components["schemas"]["trainmeet.sync-1.home-bundle.PlannedWeek"];
         } & {
             [key: string]: unknown;
         };
