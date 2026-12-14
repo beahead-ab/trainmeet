@@ -163,6 +163,65 @@
       "title": "BoxSide",
       "type": "object"
     },
+    "CallCorrection": {
+      "additionalProperties": true,
+      "description": "One changed visit in a version taken automatically, identified even on a return.",
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "place_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        },
+        "before": {
+          "$ref": "#/$defs/CallPlan"
+        },
+        "after": {
+          "$ref": "#/$defs/CallPlan"
+        }
+      },
+      "required": [
+        "call",
+        "train",
+        "train_number",
+        "place",
+        "place_name",
+        "days",
+        "before",
+        "after"
+      ],
+      "title": "CallCorrection",
+      "type": "object"
+    },
     "CallHere": {
       "additionalProperties": true,
       "description": "A call at this place, with what the client may do with it right now.",
@@ -346,6 +405,63 @@
         "revision"
       ],
       "title": "CallHere",
+      "type": "object"
+    },
+    "CallPlan": {
+      "additionalProperties": true,
+      "description": "Planned times and track, before any Drift changes are applied (F5).",
+      "properties": {
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "day_offset": {
+          "maximum": 7,
+          "minimum": 0,
+          "title": "Day Offset",
+          "type": "integer"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        }
+      },
+      "required": [
+        "day_offset"
+      ],
+      "title": "CallPlan",
       "type": "object"
     },
     "Clearance": {
@@ -2812,6 +2928,14 @@
           "title": "Calls",
           "type": "array"
         },
+        "corrections": {
+          "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+          "items": {
+            "$ref": "#/$defs/CallCorrection"
+          },
+          "title": "Corrections",
+          "type": "array"
+        },
         "on_the_way": {
           "description": "På väg hit.",
           "items": {
@@ -3258,6 +3382,20 @@
       ],
       "title": "TrainOnTrack",
       "type": "object"
+    },
+    "Weekday": {
+      "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "title": "Weekday",
+      "type": "string"
     }
   },
   "additionalProperties": true,

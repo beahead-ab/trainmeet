@@ -70,7 +70,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import Field, model_validator
 
-from contracts.common import Contract, Id, Side, Text, TimeOfDay
+from contracts.common import Contract, Id, Side, Text, TimeOfDay, Weekday
 from contracts.meet import ClearanceMode, TrackKind
 from contracts.reasons import Reason
 from contracts.station_outside import StationOutside
@@ -708,6 +708,28 @@ class ArrivalState(StrEnum):
     ARRIVED = "arrived"
 
 
+class CallPlan(Contract):
+    """Planned times and track, before any Drift changes are applied (F5)."""
+
+    arrival: TimeOfDay | None = None
+    departure: TimeOfDay | None = None
+    day_offset: int = Field(ge=0, le=7)
+    track: Text | None = None
+
+
+class CallCorrection(Contract):
+    """One changed visit in a version taken automatically, identified even on a return."""
+
+    call: Id
+    train: Id
+    train_number: Text
+    place: Id
+    place_name: Text
+    days: list[Weekday] = Field(min_length=1)
+    before: CallPlan
+    after: CallPlan
+
+
 class CallHere(Contract):
     """A call at this place, with what the client may do with it right now."""
 
@@ -1017,6 +1039,10 @@ class Snapshot(Contract):
     place_revision: int = Field(ge=0)
     sections: list[SectionHere] = Field(default_factory=list)
     calls: list[CallHere] = Field(default_factory=list)
+    corrections: list[CallCorrection] = Field(
+        default_factory=list,
+        description="Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+    )
     on_the_way: list[TrainOnSection] = Field(default_factory=list, description="På väg hit.")
     have_left: list[TrainOnSection] = Field(default_factory=list, description="Har lämnat.")
     clearances: list[Clearance] = Field(default_factory=list)

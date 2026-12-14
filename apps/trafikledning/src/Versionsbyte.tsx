@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { planChangeText } from "@trainmeet/design";
+import { WEEKDAYS } from "@trainmeet/hubben";
 import type { Now, PlanVersion, SwitchPreview, SwitchVersion } from "./api";
 import { changeText, type ChangeNow, type Package } from "./changes";
 import { Chip, Chips } from "./ui";
@@ -10,6 +12,29 @@ import { Chip, Chips } from "./ui";
 // it is forced through. And the lock (DRIFT-47): what was begun and never done.
 
 const LOCKED: Record<string, string> = { version: "ett versionsbyte", jump: "ett tidshopp", undo: "Ångra", day: "ett dygnsskifte" };
+
+/** F5. Keep the comparison available after reloading Nu, including retained local changes. */
+export function Rattelser({ now }: { now: Now }) {
+  const rows = now.corrections ?? [];
+  if (!rows.length) return null;
+  return (
+    <details className="kort rattelser" id="plan-corrections" key={now.version}>
+      <summary>Version {now.version} togs direkt · {rows.length === 1 ? "ett rättat tågbesök" : `${rows.length} rättade tågbesök`}</summary>
+      <p className="liten">Ändringar i planen. Kvarvarande driftändringar gäller fortfarande.</p>
+      <ul className="lista">
+        {rows.map(row => (
+          <li key={row.call}>
+            <div className="vem">
+              <b>Tåg {row.train_number} · {row.place_name}</b>
+              <span>{planChangeText(row.before, row.after)}</span>
+              <span className="liten">{WEEKDAYS.filter(([key]) => row.days.includes(key)).map(([, day]) => day).join(", ")}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 /** Drift started locked: said, with Lås upp. */
 export function Spärrad({ now, onUnlock }: { now: Now; onUnlock?: () => void }) {

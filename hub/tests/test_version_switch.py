@@ -191,3 +191,41 @@ def test_new_waits_and_requeued_target_need_new_decisions(hub: TestClient) -> No
         assert hub.post(DRIFT + "/switch" + action, json=first).status_code == 409
     assert hub.post(DRIFT + "/switch/force", json=pending(hub)).status_code == 200
     assert hub.get(DRIFT + "/now").json()["version"] == 2
+
+
+def test_small_correction_in_now_log_and_archive(hub: TestClient) -> None:
+    """The same number and place must belong to the same visit in a version event."""
+    from contracts import drift
+    from core.changes import apply
+
+    running: Running = hub.app.state.running  # type: ignore[attr-defined]
+    original = VERSIONS[1]
+    meet = original.meet.model_copy(update={"id": MEET})
+    first = original.model_copy(update={"meet": meet})
+    second = apply(first, drift.ChangeTrack(call="t105-nby", track="2"), "p1")
+    third = apply(second, drift.ChangeTrack(call="t101-asn", track="2"), "p2")
+    running.versions.publish(MEET, third.model_dump_json().encode())
+    assert running.take_small_corrections()
+    seen = hub.get(DRIFT + "/now").json()
+    assert seen["version"] == 3
+    assert {row["call"] for row in seen["corrections"]} == {"t101-asn", "t105-nby"}
+
+    def changes(url: str, place: str, number: str) -> list[dict[str, Any]]:
+        reply = hub.get(url, params={"place": place, "number": number})
+        assert reply.status_code == 200
+        data = reply.json()
+        events = data["events"] if isinstance(data, dict) else data
+        return [event for event in events if event["kind"] == "version.switched"]
+
+    log = DRIFT + "/log"
+    (event,) = changes(log, "nby", "105")
+    assert event["data"]["corrections"] == seen["corrections"]
+    assert changes(log, "asn", "101") == [event]
+    assert not changes(log, "asn", "105")
+    assert not changes(log, "nby", "101")
+    choice = {"version": 1, "expected_run": seen.get("run_key")}
+    assert hub.post(DRIFT + "/start", json=choice).status_code == 201
+    (item,) = hub.get(DRIFT + "/archives").json()
+    archive = DRIFT + "/archives/" + item["key"]
+    assert changes(archive, "nby", "105") == [event]
+    assert not changes(archive, "asn", "105")
