@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from contracts.common import checksum
+from contracts.planning import Version
 from synk.store import Damaged, SyncError, UnknownVersion, Versions, newer
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "provbanan.meet.json"
@@ -52,6 +53,20 @@ def test_a_published_package_gets_the_next_number_and_stays(versions: Versions) 
         versions.publish("en-annan", published("1"))
     with pytest.raises(SyncError, match="går inte att läsa"):
         versions.publish(meet(), b"{}")
+
+
+def test_legacy_missing_list_and_explicit_empty_list_are_distinct(versions: Versions) -> None:
+    old = versions.publish(meet(), published())
+    legacy = Version.model_validate_json(old.model_dump_json(exclude={"included_changes"}))
+    assert legacy.included_changes is None
+    none = versions.publish(meet(), published("102"), review=list)
+    some = versions.publish(meet(), published("103"), review=lambda: ["c1"])
+    assert some.checksum == checksum(json.loads(published("103")))
+    with pytest.raises(SyncError, match="samma som version 3"):
+        versions.publish(meet(), published("103"), review=list)
+    withdrawn = versions.withdraw(meet(), some.number)
+    assert withdrawn.included_changes == ["c1"] and none.included_changes == []
+    assert [v.included_changes for v in versions.versions(meet())] == [None, [], ["c1"]]
 
 
 def test_a_field_the_contracts_gained_makes_no_new_version(versions: Versions) -> None:

@@ -33,6 +33,20 @@ describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
     expect(waits).toContain(">Tvinga igenom<");
   });
 
+  it("shows why Behåll cannot be honoured and blocks both actions until reviewed", () => {
+    const preview = { revision: "run-a", version: 2, drop: [], cannot_keep: { c1: "Tåget finns inte i träffen." }, waits_for: ["43"] };
+    const html = renderToStaticMarkup(<Versionsbyte now={now} pkg={null} versions={versions} preview={preview} />);
+    expect(html).toContain("Går inte att behålla. Tåget finns inte i träffen.");
+    expect(html).toContain('id="switch-go" type="button" class="primar" disabled=""');
+    expect(html).toContain('id="switch-force-now" type="button" class="fara" disabled=""');
+    expect(html).toContain(">Inte nu<");
+    const after = renderToStaticMarkup(<Tillbakadragen now={{ ...now, incompatible_switch: 2 }} />);
+    expect(after).toContain("Bytet till version 2 avbröts");
+    expect(after).toContain("Träffen fortsätter på version 1.");
+    expect(text({ kind: "version.called_off", data: { incompatible_version: 2 } } as unknown as DriftEvent))
+      .toContain("för att behålla en driftändring");
+  });
+
   it("says when a switch waits, with Tvinga igenom and Avbryt bytet", () => {
     const html = renderToStaticMarkup(<Versionsbyte now={{ ...now, switch: { version: 2, waits_for: ["8042"] } } as Now} pkg={null} versions={versions} preview={null} />);
     expect(html).toContain(">Byte till version 2 väntar<");

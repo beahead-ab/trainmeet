@@ -753,6 +753,19 @@ def openapi() -> str:
             entry["responses"]["412"] = {
                 "description": "Körningen har ändrats. Läs Nu och välj på nytt."
             }
+        if path == "/api/drift/1/switch/{version}":
+            params.append(
+                {
+                    "name": "drop",
+                    "in": "query",
+                    "schema": {"type": "array", "items": {"type": "string"}},
+                    "description": "En gång för varje driftändring som ska släppas vid bytet.",
+                }
+            )
+        if path in {"/api/drift/1/switch", "/api/drift/1/switch/force"}:
+            entry["responses"]["409"] = {
+                "description": "Bytet gick inte att utföra. Granska läget och valen på nytt."
+            }
         if path == "/api/drift/1/package":
             entry["responses"]["200"]["headers"] = {
                 "X-TrainMeet-Revision": {

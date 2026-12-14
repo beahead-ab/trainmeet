@@ -1,7 +1,7 @@
 import type { Hub } from "@trainmeet/hubben";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api, Problem, type Now, type Package, type PlanVersion, type SwitchPreview } from "./api";
-import { newer, Versionsbyte } from "./Versionsbyte";
+import { newer, sameSelection, Versionsbyte } from "./Versionsbyte";
 
 // One instance per visit, account, running version and pending decision (#474).
 // Invalidate outstanding reads and writes before the next panel can be used.
@@ -57,22 +57,28 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
     setPreview(null);
   }, [target]);
 
-  const inspect = async (version: number | null) => {
+  const inspect = async (version: number | null, drop?: string[]) => {
     const ticket = ++request.current;
-    setPreview(null);
+    // Keep focus on the choice while the hub checks the remaining changes.
+    if (!drop) setPreview(null);
     if (!active.current || writing.current || version === null || version !== target) return;
     try {
-      const result = await api.switchPreview(version);
+      const result = await api.switchPreview(version, drop);
       if (ticket !== request.current) return;
-      if (result.revision === now.switch_revision && result.version === version) {
+      if (result.revision === now.switch_revision && result.version === version &&
+          (!drop || (result.drop && sameSelection(result.drop, drop)))) {
         setPreview(result);
         say("");
       } else {
+        setPreview(null);
         say("Träffen har ändrats. Granska bytet på nytt.");
         void readNow();
       }
     } catch (error) {
-      if (ticket === request.current) fail(error);
+      if (ticket === request.current) {
+        setPreview(null);
+        fail(error);
+      }
     }
   };
 
@@ -101,7 +107,7 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
       pkg={pkg}
       versions={versions}
       preview={preview}
-      onPreview={(version) => void inspect(version)}
+      onPreview={(version, drop) => void inspect(version, drop)}
       onSwitch={(decision) => void decide(() => api.switchVersion(decision))}
       onForce={() => { if (waiting) void decide(() => api.forceSwitch(waiting)); }}
       onCallOff={() => { if (waiting) void decide(() => api.callOffSwitch(waiting)); }}
