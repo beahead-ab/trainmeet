@@ -329,7 +329,11 @@ def proposals_delivered(path: Path, rows: list[int]) -> None:
         db.executemany("DELETE FROM pending_proposal WHERE id=?", ((row,) for row in rows))
 
 
-_PROPOSAL_KINDS = {events.EventKind.CHANGE_MADE, events.EventKind.CHANGE_DROPPED}
+_PROPOSAL_KINDS = {
+    events.EventKind.CHANGE_MADE,
+    events.EventKind.CHANGE_DROPPED,
+    events.EventKind.STATION_PROPOSED,
+}
 
 
 class PreviewStore:
@@ -1184,12 +1188,13 @@ class PreviewStore:
         that is approved keeps its key and gets the places added to those it has, so a part
         approved after the station needs no new key. Otherwise a new key replaces any old one."""
         with self._transaction() as db:
-            drift = self._load(db, run_id, now_utc())
+            now = now_utc()
+            drift = self._load(db, run_id, now)
             stops = {p.id for p in drift.package.places if p.kind != PlaceKind.HALT}
             if not set(approval.places) <= stops:
                 raise Refused(Reason.WRONG_PLACE)
             row = db.execute(
-                "SELECT status, places, key_hash FROM station_client "
+                "SELECT status, places, key_hash, request FROM station_client "
                 "WHERE client_id=? AND run_id=?",
                 (approval.client_id, run_id),
             ).fetchone()
@@ -1218,7 +1223,37 @@ class PreviewStore:
                 "DELETE FROM station_refused WHERE client_id=? AND place=?",
                 ((approval.client_id, place) for place in approval.places),
             )
+            if self.on_proposal and not _mirrored(db, run_id):
+                before = len(drift.history)
+                request = station.ConnectRequest.model_validate_json(row[3])
+                self._offer_station(drift, request, approval.places, now)
+                if len(drift.history) > before:
+                    self._save(db, run_id, drift.history[before:])
         return self.clients(run_id)
+
+    def _offer_station(
+        self, drift: Drift, request: station.ConnectRequest, approved: list[str], now: datetime
+    ) -> None:
+        """Only a station approved at its own place, never a remote or a part alone."""
+        outside = request.outside
+        if request.kind != station.ClientKind.TKL or outside is None or request.preview_only:
+            return
+        home, parts = self._station_places(request, drift.package)
+        if home is None:
+            # When the names differ an unambiguous explicit request can identify the place.
+            main = set(request.wants) - {place for place, _ in parts}
+            if len(main) != 1:
+                return
+            home = main.pop()
+        if home not in approved:
+            return
+        place = next((p for p in drift.package.places if p.id == home), None)
+        if place is None or place.part_of is not None or place.station is not None:
+            return
+        proposed = events.StationProposed(
+            place_name=place.name, place_code=place.code, outside=outside.for_plan()
+        )
+        drift.propose_station(home, proposed, now)
 
     def refuse(self, run_id: str, refusal: events.Refuse) -> list[dict[str, Any]]:
         """The dispatcher says no to places a client wants, each on its own (TRAFIK-35). A
@@ -1361,14 +1396,14 @@ class PreviewStore:
         return list(dict.fromkeys([*asked, *(place for place, _ in parts)]))
 
     def _station_places(
-        self, request: station.ConnectRequest
+        self, request: station.ConnectRequest, package: MeetPackage | None = None
     ) -> tuple[str | None, list[tuple[str, str]]]:
         """The station's place and its parts' places with the part's id (PLAN-34, TRAFIK-35):
         coupled in advance in the version, else the place with the station's name, and a part's
         place by the part's id or name. The parts are those the TKL's outside lists, the ones
         its owner staffs on their own (TKL101); a client without an outside goes by the
         version's."""
-        stops = [p for p in self.package.places if p.kind != PlaceKind.HALT]
+        stops = [p for p in (package or self.package).places if p.kind != PlaceKind.HALT]
         station_id = request.outside.station_id if request.outside else request.station_id
         coupled = [p for p in stops if p.station is not None and p.station.station_id == station_id]
         home = next((p.id for p in coupled if p.part_of is None), None)

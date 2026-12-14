@@ -76,6 +76,8 @@ group("Driftändringar (DRIFT-41, TRAFIK-02)", () => {
 
   it("tells Logg what was done", () => {
     const event = (kind: string, data: object) => ({ kind, data }) as unknown as DriftEvent;
+    const offer = { place_name: "Lekby", outside: { name: "Lekby bangård" } };
+    expect(describe(event("station.proposed", offer), pkg)).toBe("Lekby bangård föreslogs till nästa version för Lekby");
     expect(describe(event("change.made", { change: { kind: "cancel", train: "t9" }, train_number: "43", waiting: true }), pkg)).toBe("Driftändring: Inställt tåg 43, väntar på tåget");
     const copy = { kind: "extra", number: "90123", copy_of: "t101", departure: "18:20" };
     const made = (data: object) => describe(event("change.made", data), pkg);

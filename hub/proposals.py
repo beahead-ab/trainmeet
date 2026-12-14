@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Event, Lock
 
-from contracts.drift import ChangeMade, ChangeRef, EventKind
+from contracts.drift import ChangeMade, ChangeRef, EventKind, StationProposed
 from drift.store import pending_proposals, proposals_delivered
 from planering.store import Planning
 
@@ -38,6 +38,15 @@ class ProposalDelivery:
                         made = ChangeMade.model_validate(event.data)
                         self.planning.propose(
                             meet, event.version, made.change_id, made.change, made.train_number
+                        )
+                    elif event.kind == EventKind.STATION_PROPOSED:
+                        assert event.place is not None
+                        self.planning.propose_station(
+                            meet,
+                            event.version,
+                            event.place,
+                            event.wall_time,
+                            StationProposed.model_validate(event.data),
                         )
                     elif event.kind == EventKind.CHANGE_DROPPED:
                         self.planning.withdraw(meet, ChangeRef.model_validate(event.data).change_id)

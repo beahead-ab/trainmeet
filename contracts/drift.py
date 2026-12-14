@@ -89,6 +89,7 @@ from contracts.station import (
     TrackQuestion,
 )
 from contracts.station import PlaceMode as PlaceMode  # Drift's operating form, kept here (FR5)
+from contracts.station_outside import StationOutside
 from contracts.terminal import DisplaySize
 
 PROTOCOL: Final = "trainmeet.drift/1"
@@ -561,6 +562,7 @@ class EventKind(StrEnum):
     PLACE_LEFT = "place.left"  # lämnad till automatiken
     PLACE_TAKEN_BACK = "place.taken_back"  # tagen tillbaka från automatiken
     AUTOMATION_SET = "automation.set"
+    STATION_PROPOSED = "station.proposed"  # en godkänd utsida till Planering (H28)
     STATION_TRACK_LINKED = "station.track_linked"  # spårets id i stationen (H27)
     PLACE_PHONE = "place.phone"  # telefonnumret under träffen (H30)
     # Påbörjat och klart (DRIFT-47), and the version switch (DRIFT-29): made, or waiting for
@@ -680,6 +682,14 @@ class DayChanged(Contract):
     placed: float = Field(ge=0, description="Tiden tågen ställdes efter.")
     closed: list[Id] = Field(default_factory=list, description="Klareringarna som stängdes.")
     automatic: bool = Field(default=False, description="Skiftet kom av sig själv, inte från Nu.")
+
+
+class StationProposed(Contract):
+    """Stationens utsida när trafikledningen godkände anslutningen (H28)."""
+
+    place_name: Text
+    place_code: Text
+    outside: StationOutside
 
 
 class StationTrackLinked(Contract):
@@ -1310,6 +1320,7 @@ EVENT_PAYLOADS: dict[EventKind, type[Contract]] = {
     EventKind.TIME_JUMP_UNDONE: TimeJumpUndone,
     EventKind.DAY_CHANGED: DayChanged,
     EventKind.DAY_SETTINGS: DaySettings,
+    EventKind.STATION_PROPOSED: StationProposed,
     EventKind.STATION_TRACK_LINKED: StationTrackLinked,
     EventKind.PLACE_PHONE: PhoneChanged,
     EventKind.TRANSITION_BEGUN: Transition,
@@ -1378,6 +1389,7 @@ _ON_A_PLACE: Final = frozenset(
         EventKind.PLACE_MANNED,
         EventKind.PLACE_LEFT,
         EventKind.PLACE_TAKEN_BACK,
+        EventKind.STATION_PROPOSED,
         EventKind.STATION_TRACK_LINKED,
         EventKind.PLACE_PHONE,
         EventKind.DRIVER_CHECKED_IN,
