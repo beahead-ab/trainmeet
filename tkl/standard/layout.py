@@ -1493,8 +1493,10 @@ def _sections(shape: Shape) -> _Plan:
                     f"Spårbitarna {', '.join(strand.pieces[i:j])} hänger inte ihop med något spår."
                 )
             if node_row[a] == node_row[b]:
+                # Both fixed ends now share a row (e.g. back-to-back switches).
+                # A soft joint between them can still have the strand's initial row.
                 for between in nodes[i + 1 : j]:
-                    node_row.setdefault(between, node_row[a])
+                    node_row[between] = node_row[a]
                 continue
             sections.append(Section(strand.id, a, b, strand.pieces[i:j], nodes[i : j + 1]))
             interpolated.update(nodes[i + 1 : j])
@@ -1880,7 +1882,9 @@ def _along(way: Sequence[Cell], at: float) -> Cell:
         d = math.dist(p, q)
         if gone + d >= at - 1e-9 and d > 0:
             f = (at - gone) / d
-            return (round(p[0] + (q[0] - p[0]) * f, 4), round(p[1] + (q[1] - p[1]) * f, 4))
+            # A joint can be anywhere along a diagonal. Keep the rounding well below
+            # grid.EPSILON even after converting the flat angle to a double-width grid.
+            return (round(p[0] + (q[0] - p[0]) * f, 8), round(p[1] + (q[1] - p[1]) * f, 8))
         gone += d
     return way[-1]
 
@@ -2248,7 +2252,7 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
     dy = MARGIN[1] - min(ys)
 
     def moved(p: Cell) -> Cell:
-        return (round(p[0] + dx, 4), round(p[1] + dy, 4))
+        return (round(p[0] + dx, 8), round(p[1] + dy, 8))
 
     paths = {k: [moved(p) for p in v] for k, v in paths.items()}
     cells = {k: moved(v) for k, v in cells.items()}
