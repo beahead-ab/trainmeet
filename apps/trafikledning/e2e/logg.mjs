@@ -26,6 +26,45 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   {
+    // Both places have left the plan. One is recorded only on a refusal (#524).
+    const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+    const old = events[1];
+    const latest = { ...old, seq: 30, train: "b", data: { ...old.data, leg_at_event: {
+      ...old.data.leg_at_event, train_number: "73", departure: "Västra",
+    } } };
+    const denied = { ...refusal, place: "hamn" };
+    await page.route("**/api/drift/1/**", route => {
+      const url = new URL(route.request().url());
+      const number = url.searchParams.get("number");
+      const json = url.pathname.endsWith("/refusals") ? [denied, refusal] :
+        url.searchParams.get("place") === "hamn" ? [] :
+        [latest, old].filter(row => !number || row.data.leg_at_event.train_number === number);
+      return route.fulfill({ json, headers: { "X-TrainMeet-Run": "one" } });
+    });
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html");
+    const train = page.getByRole("combobox", { name: "Tåg" });
+    const station = page.getByRole("combobox", { name: "Driftplats" });
+    await page.getByText("Visar 4 av 4").waitFor();
+    assert.equal(await station.locator('option[value="hamn"]').count(), 1);
+    await train.selectOption("41");
+    await page.getByText("Visar 1 av 1").waitFor();
+    assert.match(await page.locator("#log").innerText(), /Västby/);
+    assert.equal(await station.locator('option[value="vb"]').innerText(), "Västra");
+    await train.selectOption("");
+    await page.getByText("Visar 4 av 4").waitFor();
+    await station.selectOption("hamn");
+    await page.getByText("Visar 1 av 1").waitFor();
+    assert.match(await page.locator("#log").innerText(), /hamn/);
+    await page.getByText("Exportera urvalet", { exact: true }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#export-json").click()]);
+    assert.deepEqual(JSON.parse(await readFile(await file.path())), [denied]);
+    await page.getByText("PDF per driftplats", { exact: true }).click();
+    const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Hämta PDF" }).click()]);
+    assert.match((await PDFDocument.load(await readFile(await pdf.path()))).getTitle(), /hamn/);
+    await page.close();
+    console.log("Borttagna driftplatser, senaste belagda namn, JSON och PDF OK");
+  }
+  {
     // Drop contact while a read or a file is already on its way.
     const page = await browser.newPage({viewport:{width:390,height:844}});
     page.setDefaultTimeout(5000);

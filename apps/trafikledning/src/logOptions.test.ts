@@ -21,3 +21,23 @@ it("keeps historical numbers and both ends of a leg for one run only", () => {
   expect(numbered(rows, "41")).toHaveLength(2);
   expect(numbered(rows, "116")).toHaveLength(0);
 });
+
+it("offers removed places recorded only on an event or a refusal, without guessing names or trains", () => {
+  const refusal = { place: "hamn", client_id: "box", what: "Avgång", reason: null, message: "Klarering saknas.",
+    wall_time: "2026-12-13T10:00:00Z", model_time: "14:32" };
+  const journal: Journal = { run: "one", events: [{ ...old("a"), seq: 4, place: "depa", data: {} }],
+    refusals: [refusal, { ...refusal, place: null }, { ...refusal, place: "b" }] };
+  const choices = optionsFor(now, remember(emptyOptions, journal, false));
+  expect([...choices.places]).toEqual([["b", "Mellby"], ["depa", "depa"], ["hamn", "hamn"]]);
+  expect(choices.numbers).toEqual(["116"]);
+});
+
+it("keeps the newest recorded station name when a train filter only returns older rows", () => {
+  const before = { ...old("a"), seq: 3 };
+  const after = { ...old("b"), seq: 7, data: { leg_at_event: { ...leg, departure: "Västra", train_number: "73" } } };
+  const journal = { run: "one", events: [after, before], refusals: [] };
+  const all = remember(emptyOptions, journal, false);
+  const filtered = remember(all, { ...journal, events: [before] }, true);
+  expect(optionsFor(now, filtered).places.get("v")).toBe("Västra");
+  expect(optionsFor(now, remember(filtered, { ...journal, events: [before] }, false)).places.get("v")).toBe("Västby");
+});
