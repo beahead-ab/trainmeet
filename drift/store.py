@@ -23,6 +23,7 @@ from contracts.reasons import TEXT_SV, Reason
 from contracts.station_outside import ReceiverKind, StationOutside
 from contracts.terminal import DisplaySize
 from core.sqlite import add_columns, connect, prepare, reading
+from core.station_exits import couple
 from drift.automatik import Automatik
 from drift.copy import EventCopy
 from drift.drivers import messages_here, release
@@ -37,7 +38,7 @@ from drift.engine import (
     model_time,
     now_utc,
 )
-from drift.exits import ExitMemory, couple
+from drift.exits import ExitMemory
 from drift.notices import notices
 from drift.now import now as traffic_now
 from drift.snapshot import (

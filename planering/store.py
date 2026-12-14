@@ -89,7 +89,7 @@ from core.clock_pack import MAX_FACES, ClockPack, style_id
 from core.clock_pack import MEDIA as CLOCK_MEDIA
 from core.sqlite import connect, prepare, reading
 from core.station_tracks import station_track
-from planering import assembly, compare
+from planering import assembly, compare, sides
 from planering.check import review
 from planering.sanity import deviations
 
@@ -1814,6 +1814,7 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         places[place_id] = place.model_copy(
             update={"station": link.model_copy(update={"track_map": track_map})}
         )
+    sides.connect(package, places, sections)
     areas = _remote_areas(package, places, list(draft.changes))
     facts = {ref: fact for ref, fact in facts.items() if not ref.startswith("remote_area:")}
     for area in areas:
