@@ -69,18 +69,18 @@ class ClockSource:
         if settings.source != "fastclock":
             return
         self.clock.poll()
-        status = self.clock.status()
+        status = self.clock.status(scope=meet)
         if status is None:
             return
         follows = status.available and status.seconds is not None and status.speed <= 60
         try:
-            if follows:
-                assert status.seconds is not None
-                self.running.store.follow_clock(
-                    run_id, status.seconds, status.speed, status.running
-                )
-            else:
-                self.running.store.follow_clock(run_id, None, 1.0, False)
+            # The poll can outlive the run. Never write into its archive.
+            with self.running.selected(run_id) as store:
+                if follows:
+                    assert status.seconds is not None
+                    store.follow_clock(run_id, status.seconds, status.speed, status.running)
+                else:
+                    store.follow_clock(run_id, None, 1.0, False)
         except (Refused, MissingRun):
             return  # Drift is locked, or the meet just changed: the next round tries again.
 
@@ -103,11 +103,12 @@ class ClockSource:
             return "Dagens spel är slut"
         return status.stopped_reason or None
 
-    def now(self) -> events.ExternalClockNow | None:
+    def now(self, run_id: str) -> events.ExternalClockNow | None:
         """FastClock in Nu, if it is the meet's clock."""
-        if self.leading() is None:
+        leading = self.leading()
+        if leading is None or leading[0] != run_id:
             return None
-        status = self.clock.status()
+        status = self.clock.status(scope=leading[1])
         if status is None:
             return None
         warning = None if status.available else status.stopped_reason
@@ -125,19 +126,24 @@ class ClockSource:
             session=status.session,
         )
 
-    def control(self, action: events.ClockAction) -> bool:
-        """Start and stop go to FastClock when it is the clock; the time and the speed are set
-        there. False when Drift's own clock is the meet's."""
-        if self.clock.status() is None:
-            return False
+    def control(self, action: events.ClockAction, run_id: str, meet: str) -> None:
+        """Check again when the connection is free, without blocking a restart on I/O."""
         if action not in (events.ClockAction.START, events.ClockAction.STOP):
             raise HTTPException(409, "Tiden och hastigheten ändras i FastClock när den är klockan.")
+
+        def still_selected(settings: fastclock.Settings) -> None:
+            if (
+                self.leading() != (run_id, meet)
+                or self.login.clock_source(meet) != settings
+                or self.clock.status(scope=meet) is None
+            ):
+                raise HTTPException(412, "Körningen eller klockan har ändrats. Välj på nytt.")
+
         try:
-            self.clock.control(action.value)
+            self.clock.control(action.value, before_send=still_selected)
         except FastClockError as error:
             raise HTTPException(409, str(error)) from None
         self.round()
-        return True
 
     def run(self, stop: Event) -> None:
         while not stop.wait(ROUND_SECONDS):
