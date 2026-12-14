@@ -1,7 +1,7 @@
 // What Trafikledningen says, and the small rules behind it, without React: the same words and
 // choices as the old pages (hub/static/drift.js), so they can be tested on their own.
 import type { Actor, AutomationPlace, Client, DayStatus, DriftEvent, LastJump, Leg, Now, Package, Refusal, Weekday } from "./api";
-import { changeText, type DriftChange } from "./changes";
+import { changeText, type ChangeNow, type DriftChange } from "./changes";
 import { dayName } from "@trainmeet/hubben";
 import { planChangeText } from "@trainmeet/design";
 export { dayName, WEEKDAYS } from "@trainmeet/hubben";
@@ -367,11 +367,16 @@ export function logLocation(event: DriftEvent, now: Now | null) {
   const leg = recordedLeg(event);
   const sameVersion = !event.version || !now?.version || (event.version === now.version && event.meet_id === now.meet_id);
   const station = event.place;
+  if (event.kind === "change.made") {
+    const names = event.data?.["names"] as ChangeNow["names"];
+    const current = now && event.version === now.version && event.meet_id === now.meet_id
+      ? now.places?.find((p) => p.place === station)?.name : undefined;
+    const place = station ? names?.place ?? names?.origin ?? current ?? "" : "";
+    return { place, train: changeNumberAtEvent(event) };
+  }
   const place = !station ? "" : leg?.from === station ? leg.departure : leg?.to === station ? leg.arrival
     : sameVersion ? placeName(now, station) : station;
-  const train = leg?.number || (event.kind === "change.made"
-    ? changeNumberAtEvent(event)
-    : (sameVersion ? trainNumber(now, event.train) : "") || event.train || "");
+  const train = leg?.number || (sameVersion ? trainNumber(now, event.train) : "") || event.train || "";
   return { place, train };
 }
 
@@ -402,6 +407,13 @@ function movement(event: DriftEvent, forward: string): string | null {
   }
 }
 
+/** Never use this morning's station names for an earlier version or another meet. */
+export function describeInRun(event: DriftEvent, now: Now | null, clients: Client[], pkg: Package | null) {
+  const matching = event.version === now?.version && event.meet_id === now?.meet_id && event.meet_id === pkg?.meet?.id;
+  return describe(event, matching ? pkg : null, clients);
+}
+
+/** If available, pkg must be the package for this event. */
 export function describe(event: DriftEvent, pkg: Package | null = null, clients: Client[] = []): string {
   const data = event.data ?? {};
   const remote = remoteText(event, clients);
@@ -413,7 +425,9 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
       ? data["train_number"]
       : "train" in change ? "med okänt nummer" : null;
     const copied = typeof data["copied_number"] === "string" ? data["copied_number"] : null;
-    const text = changeText(change, pkg, number, copied);
+    const text = changeText(change, pkg, {
+      train_number: number, copied_number: copied, names: data["names"] as ChangeNow["names"],
+    });
     return `Driftändring: ${text}` + (data["waiting"] ? ", väntar på tåget" : "") + (data["forced"] ? ", tvingad igenom" : "");
   }
   if (event.kind === "version.switched" && typeof data["version"] === "number") {
@@ -508,7 +522,7 @@ export function eventRows(events: DriftEvent[], now: Now | null, clients: Client
     ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag"],
     ...oldest.map((event) => {
       const { train, place } = logLocation(event, now);
-      return [String(event.seq), String(event.game_day), logTime(event), describe(event, pkg, clients), train, place, actorName(event.actor, clients), event.wall_time];
+      return [String(event.seq), String(event.game_day), logTime(event), describeInRun(event, now, clients, pkg), train, place, actorName(event.actor, clients), event.wall_time];
     }),
   ];
 }

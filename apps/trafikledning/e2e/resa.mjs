@@ -4,6 +4,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { versionChange } from "./resa-version.mjs";
+import { allChanges } from "./resa-andringar.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -16,7 +17,7 @@ const snap = async (tab, name) => {
   await mkdir(process.env.PROV_BILDER, { recursive: true });
   await tab.screenshot({ path: join(process.env.PROV_BILDER, "resa-" + name + ".png") });
 };
-try {
+async function exercise() {
   const office = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width: 1440, height: 1000 } });
   const tab = async (context = office) => {
     const page = await context.newPage();
@@ -77,6 +78,13 @@ try {
   await post(api + "/start", {
     data: { meet, version: version.number, expected_run: before.run_key, traffic_day: "fri" },
   });
+  if (process.argv.includes("--andringar")) {
+    await planning.close();
+    const run = await allChanges({ nu: await tab(), get, path, api, trip, pkg });
+    assert.deepEqual(errors, []);
+    await post(api + "/start", { data: { meet: "provbanan", version: 1, expected_run: run } });
+    return;
+  }
   await post(api + "/clock", { data: { action: "jump", time: from.departure } });
   const current = await get(api + "/now");
   assert.notEqual(current.run_key, before.run_key);
@@ -211,6 +219,10 @@ try {
   await versionChange({ nu: await tab(), planning, get, path, api, trip, pkg, snap });
   assert.deepEqual(errors, []);
   await post(api + "/start", { data: { meet: "provbanan", version: 1, expected_run: practice.run_key } });
+}
+
+try {
+  await exercise();
 } finally {
   await browser.close();
 }
