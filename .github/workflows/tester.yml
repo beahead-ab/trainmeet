@@ -68,7 +68,12 @@ jobs:
       # what a file reads once and caches (CAD's photos, the reference stations) is read once.
       # Every test makes its own databases, ports and folders, so the processes share nothing.
       - name: Testerna
-        run: uv run pytest -n 4 --dist loadfile --durations=15
+        id: pythonprov
+        run: uv run pytest -n 4 --dist loadfile --durations=15 --junitxml="$RUNNER_TEMP/pytest.xml"
+
+      - name: Visa vilka Pythonprov som föll
+        if: failure() && steps.pythonprov.outcome == 'failure'
+        run: python3 -m deploy.provfel "$RUNNER_TEMP/pytest.xml"
 
       - name: Kontraktens TypeScript-typer
         run: |
