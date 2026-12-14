@@ -30,6 +30,12 @@ Orden står i [ORDLISTA.md](ORDLISTA.md).
 - **Strukturfel stoppar publicering.** Ett paket där något pekar på något som inte finns går inte att läsa in. Trafikkontrollens konflikter och iakttagelser står i `findings` och stoppar inte.
 - **Ändras ett kontrakt ändras alla som använder det i samma PR.**
 
+## Granska utkastet i Planering (H81, PLAN-38)
+
+När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.
+
+Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för ett nytt val. Upprepa aldrig den gamla åtgärden automatiskt med ett nytt nummer. Äldre klienter som utelämnar revisionen på dessa tre vägar får HTTP 422 och behöver uppdateras. Tidigare frysta versioner och deras bilagor är oförändrade.
+
 ## Provbanan
 
 Exemplet är den påhittade provbanan för steg 2. Den har fyra driftplatser i rad (Norrby, Åsen, Mellanå, Sjövik) med var sitt leknummer och hållplatsen Lövhult på dubbelspåret mellan Åsen och Mellanå. Mellanå–Sjövik har direktklarering. Tio tåg går en måndag, fem åt varje håll. Åsens station är kopplad i förväg med sin utsida.

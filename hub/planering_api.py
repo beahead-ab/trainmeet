@@ -91,12 +91,12 @@ def router(
     may = rights if rights is not None else Rights(login)
     readings = PaperReadings(login, tokens, may.roles)
 
-    def at_home(request: Request) -> None:
+    def at_home(request: Request) -> Callable[[], None]:
         """Träffens hem (H35, SYNK-16): a meet is changed only where its home is. Elsewhere it
         is looked at, and its versions come from the home."""
         meet = request.path_params.get("meet")
         if request.method != "POST" or not meet:
-            return
+            return lambda: None
         hub_id, hub_name = me()
         home = homes.home(meet, hub_id, hub_name)
         if not home.here:
@@ -104,7 +104,16 @@ def router(
                 409, f"Träffens hem är {home.hub_name}. Planera där, eller ta hem träffen hit."
             )
 
-    routes = APIRouter(prefix="/api/planering/1", dependencies=[Depends(at_home)])
+        def still_here() -> None:
+            # H81: only read inside the shared write transaction. me() can itself write.
+            current = homes.home(meet, hub_id, hub_name)
+            if not current.here or current.generation != home.generation:
+                raise HTTPException(409, "Träffens hem har ändrats. Läs in träffen igen.")
+
+        return still_here
+
+    home_check = Depends(at_home)
+    routes = APIRouter(prefix="/api/planering/1", dependencies=[home_check])
 
     def id_meet_of(meet: str) -> UUID | None:
         try:
@@ -1088,6 +1097,8 @@ def router(
         meet: str,
         request: Request,
         response: Response,
+        revision: int = Query(ge=0),
+        still_here: Callable[[], None] = home_check,
         name: str = Query(default="instruktioner.pdf", min_length=1, max_length=300),
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -1110,18 +1121,10 @@ def router(
             raise HTTPException(415, "Instruktionerna läggs in som en PDF.")
 
         def keep() -> dict[str, Any]:
-            digest = store.keep_file(data, "application/pdf")
-            pdf = Attachment(
-                id="instruktioner",
-                kind=AttachmentKind.INSTRUCTIONS,
-                filename=filename(name),
-                media_type="application/pdf",
-                size=len(data),
-                sha256=digest,
-            )
-            change = planning.InstructionsChange(instructions="pdf", pdf=pdf)
+            planner(meet, session, authorization)
             try:
-                return store.change(meet, change).model_dump(mode="json")
+                saved = store.set_instructions(meet, revision, filename(name), data, still_here)
+                return saved.model_dump(mode="json")
             except PlanningError as error:
                 _fail(error)
 
@@ -1491,13 +1494,14 @@ def router(
         meet: str,
         given: planning.Answer,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.answer(meet, given).model_dump(mode="json")
+            return store.answer(meet, given, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1629,15 +1633,24 @@ def router(
     @routes.post("/meets/{meet}/versions", status_code=201)
     def publish(
         meet: str,
+        given: planning.ReviewedDraft,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        may.require_publisher(session_of(session, authorization), id_meet_of(meet))
+        token = session_of(session, authorization)
+        may.require_publisher(token, id_meet_of(meet))
+
+        def reviewed() -> None:
+            still_here()
+            store.require_revision(meet, given.revision)
+
         try:
-            package = store.freeze(meet)
-            version = kept.publish(meet, package.model_dump_json().encode())
+            package = store.freeze(meet, revision=given.revision)
+            may.require_publisher(token, package.meet.id_meet)
+            version = kept.publish(meet, package.model_dump_json().encode(), guard=reviewed)
         except (PlanningError, SyncError) as error:
             _fail(error)
         published(meet)  # a hub that follows the meet gets it at once (SYNK-10)

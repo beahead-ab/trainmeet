@@ -5,6 +5,12 @@
   "additionalProperties": true,
   "description": "The planner's answer to a question: one of its alternatives.",
   "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
     "question": {
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
       "title": "Question",
@@ -18,6 +24,7 @@
     }
   },
   "required": [
+    "revision",
     "question",
     "value"
   ],
