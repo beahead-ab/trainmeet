@@ -23,7 +23,12 @@ const sections = [["FyN","Vby"],["Vby","Eku","Mly"],["Mly","Trp","Öby"],["Öby"
   clearance_mode: i === 4 ? "direct" : "requested",
   parts: path.slice(1).map((to_place,j) => ({ id: i+"-"+j, from_place: path[j], to_place })),
 }));
-const sources = rows(6, (i) => ({ id: String(i), filename: "plan-" + i, kind: ["json","station_lists","track_picture","graph_picture","station_outside","json"][i] }));
+const sources = rows(6, (i) => ({
+  id: String(i),
+  filename: ["Grimslöv.json", "Stationer.zip", "Banan.pdf", "Tidtabell.pdf", "Mellby.station.json", "Hallens anläggning.json"][i],
+  kind: ["planning_json", "station_lists", "track_picture", "graph_picture", "station_outside", "cad_assembly"][i],
+  size: 2048 * (i + 1), level: [4, 1, 2, 3, 4, 2][i], added: "2026-11-14T08:00:00Z",
+}));
 const outside = {
   format: "trainmeet.station-outside/1", station_id: "mly-tkl", name: "TKL Mellby",
   tracks: ["1","2","3","4","5a","5b"].map(id => ({ id, label: id })),
@@ -52,6 +57,12 @@ const draft = {
       { train:"t"+i, from_call:i+"-2", to_call:i+"-4" },
     ] })), turns: rows(6, (i) => ({ id: String(i) })),
     shunting: rows(3, (i) => ({ id: String(i) })),
+  },
+  report: {
+    source: "0", level: 4, places: { manned: 3, remote: 1, shadow_yard: 2, halt: 2 }, sections: 5, trains: 64,
+    calls: 412, duties: 12, turns: 6, shunting: 3, notes: ["Regel från planeringsfilen."],
+    left_out: ["Tomt omlopp."],
+    verdicts: [{ document: "Mellby.odt", place: "Mly", rows: 3, agreeing: 2, differences: ["En avvikelse."] }],
   },
   sources, facts: [...places, ...sections].map(({id}, i) => ({
     ref: (i < 8 ? "place:" : "section:") + id, certainty: ["sure","sure","unsure","sure","sure","likely","confirmed","sure","sure","sure","confirmed","unsure","sure"][i],

@@ -24,10 +24,10 @@ const draft = {
     { ref: "place:nby.phone", certainty: "confirmed", origins: [{ source: "planner", at: "Data" }], note: null },
     { ref: "section:s1", certainty: "likely", origins: [{ source: "regelboken", at: "R1" }], note: null },
   ],
-  sources: [{ id: "src1", filename: "varnamo.json", size: 20480, level: 4, added: "2026-11-14T08:00:00Z" }],
+  sources: [{ id: "src1", kind: "planning_json", filename: "varnamo.json", size: 20480, level: 4, added: "2026-11-14T08:00:00Z" }],
   questions: [],
   rulebook: { train_types: [] },
-  report: { places: { manned: 1, remote: 1 }, sections: 1, parts: 1, trains: 1, calls: 2, duties: 0, turns: 0, shunting: 0, notes: [], left_out: [] },
+  report: { source: "src1", level: 4, places: { manned: 1, remote: 1 }, sections: 1, parts: 1, trains: 1, calls: 2, duties: 0, turns: 0, shunting: 0, notes: [], left_out: [] },
 } as unknown as Draft;
 
 const page = (admin: boolean, given: Draft = draft) => renderToStaticMarkup(<DataPage admin={admin} meet="varnamo" draft={given} findings={[]} versions={[]} onTell={go} />);
@@ -185,7 +185,7 @@ describe("Data (S6, PLAN-37)", () => {
     expect(days(["mon", "tue", "wed", "thu", "fri"])).toBe("Mån–Fre");
     expect(days(["mon", "wed"])).toBe("Mån, Ons");
     expect(days(["mon", "tue", "wed", "thu", "fri", "sat", "sun"])).toBe("Dagl");
-    expect(reportSummary(draft.report as NonNullable<Draft["report"]>)).toContain("2 driftplatser (1 bemannade, 1 fjärrstyrda), 1 klareringssträcka, 1 tåg med 2 besök");
+    expect(reportSummary(draft.report as NonNullable<Draft["report"]>)).toContain("2 driftplatser (1 bemannad, 1 fjärrstyrd), 1 klareringssträcka, 1 tåg med 2 besök");
   });
 });
 
@@ -294,12 +294,22 @@ describe("a scanned file, before anything goes to the AI (IMPORT-05)", () => {
 });
 
 describe("where a fact comes from", () => {
+  it("never infers a JSON origin from a reference to an absent source", () => {
+    for (const sources of [draft.sources, [], undefined])
+      expect(sourceKind({ source: "old", at: "spår" }, sources)).toEqual(["?", "", "Underlaget saknas i utkastet"]);
+  });
+
   it("tags the source by its kind", () => {
     const sources = [
       { id: "u1", kind: "planning_json", filename: "plan.json" },
       { id: "u2", kind: "station_lists", filename: "listor.zip" },
       { id: "u3", kind: "track_picture", filename: "Banan.pdf" },
+      { id: "u4", kind: "graph_picture", filename: "Tidtabell.pdf" },
+      { id: "u5", kind: "station_outside", filename: "Mellby.station.json" },
+      { id: "u6", kind: "cad_assembly", filename: "Grimslöv.json" },
     ] as unknown as Draft["sources"];
+    expect(["u4", "u5", "u6", "regelboken"].map(source => sourceKind({ source, at: "x" }, sources)[0])).toEqual(["GRAF", "STN", "CAD", "REGEL"]);
+    expect(sourceKind({ source: "u5", at: "x" }, sources)).toEqual(["STN", "station", "Mellby.station.json"]);
     expect(["u1", "u2", "u3", "planner"].map((source) => sourceKind({ source, at: "x" }, sources)[0])).toEqual(["JSON", "ST", "BILD", "PLAN"]);
   });
 });
@@ -307,7 +317,7 @@ describe("where a fact comes from", () => {
 describe("Lägg till underlag", () => {
   const preview = {
     review: { revision: 4, fingerprint: "b".repeat(64) },
-    source: { id: "src2", filename: "varnamo.json" },
+    source: { id: "src2", kind: "planning_json", filename: "varnamo.json" },
     report: { level: 4, places: { manned: 12 }, sections: 11, trains: 228 },
     first: false,
     trains: { added: 2, removed: 0, changed: 3 },
