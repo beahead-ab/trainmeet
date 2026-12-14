@@ -63,6 +63,33 @@ def test_public_package_belongs_to_the_same_revision_as_now(hub: TestClient) -> 
     assert read() not in {first, second}
 
 
+@pytest.mark.parametrize("kept", [1, 2])
+def test_review_interrupted_switch_before_changing_drift(
+    tmp_path: Path, hub: TestClient, kept: int
+) -> None:
+    switch = hub.post(DRIFT + "/switch", json=decision(hub)).json()
+    assert switch["kind"] == "version.switched"
+    # Two incomplete histories: only the start marker, or the switch too.
+    running: Running = hub.app.state.running  # type: ignore[attr-defined]
+    store = running.store
+    run = store.current()
+    with store._transaction() as db:
+        cutoff = switch["seq"] if kept == 2 else switch["seq"] - 1
+        db.execute("DELETE FROM preview_event WHERE run_id=? AND seq>?", (run, cutoff))
+    restarted = new_hub(tmp_path)
+    restarted.post("/api/hub/login", json={"pin": PIN}).raise_for_status()
+    saved = restarted.get(DRIFT + "/now").json()
+    assert saved["locked"] == "version" and saved["version"] == kept
+    history = restarted.get(DRIFT + "/log").json()
+    assert history[0]["seq"] == cutoff
+    assert restarted.post(DRIFT + "/automation", json={"answer_seconds": 0}).status_code == 409
+    assert restarted.get(DRIFT + "/log").json() == history
+    restarted.post(DRIFT + "/unlock").raise_for_status()
+    now = restarted.get(DRIFT + "/now").json()
+    assert now.get("locked") is None and now["version"] == kept
+    restarted.post(DRIFT + "/automation", json={"answer_seconds": 0}).raise_for_status()
+
+
 @pytest.mark.parametrize("partial", [False, True])
 def test_log_archived_immediately_after_version_change(hub: TestClient, partial: bool) -> None:
     switch = hub.post(DRIFT + "/switch", json=decision(hub)).json()

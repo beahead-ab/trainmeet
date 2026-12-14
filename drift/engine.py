@@ -558,6 +558,15 @@ class Drift:
         actor: events.Actor | None = None,
         train: str | None = None,
     ) -> None:
+        # An interrupted transition is read-only (DRIFT-47), also for changes
+        # outside the station protocol. A restart can still stop the clock, a
+        # mirror can take over, and the dispatcher can acknowledge the lock.
+        if kind not in (
+            events.EventKind.CLOCK_STOPPED,
+            events.EventKind.LEADER_TAKEN,
+            events.EventKind.TRANSITION_DONE,
+        ):
+            self._writable()
         if train is None and call is not None:
             train = self.calls[call][0].id if call in self.calls else None
         elif train is None and leg is not None:
@@ -1429,7 +1438,13 @@ class Drift:
     def man(self, place: str, client: str, now: datetime) -> bool:
         """The first box or TKL that works a place mans it. Not a place left to the
         automation: whoever is there takes it back first."""
-        if place in self.manned or place in self.left or place not in self.stops():
+        # A first poll may still read the saved state during a lock.
+        if (
+            self.locked is not None
+            or place in self.manned
+            or place in self.left
+            or place not in self.stops()
+        ):
             return False
         self._record(
             events.EventKind.PLACE_MANNED,
