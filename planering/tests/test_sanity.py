@@ -193,19 +193,43 @@ def test_låt_stå_holds_until_the_calls_change_and_can_be_taken_back(planning: 
     planning.add_source(meet.id, src, b"1", odd)
     [deviation] = planning.check(meet.id).deviations
     with pytest.raises(PlanningError, match="ändrats"):
-        planning.let_stand(meet.id, deviation.id, LetStand(fingerprint="0" * 64))
+        planning.let_stand(
+            meet.id,
+            deviation.id,
+            LetStand(revision=planning.draft(meet.id).revision, fingerprint="0" * 64),
+        )
     with pytest.raises(PlanningError, match="finns inte"):
-        planning.let_stand(meet.id, "slow_leg:t1:a.b", LetStand(fingerprint=deviation.fingerprint))
-    planning.let_stand(meet.id, deviation.id, LetStand(fingerprint=deviation.fingerprint))
+        planning.let_stand(
+            meet.id,
+            "slow_leg:t1:a.b",
+            LetStand(revision=planning.draft(meet.id).revision, fingerprint=deviation.fingerprint),
+        )
+    planning.let_stand(
+        meet.id,
+        deviation.id,
+        LetStand(revision=planning.draft(meet.id).revision, fingerprint=deviation.fingerprint),
+    )
     planning.change(meet.id, PlaceChange(place="asn", phone="211"))  # something else
     [kept] = planning.check(meet.id).deviations
     assert kept.let_stand, "kept through other saves"
     planning.change(meet.id, CallChange(call="t105-asn", field="departure", value="09:11"))
     [back] = planning.check(meet.id).deviations
     assert not back.let_stand, "back when the calls change"
-    planning.let_stand(meet.id, back.id, LetStand(fingerprint=back.fingerprint))
-    planning.take_back(meet.id, back.id)
+    planning.let_stand(
+        meet.id,
+        back.id,
+        LetStand(revision=planning.draft(meet.id).revision, fingerprint=back.fingerprint),
+    )
+    planning.take_back(
+        meet.id,
+        back.id,
+        LetStand(revision=planning.draft(meet.id).revision, fingerprint=back.fingerprint),
+    )
     assert not planning.check(meet.id).deviations[0].let_stand
     with pytest.raises(PlanningError, match="står inte"):
-        planning.take_back(meet.id, back.id)
+        planning.take_back(
+            meet.id,
+            back.id,
+            LetStand(revision=planning.draft(meet.id).revision, fingerprint=back.fingerprint),
+        )
     assert "long_dwell" not in {f.code for f in planning.freeze(meet.id).findings}
