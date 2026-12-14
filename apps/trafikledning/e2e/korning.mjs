@@ -1,4 +1,4 @@
-// Same meet, version and day, but a different run (#688). Disposable local Hub only.
+// Same meet, version and day, but a different run (#688, #689). Disposable local Hub only.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -74,8 +74,52 @@ try {
     await page.unroute("**" + phones);
     await page.unroute("**" + api + "/now");
   }
+  for (const [path, button] of [["clock", "clock-toggle"], ["clock", "jump"], ["day", "new-day"]]) {
+    const first = await restart();
+    await page.goto("/drift");
+    await page.locator("#jump-time").fill("16:54");
+    await page.locator(".klockbyte summary").click();
+    await page.locator("#new-day-time").fill("07:50");
+    const held = Promise.withResolvers(), release = Promise.withResolvers();
+    const url = api + "/" + path;
+    await page.route("**" + url, async route => {
+      held.resolve(route.request().headers()["x-trainmeet-run"]);
+      await release.promise;
+      return route.continue();
+    }, { times: 1 });
+    const answer = () => page.waitForResponse(res =>
+      new URL(res.url()).pathname === url && res.request().method() === "POST");
+    const delayed = answer();
+    await page.locator("#" + button).click();
+    assert.equal(await held.promise, first.run_key);
+    const next = await restart();
+    await page.waitForFunction(([jump, day]) =>
+      document.querySelector("#jump-time")?.value === jump && document.querySelector("#new-day-time")?.value === day,
+      [next.clock.time, next.day.suggested]);
+    release.resolve();
+    assert.equal((await delayed).status(), 412);
+    const actual = await get(api + "/now");
+    assert.equal(actual.run_key, next.run_key);
+    assert.deepEqual([actual.game_day, actual.clock.time, actual.clock.running], [1, "06:00", false]);
+
+    // A deliberate action on the new run works. No retries on the user's behalf.
+    const chosen = answer();
+    if (button === "jump") await page.locator("#jump-time").fill("07:05");
+    if (button === "new-day") {
+      await page.locator(".klockbyte summary").click();
+      await page.locator("#new-day-time").fill("08:10");
+    }
+    await page.locator("#" + button).click();
+    const saved = await chosen;
+    assert.equal(saved.request().headers()["x-trainmeet-run"], next.run_key);
+    assert.equal(saved.status(), 200);
+    const after = await get(api + "/now");
+    if (button === "clock-toggle") assert.equal(after.clock.running, true);
+    if (button === "jump") assert.equal(after.clock.time, "07:05");
+    if (button === "new-day") assert.deepEqual([after.game_day, after.clock.time], [2, "08:10"]);
+  }
   assert.deepEqual(errors, []);
-  console.log("Inställningar vid omstart. Sen begäran, sent svar och fördröjt Nu. Båda leknumren är rätt.");
+  console.log("Inställningar vid omstart. Sen begäran, sent svar och fördröjt Nu. Rätt leknummer, klocka, tidshopp och nytt trafikdygn.");
 } finally {
   await browser.close();
 }

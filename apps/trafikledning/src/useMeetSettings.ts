@@ -14,7 +14,7 @@ type Visit = {
 export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo, readNow, say }: Hub) {
   const run = now?.run_key;
   const scope = JSON.stringify([now?.meet_id, now?.version, run, admin, owner, info?.person, info?.logged_in, info?.meet_role, info?.may_run]);
-  const active = admin && !!now && (page === "nu" || page === "klienter" || page === "installningar");
+  const active = admin && !!now && (page === "nu" || page === "logg" || page === "klienter" || page === "installningar");
   const current = useRef<Visit | null>(null);
   const [denied, setDenied] = useState(false);
   const [automation, setAutomation] = useState<Automation | null>(null);
@@ -43,6 +43,8 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
       },
     };
     current.current = visit;
+    // Logg shares Ångra tidshopp with Nu. It needs no automation polling.
+    if (page === "logg") return () => { current.current = null; };
     let pending = false;
     const poll = async () => {
       if (pending || visit.writing || visit !== current.current) return;
@@ -107,11 +109,11 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
     }
   };
 
-  const onDay = async (settings: DaySettings) => {
+  const onControl = async (send: () => Promise<unknown>) => {
     const visit = current.current;
     if (!visit) return;
     try {
-      await api.daySettings(settings, run);
+      await send();
       if (visit !== current.current) return;
       say("");
       await readNow();
@@ -121,7 +123,8 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
   };
 
   return {
-    scope, denied, automation, phones, onDay, onPhones,
+    scope, denied, automation, phones, onControl, onPhones,
+    onDay: (settings: DaySettings) => onControl(() => api.daySettings(settings, run)),
     onAutomation: (settings: AutomationSettings) => changeAutomation(() => api.setAutomation(settings, run)),
     onPlace: (change: ChangePlace) => changeAutomation(() => api.changePlace(change, run)),
   };

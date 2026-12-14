@@ -727,6 +727,13 @@ def openapi() -> str:
                 for name in ("place", "number")
             )
         if path in {
+            "/api/drift/1/clock",
+            "/api/drift/1/day",
+            "/api/drift/1/changes",
+            "/api/drift/1/changes/{change_id}/drop",
+            "/api/drift/1/changes/{change_id}/force",
+            "/api/drift/1/unlock",
+            "/api/drift/1/takeover",
             "/api/drift/1/day/settings",
             "/api/drift/1/phones",
             "/api/drift/1/automation",
@@ -826,6 +833,7 @@ def openapi() -> str:
     started["201"] = started.pop("200")
     started["412"] = {"description": "Körningen är ändrad. Läs Nu och välj på nytt."}
     started["422"] = {"description": "Ogiltig startbegäran."}
+    route("post", "/api/drift/1/takeover", "takeOver", d + "event", d + "take-over", bearer=True)
     route("post", "/api/drift/1/clock", "driftClock", d + "event", d + "clock", bearer=True)
     route("post", "/api/drift/1/day", "newDay", d + "event", d + "new-day", bearer=True)
     route(

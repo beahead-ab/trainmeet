@@ -4,6 +4,7 @@ First version (Claude, draft). Transport is HTTP with JSON and an event stream (
 the dispatcher's login (a local PIN until TrainMeet ID, step 6):
 
     POST /api/drift/1/start              StartMeet -> DriftEvent
+    POST /api/drift/1/takeover           TakeOver -> DriftEvent
     POST /api/drift/1/clock              ClockControl -> DriftEvent
     GET  /api/drift/1/clients            list[Client]         Väntar first
     POST /api/drift/1/clients/approve    Approve -> Client    TKL and the app (H31)
@@ -38,9 +39,10 @@ driver.settings (LOK-07). A service run after the paper (efter pappret, LOK-13, 
 paper.created when the driver's photos are read, and paper.approved or paper.rejected when
 Trafikledningen has decided; approved, it is an extra train with the paper's calls.
 
-For phones, automation (including /place) and day/settings, send the public run_key
-from Nu in X-TrainMeet-Run (H82). A different run gives 412 after authorisation.
-Reread Nu and show the new settings before a fresh choice. Do not retry the old request.
+For clock, day, day/settings, changes (including drop/force), unlock, takeover, phones and
+automation (including /place), send the public run_key from Nu in X-TrainMeet-Run (H82).
+A different run gives 412 after authorisation. Reread Nu and show the new run before a
+fresh choice. Do not retry the old request.
 Clients from before H82 may omit the header.
 
 Fjärrstyrning (#36, TKL89): every place has an operating form (driftform, FR5), and every

@@ -58,14 +58,14 @@ function runHeaders(run?: string | null): Record<string, string> {
 }
 
 export const api = {
-  clock: (control: ClockControl) => call<DriftEvent>(`${DRIFT}/clock`, control),
-  newDay: (request: NewDay) => call<DriftEvent>(`${DRIFT}/day`, request),
+  clock: (control: ClockControl, run?: string | null) => call<DriftEvent>(`${DRIFT}/clock`, control, runHeaders(run)),
+  newDay: (request: NewDay, run?: string | null) => call<DriftEvent>(`${DRIFT}/day`, request, runHeaders(run)),
   daySettings: (settings: DaySettings, run?: string | null) => call<DayStatus>(`${DRIFT}/day/settings`, settings, runHeaders(run)),
   phones: (run?: string | null) => call<PlacePhone[]>(`${DRIFT}/phones`, undefined, runHeaders(run)),
   setPhone: (change: PlacePhone, run?: string | null) => call<PlacePhone[]>(`${DRIFT}/phones`, change, runHeaders(run)),
-  makeChange: (request: MakeChange) => call<DriftEvent>(`${DRIFT}/changes`, request),
-  dropChange: (id: string) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/drop`, {}),
-  forceChange: (id: string) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/force`, {}),
+  makeChange: (request: MakeChange, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes`, request, runHeaders(run)),
+  dropChange: (id: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/drop`, {}, runHeaders(run)),
+  forceChange: (id: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/force`, {}, runHeaders(run)),
   package: (expected?: string | null) => call<Package>(`${DRIFT}/package`, undefined, {}, headers => {
     // Older hubs sent no revision. The meet id is checked in either case.
     const revision = headers.get("X-TrainMeet-Revision");
@@ -79,9 +79,9 @@ export const api = {
   switchVersion: (request: SwitchVersion) => call<DriftEvent>(`${DRIFT}/switch`, request),
   forceSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/force`, check),
   callOffSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/call-off`, check),
-  unlock: () => call<DriftEvent>(`${DRIFT}/unlock`, {}),
+  unlock: (run?: string | null) => call<DriftEvent>(`${DRIFT}/unlock`, {}, runHeaders(run)),
   // Ta över i molnet (TRAFIK-08, H8, H9): only by hand, with the meet's name written.
-  takeOver: (confirm: string) => call<DriftEvent>(`${DRIFT}/takeover`, { confirm }),
+  takeOver: (confirm: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/takeover`, { confirm }, runHeaders(run)),
   assign: (change: Assign) => call<Client>(`${DRIFT}/clients/assign`, change),
   approve: (change: Approve) => call<Client>(`${DRIFT}/clients/approve`, change),
   /** Neka a driftplats, each on its own (TRAFIK-35). */

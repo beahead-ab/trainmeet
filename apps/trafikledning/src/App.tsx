@@ -55,7 +55,7 @@ export function App() {
   const [path, setPath] = useState(() => window.location.pathname);
   const page = pageOf(path);
   const hubState = useHub();
-  const { admin, owner, now, clients, info, act, say, readInfo, readNow, readClients } = hubState;
+  const { admin, owner, now, clients, info, act, say, readInfo, readClients } = hubState;
   const settings = useMeetSettings(page, hubState);
   const [archived, setArchived] = useState(false);
   const { automation, onPlace } = settings;
@@ -124,30 +124,15 @@ export function App() {
     [say],
   );
 
-  const onClock = async (control: ClockControl) => {
-    if (await act(() => api.clock(control))) await readNow();
-  };
-
-  const onNewDay = async (request: NewDay) => {
-    if (await act(() => api.newDay(request))) await readNow();
-  };
-
-  const onUnlock = async () => {
-    if (await act(() => api.unlock())) await readNow();
-  };
-  const onTakeOver = async (confirm: string) => {
-    if (await act(() => api.takeOver(confirm))) await readNow();
-  };
-
-  const onChange = async (change: DriftChange) => {
-    if (await act(() => api.makeChange({ change, force: false }))) await readNow();
-  };
-  const onDrop = async (id: string) => {
-    if (await act(() => api.dropChange(id))) await readNow();
-  };
-  const onForce = async (id: string) => {
-    if (await act(() => api.forceChange(id))) await readNow();
-  };
+  const run = now?.run_key;
+  const { onControl } = settings;
+  const onClock = (control: ClockControl) => onControl(() => api.clock(control, run));
+  const onNewDay = (request: NewDay) => onControl(() => api.newDay(request, run));
+  const onUnlock = () => onControl(() => api.unlock(run));
+  const onTakeOver = (confirm: string) => onControl(() => api.takeOver(confirm, run));
+  const onChange = (change: DriftChange) => onControl(() => api.makeChange({ change, force: false }, run));
+  const onDrop = (id: string) => onControl(() => api.dropChange(id, run));
+  const onForce = (id: string) => onControl(() => api.forceChange(id, run));
 
   const onClient = async (change: ClientAction) => {
     const sent = await act(() => {

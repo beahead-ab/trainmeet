@@ -393,3 +393,26 @@ def test_resume_at_same_minute_uses_new_anchor(fc: Pretend) -> None:
 def test_no_session_for_invalid_values_or_a_weekday(value: object) -> None:
     assert parse(provider_status(weekday="NoDay", session=value)).session is None
     assert parse(provider_status(weekday="Monday", session=2)).session is None
+
+
+@pytest.mark.parametrize("reply", ["success", "failed", "unconfirmed"])
+def test_a_late_control_reply_cannot_replace_the_new_clock(fc: Pretend, reply: str) -> None:
+    fc.clock.configure("första", replace(fc.settings, user="Trafikledare"))
+
+    def change(_: Settings, action: str, reason: str) -> object:
+        if action == "stop":
+            fc.clock.configure("nästa", fc.settings)
+            if reply == "failed":
+                raise FastClockError("Avbrutet")
+        elif reply == "unconfirmed":
+            raise FastClockError("Inget svar")
+        return provider_status()
+
+    fc.clock.transport = change
+    if reply == "success":
+        fc.clock.control("stop")
+    else:
+        with pytest.raises(FastClockError):
+            fc.clock.control("stop")
+    assert fc.status().last_sync is None
+    assert not fc.clock.error

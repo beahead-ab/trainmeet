@@ -68,3 +68,40 @@ def test_a_restart_during_authorisation_cannot_change_even_the_archive(
     assert first != store.current()
     assert store.phones(first) == store.phones(store.current()) == original
     assert answer.status_code == 412
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/clock", {"action": "start"}),
+        ("/clock", {"action": "jump", "time": "16:54", "game_day": 1}),
+        ("/day", {"time": "07:50"}),
+        ("/changes", {"change": {"kind": "cancel", "train": "t102"}}),
+        ("/changes/change-1/force", {}),
+        ("/changes/change-1/drop", {}),
+        ("/unlock", {}),
+        ("/takeover", {"confirm": "Provbanan"}),
+    ],
+)
+def test_a_late_action_in_nu_never_affects_the_next_run(
+    running: TestClient, path: str, body: dict[str, object]
+) -> None:
+    old = nu(running).run_key
+    assert old
+    assert start_meet(running).status_code == 201
+    current = nu(running)
+    assert current.run_key and current.run_key != old
+    headers = {"X-TrainMeet-Run": old}
+    anonymous = TestClient(running.app)
+    assert anonymous.post(API + path, json=body, headers=headers).status_code == 401
+    assert running.post(API + path, json=body, headers=headers).status_code == 412
+    after = nu(running)
+    assert (after.clock, after.game_day, after.changes) == (
+        current.clock,
+        current.game_day,
+        current.changes,
+    )
+    # The marker is not a one-shot token. A fresh deliberate choice is allowed.
+    if path in ("/clock", "/day", "/changes"):
+        headers = {"X-TrainMeet-Run": current.run_key}
+        assert running.post(API + path, json=body, headers=headers).status_code == 200
