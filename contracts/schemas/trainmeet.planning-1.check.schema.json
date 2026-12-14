@@ -253,6 +253,12 @@
   "additionalProperties": true,
   "description": "Trafikkontrollen of the draft (PLAN-35): what publishing would carry in its findings,\nthe structural errors that stop publishing, and the double-track questions.",
   "properties": {
+    "revision": {
+      "description": "Revisionen som trafikkontrollen gäller.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
     "findings": {
       "items": {
         "$ref": "#/$defs/Finding"
@@ -286,5 +292,8 @@
       "type": "array"
     }
   },
+  "required": [
+    "revision"
+  ],
   "type": "object"
 }

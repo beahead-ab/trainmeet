@@ -70,7 +70,7 @@ export const planning = {
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
   versions: (id: string) => call<Version[]>(`${meet(id)}/versions`),
-  publish: (id: string) => call<Version>(`${meet(id)}/versions`, {}),
+  publish: (id: string, revision: number) => call<Version>(`${meet(id)}/versions`, { revision }),
   doubleTrack: (id: string, section: string, answer: DoubleTrackAnswer) => call<Draft>(`${meet(id)}/double-track/${encodeURIComponent(section)}`, answer),
   letStand: (id: string, deviation: Deviation) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { fingerprint: deviation.fingerprint }),
   takeBack: (id: string, deviation: Deviation) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, {}),
@@ -101,21 +101,8 @@ export const planning = {
   removeClock: (id: string, face: string) => call<Draft>(`${meet(id)}/clock-faces/remove`, { face }),
   clockStyle: (id: string, style: string) => call<Draft>(`${meet(id)}/clock-style`, { style }),
   /** Förarna (PLAN-40): the general instructions as PDF, its bytes in the body. */
-  instructionsPdf: async (id: string, file: File): Promise<Draft> => {
-    const response = await fetch(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/pdf" },
-      body: file,
-      credentials: "same-origin",
-    }).catch(() => null);
-    if (!response) throw new Problem("Kontakten med Hubben bröts. Försök igen.", 0);
-    const answer: unknown = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const said = (answer as { detail?: unknown } | null)?.detail;
-      throw new Problem(typeof said === "string" ? said : "PDF:en gick inte att lägga in.", response.status);
-    }
-    return answer as Draft;
-  },
+  instructionsPdf: (id: string, revision: number, file: File) =>
+    fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, "PDF:en gick inte att lägga in."),
   answer: (id: string, given: Answer) => call<Draft>(`${meet(id)}/answers`, given),
   proposals: (id: string) => call<Proposal[]>(`${meet(id)}/proposals`),
   take: (id: string, proposal: string) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, {}),
@@ -157,3 +144,15 @@ export const planning = {
     return { preview: answer as ImportPreview };
   },
 };
+
+// PLAN-38, H81. Refresh for review, never resubmit a decision against an unseen revision.
+export async function reviewConflict(error: unknown, meet: string, show: (fresh: Draft) => void): Promise<unknown> {
+  if (error instanceof Problem && error.status === 412) {
+    try {
+      show(await planning.draft(meet));
+    } catch {
+      return new Problem("Utkastet har ändrats. Det gick inte att läsa in det nya underlaget. Ladda om sidan.", 412);
+    }
+  }
+  return error;
+}

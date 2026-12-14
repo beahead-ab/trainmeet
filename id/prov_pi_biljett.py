@@ -198,7 +198,9 @@ def fore(base: str, mails: Path, id_app: str, cloud: str, pi: str, state: Path) 
         f"{PLAN}/meets/{meet}/sources/{source.json()['source']['id']}/apply"
     )
     check(applied.status_code == 200, f"Att ta in filen svarade {applied.status_code}.")
-    published = in_cloud.app.post(f"{PLAN}/meets/{meet}/versions")
+    published = in_cloud.app.post(
+        f"{PLAN}/meets/{meet}/versions", json={"revision": applied.json()["revision"]}
+    )
     check(published.status_code == 201, f"Publicera svarade {published.status_code}.")
     link_code = in_cloud.app.post(f"/api/sync/1/meets/{meet}/code")
     check(link_code.status_code == 201, f"Koden för Pi:n svarade {link_code.status_code}.")

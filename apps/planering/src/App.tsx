@@ -1,6 +1,6 @@
 import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
-import { useCallback, useEffect, useState } from "react";
-import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type Version } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type Version } from "./api";
 import { BanaPage } from "./Bana";
 import { DataPage } from "./Data.tsx";
 import { ForarnaPage } from "./Forarna";
@@ -168,15 +168,19 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     [say],
   );
 
+  const lastRead = useRef(0);
   const readVersions = useCallback(
     async (id: string) => {
+      const request = ++lastRead.current;
+      setCheck(null);
       try {
         const [checked, listed, proposed] = await Promise.all([planning.check(id), planning.versions(id), planning.proposals(id)]);
+        if (request !== lastRead.current) return;
         setCheck(checked);
         setVersions(listed);
         setProposals(proposed);
       } catch (error) {
-        fail(error);
+        if (request === lastRead.current) fail(error);
       }
     },
     [fail],
@@ -249,11 +253,15 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   };
 
   const onPublish = async () => {
-    if (!meet) return;
+    if (!meet || !draft || busy || !check || check.revision !== draft.revision) return;
     setBusy(true);
     let published: Version | null = null;
     await act(async () => {
-      published = await planning.publish(meet);
+      try {
+        published = await planning.publish(meet, check.revision);
+      } catch (error) {
+        throw await reviewConflict(error, meet, setDraft);
+      }
     });
     if (published) tell(`Version ${(published as Version).number} är publicerad.`, true);
     await readVersions(meet);
