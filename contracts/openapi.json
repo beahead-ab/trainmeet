@@ -390,7 +390,7 @@
       "post": {
         "operationId": "startMeet",
         "responses": {
-          "200": {
+          "201": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -399,6 +399,12 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Körningen är ändrad. Läs Nu och välj på nytt."
+          },
+          "422": {
+            "description": "Ogiltig startbegäran."
           }
         },
         "requestBody": {
@@ -18520,6 +18526,20 @@
             ],
             "default": null,
             "description": "Trafikdagen; tomt betyder paketets förval (F8)."
+          },
+          "expected_run": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Körningen i Nu när valet gjordes (run_key). Tomt startar bara om inget körs. Gäller Hubben, inte den egna Provbanan (H82).",
+            "title": "Expected Run"
           }
         },
         "required": [
@@ -24791,6 +24811,34 @@
             "title": "Name",
             "type": "string"
           },
+          "run_key": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+            "title": "Run Key"
+          },
+          "run_started": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Verklig tid då den pågående körningen startade (H82).",
+            "title": "Run Started"
+          },
           "version": {
             "default": 1,
             "description": "Versionen av träffpaketet som körs.",
@@ -28694,6 +28742,34 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "run_key": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+            "title": "Run Key"
+          },
+          "run_started": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Verklig tid då den pågående körningen startade (H82).",
+            "title": "Run Started"
           },
           "version": {
             "default": 1,
@@ -38475,6 +38551,34 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "run_key": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+            "title": "Run Key"
+          },
+          "run_started": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Verklig tid då den pågående körningen startade (H82).",
+            "title": "Run Started"
           },
           "version": {
             "default": 1,

@@ -8,11 +8,13 @@ code (B14). Which meet runs is kept in a small file, so a restart keeps it.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 from typing import Final
@@ -46,6 +48,15 @@ _SAFE = re.compile(r"^[a-z0-9-]{1,80}$")
 
 class UnknownMeet(LookupError):
     """No such meet or version to run."""
+
+
+class RunChanged(Exception):
+    """A start made from an earlier view of Nu (H82)."""
+
+
+def run_key(run_id: str) -> str:
+    """The public X-TrainMeet-Run marker. Never expose the run credential itself."""
+    return sha256(run_id.encode()).hexdigest()
 
 
 class WithdrawnVersion(UnknownMeet):
@@ -92,17 +103,34 @@ class Running:
         # Earlier meets' answers about the stations' exits, for every meet the hub runs (H26).
         self.exit_memory = ExitMemory(data_dir / "drift" / "utfarter.sqlite3")
         self.meet, self.version = PROVBANAN, 1
+        self._refresh_selection()
+
+    def _refresh_selection(self) -> None:
+        """A different hub process may have selected a different file while we were up."""
         try:
             saved = json.loads(self.state_path.read_text(encoding="utf-8"))
-            self.meet, self.version = str(saved["meet"]), int(saved["version"])
-            self._package(self.meet, self.version)
+            meet, version = str(saved["meet"]), int(saved["version"])
+            if (meet, version) != (self.meet, self.version):
+                self._package(meet, version)
+                self.meet, self.version = meet, version
         except (OSError, ValueError, KeyError, TypeError, UnknownMeet):
-            self.meet, self.version = PROVBANAN, 1
+            pass
+
+    @contextmanager
+    def _selecting(self) -> Iterator[None]:
+        """Serialise decisions across all runs, even when the target is another file."""
+        with self._lock:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.state_path.with_suffix(".lock").open("ab") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self._refresh_selection()
+                yield
 
     @property
     def store(self) -> PreviewStore:
         """The running meet's store."""
         with self._lock:
+            self._refresh_selection()
             return self._store(self.meet, self.version)
 
     def saved_files(self) -> list[tuple[Path, str, int]]:
@@ -116,6 +144,7 @@ class Running:
 
     def selected_version(self) -> tuple[str, int]:
         with self._lock:
+            self._refresh_selection()
             return self.meet, self.version
 
     def linked_stores(self, person: str) -> list[PreviewStore]:
@@ -139,19 +168,31 @@ class Running:
     @contextmanager
     def selected(self, run_id: str) -> Iterator[PreviewStore]:
         """Keep start/follow from selecting another meet during a version decision."""
-        with self._lock:
+        with self._selecting():
             store = self._store(self.meet, self.version)
             if store.current() != run_id:
                 raise Refused(Reason.STALE_MEET_CONTEXT)
             yield store
 
     def start(
-        self, meet: str, version: int, traffic_day: Weekday | None, game_day: int
+        self,
+        meet: str,
+        version: int,
+        traffic_day: Weekday | None,
+        game_day: int,
+        *,
+        expected_run: str | None,
     ) -> tuple[PreviewStore, str]:
-        """Start the meet and version as the hub's meet, in place of the one before."""
-        if meet != PROVBANAN and self.withdrawn(meet, version):
-            raise WithdrawnVersion()
-        with self._lock:
+        """Only replace the run the caller saw. A lost reply never authorises another start."""
+        with self._selecting():
+            try:
+                current = run_key(self._store(self.meet, self.version).current())
+            except MissingRun:
+                current = None
+            if current != expected_run:
+                raise RunChanged()
+            if meet != PROVBANAN and self.withdrawn(meet, version):
+                raise WithdrawnVersion()
             store = self._store(meet, version)
             run_id = self._led_elsewhere(store) or store.start(traffic_day, game_day, replace=True)
             self._select(meet, version)
@@ -160,7 +201,7 @@ class Running:
     def follow(self, meet: str, version: int) -> None:
         """Molnhubben följer Pi:n live (SYNK-14): the run the Pi leads becomes this hub's meet,
         without a run of its own."""
-        with self._lock:
+        with self._selecting():
             self._store(meet, version)
             if (self.meet, self.version) != (meet, version):
                 self._select(meet, version)
@@ -220,9 +261,10 @@ class Running:
         return run_id if led is not None and now_utc() - led[1] < FOLLOW_WINDOW else None
 
     def _select(self, meet: str, version: int) -> None:
+        pending = self.state_path.with_suffix(".tmp")
+        pending.write_text(json.dumps({"meet": meet, "version": version}), encoding="utf-8")
+        pending.replace(self.state_path)
         self.meet, self.version = meet, version
-        self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        self.state_path.write_text(json.dumps({"meet": meet, "version": version}), encoding="utf-8")
 
     def _package(self, meet: str, version: int) -> tuple[MeetPackage, str]:
         """The package and the key its runs carry: the checksum it was published with."""

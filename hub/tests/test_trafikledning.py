@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from contracts import drift
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 from hub.tests.test_station_api import Client
 from hub.tests.test_tmbox_web import Tab
 
@@ -88,7 +89,7 @@ def test_log_and_refusals_identify_the_same_run_even_when_empty(hub: TestClient)
     assert hub.get(API + "/refusals").headers[marker] == before
     assert marker not in TestClient(hub.app).get(API + "/log").headers
     # Another run of the same meet and version must not be mixed into the old log.
-    assert hub.post(API + "/start", json={"version": 1}).is_success
+    assert start_meet(hub).is_success
     after = hub.get(API + "/refusals").headers[marker]
     assert before != after
     assert hub.get(API + "/log").headers[marker] == after
@@ -104,7 +105,7 @@ def test_log_checks_access_and_run_even_if_nothing_changed(hub: TestClient) -> N
         assert same.headers["x-trainmeet-after"] == token and same.json() == []
         assert same.headers["cache-control"] == "no-store"
         assert TestClient(hub.app).get(endpoint, params={"cursor": token}).status_code == 401
-        assert hub.post(API + "/start", json={"version": 1}).is_success
+        assert start_meet(hub).is_success
         changed = hub.get(endpoint, params={"cursor": token})
         assert changed.headers["x-trainmeet-run"] != page.headers["x-trainmeet-run"]
         assert "x-trainmeet-after" not in changed.headers

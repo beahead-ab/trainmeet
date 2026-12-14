@@ -17,6 +17,7 @@ from contracts.id import MeetRole
 from hub import local
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 
 PIN = "482915"
 CODES = "/api/drift/1/codes"
@@ -198,7 +199,7 @@ def test_the_role_ends_with_the_meet(made: Any, admin: TestClient) -> None:
     other = let_in(made, give(admin).code)
     unused = give(admin)
     # Byt träff: a new run. The let-in role and the unused code belonged to the old one.
-    assert admin.post("/api/drift/1/start", json={"version": 1}).status_code == 201
+    assert start_meet(admin).status_code == 201
     assert info(other).logged_in is False
     assert other.get("/api/drift/1/clients").status_code == 401
     assert admin.get("/api/drift/1/let-in").json() == []
