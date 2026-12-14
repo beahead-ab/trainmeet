@@ -157,6 +157,23 @@ describe("Versioner (S6)", () => {
     expect(empty).toContain("Ingen version är publicerad än.");
   });
 
+  it("shows which accepted change could not be applied to a replacement source before publishing", () => {
+    const change = { kind: "times", train: "gone", minutes: 5 };
+    const proposal = { id: "c1", status: "taken", train_number: "101", change } as Proposal;
+    const view = (applied?: boolean) => {
+      const current = { ...draft, taken: [{ id: "c1", change, applied }] } as Draft;
+      return renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={current} check={check} versions={versions} proposals={[proposal]} />);
+    };
+    const html = view(false);
+    expect(html).toContain("Driftändringar som saknas i utkastet");
+    expect(html).toContain("Tåg 101: +5 min");
+    expect(html).toContain('aria-describedby="omitted-changes"');
+    expect(html.indexOf("Ingår inte")).toBeLessThan(html.indexOf("Publicera version 2"));
+    expect(html).not.toContain('disabled="">Publicera version 2<');
+    expect(view(true)).not.toContain("omitted-changes");
+    expect(view()).not.toContain("omitted-changes");
+  });
+
   it("lists the proposals from Drift with Ta med and Avslå, and what was answered before (PLAN-03)", () => {
     const planned = { ...draft, package: { places: [{ id: "nby", name: "Norrby", code: "Nby", kind: "manned" }], sections: [], trains: [{ id: "t101", number: "101", calls: [] }] } } as unknown as Draft;
     const proposal = (id: string, status: Proposal["status"], change: object, number: string | null = null) =>

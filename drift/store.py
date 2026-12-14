@@ -26,7 +26,16 @@ from core.sqlite import add_columns, connect, prepare, reading
 from drift.automatik import Automatik
 from drift.copy import EventCopy
 from drift.drivers import messages_here, release
-from drift.engine import OFFER_SECONDS, Caller, Drift, Outcome, Refused, model_time, now_utc
+from drift.engine import (
+    OFFER_SECONDS,
+    Caller,
+    Drift,
+    IncompatibleChange,
+    Outcome,
+    Refused,
+    model_time,
+    now_utc,
+)
 from drift.exits import ExitMemory, couple
 from drift.notices import notices
 from drift.snapshot import (
@@ -668,7 +677,13 @@ class PreviewStore:
             ):
                 return False
             size = len(drift.history)
-            drift.switch_version(events.SwitchVersion(version=version), included, now, small=True)
+            try:
+                drift.switch_version(
+                    events.SwitchVersion(version=version), included, now, small=True
+                )
+            except IncompatibleChange:
+                # F5 cannot discard a local change. Let Trafikledningen review the choice.
+                return False
             self._save(db, run_id, drift.history[size:])
             return True
 

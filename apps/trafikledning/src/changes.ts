@@ -26,7 +26,7 @@ export const KINDS: [ChangeKind, string, string][] = [
 
 const PROPOSALS: Record<string, string> = {
   waiting: "förslaget väntar i Planering",
-  taken: "tagen med i nästa version",
+  taken: "planeraren valde Ta med",
   rejected: "avslagen i Planering",
   withdrawn: "förslaget återtaget",
 };

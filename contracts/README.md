@@ -36,6 +36,16 @@ När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` 
 
 Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för ett nytt val. Upprepa aldrig den gamla åtgärden automatiskt med ett nytt nummer. Äldre klienter som utelämnar revisionen på dessa tre vägar får HTTP 422 och behöver uppdateras. Tidigare frysta versioner och deras bilagor är oförändrade.
 
+## Driftändringar som ingår i en version (H4, H66, F5)
+
+När Planering publicerar ett granskat utkast fryser Synk listan `included_changes` i versionsuppgifterna. Där finns bara id för de driftändringar som ingår i utkastet. Om ett nytt underlag saknar exempelvis tåget sparas det tidigare beslutet med `applied` satt till `false`. Ändringen räknas då inte med vid publiceringen. Träffpaketets innehåll och kontrollsumma beräknas som tidigare.
+
+Vid både automatiskt och manuellt byte utgår Drift från den valda versionens lista, även på en följande Hubb. En tom lista betyder att ingen driftändring ska tas bort automatiskt. Om listan saknas på en äldre version används de daterade svar som finns lokalt. Enbart svaret Ta med i synken säger inget om vilken version som innehåller ändringen.
+
+Vid förhandsvisningen av ett versionsbyte kan klienten skicka frågeparametern `drop` en gång för varje ändring som valts för Släpp. Svaret återger urvalet i `drop` och skälet per ändring som inte kan behållas i `cannot_keep`. Vänta på en kontroll av det aktuella urvalet före byte, även när valet gäller ett tåg som är ute.
+
+Hubben kontrollerar valen igen vid bytet. Om Behåll är omöjligt krävs ett nytt val, även vid Tvinga igenom. Ett direkt försök får HTTP 409. Ett redan väntande byte avbryts om en senare driftändring inte kan följa med. Nu anger då den avbrutna versionen i `incompatible_switch`. En liten rättelse som skulle tappa en ändring får vänta på trafikledningen.
+
 ## En start från samma körning (H82, TRAFIK-29)
 
 Läs `GET /api/drift/1/now` före valet. Skicka den visade körningens `run_key` som `expected_run` i `POST /api/drift/1/start`, även vid byte till en annan träff. Värdet motsvarar `X-TrainMeet-Run` i Anslut och Logg. `run_started` är den verkliga starttiden. Märkningen ger ingen behörighet. En klockändring påverkar inte märkningen.
