@@ -414,6 +414,11 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
   padding: 12px 14px; margin: 12px 0; }
 .att-kolla b { color: var(--gul); }
 .att-kolla p { margin: 6px 0 0; }
+#check-review { margin: 8px 0 16px; }
+#check-review p { margin: 0 0 10px; }
+#check-review button { max-width: 100%; white-space: normal; }
+#check-reviewed { margin: 8px 0 16px; }
+#check-reviewed:focus { outline: 3px solid var(--bla, #1d50d7); outline-offset: 2px; }
 .varifran ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .varifran li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start;
   padding: 7px 0; border-bottom: 1px solid var(--tm-panel-2); font-size: 13.5px; }
