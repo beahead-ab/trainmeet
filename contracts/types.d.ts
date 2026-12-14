@@ -25174,11 +25174,11 @@ export interface components {
         "trainmeet.planning-1.changes": {
             /**
              * Revision
-             * @description Utkastets revision som ändringarna gjordes mot.
+             * @description Utkastets granskade revision.
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -25234,38 +25234,6 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.changes.ClearanceMode": "requested" | "direct";
-        /**
-         * ClockChange
-         * @description En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).
-         *
-         *     add lägger in klockpaketet som bilaga. remove tar bort det och ställer tillbaka
-         *     analog om den stilen visades. style väljer analog eller custom:<id>.
-         */
-        "trainmeet.planning-1.changes.ClockChange": {
-            /**
-             * Clock
-             * @enum {string}
-             */
-            clock: "add" | "remove" | "style";
-            /**
-             * Face
-             * @default null
-             */
-            face: string | null;
-            /**
-             * @description Klockpaketet, sparat bredvid paketet med sin kontrollsumma.
-             * @default null
-             */
-            attachment: components["schemas"]["trainmeet.planning-1.changes.Attachment"] | null;
-            /**
-             * Style
-             * @description analog eller custom:<urtavlans id>.
-             * @default null
-             */
-            style: string | null;
-        } & {
-            [key: string]: unknown;
-        };
         /**
          * ConfirmChange
          * @description Bekräfta (IMPORT-04, PLAN-02): the planner approves what a source gave, as it is. An
@@ -25475,6 +25443,16 @@ export interface components {
          * @description Vad en uppladdad fil innehåller, utan att något sparas.
          */
         "trainmeet.planning-1.clock-check": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Fingerprint
+             * @description Avtryck av träff, revision och klockfil. Skicka med vid godkännandet.
+             */
+            fingerprint: string;
             /** Packs */
             packs?: components["schemas"]["trainmeet.planning-1.clock-check.ClockPackSeen"][];
         } & {
@@ -25519,6 +25497,11 @@ export interface components {
         };
         /** ClockStamps */
         "trainmeet.planning-1.clock-stamps": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Faces */
             faces?: components["schemas"]["trainmeet.planning-1.clock-stamps.ClockStamp"][];
         } & {
@@ -25556,6 +25539,11 @@ export interface components {
          */
         "trainmeet.planning-1.clock-style": {
             /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
              * Style
              * @description analog eller custom:<urtavlans id>.
              */
@@ -25565,6 +25553,11 @@ export interface components {
         };
         /** ClockRemove */
         "trainmeet.planning-1.clock-remove": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Face */
             face: string;
         } & {
@@ -38253,6 +38246,8 @@ export interface operations {
         parameters: {
             query: {
                 name?: string;
+                revision: number;
+                fingerprint: string;
                 rights: boolean;
                 approved: string[];
             };
@@ -38276,6 +38271,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -38303,6 +38312,20 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
             };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     chooseClockStyle: {
@@ -38328,6 +38351,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

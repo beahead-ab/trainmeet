@@ -833,7 +833,7 @@ export type DataProps = {
   admin: boolean;
   meet: string;
   draft: Draft | null;
-  findings: Finding[];
+  findings: Finding[] | null;
   versions: Version[] | null;
   /** For tests: the blocks shown from the start. */
   initialBlocks?: string[];
@@ -844,7 +844,7 @@ export type DataProps = {
   onFail?: (error: unknown) => void;
 };
 
-export function DataPage({ admin, onPending, meet, draft, findings, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
+export function DataPage({ admin, onPending, meet, draft, findings: result, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -854,6 +854,17 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
   const [drawer, setDrawer] = useState(false);
   const [reviewRevision, setReviewRevision] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const findings = result ?? [];
+  const waiting = result === null;
+  // A fresh draft may also arrive when the planner retries the traffic
+  // check. Keep edits, including ones entered while the request was in flight.
+  useLayoutEffect(() => {
+    if (!draft) return;
+    const mark = markMissing(draft);
+    setPending(list => list.length ? mark(list) : list);
+    setUndone(list => list.length ? mark(list) : list);
+  }, [draft]);
 
   // The refreshed draft can be rendered later than the failed request.
   // Wait for the notice to be in the actual page before returning focus.
@@ -908,12 +919,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     setSelected(null);
     onTell?.("Underlaget är inlagt i utkastet.", true);
   };
-  const showLatest = (fresh: Draft) => {
-    const mark = markMissing(fresh);
-    setPending(mark);
-    setUndone(mark);
-    onDraft?.(fresh);
-  };
+  const showLatest = (fresh: Draft) => onDraft?.(fresh);
   const sourceNotice = compareAgain && (
     <p id="source-review" className="att-kolla">
       <b>Utkastet har ändrats.</b> Granska revision {draft.revision} här i Data.
@@ -1067,7 +1073,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
                   {item.key === "check" ? (
                     <>
                       {`${item.label} `}
-                      <b>{number(count)}</b>
+                      <b>{waiting ? "…" : number(count)}</b>
                     </>
                   ) : (
                     <>
@@ -1167,7 +1173,9 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
               <section key={item.key} className="block" aria-labelledby={`block-${item.key}`}>
                 <h2 id={`block-${item.key}`} className="blockrubrik">
                   {item.label}
-                  <span className="liten">{` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
+                  <span className="liten">{item.key === "check" && waiting
+                    ? " · Trafikkontroll saknas för den här revisionen."
+                    : ` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
                 </h2>
                 <div className="rulla">
                   <table className="tabell">
@@ -1205,7 +1213,8 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
                       ) : (
                         <tr>
                           <td colSpan={item.columns.length + 2} className="tom">
-                            {item.rows.length ? "Inget som passar filtret." : "Inget här än."}
+                            {item.key === "check" && waiting && !item.rows.length ? "Inga kontrollresultat att visa än."
+                              : item.rows.length ? "Inget som passar filtret." : "Inget här än."}
                           </td>
                         </tr>
                       )}

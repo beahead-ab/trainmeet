@@ -186,6 +186,19 @@ describe("Graf (S6)", () => {
     expect(html).toContain('class="ring conflict"');
   });
 
+  it("only offers A3 with a matching check, even when it has no findings (#733)", () => {
+    const draft = { meet: { id: "m", name: "Mellby" }, package: pkg, rulebook: { train_types: [] } } as unknown as Draft;
+    const pending = renderToStaticMarkup(<GrafPage draft={draft} findings={null} />);
+    const clear = renderToStaticMarkup(<GrafPage draft={draft} findings={[]} />);
+    for (const id of ["print-line", "print-all"]) {
+      expect(pending).toContain(`id="${id}" disabled=""`);
+      expect(clear).not.toContain(`id="${id}" disabled=""`);
+    }
+    expect(pending).toContain("Trafikkontroll saknas");
+    expect(pending).not.toContain("Inga fynd.");
+    expect(clear).toContain("Inga fynd.");
+  });
+
   it("uses the supplied A and C intervals, preserving numbers and rejecting an unrelated branch", () => {
     const [main] = lines(pkg);
     const findings = ["single_track_conflict", "close_following"].map((code, index) => ({
