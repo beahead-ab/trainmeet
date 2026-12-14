@@ -36,7 +36,7 @@ export function LoginFirst({ navigate }: { navigate: (href: string) => void }) {
   return (
     <section className="kort">
       <h1>Logga in</h1>
-      <p className="ingress">Den här sidan visar vem som är ansluten och vad de gjort. Logga in med hubbens PIN-kod för att se den.</p>
+      <p className="ingress">Logga in med hubbens PIN-kod eller med TrainMeet ID om du har rätt roll på träffen. Du kan också använda en engångskod för trafikledare.</p>
       <p>
         <a
           href="/"
@@ -45,7 +45,7 @@ export function LoginFirst({ navigate }: { navigate: (href: string) => void }) {
             navigate("/");
           }}
         >
-          Till inloggningen →
+          Till inloggningen
         </a>
       </p>
     </section>
