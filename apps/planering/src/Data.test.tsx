@@ -68,6 +68,37 @@ describe("Data (S6, PLAN-37)", () => {
     expect(missing).not.toContain(">s1<");
   });
 
+  it("finds an alias, a station part's parent and the section codes without another block (S5, T7)", () => {
+    const given = structuredClone(draft);
+    const [station, part] = given.package!.places;
+    station!.aliases = ["Norrby C", "Vid älven"];
+    part!.part_of = station!.id;
+    part!.tracks = [{ name: "11", sort_order: 0 }];
+    const grid = (key: string, term: string) => renderToStaticMarkup(
+      <DataPage admin={false} meet="varnamo" draft={given} findings={[]} versions={[]} initialBlocks={[key]} initialSearch={term} />,
+    );
+    const html = grid("places", "VID älv");
+    expect(html).toContain(">Norrby<");
+    expect(html).not.toContain("block-aliases");
+    expect(grid("tracks", "Norrby")).toContain("<b>11</b>");
+    expect(grid("sections", "SJv · Sjövik")).not.toContain("Inget som passar filtret.");
+  });
+
+  it("searches the two neighbouring calls by position, including a second visit (PLAN-25)", () => {
+    const given = structuredClone(draft);
+    const train = given.package!.trains![0]!;
+    train.calls.push({ ...train.calls[0]!, id: "c3", departure: null, arrival: "06:25" });
+    const calls = (term: string) => renderToStaticMarkup(
+      <DataPage admin={false} meet="varnamo" draft={given} findings={[]} versions={[]} initialBlocks={["calls"]} initialSearch={term} />,
+    );
+    // Both ends touch Sjövik, but only the first leaves at 06:00 and only the last arrives at 06:25.
+    const html = calls("Sjv · Sjövik");
+    expect(html).toContain("06:00");
+    expect(html).toContain("06:25");
+    expect(html).not.toContain("06:10");
+    expect(calls("Mån–Fre")).toContain("06:10");
+  });
+
   it("shows the right day at a midnight stop and on the second night", () => {
     const given = structuredClone(draft);
     const train = given.package!.trains![0]!;
