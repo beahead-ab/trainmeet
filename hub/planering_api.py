@@ -1660,6 +1660,52 @@ def router(
 
     # Förslag från Drift (4.4, PLAN-03): Ta med or Avslå.
 
+    @routes.get("/meets/{meet}/station-proposals")
+    def station_proposals(meet: str, response: Response) -> list[dict[str, Any]]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return [item.model_dump(mode="json") for item in store.station_proposals(meet)]
+        except PlanningError as error:
+            _fail(error)
+
+    @routes.post("/meets/{meet}/station-proposals/{proposal}/take")
+    def take_station(
+        meet: str,
+        proposal: str,
+        given: planning.ReviewedDraft,
+        response: Response,
+        still_here: Callable[[], None] = home_check,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            return store.answer_station(
+                meet, proposal, given.revision, take=True, guard=still_here
+            ).model_dump(mode="json")
+        except PlanningError as error:
+            _fail(error)
+
+    @routes.post("/meets/{meet}/station-proposals/{proposal}/reject")
+    def reject_station(
+        meet: str,
+        proposal: str,
+        given: planning.ReviewedDraft,
+        response: Response,
+        still_here: Callable[[], None] = home_check,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            return store.answer_station(
+                meet, proposal, given.revision, take=False, guard=still_here
+            ).model_dump(mode="json")
+        except PlanningError as error:
+            _fail(error)
+
     @routes.get("/meets/{meet}/proposals")
     def proposals(meet: str, response: Response) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
