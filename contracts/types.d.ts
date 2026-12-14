@@ -35174,7 +35174,10 @@ export interface operations {
     tellurian: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35189,12 +35192,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.hub-1.tellurian"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setTellurian: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35213,6 +35226,13 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.hub-1.tellurian"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tellurianLog: {
@@ -35221,7 +35241,10 @@ export interface operations {
                 place?: string;
                 train?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35236,12 +35259,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.tellurian-log"][];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     clockSource: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35256,12 +35289,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.hub-1.clock-source"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setClockSource: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35279,6 +35322,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.hub-1.clock-source"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

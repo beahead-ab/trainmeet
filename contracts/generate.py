@@ -727,6 +727,9 @@ def openapi() -> str:
                 for name in ("place", "number")
             )
         if path in {
+            "/api/hub/clock-source",
+            "/api/hub/tellurian",
+            "/api/hub/tellurian/log",
             "/api/drift/1/clock",
             "/api/drift/1/day",
             "/api/drift/1/changes",

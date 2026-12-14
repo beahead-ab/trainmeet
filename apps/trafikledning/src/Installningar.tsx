@@ -320,14 +320,18 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   };
   useEffect(() => {
     if (!admin || initial) return;
-    void hub.tellurian().then(take, () => undefined);
-  }, [admin, initial]);
+    let live = true;
+    void hub.tellurian(now.run_key).then((found) => {
+      if (live && found.meet === now.meet_id) take(found);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [admin, initial, now.run_key, now.meet_id]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setSaid(mode === "shadow" ? "Läser Tellurian …" : "");
     try {
-      const saved = await hub.saveTellurian({ mode, address, test_instance: test });
+      const saved = await hub.saveTellurian({ mode, address, test_instance: test }, now.run_key);
       take(saved);
       setSaid(saved.mode === "shadow" ? "Sparat. Tellurian läses i skugga, och Nu visar det bredvid Drift." : "Sparat. Tellurian läses inte.");
     } catch (error) {
@@ -416,14 +420,18 @@ export function Klockan({ admin, now, initial }: { admin: boolean; now: Now; ini
   };
   useEffect(() => {
     if (!admin || initial) return;
-    void hub.clockSource().then(take, () => undefined);
-  }, [admin, initial]);
+    let live = true;
+    void hub.clockSource(now.run_key).then((found) => {
+      if (live && found.meet === now.meet_id) take(found);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [admin, initial, now.run_key, now.meet_id]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setSaid(source === "fastclock" ? "Läser FastClock …" : "");
     try {
-      const saved = await hub.saveClockSource({ source, clock_name: name, url, user, password: password || null, poll_interval: every });
+      const saved = await hub.saveClockSource({ source, clock_name: name, url, user, password: password || null, poll_interval: every }, now.run_key);
       take(saved);
       setPassword("");
       setSaid(saved.source === "fastclock" ? "Sparat. Klockan följer FastClock." : "Sparat. Drifts klocka står där FastClock var; starta den i Nu.");
