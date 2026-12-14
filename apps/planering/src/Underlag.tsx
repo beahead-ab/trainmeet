@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { planning, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
+import { Problem } from "@trainmeet/hubben";
+import { planning, reviewConflict, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
 import { LEVELS, describePreview, plural } from "./data";
 
 // Lägg till underlag (S6), opened from Data: drop or choose Tellurian's planning file (JSON) or
@@ -38,7 +39,15 @@ export function readLine(preview: ImportPreview): string {
   return lists ? `Stationslistor · ${counts}, härledda` : `Tellurians plan · ${counts}`;
 }
 
-export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { meet: string; onClose: () => void; onApplied: (draft: Draft) => void; onFail?: (error: unknown) => void; initial?: Read; cad?: CadAssemblies }) {
+export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, cad }: {
+  meet: string;
+  onClose: () => void;
+  onApplied: (draft: Draft) => void;
+  onReview?: (draft: Draft) => void;
+  onFail?: (error: unknown) => void;
+  initial?: Read;
+  cad?: CadAssemblies;
+}) {
   const [read, setRead] = useState<Read | null>(initial ?? null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,10 +56,16 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
   useEffect(() => () => { latest.current++; }, [meet]);
   const [problem, setProblem] = useState("");
   const panel = useRef<HTMLDivElement>(null);
-  // A failure is said in the panel too, where the planner is looking.
-  const failed = (error: unknown) => {
-    setProblem(error instanceof Error ? error.message : "Det gick inte.");
-    onFail?.(error);
+  // An older preview can no longer be applied, even if fetching the draft
+  // fails. Only refresh Data. Never repeat an upload or a paid transcription.
+  const failed = async (error: unknown, request: number) => {
+    let fresh: Draft | undefined;
+    if (error instanceof Problem && error.status === 412) setRead(null);
+    const reason = await reviewConflict(error, meet, (draft) => { fresh = draft; });
+    if (request !== latest.current) return;
+    if (fresh) onReview?.(fresh);
+    setProblem(reason instanceof Error ? reason.message : "Det gick inte.");
+    onFail?.(reason);
   };
 
   useEffect(() => {
@@ -72,7 +87,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name: file.name, state: "failed" });
-      failed(error);
+      await failed(error, request);
     }
   };
 
@@ -89,7 +104,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name: choice.name, state: "failed", cad: true });
-      failed(error);
+      await failed(error, request);
     }
   };
 
@@ -108,7 +123,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead(read);
-      failed(error);
+      await failed(error, request);
     }
   };
 
@@ -132,22 +147,23 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name, state: "ai", pages, file });
-      failed(error);
+      await failed(error, request);
     }
   };
 
   const apply = async () => {
-    if (read?.state !== "read" || busy) return;
+    if (read?.state !== "read" || !read.preview.review || busy) return;
     const request = ++latest.current;
     setBusy(true);
     setProblem("");
     try {
-      const draft = await planning.apply(meet, read.preview.source.id);
+      const draft = await planning.apply(meet, read.preview.source.id, read.preview.review);
       if (request !== latest.current) return;
       onApplied(draft);
     } catch (error) {
       if (request !== latest.current) return;
-      failed(error);
+      if (error instanceof Problem && error.status === 409) setRead(null);
+      await failed(error, request);
     }
     setBusy(false);
   };
@@ -206,6 +222,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
           )}
           {preview && (
             <div id="preview">
+              {preview.review ? (
+                <p id="preview-revision" className="liten">Jämfört med utkastets revision {preview.review.revision}.</p>
+              ) : (
+                <p role="alert" className="problem">Hubben behöver uppdateras innan det går att lägga in underlaget.</p>
+              )}
               <p className="overrubrik">Underlagets nivå</p>
               <div id="levels" className="nivaer">
                 {LEVELS.map(([step, name]) => (
@@ -225,7 +246,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
                     <p className="liten" id="derived">
                       Härlett ur listorna: platstyperna och sträckorna är osäkra tills du bekräftar dem i Bana. Banbilden, grafen eller planeringsfilen höjer nivån.
                     </p>
-                  ) : preview.source.kind === "track_picture" || preview.source.kind === "graph_picture" || preview.source.kind === "station_outside" || preview.source.kind === "cad_assembly" ? (
+                  ) : preview.source.kind === "station_outside" ? null : preview.source.kind === "cad_assembly" ? (
+                    <div className="liten" id="derived">
+                      {preview.report.notes?.map((note, i) => <p key={i}>{note}</p>)}
+                    </div>
+                  ) : preview.source.kind === "track_picture" || preview.source.kind === "graph_picture" ? (
                     <p className="liten" id="derived">
                       {preview.report.notes?.[0] ?? "Banbilden sparas som underlag."}
                     </p>
@@ -258,7 +283,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
           {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind, rewrite) => void price(kind, rewrite)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
         </div>
         <footer>
-          <button id="apply" type="button" className="primar" disabled={!preview || busy} onClick={() => void apply()}>
+          <button id="apply" type="button" className="primar" disabled={!preview?.review || busy} onClick={() => void apply()}>
             Lägg in i utkastet
           </button>
           <button type="button" className="lank" disabled={busy} onClick={onClose}>

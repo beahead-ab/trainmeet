@@ -846,10 +846,21 @@ class Difference(Contract):
     changed: int = Field(default=0, ge=0)
 
 
+class SourceReview(ReviewedDraft):
+    """What was compared in Lägg till underlag (PLAN-37, PLAN-38)."""
+
+    fingerprint: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        description="Hubbens avtryck av förhandsvisningen på den här revisionen. "
+        "Skickas tillbaka oförändrat vid Lägg in.",
+    )
+
+
 class ImportPreview(Contract):
     """Lägg till underlag before anything changes: the level, what the source gave and exactly
     what changes in the draft. Laid in with Lägg in i utkastet."""
 
+    review: SourceReview
     source: Source
     report: ImportReport
     first: bool = Field(description="Sant när utkastet inte har något underlag än.")
