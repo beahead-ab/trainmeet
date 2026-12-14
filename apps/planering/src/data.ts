@@ -114,13 +114,26 @@ export class Facts {
   }
 }
 
-/** Where a fact comes from: the plan (JSON), Planering itself, or the rulebook. */
+/** A filename cannot distinguish e.g. a JSON plan from a station or an assembly. */
+export const SOURCE_KINDS = {
+  planning_json: { tag: "JSON", name: "Tellurians planeringsfil" },
+  station_lists: { tag: "ST", name: "Stationslistor" },
+  track_picture: { tag: "BILD", name: "Banbild" },
+  graph_picture: { tag: "GRAF", name: "Graf" },
+  station_outside: { tag: "STN", name: "Stationens utsida" },
+  cad_assembly: { tag: "CAD", name: "Anläggning från CAD" },
+} satisfies Record<Source["kind"], { tag: string; name: string }>;
+
+export function sourceType(kind: Source["kind"]) {
+  return SOURCE_KINDS[kind] ?? { tag: "?", name: "Okänt underlag" };
+}
+
 export function sourceKind(origin: Origin, sources: Draft["sources"]): [label: string, kind: string, title: string] {
   if (origin.source === "planner") return ["PLAN", "andrad", "Ändrat i Planering"];
   if (origin.source === "regelboken") return ["REGEL", "regel", "Regelboken"];
   const source = (sources ?? []).find((item) => item.id === origin.source);
-  const label = source?.kind === "station_lists" ? "ST" : source?.kind === "track_picture" ? "BILD" : source?.kind === "graph_picture" ? "GRAF" : source?.kind === "station_outside" ? "STN" : source?.kind === "cad_assembly" ? "CAD" : "JSON";
-  return [label, label === "STN" ? "station" : "", source ? source.filename : "Underlaget"];
+  if (!source) return ["?", "", "Underlaget saknas i utkastet"];
+  return [sourceType(source.kind).tag, source.kind === "station_outside" ? "station" : "", source.filename];
 }
 
 /** What the import gave, in one line. */
@@ -128,10 +141,10 @@ export function reportSummary(report: NonNullable<Draft["report"]>): string {
   const places = report.places ?? {};
   const count = Object.values(places).reduce((sum, value) => sum + value, 0);
   const kinds = Object.entries(places)
-    .map(([kind, n]) => `${n} ${KINDS_MANY[kind] ?? kind}`)
+    .map(([kind, n]) => `${n} ${(n === 1 ? KINDS[kind]?.toLowerCase() : KINDS_MANY[kind]) ?? kind}`)
     .join(", ");
   return (
-    `${plural(count, "driftplats", "driftplatser")} (${kinds}), ` +
+    `${plural(count, "driftplats", "driftplatser")}${kinds ? ` (${kinds})` : ""}, ` +
     `${plural(report.sections, "klareringssträcka", "klareringssträckor")}, ` +
     `${plural(report.trains, "tåg", "tåg")} med ${plural(report.calls, "besök", "besök")}, ` +
     `${plural(report.duties, "köruppdrag", "köruppdrag")}, ${plural(report.turns, "omlopp", "omlopp")}, ` +

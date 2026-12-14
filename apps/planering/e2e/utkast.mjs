@@ -198,6 +198,40 @@ try {
   assert.deepEqual(await (await a.request.get(path)).json(), won);
   assert.equal(attempts.length, 6);
   console.log("Åsen · samma jämförelse i två fönster, en ny revision och synligt besked även vid 320 × 640");
+
+  // Plan, Lekby and the new Åsen share the draft. Only the plan owns this report.
+  const planFile = won.sources.find(s => s.kind === "planning_json");
+  assert.equal(won.report.source, planFile.id);
+  const sourcePage = "/planering/" + meet + "/data?block=sources";
+  await a.goto(sourcePage);
+  const files = a.locator('[aria-labelledby="block-sources"] tbody');
+  const json = files.getByRole("link", { name: planFile.filename });
+  await json.waitFor();
+  assert.equal(await json.getAttribute("href"), path + "/sources/" + planFile.id);
+  await files.locator("tr").filter({ hasText: planFile.filename }).press("Enter");
+  assert.ok((await a.locator("#detail").innerText()).includes(won.report.trains + " tåg"));
+  const latest = won.sources.find(s => s.id === third.source.id);
+  await a.locator("#filter-source").selectOption(latest.id);
+  assert.equal(await a.locator("#detail").count(), 0);
+  assert.equal(await files.locator("tr").count(), 1);
+  await files.getByText("STN", { exact: true }).click();
+  assert.equal(await a.locator("#detail h2").innerText(), latest.filename);
+  assert.match(await a.locator("#detail").innerText(), /Ingen egen importrapport/);
+  const original = await files.locator("a").getAttribute("href");
+  assert.equal(original, path + "/sources/" + latest.id);
+  const download = await a.request.get(original);
+  assert.equal(download.status(), 200);
+  assert.equal(download.headers()["cache-control"], "no-store");
+  assert.deepEqual(await download.body(), Buffer.from(file.buffer.toString().replace("Spår 2", "Reservspåret")));
+  const reader = await browser.newPage({ baseURL, viewport: { width: 320, height: 844 } });
+  await reader.goto(sourcePage);
+  await reader.locator("#filter-source").selectOption(latest.id);
+  const readonly = reader.locator('[aria-labelledby="block-sources"] tbody');
+  await readonly.getByText("STN", { exact: true }).click();
+  assert.match(await reader.locator("#detail").innerText(), /Stationens utsida/);
+  assert.equal(await readonly.locator("a").count(), 0);
+  assert.ok([401, 403].includes((await reader.request.get(original)).status()));
+  console.log("Underlag · planens rapport, rätt utgåva av Åsen, originalfil bara för planeraren");
 } finally {
   await browser.close();
 }
