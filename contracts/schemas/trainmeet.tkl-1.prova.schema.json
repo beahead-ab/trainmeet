@@ -261,6 +261,26 @@
       "title": "Running",
       "type": "boolean"
     },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TklProvaWay"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Vägen som simulatorn provar nu. Ingen mellan vägarna."
+    },
+    "pending": {
+      "description": "Vägar kvar i simulatorns provordning, utan den som provas just nu.",
+      "items": {
+        "$ref": "#/$defs/TklProvaWay"
+      },
+      "title": "Pending",
+      "type": "array"
+    },
     "done": {
       "default": 0,
       "description": "Vägarna som är provade hittills.",

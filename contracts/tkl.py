@@ -2174,6 +2174,13 @@ class TklProva(Contract):
         default=None, description="Hur tåget körs; inget utan stationsmodell."
     )
     running: bool = False
+    route: TklProvaWay | None = Field(
+        default=None, description="Vägen som simulatorn provar nu. Ingen mellan vägarna."
+    )
+    pending: list[TklProvaWay] = Field(
+        default_factory=list,
+        description="Vägar kvar i simulatorns provordning, utan den som provas just nu.",
+    )
     done: int = Field(default=0, ge=0, description="Vägarna som är provade hittills.")
     total: int = Field(default=0, ge=0, description="Vägarna i modellen.")
     routes: list[TklProvaRoute] = Field(

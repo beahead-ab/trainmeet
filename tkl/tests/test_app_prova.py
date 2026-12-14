@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import httpx
@@ -18,12 +19,14 @@ from fastapi.testclient import TestClient
 
 from contracts import station
 from contracts.station_model import StationModel
-from contracts.tkl import LoconetType, TklProva, TklProvaResult
+from contracts.tkl import LoconetType, TklProva, TklProvaResult, TklProvaRoute
+from tkl import prova
 from tkl.app import NOT_PREVIEW, PROVA_CODE, PROVKOR_BUSY, PROVKOR_LAYOUT
 from tkl.loconet.service import REAL_MEET, Settings
 from tkl.loconet.simulator import PretendLoconet
 from tkl.loconet.transports import Transport
 from tkl.provkor import SKIPPED, WRONG
+from tkl.stallverk import Way
 from tkl.store import LOCAL, Connection
 from tkl.tests.niva3 import level_3
 from tkl.tests.test_app import API, set_up, tkl
@@ -85,6 +88,60 @@ def test_prova_runs_every_route_and_klart_opens_stallverket(client: TestClient) 
     assert all(r.result == TklProvaResult.PASSED and r.pieces for r in done.routes)
     assert tried(client), "Klart: Ställverket opens without the note"
     assert client.get(S).status_code == 200, "a note, never a lock"
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_the_panel_follows_only_the_way_actually_being_tried(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, interrupt: bool
+) -> None:
+    """#766. Hold the simulator inside the second route and ask as a second screen."""
+    station_model = model()
+    with_model(client, station_model)
+    second = prova.way_of(prova.ways(station_model)[1])
+    entered, resume = Event(), Event()
+    try_route = prova.try_route
+
+    def hold_one(
+        station: StationModel, way: Way, layout: prova.LayoutMaker | None = None
+    ) -> TklProvaRoute:
+        if prova.way_of(way) == second:
+            entered.set()
+            assert resume.wait(20)
+        return try_route(station, way, layout)
+
+    monkeypatch.setattr(prova, "try_route", hold_one)
+    idle = shown(client.get(P))
+    assert idle.route is None
+    assert idle.pending == [prova.way_of(way) for way in prova.ways(station_model)]
+    assert len(idle.pending) == idle.total
+    try:
+        shown(client.post(P + "/start"))
+        assert entered.wait(10)
+        for _ in range(2):
+            current = shown(client.get(P))
+            assert current.running and current.route == second
+            assert current.done == current.passed == len(current.routes) == 1
+            assert current.failed == 0 and current.provkor.route is None
+            assert current.pending == idle.pending[2:]
+            assert current.done + 1 + len(current.pending) == current.total
+        if interrupt:
+            stop = prova.Runner.stop
+
+            def allow_finish(runner: prova.Runner, slot: str) -> None:
+                stop(runner, slot)
+                resume.set()
+
+            monkeypatch.setattr(prova.Runner, "stop", allow_finish)
+            shown(client.post(P + "/stop"))
+    finally:
+        resume.set()
+    done = finished(client)
+    assert done.route is None and not done.pending
+    assert done.tried == (not interrupt)
+    assert done.done == len(done.routes) == (2 if interrupt else done.total)
+    if interrupt:
+        assert done.message == "Prova avbröts efter 2 av 11 vägar."
+    assert done.routes[1].start == second.start and done.routes[1].end == second.end
 
 
 def test_the_results_are_kept_and_invalidated_when_the_model_changes(

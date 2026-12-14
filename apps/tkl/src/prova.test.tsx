@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Connection, Panel, TrackPlan } from "./api";
-import { asRoute, failuresFirst, handlers, progressText, provaCalls, ProvaView, provkorText, routeTitle, simulatorText, type Calls, type ProvaData, type ProvaRoute, type ProvaWay, type Provkor } from "./Prova";
+import { asRoute, failuresFirst, handlers, keepResult, progressText, provaCalls, ProvaView, provkorText, routeTitle, simulatorText, type Calls, type ProvaData, type ProvaRoute, type ProvaWay, type Provkor } from "./Prova";
 
 // Studio › Prova (#85 del c) on the made-up Provby, as TKL's server sends it: a line, a switch and
 // a siding, with three of its routes. Nothing here names a real station (RS13).
@@ -44,6 +44,8 @@ const idleProvkor: Provkor = { available: false, reason: "Provkör kräver LocoN
 const base: ProvaData = {
   level: 3,
   simulator: "pretend",
+  pending: [],
+  route: null,
   running: false,
   done: 0,
   total: 11,
@@ -118,6 +120,55 @@ describe("Prova", () => {
     expect(before).toContain("Stationen är inte provad i Studio › Prova.");
   });
 
+  it("lights the way being tried until the operator selects a result, without guessing on older servers", () => {
+    const testing = { ...running, route: shunting };
+    const now = render(testing);
+    expect(now).toContain("Provas nu · Växlingsväg D → 22");
+    expect(now).toMatch(/<g class="vag-linje vaxling"[^>]*><polyline[^>]*data-piece="c"/);
+    const selected = render(testing, failed);
+    expect(selected).toContain("Provas nu · Växlingsväg D → 22");
+    expect(selected).toContain("Visar valt resultat · Tågväg In → 22");
+    expect(selected).toContain('class="vag-linje tagvag"');
+    const previous = JSON.parse(JSON.stringify({ ...running, route: undefined, pending: undefined }));
+    expect(render(previous)).not.toContain("Provas nu");
+    expect(render(previous)).toMatch(/<g class="vag-linje tagvag"[^>]*><\/g>/);
+    expect(render({ ...testing, running: false })).not.toContain("Provas nu");
+    expect(render({ ...base, invalidated: true }, failed)).not.toContain("Släck");
+  });
+
+  it("counts the whole queue, with one current way distinct from waiting and finished ways", () => {
+    const queue = { ...running, route: { ...passedIn, end: "31" }, pending: [{ ...shunting, end: "32" }] };
+    const html = render(queue);
+    expect(html).toContain("Tågvägar <span>3</span>");
+    expect(html).toContain("Växlingsvägar <span>2</span>");
+    expect(html).toContain('aria-current="step"><span class="prova-namn">Tågväg In → 31</span><span>Provas</span>');
+    expect(html).toContain("Växlingsväg D → 32</span><span>Väntar</span>");
+    expect(render({ ...base, pending: queue.pending })).toContain("Inte provad");
+    expect(render(klart)).not.toContain('aria-current="step"');
+  });
+
+  it("keeps the physical test separate from the simulator", () => {
+    const onLayout = { ...idleProvkor, running: true, route: failed, question: "Stämmer vägen?" };
+    const shown = render({ ...running, route: shunting, provkor: onLayout });
+    expect(shown).toContain("På banan · Tågväg In → 22");
+    expect(shown).toContain("Stämmer vägen?");
+    expect(shown).not.toContain("inget går till banan");
+    expect(shown).not.toContain("Provas nu · Växlingsväg D → 22");
+    expect(shown).toContain('class="vag-linje tagvag"');
+  });
+
+  it("keeps the result of the same test and never uses an identically named result from the layout", () => {
+    const chosen = { ...passedIn };
+    const onLayout = { ...passedIn, pieces: ["c"] };
+    const first = { ...running, started: "2026-11-18T11:01:00Z", routes: [chosen], provkor: { ...idleProvkor, routes: [onLayout] } };
+    const second = { ...first, routes: [passedIn] };
+    expect(keepResult(chosen, first, second)).toBe(passedIn);
+    expect(keepResult(onLayout, first, second)).toBe(onLayout);
+    expect(keepResult(chosen, first, { ...second, routes: [] })).toBeNull();
+    expect(keepResult(chosen, first, { ...second, started: "2026-11-18T11:02:00Z" })).toBeNull();
+    expect(keepResult(onLayout, first, { ...second, invalidated: true })).toBeNull();
+  });
+
   it("lists the routes with the failures first, each with its reason", () => {
     expect(failuresFirst([passedIn, shunting, failed]).map(routeTitle)).toEqual(["Tågväg In → 22", "Tågväg In → 12", "Växlingsväg D → 22"]);
     const html = render(running);
@@ -141,7 +192,7 @@ describe("Prova", () => {
     expect(lit.slice(0, lit.indexOf("</g>"))).not.toContain('data-piece="b"');
     expect(asRoute(shunting)).toEqual({ kind: "shunting", start: "D", end: "22", pieces: ["c"], positions: {}, turntable: null });
     expect(render(running, shunting)).toContain('class="vag-linje vaxling"');
-    expect(render(running)).toContain("Klicka på en väg nedanför för att se den på panelen.");
+    expect(render(running)).toContain("Välj ett resultat nedanför för att se vägen på panelen.");
   });
 
   it("says Klart when every route has passed, and that a changed model must be tried again", () => {

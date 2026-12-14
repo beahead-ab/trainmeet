@@ -28,6 +28,7 @@ const isRead = r => r.url().endsWith("/" + test) && r.request().method() === "GE
 const delayNext = () => ({ held: Promise.withResolvers(), release: Promise.withResolvers() });
 let delayed;
 let refuse = false;
+let unreadable = false;
 
 async function respond(route, first) {
   const req = route.request();
@@ -36,7 +37,7 @@ async function respond(route, first) {
     actions.push(path);
     if (path === test + "/start") {
       if (refuse) return route.fulfill({ status: 409, json: { detail: "En annan skärm har startat provet." } });
-      view = { ...idle, running: true, message: null };
+      view = { ...idle, running: true, route: routes[0], pending: routes.slice(1), message: null };
     } else if (path === test + "/stop") {
       view = { ...idle, message: stopped };
     } else if (path === test + "/provkor/answer") {
@@ -46,6 +47,7 @@ async function respond(route, first) {
     return route.fulfill({ json: view });
   }
   if (path === test) {
+    if (unreadable && first) return route.fulfill({ status: 503, json: { detail: "Provet gick inte att läsa." } });
     const snapshot = view;
     if (first && delayed && (snapshot.running || snapshot.provkor.running)) {
       const gate = delayed;
@@ -96,11 +98,26 @@ try {
   await page.keyboard.press("Enter");
   await hold(stop);
   await other.getByText("Provat 0 av 3 vägar", { exact: false }).waitFor();
+  for (const screen of [page, other]) {
+    await screen.getByText("Provas nu · Tågväg 1 → 4").waitFor();
+    assert.equal(await screen.locator(".prov-nu").count(), 1);
+    assert.equal(await screen.locator(".prov-vantar").count(), 2);
+    assert.equal(await screen.locator(".prova-vag").count(), 0);
+    await screen.getByRole("button", { name: "Växlingsvägar 0" }).press("Enter");
+    assert.equal(await screen.locator(".prov-nu").count(), 0);
+    await screen.getByRole("button", { name: "Tågvägar 3" }).press("Enter");
+    assert.equal(await screen.locator(".prov-nu").count(), 1);
+    await screen.getByRole("button", { name: "Alla 3" }).press("Enter");
+  }
   await cancel.click();
   await status.getByText(stopped).waitFor();
   await other.getByText(stopped).waitFor();
   await release(page, stop);
   assert.match(await status.innerText(), /Prova avbröts/);
+  for (const screen of [page, other]) {
+    assert.equal(await screen.locator(".prov-nu, .prov-vantar").count(), 0);
+    assert.equal(await screen.getByText(/Provas nu/).count(), 0);
+  }
   assert.equal(await cancel.count(), 0);
   assert.ok(await start.isEnabled());
   for (const screen of [page, other]) {
@@ -132,6 +149,18 @@ try {
   // The next question must not be replaced by a delayed copy of the first.
   view = { ...idle, level: 3, provkor: { ...idle.provkor, available: true, running: true, total: 3, route: routes[0], question: "Stämmer väg 1?" } };
   await page.getByText("Stämmer väg 1?").waitFor();
+  // Do not infer that the simulator is the only thing running, or accept a
+  // decision about a question we can no longer refresh.
+  unreadable = true;
+  await page.getByText("Senaste svar · läget är okänt").waitFor();
+  assert.equal(await page.getByText("Prova · simulator").count(), 0);
+  for (const name of ["Ja, det stämmer", "Nej, fel", "Hoppa över"]) {
+    assert.ok(await page.getByRole("button", { name }).isDisabled());
+  }
+  assert.ok(await page.getByRole("button", { name: "Avsluta Provkör" }).isEnabled());
+  unreadable = false;
+  await page.getByText("Senaste svar · läget är okänt").waitFor({ state: "hidden" });
+  assert.deepEqual(answers, []);
   const question = delayNext();
   delayed = question;
   await hold(question);

@@ -16378,6 +16378,16 @@ export interface components {
              */
             running: boolean;
             /**
+             * @description Vägen som simulatorn provar nu. Ingen mellan vägarna.
+             * @default null
+             */
+            route: components["schemas"]["trainmeet.tkl-1.prova.TklProvaWay"] | null;
+            /**
+             * Pending
+             * @description Vägar kvar i simulatorns provordning, utan den som provas just nu.
+             */
+            pending?: components["schemas"]["trainmeet.tkl-1.prova.TklProvaWay"][];
+            /**
              * Done
              * @description Vägarna som är provade hittills.
              * @default 0

@@ -493,14 +493,17 @@ def try_all(
     model: StationModel,
     *,
     layout: LayoutMaker | None = None,
+    order: tuple[Way, ...] | None = None,
+    starting: Callable[[Way], None] = lambda _way: None,
     progress: Callable[[TklProvaRoute], None] = lambda _route: None,
     stop: threading.Event | None = None,
 ) -> list[TklProvaRoute]:
     """Every route, one at a time from a clean state, in the engine's order."""
     found: list[TklProvaRoute] = []
-    for way in ways(model):
+    for way in ways(model) if order is None else order:
         if stop is not None and stop.is_set():
             break
+        starting(way)
         tried = try_route(model, way, layout)
         found.append(tried)
         progress(tried)
@@ -564,11 +567,32 @@ class Job:
     model: str
     """The fingerprint of the model it runs."""
     simulator: TklProvaSimulator
-    total: int
+    order: tuple[Way, ...]
     started: datetime
     routes: list[TklProvaRoute] = field(default_factory=list)
     stop: threading.Event = field(default_factory=threading.Event)
     thread: threading.Thread | None = None
+
+    _route: TklProvaWay | None = None
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def starting(self, way: Way) -> None:
+        with self._lock:
+            self._route = way_of(way)
+
+    def tested(self, result: TklProvaRoute) -> None:
+        with self._lock:
+            self.routes.append(result)
+            self._route = None
+
+    def snapshot(self) -> tuple[TklProvaWay | None, list[TklProvaRoute]]:
+        """A way cannot be both under test and among the finished results."""
+        with self._lock:
+            return self._route, self.routes.copy()
+
+    @property
+    def total(self) -> int:
+        return len(self.order)
 
     @property
     def done(self) -> int:
@@ -607,7 +631,7 @@ class Runner:
             job = Job(
                 model=fingerprint,
                 simulator=simulator(model.level),
-                total=len(ways(model)),
+                order=tuple(ways(model)),
                 started=datetime.now(UTC),
             )
             self._jobs[slot] = job
@@ -615,7 +639,14 @@ class Runner:
         def run() -> None:
             complete = False
             try:
-                try_all(model, layout=self.layout, progress=job.routes.append, stop=job.stop)
+                try_all(
+                    model,
+                    layout=self.layout,
+                    order=job.order,
+                    starting=job.starting,
+                    progress=job.tested,
+                    stop=job.stop,
+                )
                 complete = not job.stop.is_set()
             finally:
                 try:
@@ -681,16 +712,20 @@ def view(
         )
     kind = simulator(model.level)
     if job is not None and job.model == current:
-        routes = failures_first(job.routes)
+        testing, results = job.snapshot()
+        pending = job.order[len(results) + (1 if testing else 0) :]
+        routes = failures_first(results)
         failed = sum(1 for r in routes if r.result == TklProvaResult.FAILED)
         return TklProva(
             level=model.level,
             simulator=job.simulator,
             running=True,
-            done=job.done,
+            pending=[way_of(way) for way in pending] if not job.stop.is_set() else [],
+            route=testing,
+            done=len(routes),
             total=job.total,
             routes=routes,
-            passed=job.done - failed,
+            passed=len(routes) - failed,
             failed=failed,
             started=job.started,
             provkor=provkor,
@@ -698,7 +733,7 @@ def view(
     kept = saved[1] if saved is not None and saved[0] == current else None
     invalidated = saved is not None and saved[0] != current
     if kept is None:
-        total = len(ways(model))
+        planned = ways(model)
         message = (
             "Stationsmodellen har ändrats sedan Prova kördes: prova stationen igen."
             if invalidated
@@ -707,7 +742,8 @@ def view(
         return TklProva(
             level=model.level,
             simulator=kind,
-            total=total,
+            total=len(planned),
+            pending=[way_of(way) for way in planned],
             invalidated=invalidated,
             message=message,
             provkor=provkor,
