@@ -72,9 +72,10 @@ from contracts.tkl import (
     TklRoute,
 )
 from tkl.standard import Route, checks, derive, lay_out
-from tkl.standard.graph import Graph, Step, parts
+from tkl.standard.graph import Graph, Step, length, parts
 from tkl.standard.grid import cell_text
 from tkl.standard.layout import CELL_PX
+from tkl.standard.plan import TOLERANCE_MM
 from tkl.standard.routes import TRAIN_ENDS, TRAIN_STARTS
 
 DRAWN: Final = Origin(source=Source.DRAWN, confirmed=True)
@@ -126,6 +127,44 @@ def drawing_of(model: StationModel) -> TklDrawing:
     return TklDrawing(model=model.model_copy(update={"panel": plan}), proposal=True)
 
 
+def _switch_links(graph: Graph) -> set[str]:
+    """A slip may be two switch trunks at the same point in the drawing (STD-26).
+    The panel gives them distinct cells. A signal point can split the connecting
+    piece. Never infer a link from just short lengths or missing geometry."""
+    links: set[str] = set()
+    for switch in graph.switch_at.values():
+        node, piece = switch.node, switch.trunk
+        path: set[str] = set()
+        distance = 0.0
+        previous: tuple[float, float] | None = None
+        while piece and piece in graph.pieces and piece not in path and piece not in links:
+            track = graph.pieces[piece]
+            if node not in (track.start, track.end) or len(track.geometry) < 2:
+                break
+            step = graph.leaving(piece, node)
+            start, end = track.geometry[0], track.geometry[-1]
+            if not step.forward:
+                start, end = end, start
+            if previous is not None:
+                distance += math.dist(previous, start)
+            previous = end
+            distance += length(track)
+            if distance >= TOLERANCE_MM:
+                break
+            path.add(piece)
+            node = graph.end_node(step)
+            other = graph.switch_at.get(node)
+            if other:
+                if node != switch.node and other.trunk == piece:
+                    links.update(path)
+                break
+            if len(graph.touching[node]) != 2 or graph.node_type.get(node) in ENDS:
+                break
+            a, b = graph.touching[node]
+            piece = b if a == piece else a
+    return links
+
+
 def plan_of(model: StationModel, panel: Panel) -> PanelPlan:
     """The engine's layout as a track plan: every node in its cell, every piece a track of its
     own over the cells where it turns, and the labels where the engine puts them.
@@ -134,9 +173,10 @@ def plan_of(model: StationModel, panel: Panel) -> PanelPlan:
     becomes a grid of cells twice as wide: the panel looks the same (TKL81)."""
     graph = Graph(model)
     wide = 2 if panel.angle == PanelAngle.FLAT else 1
+    links = _switch_links(graph)
 
     def cell(c: Cell) -> Cell:
-        return (round(c[0] / wide, 4), c[1])
+        return (c[0] / wide, c[1])
 
     cells = {n.id: cell(n.cell) for n in panel.nodes}
     tracks: list[PanelTrack] = []
@@ -155,6 +195,7 @@ def plan_of(model: StationModel, panel: Panel) -> PanelPlan:
                 end=piece.end,
                 pieces=[PanelPiece(id=piece.id)],
                 via=way,
+                link=piece.id in links,
                 free=line.free,
             )
         )
