@@ -726,6 +726,23 @@ def openapi() -> str:
                 {"name": name, "in": "query", "schema": {"type": "string"}}
                 for name in ("place", "number")
             )
+        if path in {
+            "/api/drift/1/day/settings",
+            "/api/drift/1/phones",
+            "/api/drift/1/automation",
+            "/api/drift/1/automation/place",
+        }:
+            params.append(
+                {
+                    "name": "X-TrainMeet-Run",
+                    "in": "header",
+                    "schema": {"type": "string"},
+                    "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter.",
+                }
+            )
+            entry["responses"]["412"] = {
+                "description": "Körningen har ändrats. Läs Nu och välj på nytt."
+            }
         if path == "/api/drift/1/package":
             entry["responses"]["200"]["headers"] = {
                 "X-TrainMeet-Revision": {

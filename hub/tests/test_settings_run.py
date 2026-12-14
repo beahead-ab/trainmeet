@@ -1,0 +1,70 @@
+"""Inställningar belong to one run, also when the same version starts again (#688)."""
+
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hub.rights import Rights
+from hub.running import PROVBANAN, Running
+from hub.tests.start import start_meet
+from hub.tests.test_drift_api import API, hub, nu, running
+
+__all__ = ["hub", "running"]
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/phones", None),
+        ("/phones", {"place": "asn", "phone": "306"}),
+        ("/automation", None),
+        ("/automation", {"answer_seconds": 9}),
+        ("/automation/place", {"place": "asn", "action": "leave"}),
+        ("/day/settings", {"mode": "automatic", "time": "04:15"}),
+    ],
+)
+def test_settings_are_bound_to_the_run_the_dispatcher_saw(
+    running: TestClient, path: str, body: dict[str, object] | None
+) -> None:
+    old = nu(running).run_key
+    assert old
+    assert start_meet(running).status_code == 201
+    current = nu(running).run_key
+    assert current and current != old
+    method = "GET" if body is None else "POST"
+
+    def status(client: TestClient, key: str) -> int:
+        response = client.request(method, API + path, headers={"X-TrainMeet-Run": key}, json=body)
+        return int(response.status_code)
+
+    anonymous = TestClient(running.app)
+    assert status(anonymous, old) == 401
+    assert status(anonymous, current) == 401
+    assert status(running, old) == 412
+    assert status(running, "") == 412
+    assert status(running, current) == 200
+
+
+def test_a_restart_during_authorisation_cannot_change_even_the_archive(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selection: Running = running.app.state.running  # type: ignore[attr-defined]
+    store = selection.store
+    first = store.current()
+    original = store.phones(first)
+    old = nu(running).run_key
+    assert old
+    check = Rights.require_runner
+
+    def restart(rights: Rights, token: str | None, run: str | None, id_meet: UUID | None) -> None:
+        check(rights, token, run, id_meet)
+        selection.start(PROVBANAN, 1, None, 1, expected_run=old)
+
+    monkeypatch.setattr(Rights, "require_runner", restart)
+    answer = running.post(
+        API + "/phones", headers={"X-TrainMeet-Run": old}, json={"place": "asn", "phone": "306"}
+    )
+    assert first != store.current()
+    assert store.phones(first) == store.phones(store.current()) == original
+    assert answer.status_code == 412

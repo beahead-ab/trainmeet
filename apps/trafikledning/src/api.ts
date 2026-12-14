@@ -52,12 +52,17 @@ export type NowDriverMessage = Schemas["trainmeet.drift-1.now.NowDriverMessage"]
 export type PaperService = Schemas["trainmeet.driver-1.paper"];
 export type PaperRow = Schemas["trainmeet.driver-1.paper.PaperRow"];
 
+// H82. Older hubs have no marker. Send the one from the screen the user acted on.
+function runHeaders(run?: string | null): Record<string, string> {
+  return run ? { "X-TrainMeet-Run": run } : {};
+}
+
 export const api = {
   clock: (control: ClockControl) => call<DriftEvent>(`${DRIFT}/clock`, control),
   newDay: (request: NewDay) => call<DriftEvent>(`${DRIFT}/day`, request),
-  daySettings: (settings: DaySettings) => call<DayStatus>(`${DRIFT}/day/settings`, settings),
-  phones: () => call<PlacePhone[]>(`${DRIFT}/phones`),
-  setPhone: (change: PlacePhone) => call<PlacePhone[]>(`${DRIFT}/phones`, change),
+  daySettings: (settings: DaySettings, run?: string | null) => call<DayStatus>(`${DRIFT}/day/settings`, settings, runHeaders(run)),
+  phones: (run?: string | null) => call<PlacePhone[]>(`${DRIFT}/phones`, undefined, runHeaders(run)),
+  setPhone: (change: PlacePhone, run?: string | null) => call<PlacePhone[]>(`${DRIFT}/phones`, change, runHeaders(run)),
   makeChange: (request: MakeChange) => call<DriftEvent>(`${DRIFT}/changes`, request),
   dropChange: (id: string) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/drop`, {}),
   forceChange: (id: string) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/force`, {}),
@@ -84,9 +89,9 @@ export const api = {
   revoke: (change: Revoke) => call<Client>(`${DRIFT}/clients/revoke`, change),
   coupleExit: (change: CoupleExit) => call<Client>(`${DRIFT}/clients/exit`, change),
   view: (change: ShowView) => call<Client>(`${DRIFT}/clients/view`, change),
-  automation: () => call<Automation>(`${DRIFT}/automation`),
-  setAutomation: (settings: AutomationSettings) => call<Automation>(`${DRIFT}/automation`, settings),
-  changePlace: (change: ChangePlace) => call<Automation>(`${DRIFT}/automation/place`, change),
+  automation: (run?: string | null) => call<Automation>(`${DRIFT}/automation`, undefined, runHeaders(run)),
+  setAutomation: (settings: AutomationSettings, run?: string | null) => call<Automation>(`${DRIFT}/automation`, settings, runHeaders(run)),
+  changePlace: (change: ChangePlace, run?: string | null) => call<Automation>(`${DRIFT}/automation/place`, change, runHeaders(run)),
   log: (place: string | null, number: string | null, headers?: (value: Headers) => void, cursor?: string) => {
     const query = new URLSearchParams();
     if (place) query.set("place", place);

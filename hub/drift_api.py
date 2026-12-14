@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import io
-from collections.abc import AsyncIterator
-from typing import Any, NoReturn
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from typing import Annotated, Any, NoReturn
 
 import segno
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
@@ -27,6 +28,7 @@ from drift.now import now
 from drift.store import (
     ExitAnswered,
     MissingRun,
+    PreviewStore,
     RunLimit,
     UnknownBox,
     UnknownClient,
@@ -50,6 +52,8 @@ from hub.running import (
 )
 from hub.tellurian_shadow import Shadow
 from synk.store import SyncError
+
+RunHeader = Annotated[str | None, Header(alias="X-TrainMeet-Run")]
 
 STREAM_SECONDS = 300
 STREAM_INTERVAL = 0.5
@@ -104,6 +108,26 @@ def router(
             _error(error)
         may.require_runner(token, run_id, store.package.meet.id_meet)
         return run_id
+
+    @contextmanager
+    def dispatched(
+        session: str | None, authorization: str | None, expected: str | None
+    ) -> Iterator[tuple[PreviewStore, str]]:
+        """Check rights first. A restart can win even while we check the dispatcher.
+        Recheck under the selection lock and hold it only for the local operation.
+        Older clients may omit the public marker (H82). It never grants access.
+        """
+        run_id = dispatching(session, authorization)
+        changed = "Körningen har ändrats. Granska den nya körningen och välj på nytt."
+        if expected is not None and expected != run_key(run_id):
+            raise HTTPException(412, changed)
+        try:
+            with running.selected(run_id) as store:
+                yield store, run_id
+        except failures as error:
+            if isinstance(error, Refused) and error.reason == Reason.STALE_MEET_CONTEXT:
+                raise HTTPException(412, changed) from error
+            _error(error)
 
     def may_start(token: str | None, meet: str, version: int) -> None:
         """Byt träff: the PIN, or at the meet in TrainMeet ID Administratör, Arrangör or
@@ -225,14 +249,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Dygnsskiftet by hand (förval) or automatic, and its time (F7)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.set_day(run_id, settings).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.set_day(run_id, settings).model_dump(mode="json")
 
     @routes.post("/changes")
     def make_change(
@@ -414,15 +436,15 @@ def router(
 
     @routes.get("/phones")
     def phones(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         """Every place's game number (H30). Only for the dispatcher: Nu shows no numbers (B13)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return [phone.model_dump(mode="json") for phone in running.store.phones(run_id)]
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return [phone.model_dump(mode="json") for phone in store.phones(run_id)]
 
     @routes.post("/phones")
     def change_phone(
@@ -430,16 +452,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         """A place's number changed during the meet (TRAFIK-06); TKL and the app read it."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return [
-                phone.model_dump(mode="json") for phone in running.store.set_phone(run_id, change)
-            ]
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return [phone.model_dump(mode="json") for phone in store.set_phone(run_id, change)]
 
     @routes.get("/now")
     def nu(response: Response) -> dict[str, Any]:
@@ -587,16 +605,16 @@ def router(
 
     @routes.get("/automation")
     def automation(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Who works which place, the automation's settings and the trains it waits with
         (F14)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.automation(run_id).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.automation(run_id).model_dump(mode="json")
 
     @routes.post("/automation")
     def automation_settings(
@@ -604,13 +622,11 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.set_automation(run_id, settings).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.set_automation(run_id, settings).model_dump(mode="json")
 
     @routes.post("/automation/place")
     def automation_place(
@@ -618,14 +634,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Lämna en plats till automatiken, eller ge den tillbaka till en klient där."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.automation_place(run_id, change).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.automation_place(run_id, change).model_dump(mode="json")
 
     def confirm_log_run(
         response: Response, run_id: str, session: SessionCookie, authorization: Authorization

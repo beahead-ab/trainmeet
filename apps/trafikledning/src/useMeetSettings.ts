@@ -12,7 +12,8 @@ type Visit = {
 };
 
 export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo, readNow, say }: Hub) {
-  const scope = JSON.stringify([now?.meet_id, now?.version, admin, owner, info?.person, info?.logged_in, info?.meet_role, info?.may_run]);
+  const run = now?.run_key;
+  const scope = JSON.stringify([now?.meet_id, now?.version, run, admin, owner, info?.person, info?.logged_in, info?.meet_role, info?.may_run]);
   const active = admin && !!now && (page === "nu" || page === "klienter" || page === "installningar");
   const current = useRef<Visit | null>(null);
   const [denied, setDenied] = useState(false);
@@ -31,6 +32,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
       fail(error) {
         if (visit !== current.current) return;
         say(error instanceof Problem ? error.message : "Det gick inte att nå Hubben.");
+        if (error instanceof Problem && error.status === 412) void readNow();
         if (error instanceof Problem && (error.status === 401 || error.status === 403)) {
           current.current = null;
           setDenied(true);
@@ -47,12 +49,12 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
       pending = true;
       const revision = visit.revision;
       try {
-        const answer = await api.automation();
+        const answer = await api.automation(run);
         if (visit === current.current && revision === visit.revision) setAutomation(answer);
       } catch (error) {
         if (visit === current.current && revision === visit.revision) {
           setAutomation(null);
-          if (error instanceof Problem && (error.status === 401 || error.status === 403)) visit.fail(error);
+          if (error instanceof Problem && [401, 403, 412].includes(error.status)) visit.fail(error);
         }
       } finally {
         pending = false;
@@ -60,7 +62,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
     };
     void poll();
     if (page === "installningar") {
-      void api.phones().then((rows) => {
+      void api.phones(run).then((rows) => {
         if (visit === current.current) setPhones(rows);
       }, visit.fail);
     }
@@ -69,7 +71,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
       current.current = null;
       window.clearInterval(timer);
     };
-  }, [scope, active, page, readInfo, say]);
+  }, [scope, run, active, page, readInfo, readNow, say]);
 
   const changeAutomation = async (send: () => Promise<Automation>) => {
     const visit = current.current;
@@ -95,7 +97,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
     if (!visit) return;
     try {
       for (const change of changes) {
-        const rows = await api.setPhone(change);
+        const rows = await api.setPhone(change, run);
         if (visit !== current.current) return;
         setPhones(rows);
       }
@@ -109,7 +111,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
     const visit = current.current;
     if (!visit) return;
     try {
-      await api.daySettings(settings);
+      await api.daySettings(settings, run);
       if (visit !== current.current) return;
       say("");
       await readNow();
@@ -120,7 +122,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
 
   return {
     scope, denied, automation, phones, onDay, onPhones,
-    onAutomation: (settings: AutomationSettings) => changeAutomation(() => api.setAutomation(settings)),
-    onPlace: (change: ChangePlace) => changeAutomation(() => api.changePlace(change)),
+    onAutomation: (settings: AutomationSettings) => changeAutomation(() => api.setAutomation(settings, run)),
+    onPlace: (change: ChangePlace) => changeAutomation(() => api.changePlace(change, run)),
   };
 }

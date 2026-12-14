@@ -38,6 +38,11 @@ driver.settings (LOK-07). A service run after the paper (efter pappret, LOK-13, 
 paper.created when the driver's photos are read, and paper.approved or paper.rejected when
 Trafikledningen has decided; approved, it is an extra train with the paper's calls.
 
+For phones, automation (including /place) and day/settings, send the public run_key
+from Nu in X-TrainMeet-Run (H82). A different run gives 412 after authorisation.
+Reread Nu and show the new settings before a fresh choice. Do not retry the old request.
+Clients from before H82 may omit the header.
+
 Fjärrstyrning (#36, TKL89): every place has an operating form (driftform, FR5), and every
 handover, route asked for and answered, local area and automat is a Drift event with who did it
 (FR37): place.offered, place.offer_answered, place.remote, place.taken_back (also from afar),
