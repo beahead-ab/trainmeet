@@ -299,6 +299,15 @@ jobs:
           PROV_PIN: "482915"
         run: node apps/trafikledning/e2e/korning.mjs
 
+      - name: Från publicerad plan till ankomst i två webbboxar
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/trafikledning/e2e/resa.mjs
+
       - name: Bilder av Data
         if: always()
         uses: actions/upload-artifact@v6

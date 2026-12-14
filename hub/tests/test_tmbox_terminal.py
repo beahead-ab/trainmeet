@@ -463,6 +463,51 @@ def test_the_box_says_the_train_ends_here_and_hash_puts_it_away(lab: Lab) -> Non
     assert frame["keys"]["B"]["label"] == "Aktiva tåg (0)", "nothing more to do with 102"
 
 
+@pytest.mark.parametrize(
+    ("language", "close"),
+    [
+        ("sv", "# stänger meddelandet."),
+        ("en", "# closes the message."),
+        ("da", "# lukker beskeden."),
+        ("nb", "# lukker meldingen."),
+        ("de", "# schließt die Meldung."),
+    ],
+)
+def test_hash_on_the_arrival_notice_only_dismisses_it(lab: Lab, language: str, close: str) -> None:
+    lab.boxes["nby"].language = language
+    lab.lookup("102")
+    arrival = lab.accept("nby", "#")["frame"]
+    assert "102" in arrival["status"]
+    assert not arrival["keys"]["#"]["acts"]
+    before = lab.kinds()
+    lab.accept("nby", "#")
+    assert lab.kinds() == before
+    assert close in arrival["status"]
+
+
+def test_putting_one_train_away_leaves_the_other_on_the_same_track(lab: Lab) -> None:
+    for number in ("102", "104"):
+        lab.lookup(number)
+        arrival = lab.accept("nby", "#")["frame"]
+        if number == "104":
+            assert arrival["lines"][0].strip() == "104 UPPT SPÅR"
+        lab.accept("nby", "#")  # OK, neither train is put away yet.
+    first = lab.accept("nby", "B")["frame"]
+    assert first["keys"]["#"]["acts"] and first["keys"]["#"]["label"] == "Ställ undan"
+    assert "Ett annat tåg står på spåret." in first["status"]
+    lab.accept("nby", "#")
+    assert lab.kinds().count("train.set_aside") == 1
+    other = lab.drift.occupant("nby", "2")
+    assert other is not None and other.train.number not in first["status"]
+    lab.accept("nby", "#")  # OK.
+    last = lab.accept("nby", "B")["frame"]
+    assert other.train.number in last["status"]
+    assert "så blir spåret fritt" in last["status"]
+    lab.accept("nby", "#")
+    assert lab.kinds().count("train.set_aside") == 2
+    assert lab.drift.occupant("nby", "2") is None
+
+
 def test_a_train_that_goes_on_is_not_offered_to_put_away(lab: Lab) -> None:
     lab.lookup("101", "asn")
     lab.accept("asn", "#")  # 101 moved to Åsen; it goes on to Mellanå.
