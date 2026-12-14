@@ -3,20 +3,17 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-export async function versionChange({ nu, planning, get, path, api, trip, pkg, snap }) {
+export async function versionChange({ nu, planning, get, path, api, trip, pkg, snap, stage }) {
   const now = () => get(api + "/now");
   const writing = (page, endpoint) =>
     page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === endpoint);
   const send = async (selector, endpoint) => {
-    const pending = writing(nu, api + endpoint);
-    await nu.locator(selector).click();
-    const response = await pending;
+    const [response] = await Promise.all([writing(nu, api + endpoint), nu.locator(selector).click()]);
     assert.ok(response.ok(), endpoint + " " + response.status());
   };
   const publish = async () => {
-    const pending = writing(planning, path + "/versions");
-    await planning.locator("#publish:enabled").click();
-    return pending;
+    const [response] = await Promise.all([writing(planning, path + "/versions"), planning.locator("#publish:enabled").click()]);
+    return response;
   };
   const other = pkg.trains.find((t) => t.number === "7123" && t.days.includes("fri"));
   const text = "Invänta besked i Rotebro";
@@ -31,9 +28,23 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
     await nu.locator("#new-change").click();
     await nu.getByRole("button", { name }).first().click();
   };
+  stage("Ställ in 7123");
   await begin(/^Ställ in tåg/);
   await nu.locator("#change-train").selectOption(other.id);
-  await send("#make-change", "/changes");
+  // #748. The POST can finish before Nu sees the cancellation. If we
+  // intercept its package, the form for the next change disappears.
+  const isPackage = request => new URL(request.url()).pathname === api + "/package";
+  const [cancelled] = await Promise.all([
+    nu.waitForResponse(isPackage),
+    send("#make-change", "/changes"),
+  ]);
+  assert.ok(cancelled.ok());
+  await nu.locator("#change-list").getByText("Inställt tåg 7123", { exact: true }).waitFor();
+  const afterCancel = await now();
+  assert.deepEqual(afterCancel.changes.map(item => item.change.kind), ["cancel"]);
+  assert.equal(await cancelled.headerValue("X-TrainMeet-Revision"), afterCancel.switch_revision);
+
+  stage("Extratåg 90123 med fördröjt paket");
   await begin(/^Extratåg/);
   await nu.locator("#change-number").fill("90123");
   await nu.locator("#change-copy").selectOption(trip.id);
@@ -45,19 +56,25 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await nu.route(packageRoute, async (route) => {
     await waiting;
     await route.continue();
-  }, { times: 1 });
-  const held = nu.waitForRequest((request) => new URL(request.url()).pathname === api + "/package");
+  });
+  let held;
   try {
-    await send("#make-change", "/changes");
-    await held;
+    [held] = await Promise.all([nu.waitForRequest(isPackage), send("#make-change", "/changes")]);
     const extra = nu.locator("#change-list li").filter({ hasText: "90123" });
     await extra.waitFor();
     assert.match(await extra.innerText(), /Extratåg 90123, kopia av 4103/);
   } finally {
     release();
+    // This page was opened for the version exercise. Finish its interception
+    // even if an assertion failed before the response.
+    await nu.unrouteAll({ behavior: "wait" });
   }
-  const reply = await (await held).response();
+  const reply = await held.response();
   assert.ok(reply?.ok());
+  const afterCopy = await now();
+  assert.notEqual(afterCopy.switch_revision, afterCancel.switch_revision);
+  assert.equal(await reply.headerValue("X-TrainMeet-Revision"), afterCopy.switch_revision);
+  stage("Anmärkning och förslag");
   await begin(/^Anmärkning/);
   await nu.locator("#change-train").selectOption(trip.id);
   await nu.locator("#change-text").fill(text);
@@ -76,6 +93,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await count.filter({ hasText: "3 väntar" }).waitFor();
   assert.match(await planning.locator("#proposals").innerText(), /Extratåg 90123, kopia av 4103/);
   // Waiting proposals alone must not create another version.
+  stage("Ta med förslag i version 2");
   const same = await publish();
   assert.equal(same.status(), 409);
   assert.match((await same.json()).detail, /detsamma som version 1/);
@@ -84,12 +102,14 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   // After the 409 Planering checks the draft again before enabling actions.
   const take = remark.locator("button:enabled").filter({ hasText: /Ta med/ });
   await take.waitFor();
-  const taken = planning.waitForResponse((response) => {
-    const target = new URL(response.url()).pathname;
-    return target.startsWith(path + "/proposals/") && target.endsWith("/take");
-  });
-  await take.press("Enter");
-  assert.ok((await taken).ok());
+  const [taken] = await Promise.all([
+    planning.waitForResponse((response) => {
+      const target = new URL(response.url()).pathname;
+      return target.startsWith(path + "/proposals/") && target.endsWith("/take");
+    }),
+    take.press("Enter"),
+  ]);
+  assert.ok(taken.ok());
   await count.filter({ hasText: "2 väntar" }).waitFor();
   await snap(planning, "utkast");
   assert.ok((await publish()).ok());
@@ -101,6 +121,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   assert.ok(!second.trains.some((t) => t.number === "90123"));
 
   await nu.bringToFront();
+  stage("Byt till version 2");
   await nu.locator("#switch-open").click();
   const switching = nu.locator("#switch-changes");
   const included = switching.locator("li").filter({ hasText: text });
@@ -127,6 +148,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
     ["note", trip.id, "dropped"],
   ]);
 
+  stage("Tidshopp och Ångra");
   await nu.locator("#jump-time").fill("16:55");
   await nu.locator("#jump").filter({ hasText: "16:55" }).waitFor();
   await send("#jump", "/clock");
@@ -138,6 +160,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await planning.bringToFront();
   await planning.reload();
   await next.waitFor();
+  stage("Dra tillbaka version 2");
   await next.getByRole("button", { name: /Dra tillbaka/ }).click();
   await planning.locator("#withdraw-confirm").click();
   await next.getByText(/^Tillbakadragen/).waitFor();
@@ -155,6 +178,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   const phone = async () => (await get(api + "/phones")).find((item) => item.place === place).phone;
   const number = (await phone()) === "317" ? "318" : "317";
   await planning.close();
+  stage("Byt leknummer och läs om");
   await nu.locator("#gear").click();
   const input = nu.locator("#phone-" + place);
   await input.fill(number);
@@ -166,6 +190,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   assert.equal(await phone(), number);
   assert.deepEqual(await get(path + "/versions/2"), second);
 
+  stage("Läs och exportera Logg");
   await nu.locator("a[href='/drift/logg']:visible").first().click();
   await nu.locator("#log-train option").filter({ hasText: /^7123$/ }).waitFor({ state: "attached" });
   const phoneRow = nu.locator("#log tr").filter({ hasText: "Telefonnumret " + number });
@@ -222,6 +247,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   // A text search also finds the template in the description of the copy.
   // Choosing a train number, below, only finds that train's own changes.
   const search = nu.getByRole("searchbox", { name: "Sök i loggen" });
+  stage("Filtrera på tåg och exportera urval");
   await search.fill("4103");
   await nu.getByText("Visar 2 av 2", { exact: true }).waitFor();
   assert.deepEqual(await nu.locator("#log tr td:nth-child(4)").allTextContents(), ["4103", "90123"]);
@@ -239,12 +265,14 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await nu.getByText("Visar 8 av 8", { exact: true }).waitFor();
   const trains = nu.locator("#log-train");
   for (const [number, kind] of [["7123", "cancel"], ["4103", "note"], ["90123", "extra"]]) {
-    const filtered = nu.waitForResponse((response) => {
-      const url = new URL(response.url());
-      return url.pathname === api + "/log" && url.searchParams.get("number") === number;
-    });
-    await trains.selectOption({ label: number });
-    const data = await (await filtered).json();
+    const [filtered] = await Promise.all([
+      nu.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === api + "/log" && url.searchParams.get("number") === number;
+      }),
+      trains.selectOption({ label: number }),
+    ]);
+    const data = await filtered.json();
     assert.deepEqual(data, journal.filter((event) => event.data?.change?.kind === kind));
     assert.equal(data.length, 1);
     const only = nu.locator("#log tr");
