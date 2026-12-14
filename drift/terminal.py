@@ -428,12 +428,14 @@ class Boxes:
 
     def catch_up(self) -> None:
         """Tell every box what happened since it last looked (old _notify_*)."""
-        for event in self.drift.history:
+        last = len(self.drift.history)
+        first = min((b.seen for b in self.boxes.values() if b.place is not None), default=last)
+        # Event numbers start at one. A poll normally has no messages to catch up on.
+        for event in self.drift.history[max(0, first) :]:
             for box in self.boxes.values():
                 if box.place is None or event.seq <= box.seen:
                     continue
                 self._told(box, event)
-        last = len(self.drift.history)
         for box in self.boxes.values():
             box.seen = max(box.seen, last)
 
@@ -1577,8 +1579,20 @@ class Boxes:
         self._focus_place(box, places[0])
         self._open_here(box)
 
+    def restart(self) -> None:
+        """Recover the cases, never a partial number or confirmation (H34, rule 7).
+
+        Keep the assignment, receipts and processed command IDs. Both an old
+        picture and a number typed on it must expire, even on a stopped clock.
+        """
+        for box in self.boxes.values():
+            if box.place is not None:
+                self._focus_place(box, box.place)
+                if not self._automatic_here(box):
+                    self._open_here(box)
+
     def _focus_place(self, box: Box, place: str) -> None:
-        assert place in box.places
+        assert place in box.assigned
         box.place = place
         box.screen, box.selected, box.return_screen = "overview", None, "detail"
         box.notice, box.notice_hint, box.notice_until = "", "", None
