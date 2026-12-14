@@ -46,7 +46,6 @@ from pydantic import ValidationError
 from contracts.common import Weekday
 from contracts.meet import (
     Call,
-    Clock,
     Display,
     GraphPage,
     MapPoint,
@@ -74,7 +73,7 @@ from contracts.planning import (
 )
 from integrationer import rulebook
 from integrationer.graph_picture import Line as GraphLine
-from integrationer.planning_json import CONTENT_WORD
+from integrationer.planning_json import CONTENT_WORD, plan_clock
 from integrationer.station_lists import ListError, Lists, Row, abbreviates, merged
 from integrationer.track_picture import Picture
 
@@ -248,7 +247,7 @@ class _Derivation:
         pages = self._graph_lines(sections) if self.graph else []
         rules, questions = self._rulebook(trains)
         places = [self._place(p) for p in self.places.values()]
-        clock = Clock(start_time="06:00")
+        clock = plan_clock("06:00")
         self.notes.append("Listorna anger ingen starttid för klockan; 06:00 tills du ändrar.")
         if self.unnamed:
             self.notes.append(
