@@ -172,54 +172,72 @@ export function markOf(check: DelaCheck): Marked {
 /** The parts as JSON: whether two drafts are the same. */
 export const sameParts = (a: StationPart[], b: StationPart[]) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The draft as Rita keeps its drawing: every change saved a moment later, the answer counting
- * only when nothing newer was sent, and everything sent before Använd. */
+/** Debounce local edits and send one at a time. Answer order in the browser
+ * alone does not stop a late PUT overwriting the newer draft on the station. */
 export class DraftSaver {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: StationPart[] | null = null;
-  private sent = 0;
+  private writing: Promise<boolean> | null = null;
 
   constructor(
     private readonly send: (parts: StationPart[]) => Promise<Dela>,
     private readonly shown: (view: Dela) => void,
-    private readonly failed: (message: string) => void,
+    private readonly failed: (message: string | null) => void,
     private readonly saving: (on: boolean) => void,
     private readonly delay = 400,
   ) {}
 
-  /** A change: saved after the delay, unless another comes first. */
   later(parts: StationPart[]): void {
     this.pending = parts;
+    if (this.writing) return;
+    this.failed(null);
+    this.saving(true);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.now(parts), this.delay);
+    this.timer = setTimeout(() => void this.flush(), this.delay);
   }
 
-  async now(parts: StationPart[]): Promise<void> {
-    const number = ++this.sent;
-    this.pending = null;
+  /** Wait for all edits, including those made while a PUT was in flight. */
+  async flush(): Promise<boolean> {
+    if (this.writing) return this.writing;
+    if (!this.pending) return true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.failed(null);
     this.saving(true);
+    this.writing = this.saveLatest();
     try {
-      const answer = await this.send(parts);
-      if (number === this.sent) this.shown(answer);
-    } catch (error) {
-      if (number === this.sent) this.failed(error instanceof Error ? error.message : "Delarna sparades inte.");
+      return await this.writing;
     } finally {
-      if (number === this.sent) this.saving(false);
+      this.writing = null;
+      this.saving(false);
     }
   }
 
-  /** What is waiting is sent now: before Använd. */
-  async flush(): Promise<void> {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    if (this.pending) await this.now(this.pending);
+  private async saveLatest(): Promise<boolean> {
+    while (this.pending) {
+      const parts = this.pending;
+      this.pending = null;
+      try {
+        const answer = await this.send(parts);
+        if (!this.pending) this.shown(answer);
+      } catch (error) {
+        if (this.pending) continue;
+        this.pending = parts;
+        this.failed(error instanceof Error ? error.message : "TKL svarar inte.");
+        return false;
+      }
+    }
+    return true;
   }
 
-  /** Släng utkastet: nothing waiting is sent, and no answer on the way counts. */
-  drop(): void {
+  /** A delete must not race a write that can recreate the draft. */
+  drop(): boolean {
+    if (this.writing) return false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.pending = null;
-    this.sent++;
+    this.failed(null);
+    this.saving(false);
+    return true;
   }
 }
