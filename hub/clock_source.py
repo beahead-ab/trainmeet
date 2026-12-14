@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from functools import partial
 from threading import Event
 from typing import Any, Final
 
@@ -25,10 +26,11 @@ from contracts import hub
 from contracts.common import Weekday
 from drift.engine import Refused
 from drift.store import MissingRun
-from hub.hubben import Authorization, SessionCookie, session_of
+from hub.hubben import Authorization, SessionCookie
 from hub.local import LocalLogin
-from hub.rights import NOT_LOGGED_IN, Rights
-from hub.running import Running
+from hub.rights import Rights
+from hub.run_scope import RunHeader, leading_run
+from hub.running import Running, run_key
 from integrationer import fastclock
 from integrationer.fastclock import ExternalClock, FastClockError
 
@@ -169,24 +171,19 @@ def router(source: ClockSource, login: LocalLogin, rights: Rights) -> APIRouter:
     """rights: who may run the meet, as in Drift (hub/drift_api.py)."""
     routes = APIRouter(prefix="/api/hub")
 
-    def leading(session: str | None, authorization: str | None) -> tuple[str, str]:
-        """The run and its meet, for whoever may run it, in the hub that leads it."""
-        token = session_of(session, authorization)
-        if login.role(token) is None:
-            raise HTTPException(401, NOT_LOGGED_IN)
-        found = source.leading()
-        if found is None:
-            raise HTTPException(409, "Klockan ställs in i hubben som leder träffen som kör.")
-        rights.require_runner(token, found[0], source.running.store.package.meet.id_meet)
-        return found
+    connection = partial(leading_run, source.running, login, rights, "Klockan")
 
     @routes.get("/clock-source")
     def read(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        _, meet = leading(session, authorization)
-        return _view(meet, login.clock_source(meet)).model_dump(mode="json")
+        with connection(session, authorization, expected) as (store, _):
+            meet = store.package.meet.id
+            return _view(meet, login.clock_source(meet)).model_dump(mode="json")
 
     @routes.post("/clock-source")
     def change(
@@ -194,10 +191,12 @@ def router(source: ClockSource, login: LocalLogin, rights: Rights) -> APIRouter:
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        run_id, meet = leading(session, authorization)
-        previous = login.clock_source(meet)
+        with connection(session, authorization, expected) as (store, run_id):
+            meet = store.package.meet.id
+            previous = login.clock_source(meet)
         try:
             settings = fastclock.changed(given.model_dump(), previous)
             if settings.source == "fastclock":
@@ -205,11 +204,12 @@ def router(source: ClockSource, login: LocalLogin, rights: Rights) -> APIRouter:
                 source.clock.probe(settings)
         except FastClockError as error:
             raise HTTPException(422, str(error)) from None
-        login.set_clock_source(meet, settings)
-        if previous.source == "fastclock" and settings.source == "drift":
-            # Back to Drift's clock: the time stays, and the clock stands until started.
-            with contextlib.suppress(Refused):
-                source.running.store.follow_clock(run_id, None, 1.0, False)
+        with connection(session, authorization, run_key(run_id)) as (store, _):
+            login.set_clock_source(meet, settings)
+            if previous.source == "fastclock" and settings.source == "drift":
+                # Back to Drift's clock: the time stays, and the clock stands until started.
+                with contextlib.suppress(Refused):
+                    store.follow_clock(run_id, None, 1.0, False)
         source.round()
         return _view(meet, settings).model_dump(mode="json")
 

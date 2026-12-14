@@ -349,6 +349,9 @@ class Participant(Contract):
     )
 
 
+# On clock-source, tellurian and tellurian/log, send Nu's public run_key
+# as X-TrainMeet-Run (optional for older clients). On 412, read Nu and choose
+# again. Existing connection settings are saved per meet, never per run.
 class ClockSource(StrEnum):
     """Träffens klocka (F12): Drifts egen, eller FastClock som Drift följer."""
 

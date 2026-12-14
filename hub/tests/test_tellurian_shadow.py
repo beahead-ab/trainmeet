@@ -20,7 +20,9 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.provbanan import package as provbanan
 from hub.tellurian_shadow import Shadow, SimulatorFeed
+from hub.tests.start import start_meet
 from hub.tests.test_drift_api import API, PIN, nu
+from integrationer.tellurian import DispatcherView, TellurianClient
 from integrationer.tellurian_sim import SimSection, TellurianSimulator
 
 SETTINGS = "/api/hub/tellurian"
@@ -137,3 +139,68 @@ def test_in_the_test_environment_the_simulator_shows_drifts_clearances_with_one_
         assert seen.tellurian is not None and seen.tellurian.simulated
     finally:
         feed.stop()
+
+
+def test_same_meet_restarted_has_no_old_shadow_or_log(h: Hub, sim: TellurianSimulator) -> None:
+    sim.set_sections([SimSection(train="Pt 101", from_code="Nby", to_code="Ån", state="Accepted")])
+    assert h.save(mode="shadow", address=sim.base_url, test_instance=True).status_code == 200
+    before = h.round()
+    assert before.tellurian and h.client.get(SETTINGS + "/log").json()
+    assert start_meet(h.client).status_code == 201
+    assert nu(h.client).tellurian is None
+    assert h.client.get(SETTINGS + "/log").json() == []
+    # The setting belongs to the meet, while the messages belong to one run.
+    assert h.client.get(SETTINGS).json()["mode"] == "shadow"
+    sim.set_sections([SimSection(train="Pt 102", from_code="Ån", to_code="Nby", state="Accepted")])
+    after = h.round()
+    assert after.tellurian and after.run_key != before.run_key
+    log = h.client.get(SETTINGS + "/log").json()
+    assert any("102 Ån–Nby" in entry["text"] for entry in log)
+    assert all("101 Nby–Ån" not in entry["text"] for entry in log)
+    assert {method for method, _ in sim.requests} == {"GET"}
+
+
+def test_the_run_can_change_while_checking_tellurian(
+    h: Hub, sim: TellurianSimulator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = nu(h.client).run_key
+    assert before
+    open_client = h.shadow.client_for
+
+    def restart(address: str, test: bool) -> TellurianClient:
+        monkeypatch.setattr(h.shadow, "client_for", open_client)
+        h.shadow.running.start("provbanan", 1, None, 1, expected_run=before)
+        return open_client(address, test)
+
+    monkeypatch.setattr(h.shadow, "client_for", restart)
+    response = h.save(mode="shadow", address=sim.base_url, test_instance=True)
+    assert h.client.get(SETTINGS).json()["mode"] == "off"
+    assert response.status_code == 412
+
+
+def test_slow_shadow_cannot_displace_a_newer_reading(
+    h: Hub, sim: TellurianSimulator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert h.save(mode="shadow", address=sim.base_url, test_instance=True).status_code == 200
+    sim.set_sections([SimSection(train="Pt 101", from_code="Nby", to_code="Ån", state="Accepted")])
+    create = h.shadow.client_for
+    first = create(sim.base_url, True)
+    read = first.views
+
+    def late() -> list[DispatcherView]:
+        old = read()
+        monkeypatch.setattr(h.shadow, "client_for", create)
+        sim.set_sections(
+            [SimSection(train="Pt 102", from_code="Ån", to_code="Nby", state="Accepted")]
+        )
+        h.shadow.round()
+        return old
+
+    monkeypatch.setattr(first, "views", late)
+    monkeypatch.setattr(h.shadow, "client_for", lambda *_: first)
+    current = h.round()
+    assert current.tellurian
+    assert any(s.train == "Pt 102" for s in current.tellurian.sections)
+    assert not any(s.train == "Pt 101" for s in current.tellurian.sections)
+    assert all("101 Nby–Ån" not in e["text"] for e in h.client.get(SETTINGS + "/log").json())
+    assert {method for method, _ in sim.requests} == {"GET"}
