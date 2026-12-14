@@ -46,6 +46,12 @@ Vid förhandsvisningen av ett versionsbyte kan klienten skicka frågeparametern 
 
 Hubben kontrollerar valen igen vid bytet. Om Behåll är omöjligt krävs ett nytt val, även vid Tvinga igenom. Ett direkt försök får HTTP 409. Ett redan väntande byte avbryts om en senare driftändring inte kan följa med. Nu anger då den avbrutna versionen i `incompatible_switch`. En liten rättelse som skulle tappa en ändring får vänta på trafikledningen.
 
+## Tågnummer vid en driftändring (#524)
+
+Vid `change.made` gäller `train_number` det berörda tågets nummer vid ändringen. Ett extratåg har sitt eget nummer i `change.number`. Har det kopierats från ett annat tåg kan `copied_number` dessutom ange förlagans nummer vid kopieringen. Tågfiltret i Logg och arkivet söker på det berörda tågets nummer. En kopia hittas alltså på sitt eget nummer, även om förlagan senare byter nummer eller försvinner.
+
+Fälten för historiska nummer är frivilliga. Saknas en sådan uppgift i en äldre logg ska läsaren inte fylla i numret ur dagens plan.
+
 ## En start från samma körning (H82, TRAFIK-29)
 
 Läs `GET /api/drift/1/now` före valet. Skicka den visade körningens `run_key` som `expected_run` i `POST /api/drift/1/start`, även vid byte till en annan träff. Värdet motsvarar `X-TrainMeet-Run` i Anslut och Logg. `run_started` är den verkliga starttiden. Märkningen ger ingen behörighet. En klockändring påverkar inte märkningen.

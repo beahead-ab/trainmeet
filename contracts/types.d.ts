@@ -11171,6 +11171,12 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /**
+             * Copied Number
+             * @description Numret på det kopierade tåget när extratåget skapades.
+             * @default null
+             */
+            copied_number: string | null;
         } & {
             [key: string]: unknown;
         };
