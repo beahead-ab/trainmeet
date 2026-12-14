@@ -4222,6 +4222,16 @@
             }
           }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.planning-1.reviewed-draft"
+              }
+            }
+          }
+        },
         "security": [
           {
             "clientKey": []
@@ -4657,6 +4667,23 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         ],
@@ -49205,6 +49232,12 @@
         "additionalProperties": true,
         "description": "The planner's answer to a question: one of its alternatives.",
         "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "question": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Question",
@@ -49218,10 +49251,28 @@
           }
         },
         "required": [
+          "revision",
           "question",
           "value"
         ],
         "title": "Answer",
+        "type": "object"
+      },
+      "trainmeet.planning-1.reviewed-draft": {
+        "additionalProperties": true,
+        "description": "A decision based on the draft the planner has seen (H81, PLAN-38).",
+        "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "ReviewedDraft",
         "type": "object"
       },
       "trainmeet.planning-1.double-track-answer": {
@@ -49265,6 +49316,12 @@
         "additionalProperties": true,
         "description": "Trafikkontrollen of the draft (PLAN-35): what publishing would carry in its findings,\nthe structural errors that stop publishing, and the double-track questions.",
         "properties": {
+          "revision": {
+            "description": "Revisionen som trafikkontrollen gäller.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "findings": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.planning-1.check.Finding"
@@ -49298,6 +49355,9 @@
             "type": "array"
           }
         },
+        "required": [
+          "revision"
+        ],
         "title": "Check",
         "type": "object"
       },

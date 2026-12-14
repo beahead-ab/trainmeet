@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from contracts import planning
 from contracts.meet import MeetPackage
-from hub.tests.test_planering import API, MEET, hub, planned, upload
+from hub.tests.test_planering import API, MEET, hub, planned, publish_draft, upload
 
 __all__ = ["hub", "planned"]
 
@@ -74,7 +74,8 @@ def test_a_station_is_coupled_and_the_version_carries_its_outside(planned: TestC
     assert "planens spår L i Lekby" in asked.message
     assert [a.value for a in asked.alternatives] == ["1", "2", "lok"]
     answered = planned.post(
-        f"{API}/meets/{MEET}/answers", json={"question": asked.id, "value": "lok"}
+        f"{API}/meets/{MEET}/answers",
+        json={"revision": draft.revision, "question": asked.id, "value": "lok"},
     )
     assert answered.status_code == 200, answered.text
     draft = planning.Draft.model_validate(answered.json())
@@ -82,7 +83,7 @@ def test_a_station_is_coupled_and_the_version_carries_its_outside(planned: TestC
     station = next(p for p in draft.package.places if p.id == LEKBY).station
     assert station is not None and station.track_map["L"] == "lok"
     # The next version carries the outside, pinned (PLAN-11).
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     package = MeetPackage.model_validate(planned.get(f"{API}/meets/{MEET}/versions/1").json())
     pinned = next(p for p in package.places if p.id == LEKBY).station
     assert pinned is not None and pinned.version == 1 and pinned.outside.name == "Lekby"

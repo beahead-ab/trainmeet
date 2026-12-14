@@ -24465,10 +24465,28 @@ export interface components {
          * @description The planner's answer to a question: one of its alternatives.
          */
         "trainmeet.planning-1.answer": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Question */
             question: string;
             /** Value */
             value: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ReviewedDraft
+         * @description A decision based on the draft the planner has seen (H81, PLAN-38).
+         */
+        "trainmeet.planning-1.reviewed-draft": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
         } & {
             [key: string]: unknown;
         };
@@ -24500,6 +24518,11 @@ export interface components {
          *     the structural errors that stop publishing, and the double-track questions.
          */
         "trainmeet.planning-1.check": {
+            /**
+             * Revision
+             * @description Revisionen som trafikkontrollen gäller.
+             */
+            revision: number;
             /** Findings */
             findings?: components["schemas"]["trainmeet.planning-1.check.Finding"][];
             /**
@@ -35327,7 +35350,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -35552,7 +35579,10 @@ export interface operations {
     };
     instructionsPdf: {
         parameters: {
-            query?: never;
+            query: {
+                name?: string;
+                revision: number;
+            };
             header?: never;
             path: {
                 meet: string;

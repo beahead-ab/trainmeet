@@ -33,6 +33,7 @@ planning.versions = async () => ["02-14T20:31", "02-20T18:05", "03-02T21:40", "0
   withdrawn: i === 0 ? "2027-02-16T10:00:00Z" : null,
 }));
 planning.check = async () => ({
+  revision: 4,
   blocking: [],
   findings: [
     "Tåg 6123 och 8042 möts på enkelspår Västby–Mellby 14:52–15:00",

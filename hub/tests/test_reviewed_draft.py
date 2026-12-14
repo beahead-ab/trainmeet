@@ -1,0 +1,178 @@
+"""H81, PLAN-38: two planners with the same draft. The later one has to look again.
+
+The hub and the other planner use separate sessions. Where a request is still in flight
+the test writes through a second hub process's stores on the same files.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+
+import pytest
+from fastapi.testclient import TestClient
+
+from contracts.meet import MeetPackage
+from hub.tests.test_forarna import OTHER_PDF, PDF
+from hub.tests.test_planering import API, MEET, PIN, hub, new_hub, planned, revision, save
+from hub.tests.test_station_parts import HAVN, SKUGGEVIK, skuggevik
+from hub.tests.test_stations import added
+from planering.store import Planning
+from synk.home import Homes
+
+__all__ = ["hub", "planned"]
+
+PLAN = f"{API}/meets/{MEET}"
+FILE = PLAN + "/instructions.pdf"
+VERSIONS = PLAN + "/versions"
+
+
+def signed_in(path: Path) -> TestClient:
+    second = new_hub(path)
+    assert second.post("/api/hub/login", json={"pin": PIN}).status_code == 200
+    return second
+
+
+def test_a_late_import_answer_does_not_change_the_rulebook(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    added(planned, skuggevik({"id": "havn", "name": "Skuggvik havn"}))
+    assert save(planned, {"place": SKUGGEVIK, "station": "skuggevik-tkl"}).status_code == 200
+    other = signed_in(tmp_path)
+    draft = other.get(PLAN).json()
+    question = next(q["id"] for q in draft["questions"] if q["cause"] == "station_part")
+    answer = {"revision": draft["revision"], "question": question, "value": "new"}
+    saved = planned.post(PLAN + "/answers", json=answer)
+    assert saved.status_code == 200, saved.text
+    for value in (HAVN, "new"):
+        stale = other.post(PLAN + "/answers", json={**answer, "value": value})
+        assert stale.status_code == 412
+        assert other.get(PLAN).json() == saved.json()
+    # With a fresh view a deliberate correction is still possible.
+    newer = {**answer, "revision": saved.json()["revision"], "value": HAVN}
+    corrected = other.post(PLAN + "/answers", json=newer)
+    assert corrected.status_code == 200
+    assert signed_in(tmp_path).post(PLAN + "/answers", json=answer).status_code == 412
+    # Even though the id and available alternatives still match, a new source is a new review.
+    updated = skuggevik({"id": "havn", "name": "Skuggvik havn"})
+    updated["tracks"][0]["label"] = "Spår ett"
+    added(planned, updated)
+    before = planned.get(PLAN).json()
+    assert before["revision"] > corrected.json()["revision"]
+    assert any(q["id"] == question for q in before["questions"])
+    obsolete = {**answer, "revision": corrected.json()["revision"]}
+    assert other.post(PLAN + "/answers", json=obsolete).status_code == 412
+    assert planned.get(PLAN).json() == before
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_an_upload_that_finishes_last_does_not_replace_the_winner(
+    planned: TestClient, tmp_path: Path, remove: bool
+) -> None:
+    other = signed_in(tmp_path)
+    sent = planned.post(FILE, params={"revision": revision(planned)}, content=PDF)
+    assert sent.status_code == 200
+    reviewed = {"revision": sent.json()["revision"]}
+    assert planned.post(VERSIONS, json=reviewed).status_code == 201
+    delayed = PDF.replace(b"0", b"2")
+
+    def chunks() -> Iterator[bytes]:
+        yield delayed[:128]
+        if remove:
+            assert save(other, {"instructions": "pdf", "pdf": None}).status_code == 200
+        else:
+            assert other.post(FILE, params=reviewed, content=OTHER_PDF).status_code == 200
+        yield delayed[128:]
+
+    assert planned.post(FILE, params=reviewed, content=chunks()).status_code == 412
+    restarted = signed_in(tmp_path)
+    assert revision(restarted) == reviewed["revision"] + 1
+    current = restarted.get(PLAN + "/attachments/instruktioner")
+    if remove:
+        assert current.status_code == 404
+    else:
+        assert current.content == OTHER_PDF
+    assert restarted.get(VERSIONS + "/1/attachments/instruktioner").content == PDF
+    assert (
+        Planning(tmp_path / "planering.sqlite3").file(hashlib.sha256(delayed).hexdigest()) is None
+    )
+
+
+def test_publication_requires_the_reviewed_draft_even_if_another_field_changed(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    other = signed_in(tmp_path)
+    before = revision(planned)
+    change = {"instructions": "text", "language": "sv", "text": "Granska ändringen."}
+    assert save(other, change).status_code == 200
+    stale = planned.post(VERSIONS, json={"revision": before})
+    assert stale.status_code == 412
+    assert other.get(VERSIONS).json() == []
+    reviewed = {"revision": revision(planned)}
+    assert planned.post(VERSIONS, json=reviewed).status_code == 201
+    # A missing response, then a retry after restart: there is still just version 1.
+    assert signed_in(tmp_path).post(VERSIONS, json=reviewed).status_code == 409
+    assert [v["number"] for v in other.get(VERSIONS).json()] == [1]
+    assert other.get(VERSIONS + "/1").json()["about"]["sv"]["instructions"] == change["text"]
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_publication_checks_again_after_freezing_before_allocating_a_number(
+    planned: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move: bool
+) -> None:
+    other = signed_in(tmp_path)
+    freeze = Planning.freeze
+
+    def during(self: Planning, meet: str, *, revision: int | None = None) -> MeetPackage:
+        package = freeze(self, meet, revision=revision)
+        if move:
+            Homes(tmp_path / "planering.sqlite3").move(meet, "pi", "Pi", 1)
+        else:
+            assert save(other, {"instructions": "text", "text": "Ny text."}).status_code == 200
+        return package
+
+    monkeypatch.setattr(Planning, "freeze", during)
+    response = planned.post(VERSIONS, json={"revision": revision(planned)})
+    assert response.status_code == (409 if move else 412), response.text
+    assert other.get(VERSIONS).json() == []
+
+
+def test_two_publishers_get_only_one_version(planned: TestClient, tmp_path: Path) -> None:
+    other = signed_in(tmp_path)
+    ready = Barrier(2, timeout=15)
+
+    def publish(client: TestClient) -> int:
+        check = client.get(PLAN + "/check").json()
+        assert check["revision"] == revision(client)
+        ready.wait()
+        return client.post(VERSIONS, json={"revision": check["revision"]}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        assert sorted(workers.map(publish, [planned, other])) == [201, 409]
+    assert [v["number"] for v in other.get(VERSIONS).json()] == [1]
+
+
+def test_home_moves_during_a_pdf_upload(planned: TestClient, tmp_path: Path) -> None:
+    before = revision(planned)
+
+    def chunks() -> Iterator[bytes]:
+        yield PDF[:128]
+        Homes(tmp_path / "planering.sqlite3").move(MEET, "pi", "Pi", 1)
+        yield PDF[128:]
+
+    result = planned.post(FILE, params={"revision": before}, content=chunks())
+    assert result.status_code == 409 and "hem" in result.json()["detail"]
+    assert revision(planned) == before
+    assert Planning(tmp_path / "planering.sqlite3").file(hashlib.sha256(PDF).hexdigest()) is None
+
+
+def test_older_clients_must_reload_before_writing(planned: TestClient) -> None:
+    previous = revision(planned)
+    assert planned.post(VERSIONS, json={}).status_code == 422
+    assert planned.post(FILE, content=PDF).status_code == 422
+    assert planned.post(PLAN + "/answers", json={"question": "q", "value": "x"}).status_code == 422
+    assert revision(planned) == previous
+    assert planned.get(VERSIONS).json() == []

@@ -282,6 +282,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.clock-remove": planning.ClockRemove,
     "trainmeet.planning-1.import-preview": planning.ImportPreview,
     "trainmeet.planning-1.answer": planning.Answer,
+    "trainmeet.planning-1.reviewed-draft": planning.ReviewedDraft,
     "trainmeet.planning-1.double-track-answer": planning.DoubleTrackAnswer,
     "trainmeet.planning-1.let-stand": planning.LetStand,
     "trainmeet.planning-1.check": planning.Check,
@@ -1179,7 +1180,9 @@ def openapi() -> str:
         "post", m + "/{meet}/deviations/{deviation}/take-back", "takeBack", p + "draft", bearer=True
     )
     route("get", m + "/{meet}/versions", "planningVersions", p + "version", many=True)
-    route("post", m + "/{meet}/versions", "publish", p + "version", bearer=True)
+    route(
+        "post", m + "/{meet}/versions", "publish", p + "version", p + "reviewed-draft", bearer=True
+    )
     route(
         "post",
         m + "/{meet}/versions/{number}/withdraw",
@@ -1260,6 +1263,15 @@ def openapi() -> str:
         p + "clock-style",
         bearer=True,
     )
+    paths[m + "/{meet}/instructions.pdf"]["post"]["parameters"] += [
+        {"name": "name", "in": "query", "required": False, "schema": {"type": "string"}},
+        {
+            "name": "revision",
+            "in": "query",
+            "required": True,
+            "schema": {"type": "integer", "minimum": 0},
+        },
+    ]
     paths[m + "/{meet}/instructions.pdf"]["post"]["requestBody"] = {
         "required": True,
         "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},

@@ -24,6 +24,7 @@ from hub.build_info import BuildInfo
 from hub.cad_access import NO_CAD, NO_LOGIN
 from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
 from hub.tests.test_id_roles import AUTUMN, SETTINGS, PretendIdApi
+from hub.tests.test_planering import publish_draft
 from hub.tests.test_synk import wire
 from integrationer import cad_example
 from integrationer.tests.test_cad_assembly import TOKEN, pretend_cad
@@ -163,7 +164,7 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     assert again.lengths == 0
 
     # Published, the version carries the assembly with its modules (CAD-12).
-    published = owner.post(f"{API}/meets/{meet}/versions")
+    published = publish_draft(owner, f"{API}/meets/{meet}")
     assert published.status_code == 201, published.text
     package = person.get(f"{API}/meets/{meet}/versions/1").json()
     assert ATTACHMENT in {a["id"] for a in package["attachments"]}

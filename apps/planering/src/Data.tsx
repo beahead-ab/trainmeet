@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { Problem } from "@trainmeet/hubben";
-import { planning, type Changes, type Draft, type Finding, type Version } from "./api";
+import { planning, reviewConflict, type Changes, type Draft, type Finding, type Version } from "./api";
 import {
   CERTAINTY,
   CONTENT,
@@ -971,6 +970,16 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
       return { item, rows, limit };
     });
 
+  const review = async (error: unknown) => {
+    const problem = await reviewConflict(error, meet, fresh => {
+      const mark = markMissing(fresh);
+      setPending(mark);
+      setUndone(mark);
+      onDraft?.(fresh);
+    });
+    onFail?.(problem);
+  };
+
   const save = async () => {
     if (missing.length || saving || invalidAddress) return;
     setSaving(true);
@@ -982,29 +991,22 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
       setPending((current) => current.slice(pending.length));
       setUndone([]);
     } catch (error) {
-      // PLAN-38: someone else saved in between. The new draft is shown, the changes stay on top.
-      if (error instanceof Problem && error.status === 412) {
-        try {
-          const fresh = await planning.draft(meet);
-          const mark = markMissing(fresh);
-          setPending(mark);
-          setUndone(mark);
-          onDraft?.(fresh);
-        } catch {
-          // The message below says what happened; the draft is read again on the next visit.
-        }
-      }
-      onFail?.(error);
+      await review(error);
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const answer = async (question: string, value: string) => {
+    if (saving || !admin || !draft || !onDraft) return;
+    setSaving(true);
     try {
-      onDraft?.(await planning.answer(meet, { question, value }));
+      onDraft(await planning.answer(meet, { revision: draft.revision ?? 0, question, value }));
       onTell?.("Svaret är sparat i regelboken.", true);
     } catch (error) {
-      onFail?.(error);
+      await review(error);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1186,6 +1188,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
           {selected && (
             <Detail
               admin={admin}
+              saving={saving}
               block={selectedBlock}
               selected={selected}
               facts={facts}
@@ -1225,6 +1228,7 @@ function Badges({ facts, ref_, sources }: { facts: Facts; ref_: string; sources:
 
 function Detail({
   admin,
+  saving,
   block: shown,
   selected,
   facts,
@@ -1234,6 +1238,7 @@ function Detail({
   onAnswer,
 }: {
   admin: boolean;
+  saving: boolean;
   block: AnyBlock | undefined;
   selected: { ref: string; row: unknown };
   facts: Facts;
@@ -1278,7 +1283,7 @@ function Detail({
           <div className="svar">
             {(question.alternatives ?? []).map((alternative) =>
               admin ? (
-                <button key={alternative.value} type="button" aria-pressed={question.answer === alternative.value} onClick={() => onAnswer(question.id, alternative.value)}>
+                <button key={alternative.value} type="button" disabled={saving} aria-pressed={question.answer === alternative.value} onClick={() => onAnswer(question.id, alternative.value)}>
                   {alternative.label}
                 </button>
               ) : question.answer === alternative.value ? (

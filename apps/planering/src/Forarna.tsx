@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { planning, type Draft, type PaperReadingPayer, type PaperReadingSettings } from "./api";
+import { planning, reviewConflict, type Draft, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
 
@@ -224,27 +224,33 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
       });
       onTell(text.saved, true);
     } catch (error) {
-      onFail(error);
+      onFail(await reviewConflict(error, meet, onDraft));
     } finally {
       setSaving(false);
     }
   };
   const upload = async (file: File | undefined) => {
-    if (!admin || !file || saving) return;
+    if (!admin || !draft || !file || saving) return;
+    setSaving(true);
     try {
-      onDraft(await planning.instructionsPdf(meet, file));
+      onDraft(await planning.instructionsPdf(meet, draft.revision ?? 0, file));
       onTell(text.pdfSaved, true);
     } catch (error) {
-      onFail(error);
+      onFail(await reviewConflict(error, meet, onDraft));
+    } finally {
+      setSaving(false);
     }
   };
   const remove = async () => {
     if (!admin || !draft || saving) return;
+    setSaving(true);
     try {
       onDraft(await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "pdf", language: "sv", text: null, pdf: null }] }));
       onTell(text.pdfRemoved, true);
     } catch (error) {
-      onFail(error);
+      onFail(await reviewConflict(error, meet, onDraft));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -330,7 +336,11 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
               <div className="rad">
                 <label className="tm-knapp">
                   {pdf ? text.replace : text.upload}
-                  <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => void upload(event.target.files?.[0])} />
+                  <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    void upload(file);
+                  }} />
                 </label>
                 {pdf && (
                   <button type="button" className="fara" disabled={saving} onClick={() => void remove()}>

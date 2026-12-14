@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from contracts import drift, planning, station
 from contracts.meet import MeetPackage, PlaceKind
-from hub.tests.test_planering import API, DRIFT, MEET, hub, planned
+from hub.tests.test_planering import API, DRIFT, MEET, hub, planned, publish_draft
 from hub.tests.test_stations import added, couple, outside
 
 __all__ = ["hub", "planned"]
@@ -133,7 +133,8 @@ def test_a_place_the_plan_has_is_linked_and_the_planner_confirms_it(planned: Tes
     assert f"place:{HAVN}" in asked.refs
     # Nej: the part gets a place of its own, and Skuggvik havn is the plan's place again.
     answered = planned.post(
-        f"{API}/meets/{MEET}/answers", json={"question": asked.id, "value": "new"}
+        f"{API}/meets/{MEET}/answers",
+        json={"revision": found.revision, "question": asked.id, "value": "new"},
     )
     assert answered.status_code == 200, answered.text
     found = planning.Draft.model_validate(answered.json())
@@ -142,7 +143,10 @@ def test_a_place_the_plan_has_is_linked_and_the_planner_confirms_it(planned: Tes
     made = next(p for p in places_of(found) if p.id == "havn")
     assert made.part_of == SKUGGEVIK and made.code == "Skuggvik havn", "no code: the name"
     # Ja: linked, and the question is answered.
-    again = planned.post(f"{API}/meets/{MEET}/answers", json={"question": asked.id, "value": HAVN})
+    again = planned.post(
+        f"{API}/meets/{MEET}/answers",
+        json={"revision": found.revision, "question": asked.id, "value": HAVN},
+    )
     found = planning.Draft.model_validate(again.json())
     assert next(p for p in places_of(found) if p.id == HAVN).part_of == SKUGGEVIK
     assert "havn" not in [p.id for p in places_of(found)]
@@ -153,7 +157,7 @@ def test_a_place_the_plan_has_is_linked_and_the_planner_confirms_it(planned: Tes
 def test_the_version_carries_the_part_with_its_link(planned: TestClient) -> None:
     added(planned, with_parts(YARD))
     assert couple(planned, "lekby-tkl").status_code == 200
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     package = MeetPackage.model_validate(planned.get(f"{API}/meets/{MEET}/versions/1").json())
     ids = [p.id for p in package.places]
     assert ids[ids.index(LEKBY) + 1] == "lokstall"
@@ -171,7 +175,7 @@ def meet(planned: TestClient) -> TestClient:
     """Värnamo with Lekby and its yard coupled in advance, published and started."""
     added(planned, with_parts(YARD))
     assert couple(planned, "lekby-tkl").status_code == 200
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     started = planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1})
     assert started.status_code == 201, started.text
     return planned

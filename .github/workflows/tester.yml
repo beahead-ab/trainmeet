@@ -316,7 +316,9 @@ jobs:
             --data-binary @integrationer/tests/fixtures/varnamo.json.gz "$MOLN/varnamo/sources?name=varnamo.json.gz" |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])')
           curl -fsS -b moln.txt -H "$JSON" -d '{}' "$MOLN/varnamo/sources/$SRC/apply" >/dev/null
-          curl -fsS -b moln.txt -H "$JSON" -d '{}' "$MOLN/varnamo/versions" >/dev/null
+          REV=$(curl -fsS -b moln.txt "$MOLN/varnamo" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+          curl -fsS -b moln.txt -H "$JSON" -d "{\"revision\":$REV}" "$MOLN/varnamo/versions" >/dev/null
           CODE=$(curl -fsS -b moln.txt -H "$JSON" -d '{}' http://localhost:8090/api/sync/1/meets/varnamo/code |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])')
           curl -fsS -b pi.txt -H "$JSON" -d "{\"address\":\"http://moln:8080\",\"code\":\"$CODE\"}" \
@@ -392,7 +394,9 @@ jobs:
           CAD=$(curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/cad/$ANL" |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])')
           curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/sources/$CAD/apply" | grep -q '"cad_assembly"'
-          curl -fsS -b pin-cad.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/versions" >/dev/null
+          REV=$(curl -fsS -b pin-cad.txt "$MOLN/provtraffen" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+          curl -fsS -b pin-cad.txt -H "$JSON" -d "{\"revision\":$REV}" "$MOLN/provtraffen/versions" >/dev/null
           CODE=$(curl -fsS -b pin-cad.txt -H "$JSON" -d '{}' http://127.0.0.1:8092/api/sync/1/meets/provtraffen/code |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])')
           curl -fsS -b pi-cad.txt -H "$JSON" -d "{\"address\":\"http://moln-cad:8080\",\"code\":\"$CODE\"}" \
