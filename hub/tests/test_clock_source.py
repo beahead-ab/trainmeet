@@ -20,6 +20,7 @@ from hub.build_info import BuildInfo
 from hub.clock_source import ClockSource
 from hub.tests.start import start_meet
 from hub.tests.test_drift_api import API, PIN, nu
+from hub.tests.test_engangskod import give, let_in
 from hub.tests.test_screens import join
 from integrationer.fastclock import ExternalClock, FastClockError, Settings
 from integrationer.tests.test_fastclock import provider_status
@@ -282,3 +283,35 @@ def test_late_fastclock_poll_does_not_change_the_archive(h: Hub) -> None:
     source.round()
     assert store.current() != old
     assert store.events_after(old, 0) == original
+
+
+def test_fastclock_connection_cannot_be_saved_after_a_restart(h: Hub) -> None:
+    marker = nu(h.client).run_key
+    assert marker
+    source: ClockSource = h.client.app.state.clock  # type: ignore[attr-defined]
+
+    def restart(*_: object) -> object:
+        source.clock.transport = h.fc.transport
+        source.running.start("provbanan", 1, None, 1, expected_run=marker)
+        return provider_status()
+
+    source.clock.transport = restart
+    saved = h.client.post(SOURCE, headers={"X-TrainMeet-Run": marker}, json=TEST)
+    assert h.client.get(SOURCE).json()["source"] == "drift"
+    assert saved.status_code == 412
+
+
+def test_loss_of_role_during_fastclock_check_stops_the_save(h: Hub) -> None:
+    dispatcher = let_in(h.client.app, give(h.client).code)
+    path = API + "/let-in"
+    person = h.client.get(path).json()[0]["person"]
+    source: ClockSource = h.client.app.state.clock  # type: ignore[attr-defined]
+
+    def remove(*_: object) -> object:
+        source.clock.transport = h.fc.transport
+        assert h.client.post(f"{path}/{person}/remove").status_code == 204
+        return provider_status()
+
+    source.clock.transport = remove
+    assert dispatcher.post(SOURCE, json=TEST).status_code == 401
+    assert h.client.get(SOURCE).json()["source"] == "drift"
