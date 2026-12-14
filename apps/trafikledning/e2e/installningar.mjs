@@ -112,6 +112,21 @@ try {
     await clean("9", "302");
     assert.deepEqual(await page.evaluate(() => window.sent.filter(row => row.length === 3)), [["Grimslöv", "mly", "208"]]);
 
+    // Same meet, version and day, but a new run. Only the first number
+    // belonged to a request when the old run ended. Do not send the second.
+    await hold("phone");
+    await phone.fill("305");
+    await page.locator("#phone-nby").fill("306");
+    await time.fill("04:15");
+    await seconds.fill("11");
+    await page.locator("#phone-save").click();
+    await page.waitForFunction(() => window.waiting("phone"));
+    await page.evaluate(() => window.restart());
+    await settle();
+    await release("phone");
+    assert.deepEqual(await page.evaluate(() => window.sent.filter(row => row.length === 3 && row[0] === "Värnamo")), [["Värnamo", "mly", "305"]]);
+    await clean("9", "302");
+
     // Permission loss clears all three forms, even after an unrelated late answer.
     await hold("save");
     await seconds.fill("17");

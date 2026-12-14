@@ -167,7 +167,7 @@ class Running:
 
     @contextmanager
     def selected(self, run_id: str) -> Iterator[PreviewStore]:
-        """Keep start/follow from selecting another meet during a version decision."""
+        """Keep start/follow from replacing a run during a local operation on it."""
         with self._selecting():
             store = self._store(self.meet, self.version)
             if store.current() != run_id:
