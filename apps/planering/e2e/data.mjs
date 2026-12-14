@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { visits } from "./besok.mjs";
 
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  await visits(browser, server.resolvedUrls.local[0]);
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);
@@ -137,6 +139,7 @@ try {
     if (width === 1920) {
       const size = await page.locator('[aria-labelledby="block-places"] tbody tr').first().boundingBox();
       assert.ok(size.height >= 58 && size.height < 68, JSON.stringify(size));
+      assert.ok(await page.locator("#detail .varifran").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
     }
     // Choose a place and a section without a pointer. Enter inside a field
     // edits its value, so row navigation must not also handle that event.
