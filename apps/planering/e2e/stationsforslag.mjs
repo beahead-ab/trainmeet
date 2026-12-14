@@ -62,6 +62,8 @@ try {
   };
   const place = version.places.find((p) => p.name === "Lekby");
   assert.ok(place && !place.station);
+  assert.equal(version.sections.length, 17);
+  assert.ok(version.sections.every(s => s.side_at_a && s.side_at_b));
   const offers = path + "/station-proposals";
   const code = (await get(api + "/connect")).code;
   const client = await post(station + "/connect", {
@@ -140,6 +142,20 @@ try {
   assert.equal(connected.phone, "317");
   assert.equal(connected.station.outside.station_id, outside.station_id);
   assert.equal(connected.station.track_map.L, "lok");
+  const west = second.sections.find(s => s.place_b === place.id);
+  const east = second.sections.find(s => s.place_a === place.id);
+  assert.deepEqual(connected.station.exit_map, { [west.id]: "v", [east.id]: "o" });
+  assert.equal(west.side_at_b, "left");
+  assert.equal(east.side_at_a, "right");
+  await writer.goto("/planering/" + meet + "/data?block=sections&sok=Lekby");
+  const rows = writer.locator('[aria-labelledby="block-sections"] tbody');
+  await rows.getByText("Lekby · Västra", { exact: true }).waitFor();
+  assert.match(await rows.innerText(), /Lekby · Östra/);
+  await snap(writer, "utfarter");
+  await writer.goto("/planering/" + meet + "/bana");
+  await writer.getByRole("button", { name: /^Sträcka .*Lekby – Gårdsjö/ }).press("Enter");
+  assert.match(await writer.locator("#section-exits").innerText(), /Lekby · höger · Östra/);
+  await snap(writer, "hoger");
   assert.deepEqual(await get(path + "/versions/1"), version);
   const current = await get(api + "/now");
   assert.equal(current.run_key, running.run_key);
@@ -190,7 +206,7 @@ try {
   assert.deepEqual(await get(path + "/versions/2"), second);
   assert.deepEqual(errors, []);
   await post(api + "/start", { meet: "provbanan", version: 1, expected_run: current.run_key });
-  console.log("Lekby · godkänd utsida, två planerare, nytt val, spår L och telefon 317 i version 2, version 1 körs vidare");
+  console.log("Lekby · godkänd utsida, två planerare, nytt val, spår L, båda utfarterna och telefon 317 i version 2, version 1 körs vidare");
 } finally {
   await browser.close();
 }
