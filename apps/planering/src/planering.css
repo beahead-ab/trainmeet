@@ -410,6 +410,12 @@ input.cell { width: 8em; }
 .data-yta .tabell td.stracka { max-width: 8em; overflow-wrap: anywhere; font-weight: 600; }
 .data-yta .tabell tbody tr.vald-rad:hover { background: #eef3fc; }
 .data-yta .vald dl .par.standard { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+/* With no rules yet the closed editor fits beside the label in the wide panel. */
+@media (min-width: 1760px) {
+  .data-yta .vald dl .par.standard:not(:has(ol, details[open])) {
+    grid-template-columns: 130px minmax(0, 1fr); gap: 12px;
+  }
+}
 .standardval summary { cursor: pointer; color: var(--tm-blue); font-weight: 600; padding: 8px 0; }
 .standardval ol { margin: 0; padding-left: 1.4em; }
 .standardval li { margin: 4px 0 10px; }
@@ -472,7 +478,10 @@ input.cell { width: 8em; }
   .data-yta .pill.unsure { background: #fff5d8; }
   .data-yta .vald header { padding-block: 18px; }
   .data-yta .vald h2 { font-size: 26px; margin-block: 18px; }
+  .data-yta .vald dl:has(.standardval) { gap: 6px; }
+  .data-yta .vald dl:has(.standardval) .utsida + .utsida { margin-top: -6px; }
   .data-yta .vald dl .par { padding-block: 10px; align-items: center; }
+  .data-yta .vald dl:has(.standardval) .par { padding-block: 7px; }
   .data-yta .vald dl .par:not(.utsida) { border-bottom: 1px solid var(--tm-line); }
   .data-yta .vald :is(dt, dd) { font-size: 17px; }
   .data-yta .vald dd .liten { margin: 5px 0 0; font-size: 16px; }
