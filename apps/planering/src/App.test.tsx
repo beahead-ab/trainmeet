@@ -93,8 +93,8 @@ describe("Versioner (S6)", () => {
   it("keeps ordinary changes available even if a station proposal is delayed or unavailable", () => {
     const proposal = { id: "c", train_number: "43", status: "waiting", made: "2026-12-14T05:10:00Z",
       version: 1, change: { kind: "cancel", train: "t43" } } as Proposal;
-    const show = (stations: null | "unavailable") => renderToStaticMarkup(
-      <VersionerPage admin meet="varnamo" draft={draft} check={check} versions={versions}
+    const show = (stations: null | "unavailable", revision = 3) => renderToStaticMarkup(
+      <VersionerPage admin meet="varnamo" draft={draft} check={{ ...check, revision }} versions={versions}
         proposals={[proposal]} stations={stations} />
     );
     for (const html of [show(null), show("unavailable")]) {
@@ -105,6 +105,9 @@ describe("Versioner (S6)", () => {
     }
     expect(show(null)).toContain("Hämtar stationsförslagen");
     expect(show("unavailable")).toContain("Kunde inte hämta stationsförslagen");
+    const older = show("unavailable", 2);
+    expect(older).toMatch(/disabled=""[^>]*>Ta med i version 2/);
+    expect(older).toMatch(/disabled=""[^>]*>Avslå/);
   });
 
   it("separates the draft, current check and unanswered proposals from the last publication", () => {
@@ -159,6 +162,9 @@ describe("Versioner (S6)", () => {
     expect(html).toContain("Rätta det som stoppar först.");
     expect(html).toContain("Är det dubbelspår på Nättelund–Mohult?");
     expect(html).toContain(">Ja, dubbelspår<");
+    const older = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...asked, revision: 2 }} versions={versions} />);
+    expect(older).toMatch(/disabled=""[^>]*>Ja, dubbelspår/);
+    expect(older).toMatch(/disabled=""[^>]*>Nej/);
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={asked} versions={versions} />);
     expect(looking).not.toContain(">Ja, dubbelspår<");
   });
@@ -175,6 +181,9 @@ describe("Versioner (S6)", () => {
     expect(html).toContain(">Låt stå<");
     expect(html).toContain("<summary>1 lämnade som de är</summary>");
     expect(html).toContain(">Ta tillbaka<");
+    const newer = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...checked, revision: 4 }} versions={versions} />);
+    expect(newer).toMatch(/disabled=""[^>]*>Låt stå/);
+    expect(newer).toMatch(/disabled=""[^>]*>Ta tillbaka</);
     const looking = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={checked} versions={versions} />);
     expect(looking).not.toContain(">Låt stå<");
     expect(looking).toContain("Visa i rutnätet");

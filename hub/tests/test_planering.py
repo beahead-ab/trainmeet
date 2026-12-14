@@ -649,13 +649,18 @@ def test_the_reasonableness_check_with_låt_stå_and_ta_tillbaka(planned: TestCl
     first = check.deviations[0]
     assert first.message.startswith("Tåg 5661 står 1 h i Steinsnes")
     path = f"{API}/meets/{MEET}/deviations/{first.id}"
-    body = {"fingerprint": first.fingerprint}
+    body = {"revision": check.revision, "fingerprint": first.fingerprint}
     assert TestClient(planned.app).post(path + "/let-stand", json=body).status_code == 401
     assert planned.post(path + "/let-stand", json=body).status_code == 200
     after = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
     assert [d.let_stand for d in after.deviations].count(True) == 1
-    assert planned.post(path + "/take-back").status_code == 200
-    assert planned.post(path + "/take-back").status_code == 409
+    take = {**body, "revision": after.revision}
+    assert planned.post(path + "/take-back", json=take).status_code == 200
+    assert planned.post(path + "/take-back", json=take).status_code == 412
+    assert (
+        planned.post(path + "/take-back", json={**take, "revision": revision(planned)}).status_code
+        == 409
+    )
     published = planning.Version.model_validate(publish_draft(planned).json())
     assert published.observations == 7, "advice, not in the version"
 
@@ -1136,12 +1141,15 @@ def test_a_meeting_on_single_track_and_the_double_track_question(planned: TestCl
     [question] = check.double_track
     assert question.message.startswith("Är det dubbelspår på Nättelund–Mohult?")
     path = f"{API}/meets/{MEET}/double-track/{question.section}"
-    answer = {"double": False, "fingerprint": question.fingerprint}
+    answer = {"revision": check.revision, "double": False, "fingerprint": question.fingerprint}
     assert TestClient(planned.app).post(path, json=answer).status_code == 401
     assert planned.post(path, json=answer).status_code == 200
     after = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
     assert after.double_track == [] and len(after.findings) == len(check.findings)
-    assert planned.post(path, json=answer).status_code == 409, "no longer asked"
+    assert planned.post(path, json=answer).status_code == 412
+    assert planned.post(path, json={**answer, "revision": after.revision}).status_code == 409, (
+        "no longer asked"
+    )
 
 
 def run_varnamo(hub: TestClient) -> drift.Now:
@@ -1287,17 +1295,26 @@ def test_a_driftändring_becomes_a_proposal_and_drift_sees_the_answer(planned: T
     by_train = {p["change"]["train"]: p["id"] for p in proposals}
     assert (
         TestClient(planned.app)
-        .post(f"{API}/meets/{MEET}/proposals/{by_train[first]}/take")
+        .post(
+            f"{API}/meets/{MEET}/proposals/{by_train[first]}/take",
+            json={"revision": revision(planned)},
+        )
         .status_code
         == 401
     )
-    taken = planned.post(f"{API}/meets/{MEET}/proposals/{by_train[first]}/take")
+    taken = planned.post(
+        f"{API}/meets/{MEET}/proposals/{by_train[first]}/take", json={"revision": revision(planned)}
+    )
     assert taken.status_code == 200, taken.text
     draft = planning.Draft.model_validate(taken.json())
     assert draft.package is not None
     assert next(t.note for t in draft.package.trains if t.id == first) == "Ånglok"
     assert (
-        planned.post(f"{API}/meets/{MEET}/proposals/{by_train[second]}/reject").status_code == 200
+        planned.post(
+            f"{API}/meets/{MEET}/proposals/{by_train[second]}/reject",
+            json={"revision": revision(planned)},
+        ).status_code
+        == 200
     )
     assert planned.post(DRIFT + f"/changes/{by_train[third]}/drop").status_code == 200
     answers = {
@@ -1324,7 +1341,12 @@ def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestC
     cancel_id = drift.ChangeMade.model_validate(
         planned.post(DRIFT + "/changes", json=cancel).json()["data"]
     ).change_id
-    assert planned.post(f"{API}/meets/{MEET}/proposals/{note_id}/take").status_code == 200
+    assert (
+        planned.post(
+            f"{API}/meets/{MEET}/proposals/{note_id}/take", json={"revision": revision(planned)}
+        ).status_code
+        == 200
+    )
     assert publish_draft(planned).status_code == 201
     anonymous = TestClient(planned.app)
     assert anonymous.get(DRIFT + "/switch/2").status_code == 401
@@ -1357,7 +1379,12 @@ def take_time_correction(planned: TestClient) -> None:
     later = {"change": {"kind": "times", "train": train, "minutes": 5}}
     made = planned.post(DRIFT + "/changes", json=later)
     change_id = drift.ChangeMade.model_validate(made.json()["data"]).change_id
-    assert planned.post(f"{API}/meets/{MEET}/proposals/{change_id}/take").status_code == 200
+    assert (
+        planned.post(
+            f"{API}/meets/{MEET}/proposals/{change_id}/take", json={"revision": revision(planned)}
+        ).status_code
+        == 200
+    )
 
 
 def test_a_time_correction_with_new_instructions_waits_for_the_dispatcher(

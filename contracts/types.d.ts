@@ -25858,6 +25858,11 @@ export interface components {
          * @description Ja makes the section double track; Nej keeps it single for these trains.
          */
         "trainmeet.planning-1.double-track-answer": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Double */
             double: boolean;
             /** Fingerprint */
@@ -25867,9 +25872,14 @@ export interface components {
         };
         /**
          * LetStand
-         * @description Låt stå: the deviation as the planner saw it.
+         * @description Låt stå or Ta tillbaka: the deviation as the planner saw it.
          */
         "trainmeet.planning-1.let-stand": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Fingerprint */
             fingerprint: string;
         } & {
@@ -37611,7 +37621,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -37634,7 +37648,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -37755,7 +37773,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.let-stand"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

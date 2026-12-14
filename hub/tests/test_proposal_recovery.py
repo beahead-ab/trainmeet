@@ -125,7 +125,7 @@ def test_two_deliveries_do_not_reopen_an_answer(
 
     monkeypatch.setattr(current.planning, "propose", before_ack)
     change = add(planned)
-    current.planning.reject(MEET, change)
+    current.planning.reject(MEET, change, current.planning.draft(MEET).revision)
     together = Barrier(2, timeout=5)
 
     def both(*args: Any, **kwargs: Any) -> None:
