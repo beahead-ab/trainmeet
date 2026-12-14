@@ -199,7 +199,9 @@ def test_a_reader_sees_the_plan_but_no_buttons(person: TestClient, pretend: Pret
     for refused in (
         person.post(f"{API}/meets/{meet}/versions", json={"revision": 0}),
         person.post(f"{API}/meets/{meet}/versions/1/withdraw"),
-        person.post(f"{API}/meets/{meet}/sources/okänd/apply", json={}),
+        person.post(
+            f"{API}/meets/{meet}/sources/okänd/apply", json={"revision": 0, "fingerprint": "0" * 64}
+        ),
     ):
         assert (refused.status_code, refused.json()["detail"]) == (
             403,
@@ -213,8 +215,9 @@ def test_an_organizer_who_loses_the_role_during_a_pdf_upload(
     pretend.roles = {str(AUTUMN): ["organizer"]}
     meet = make_meet(person).json()["meet"]["id"]
     path = f"{API}/meets/{meet}"
-    source = upload(person, meet=meet).json()["source"]["id"]
-    draft = person.post(f"{path}/sources/{source}/apply").json()
+    preview = upload(person, meet=meet).json()
+    source = preview["source"]["id"]
+    draft = person.post(f"{path}/sources/{source}/apply", json=preview["review"]).json()
 
     def chunks() -> Iterator[bytes]:
         yield b"%PDF-1.7\n"

@@ -46,8 +46,14 @@ def cloud(tmp_path: Path, pretend: PretendIdApi) -> TestClient:
     client = set_up(TestClient(made, base_url=PUBLIC, follow_redirects=False), "Molnet")
     meet = {"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "id_meet": str(AUTUMN)}
     assert client.post(API + "/meets", json=meet).status_code == 201
-    source = upload(client).json()["source"]["id"]
-    assert client.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
+    preview = upload(client).json()
+    source = preview["source"]["id"]
+    assert (
+        client.post(
+            f"{API}/meets/{MEET}/sources/{source}/apply", json=preview["review"]
+        ).status_code
+        == 200
+    )
     assert publish_draft(client).status_code == 201
     # The hub's own meet, not linked to ID: only the PIN plans it.
     assert client.post(API + "/meets", json={"name": "Hubbens egen"}).status_code == 201

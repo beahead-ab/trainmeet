@@ -284,7 +284,8 @@ def test_only_an_explicit_new_read_has_a_new_charge_and_preview(tmp_path: Any) -
     pretend.roles = {str(AUTUMN): ["organizer"]}
     _, client = hub_with(pretend, tmp_path)
     meet = planning.Draft.model_validate(make_meet(client).json()).meet.id
-    original = send(client, meet, "trainmeet").json()["source"]["id"]
+    first = send(client, meet, "trainmeet").json()
+    original = first["source"]["id"]
     assert send(client, meet).json()["saved"] == 1
     other = pretend.meet
     with patch.object(
@@ -298,9 +299,18 @@ def test_only_an_explicit_new_read_has_a_new_charge_and_preview(tmp_path: Any) -
     assert len(pretend.reads) == 1
     fresh = send(client, meet, "trainmeet", rewrite=1).json()["source"]["id"]
     assert fresh != original and len({o["key"] for o in pretend.reserved}) == 2
-    assert send(client, meet, "trainmeet", rewrite=1).json()["source"]["id"] == fresh
-    assert client.post(f"{API}/meets/{meet}/sources/{original}/apply").status_code != 200
-    assert client.post(f"{API}/meets/{meet}/sources/{fresh}/apply").status_code == 200
+    latest = send(client, meet, "trainmeet", rewrite=1).json()
+    assert latest["source"]["id"] == fresh
+    assert (
+        client.post(
+            f"{API}/meets/{meet}/sources/{original}/apply", json=first["review"]
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(f"{API}/meets/{meet}/sources/{fresh}/apply", json=latest["review"]).status_code
+        == 200
+    )
     assert send(client, meet, "trainmeet").json()["source"]["id"] == fresh
     assert len(pretend.reads) == len(pretend.paid) == 2
 
