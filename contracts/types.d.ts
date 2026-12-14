@@ -5161,6 +5161,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.station-1.reply.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.station-1.reply.Weekday"][];
+            before: components["schemas"]["trainmeet.station-1.reply.CallPlan"];
+            after: components["schemas"]["trainmeet.station-1.reply.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CallHere
          * @description A call at this place, with what the client may do with it right now.
          */
@@ -5247,6 +5269,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.station-1.reply.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6042,6 +6089,11 @@ export interface components {
             /** Calls */
             calls?: components["schemas"]["trainmeet.station-1.reply.CallHere"][];
             /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.station-1.reply.CallCorrection"][];
+            /**
              * On The Way
              * @description På väg hit.
              */
@@ -6172,6 +6224,12 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.station-1.reply.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+        /**
          * Snapshot
          * @description Everything a client needs for one place, replaced whole every time.
          */
@@ -6191,6 +6249,11 @@ export interface components {
             sections?: components["schemas"]["trainmeet.station-1.snapshot.SectionHere"][];
             /** Calls */
             calls?: components["schemas"]["trainmeet.station-1.snapshot.CallHere"][];
+            /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.station-1.snapshot.CallCorrection"][];
             /**
              * On The Way
              * @description På väg hit.
@@ -6276,6 +6339,28 @@ export interface components {
             /** Code */
             code: string;
             by: components["schemas"]["trainmeet.station-1.snapshot.RouteBy"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.station-1.snapshot.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.station-1.snapshot.Weekday"][];
+            before: components["schemas"]["trainmeet.station-1.snapshot.CallPlan"];
+            after: components["schemas"]["trainmeet.station-1.snapshot.CallPlan"];
         } & {
             [key: string]: unknown;
         };
@@ -6366,6 +6451,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.station-1.snapshot.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -7167,6 +7277,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.station-1.snapshot.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /** Event */
         "trainmeet.station-1.event": {
             /**
@@ -10311,6 +10427,53 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.event.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.event.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.event.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.event.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.event.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * VersionSwitch
          * @description Drift goes over to another version of the meet (DRIFT-29). The driftändringar dropped
          *     and those the planner took into the version fall away; the rest stay on top.
@@ -10333,6 +10496,11 @@ export interface components {
              * @default false
              */
             small: boolean;
+            /**
+             * Corrections
+             * @description Tågbesöken före och efter en automatisk rättelse (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.event.CallCorrection"][];
         } & {
             [key: string]: unknown;
         };
@@ -11938,6 +12106,11 @@ export interface components {
              */
             switch: components["schemas"]["trainmeet.drift-1.now.SwitchWaiting"] | null;
             /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.now.CallCorrection"][];
+            /**
              * Locked
              * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
              * @default null
@@ -11991,6 +12164,53 @@ export interface components {
              * @description Sträckorna som är belagda enligt detekteringen från stationer på nivå 3 (section.occupancy, DRIFT-16).
              */
             detected?: components["schemas"]["trainmeet.drift-1.now.DetectedSection"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.now.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.now.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.now.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.now.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.now.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -13068,6 +13288,53 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.archived-log.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.archived-log.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.archived-log.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.archived-log.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.archived-log.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** CallTime */
         "trainmeet.drift-1.archived-log.CallTime": {
             /** Call */
@@ -13899,6 +14166,11 @@ export interface components {
              * @default null
              */
             switch: components["schemas"]["trainmeet.drift-1.archived-log.SwitchWaiting"] | null;
+            /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.archived-log.CallCorrection"][];
             /**
              * Locked
              * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
@@ -18121,6 +18393,53 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.screen-1.picture.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.screen-1.picture.Weekday"][];
+            before: components["schemas"]["trainmeet.screen-1.picture.CallPlan"];
+            after: components["schemas"]["trainmeet.screen-1.picture.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.screen-1.picture.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** CallTime */
         "trainmeet.screen-1.picture.CallTime": {
             /** Call */
@@ -18881,6 +19200,11 @@ export interface components {
              * @default null
              */
             switch: components["schemas"]["trainmeet.screen-1.picture.SwitchWaiting"] | null;
+            /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.screen-1.picture.CallCorrection"][];
             /**
              * Locked
              * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
@@ -29780,6 +30104,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.sync-1.relay-answer.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.sync-1.relay-answer.Weekday"][];
+            before: components["schemas"]["trainmeet.sync-1.relay-answer.CallPlan"];
+            after: components["schemas"]["trainmeet.sync-1.relay-answer.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CallHere
          * @description A call at this place, with what the client may do with it right now.
          */
@@ -29866,6 +30212,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.sync-1.relay-answer.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -31113,6 +31484,11 @@ export interface components {
             /** Calls */
             calls?: components["schemas"]["trainmeet.sync-1.relay-answer.CallHere"][];
             /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.sync-1.relay-answer.CallCorrection"][];
+            /**
              * On The Way
              * @description På väg hit.
              */
@@ -31358,6 +31734,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.relay-answer.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /**
          * Push
          * @description En notis till en telefon. Pi:n har ingen nyckel till Apple, så den skickar sina notiser

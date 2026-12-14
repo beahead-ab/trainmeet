@@ -3,7 +3,7 @@ import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, P
 import { Klockkort } from "./Klockkort";
 import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
-import { Följer, Spärrad, Tillbakadragen } from "./Versionsbyte";
+import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
 import { BanaSvep, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
@@ -362,6 +362,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       <Följer now={now} admin={props.leaderAdmin} onTakeOver={props.onTakeOver} />
       {admin && <Spärrad now={now} onUnlock={props.onUnlock} />}
       <Tillbakadragen now={now} />
+      {admin && <Rattelser now={now} />}
       <Forarna now={now} />
       <Reminders now={now} pkg={pkg} />
       {admin && <div className="nu-genvagar" role="group" aria-label="Genvägar i Nu">
