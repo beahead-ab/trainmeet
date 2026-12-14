@@ -165,6 +165,51 @@ async function failedSave(page) {
   console.log("Båda utfarterna finns kvar efter långsam sparning och omladdning. Använd väntade vid 503 och Spara igen sparade den senaste ritningen.");
 }
 
+/** Dela stationen (#683). Force two edits past the auto-save interval, then
+ * fail a third. Read the stored draft as well as what is visible on the page. */
+async function saveParts(page) {
+  const url = TKL + "/api/tkl/1/studio/dela";
+  const name = page.getByLabel("Delens namn");
+  const use = page.getByRole("button", { name: "Använd", exact: true });
+  const discard = page.getByRole("button", { name: "Släng utkastet", exact: true });
+  const saved = page.getByText("Utkast, sparat på datorn", { exact: true });
+  const onStation = async () => (await (await page.request.get(url)).json()).parts[0]?.name;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let writes = 0;
+  await page.route(url, async (route) => {
+    if (route.request().method() === "PUT" && ++writes === 1) await gate;
+    await route.continue();
+  });
+  try {
+    const sent = page.waitForRequest((req) => req.url() === url && req.method() === "PUT");
+    await name.fill("Första platsen");
+    await sent;
+    await name.fill("Magasinet");
+    await page.clock.fastForward(1000);
+    check(writes === 1 && await use.isDisabled() && await discard.isDisabled(), "En senare åtgärd passerade den första sparningen i Dela stationen.");
+    check(!(await saved.isVisible()), "Delen visas som sparad innan svaret kom.");
+  } finally {
+    release();
+  }
+  await saved.waitFor();
+  await page.unroute(url);
+  check(writes === 2 && await onStation() === "Magasinet", "Stationen fick det äldre namnet.");
+  await page.reload();
+  await saved.waitFor();
+  check(await name.inputValue() === "Magasinet", "Delen tappade senaste namnet vid omladdning.");
+
+  await page.route(url, (route) => route.fulfill({ status: 503, json: { detail: "Tillfälligt avbrott" } }), { times: 1 });
+  await name.fill("Lastplatsen");
+  await page.getByText("Ej sparat", { exact: true }).waitFor();
+  check(await use.isDisabled() && await name.inputValue() === "Lastplatsen" && await onStation() === "Magasinet", "Använd erbjöds trots avbrott, eller namnet tappades.");
+  await screenshot(page, "dela-avbrott");
+  await page.getByRole("button", { name: "Spara igen" }).click();
+  await saved.waitFor();
+  check(await onStation() === "Lastplatsen" && await use.isEnabled(), "Nytt försök i Dela stationen sparade fel del.");
+  console.log("Dela stationen behöll senaste namnet efter långsam sparning, omladdning och avbrott.");
+}
+
 /** Studio › Dela stationen: a part on track 2, its border switch, a street, the checks and
  * Använd, which waits while the train route is set; then the part's own screen lays the street. */
 async function dela(page) {
@@ -195,6 +240,7 @@ async function dela(page) {
   await checks.getByText("Inga problem", { exact: false }).waitFor();
   await page.getByText("Inga problem: delarna kan användas.").waitFor();
   await screenshot(page, "dela-stationen");
+  await saveParts(page);
   // Använd medan tågvägen B1 → 1V ligger: 409, och utkastet står kvar.
   await page.getByRole("button", { name: "Använd", exact: true }).click();
   await page.locator(".fel, .notis", { hasText: "Ställverket har lagda vägar" }).waitFor();
