@@ -22767,7 +22767,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -23422,6 +23422,18 @@ export interface components {
              * @default null
              */
             towards: components["schemas"]["trainmeet.planning-1.draft.Side"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DefaultTracksChange
+         * @description Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.
+         */
+        "trainmeet.planning-1.draft.DefaultTracksChange": {
+            /** Defaults At */
+            defaults_at: string;
+            /** Default Tracks */
+            default_tracks: components["schemas"]["trainmeet.planning-1.draft.DefaultTrack"][];
         } & {
             [key: string]: unknown;
         };
@@ -25178,7 +25190,7 @@ export interface components {
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -25245,6 +25257,39 @@ export interface components {
              * @description Faktumets ref, till exempel section:s-gdo-r.
              */
             confirm: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DefaultTrack
+         * @description Standard track per train type and direction at a place (B4).
+         */
+        "trainmeet.planning-1.changes.DefaultTrack": {
+            /** Track */
+            track: string;
+            /**
+             * Train Type
+             * @description Tomt betyder alla tågslag.
+             * @default null
+             */
+            train_type: string | null;
+            /**
+             * @description Tomt betyder båda riktningarna.
+             * @default null
+             */
+            towards: components["schemas"]["trainmeet.planning-1.changes.Side"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DefaultTracksChange
+         * @description Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.
+         */
+        "trainmeet.planning-1.changes.DefaultTracksChange": {
+            /** Defaults At */
+            defaults_at: string;
+            /** Default Tracks */
+            default_tracks: components["schemas"]["trainmeet.planning-1.changes.DefaultTrack"][];
         } & {
             [key: string]: unknown;
         };
@@ -25364,6 +25409,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Side
+         * @description Which side of a place a section or exit leaves from, as the box shows it.
+         * @enum {string}
+         */
+        "trainmeet.planning-1.changes.Side": "left" | "right";
         /**
          * StationChange
          * @description Koppla en station till driftplatsen i förväg (PLAN-05): its outside is pinned in the
@@ -28487,6 +28538,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * DefaultTracksChange
+         * @description Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.
+         */
+        "trainmeet.sync-1.home-bundle.DefaultTracksChange": {
+            /** Defaults At */
+            defaults_at: string;
+            /** Default Tracks */
+            default_tracks: components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTrack"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Display */
         "trainmeet.sync-1.home-bundle.Display": {
             /**
@@ -28542,7 +28605,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.

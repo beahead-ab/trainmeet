@@ -267,6 +267,12 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
                   )}
                 </div>
               )}
+              {preview.report.left_out?.length ? (
+                <div className="att-kolla" id="left-out">
+                  <b>Det här följer inte med</b>
+                  <ul>{preview.report.left_out.map((note, i) => <li key={i}>{note}</li>)}</ul>
+                </div>
+              ) : null}
               {preview.source.kind !== "station_lists" && preview.report.verdicts?.length ? (
                 <Domar preview={preview} text="Stationslistorna som redan är underlag får en dom var, rad för rad, mot planeringsfilen (IMPORT-27)." />
               ) : null}
