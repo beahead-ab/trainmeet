@@ -12,7 +12,7 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  for (const width of [1920, 390, 320]) {
+  for (const width of [1920, 1101, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1004 : 844 } });
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -29,6 +29,35 @@ try {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const ready = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
     const numbers = () => graph.locator(".intervall .nummer").allTextContents();
+    async function captions() {
+      const cut = await sheet.evaluate(scroll => {
+        const area = scroll.getBoundingClientRect();
+        return Array.from(scroll.querySelectorAll(".rutnat text.tid, .tagg .nr")).filter(el => {
+          const box = el.getBoundingClientRect();
+          return getComputedStyle(el).visibility === "visible" && box.right > area.left && box.left < area.right &&
+            (box.left < area.left - 0.5 || box.right > area.right + 0.5);
+        }).map(el => el.textContent);
+      });
+      assert.deepEqual(cut, []);
+    }
+    async function axis(parent, halves) {
+      const rows = await parent.locator("svg.graf-blad").evaluate(svg => {
+        const bounds = svg.getBoundingClientRect();
+        const labels = Array.from(svg.querySelectorAll(".rutnat text.tid"));
+        return [0, 1].map(row => labels.filter((_, i) => i % 2 === row).map(label => {
+          const box = label.getBoundingClientRect();
+          return { text: label.textContent, left: box.left - bounds.left, right: box.right - bounds.left, width: bounds.width };
+        }));
+      });
+      for (const row of rows) {
+        assert.equal(row[0].text, "00:00");
+        assert.ok(row[0].left >= -0.5, JSON.stringify(row[0]));
+        assert.equal(row.at(-1).text, "24:00");
+        assert.ok(row.at(-1).right <= row.at(-1).width + 0.5, JSON.stringify(row.at(-1)));
+        assert.equal(row.some(t => t.text === "14:30"), halves);
+        for (let i = 1; i < row.length; i++) assert.ok(row[i - 1].right < row[i].left, JSON.stringify(row.slice(i - 1, i + 1)));
+      }
+    }
     async function labels() {
       const overlaps = await graph.locator(".tagg .nr").evaluateAll((els) => {
         const labels = els.map(el => ({ text: el.textContent, r: el.getBoundingClientRect() }));
@@ -49,14 +78,41 @@ try {
     assert.deepEqual(await numbers(), ["1", "2"]);
     assert.doesNotMatch(await finding.innerText(), /Inte på den här linjen/);
     assert.match(await finding.innerText(), /6123.*8042.*14:52–15:00/s);
+    assert.equal(await finding.locator(".fyndnummer").textContent(), "1");
+    assert.equal(await finding.locator("strong").textContent(), "Möte på enkelspår");
+    assert.equal(await finding.locator(".pill").textContent(), "Konflikt");
     assert.equal(await graph.locator(".tagg .nr").count(), 64);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     const fixed = await page.locator(".graf-vanster").boundingBox();
     assert.match(await period.innerText(), /^13:30–/);
+    await axis(graph, true);
+    await captions();
+    const shown = () => graph.locator(".tagg .nr").evaluateAll(labels =>
+      labels.filter(label => getComputedStyle(label).visibility === "visible").map(label => label.textContent));
+    if (width === 1920) {
+      assert.ok((await shown()).includes("8042"));
+      assert.ok((await shown()).includes("6123"));
+    }
+    await sheet.evaluate(el => { el.scrollLeft += 15; });
+    await ready();
+    await captions();
+    await sheet.evaluate(el => { el.scrollLeft -= 15; });
+    await ready();
     const viewport = await sheet.boundingBox();
     if (width === 1920) assert.ok(viewport.width > 1100);
+    if (width === 1920) {
+      assert.match(await period.innerText(), /^13:30–16:[23]\d$/);
+      assert.ok(await graph.locator(".tagg .nr").first().evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 14));
+    }
+    if (process.env.PROV_BILDER) {
+      await mkdir(process.env.PROV_BILDER, { recursive: true });
+      await page.screenshot({path:join(process.env.PROV_BILDER, "graf-start-" + width + ".png"), fullPage:true});
+    }
     await button("Visa 14:52–15:00").click();
     await ready();
+    await captions();
+    const visibleTrains = await shown();
+    assert.ok(visibleTrains.includes("8042") && visibleTrains.includes("6123"), JSON.stringify(visibleTrains));
     const box = await graph.locator(".intervall .band.conflict").evaluate(el => el.getBoundingClientRect().toJSON());
     const badge = await graph.locator(".intervall .ring.conflict").boundingBox();
     const header = await page.locator(".tm-sidhuvud").boundingBox();
@@ -76,15 +132,19 @@ try {
       await button(name).click();
       await ready();
       await labels();
+      await captions();
       const bounds = (await period.innerText()).split("–").map(text => text.split(":").reduce((n, d) => n * 60 + Number(d), 0));
       assert.ok(Math.abs((bounds[0] + bounds[1])/2 - 896) <= 1);
     }
-    await sheet.evaluate(el => { el.scrollLeft = 0; });
+    await sheet.press("Home");
     await ready();
     assert.match(await period.innerText(), /^00:00–/);
-    await sheet.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await captions();
+    await sheet.press("End");
     await ready();
     assert.match(await period.innerText(), /–24:00$/);
+    await captions();
+    assert.ok(await sheet.evaluate(el => document.activeElement === el));
     assert.equal((await page.locator(".graf-vanster").boundingBox()).x, fixed.x);
     await page.selectOption("#line", "branch");
     assert.match(await finding.innerText(), /Inte på den här linjen/);
@@ -100,6 +160,8 @@ try {
     assert.equal(await page.locator("#print section").count(), 1);
     assert.match(await page.locator("#print h2").textContent(), /Omvänd linje · Lördag/);
     assert.deepEqual(await page.locator("#print .intervall .nummer").allTextContents(), ["1","2"]);
+    await page.emulateMedia({ media: "print" });
+    await axis(page.locator("#print"), false);
     const bytes = await page.pdf({preferCSSPageSize:true, printBackground:true});
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), 1);
