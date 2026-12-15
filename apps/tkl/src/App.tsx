@@ -201,6 +201,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
 function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [studio, setStudio] = useState<StudioData | null>(null);
+  const [progress, setProgress] = useState("");
   const [view, setView] = useState<View | null>(null);
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
@@ -377,7 +378,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const rita = path.startsWith(RITA);
     const dela = path.startsWith(DELA);
     const prova = path.startsWith(PROVA);
-    const steps = rita || prova;
+    const steps = rita || koppla || prova;
     const installningar = path.startsWith(STUDIO_INSTALLNINGAR);
     const changedModel = () => {
       void api.state().then(onLocked);
@@ -395,6 +396,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const tab = ({ title, to, here, step }: typeof links[number]) => (
       <button key={to} type="button" aria-current={here ? "page" : undefined} onClick={() => navigate(to)}>
         {steps && step ? <span aria-hidden="true">{step}</span> : null}{title}
+        {koppla && here && progress ? <span className="steg-antal" title="Gröna objekt av alla" aria-hidden="true">{progress}</span> : null}
       </button>
     );
     body = (
@@ -419,7 +421,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         ) : prova ? (
           <Prova onChanged={testChanged} onOpen={() => navigate(PAGES.stallverket)} />
         ) : koppla ? (
-          <KopplaIn />
+          <KopplaIn onProgress={setProgress} />
         ) : plan ? (
           <Sparplan
             onChanged={() => {

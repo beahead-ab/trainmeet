@@ -13542,6 +13542,36 @@
           "summary": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.track-plan.TklModelSummary"
           },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Samma stationsmodell som i Koppla in när värdena stämmer.",
+            "title": "Model Revision"
+          },
+          "circuits": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Spårbitarna per spårledning i panelen.",
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Circuits",
+            "type": "object"
+          },
           "checks": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.track-plan.TklChecks"
           },

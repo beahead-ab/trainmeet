@@ -51,6 +51,7 @@ const panel: Panel = {
 };
 
 const plan: TrackPlan = {
+  model_revision: null,
   summary: { station_id: "provby", name: "Provby", level: 2, pieces: 4, switches: 1, levers: 1, signals: 2, track_circuits: 3, station_tracks: ["Spår 1", "Spår 2"], line_exits: ["V", "O"], turntables: 0, plan: false },
   checks: { problems: [], notes: [] },
   routes: { train: 2, shunting: 1 },
