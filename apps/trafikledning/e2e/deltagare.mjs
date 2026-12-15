@@ -37,12 +37,16 @@ try {
       }
       if (path === "/api/drift/1/package") {
         const meet = current;
-        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Torp", "Mellby"] : [firstPlace, "Smalspårsjärnvägens Västra", "Furö", "Sjövik"];
+        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Torp", "Mellby"] : [firstPlace, "Smalspårsjärnvägens Västra", "Furö", "Mellanå", "Sjövik"];
         if (missing) return route.fulfill({ status: 503, json: { detail: "Offline" } });
         if (delay) await delay.promise;
         const places = plan.places.filter(p => meet !== "grimslov" || p.id !== "sjv").map((p, i) => ({ ...p, name: names[i] ?? p.name }));
         const sections = plan.sections.filter(s => meet !== "grimslov" || s.place_b !== "sjv");
-        const trains = meet === "grimslov" ? [] : plan.trains;
+        const trains = meet === "grimslov" ? [] : meet === "natt" ? [{
+          ...plan.trains[0],
+          calls: plan.trains[0].calls.map((c, i) => i === 0 ? { ...c, departure: "23:45" } :
+            { ...c, day_offset: 1, arrival: "00:" + (10 * i), departure: i === 4 ? null : "00:" + (10 * i + 2) }),
+        }] : plan.trains;
         const headers = revision ? { "X-TrainMeet-Revision": revision } : {};
         return route.fulfill({ headers, json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
       }
@@ -341,9 +345,80 @@ try {
       assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Skärmen efter byte till stående");
       await sheet.getByRole("button", { name: "Stäng" }).click();
     }
+    // The last scheduled train has passed. Participants can still find a
+    // departure outside the three-hour window or a halt between two boxes.
+    await page.setViewportSize({ width, height: 844 });
+    participant = outside;
+    const timetable = page.locator(".tidtabell");
+    const find = timetable.getByRole("searchbox");
+    const details = timetable.locator(".tidtabell-tag");
+    const show = async (language, version, run, day = "mon") => {
+      const oldList = await timetable.elementHandle();
+      await page.evaluate(args => window.visa(...args),
+        [current, false, language, version, undefined, run, "ready", day]);
+      await oldList.waitForElementState("hidden");
+      await timetable.waitFor();
+      if (!await timetable.evaluate(el => el.open)) await timetable.locator(":scope > summary").press("Enter");
+    };
+    await show("sv", 5, "a");
+    await publicOnly.waitFor();
+    await find.waitFor();
+    assert.equal(await details.count(), 4);
+    await timetable.getByRole("button", { name: "Hela tidtabellen" }).press("Enter");
+    assert.equal(await details.count(), 10);
+    await find.fill("  FURÖ ");
+    assert.equal(await details.count(), 10);
+    const match = details.first().locator("summary");
+    assert.match(await match.innerText(), /Furö.*06:14.*06:15/s);
+    assert.equal(await match.locator("mark").innerText(), "Furö");
+    await find.press("Tab");
+    assert.ok(await details.first().locator("summary").evaluate(el => document.activeElement === el));
+    await page.keyboard.press("Enter");
+    const visit = timetable.getByRole("row").filter({ hasText: "Furö" });
+    await visit.waitFor();
+    assert.match(await visit.innerText(), /06:15/);
+    assert.ok(await fits());
+    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    assert.ok(await fits(), "Tidtabellen vid dubbel textstorlek");
+    assert.ok(await timetable.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.evaluate(() => document.documentElement.style.fontSize = "");
+    await shot("tidtabell");
+    await find.fill("4501");
+    assert.equal(await details.count(), 1);
+    assert.match(await details.first().innerText(), /06:35.*Alvik.*07:03/s);
+    await find.fill("45017");
+    await timetable.getByText(/Inget tåg matchar/).waitFor();
+    await show("en", 5, "a", "tue");
+    await timetable.getByText("No timetable for this day.").waitFor();
+    assert.equal(await details.count(), 0);
+    await show("en", 5, "a");
+    await find.fill("4502");
+    await show("en", 5, "b");
+    assert.equal(await find.inputValue(), "");
+    await find.fill("Alvik");
+    firstPlace = "Bromma";
+    revision = "revision-6";
+    await show("en", 6, "b");
+    await timetable.getByRole("searchbox", { name: "Train number or station" }).waitFor();
+    assert.equal(await find.inputValue(), "");
+    await find.fill("4501");
+    assert.match(await details.first().innerText(), /Bromma/);
+    assert.doesNotMatch(await text(), /Alvik|Provnät|provkod-fiktiv/);
+    assert.ok(await fits());
+    current = "natt";
+    await show("sv", 6, "c");
+    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    await details.first().locator("summary").press("Enter");
+    const night = timetable.getByRole("row").filter({ hasText: "Furö" });
+    await night.waitFor();
+    assert.deepEqual(await night.locator("sup").allTextContents(), ["+1", "+1"]);
+    assert.ok(await timetable.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Plats för två tider efter midnatt");
+    assert.ok(await night.locator("th").evaluate(el => el.clientWidth > 90), "Läsbart stationsnamn");
+    assert.ok(await fits());
+    await page.evaluate(() => document.documentElement.style.fontSize = "");
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
-    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy OK");
+    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy och tidtabell OK");
     await page.close();
   }
 } finally {
