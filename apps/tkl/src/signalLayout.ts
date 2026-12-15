@@ -26,7 +26,7 @@ export function panelUnit(panel: Panel) {
 
 /** The approach in the panel is in grid cells. Skin shapes turn in screen
  * units. Opposing signals at a shared boundary stand on their own approach. */
-export function panelSignals(signals: DrawnSignal[], [dx, dy]: Cell, u: number): DrawnSignal[] {
+export function panelSignals<T extends Pick<DrawnSignal, "symbol" | "toward" | "label" | "type">>(signals: T[], [dx, dy]: Cell, u: number): T[] {
   return signals.map((s) => {
     const [x, y] = s.symbol;
     const tx = s.toward[0] * dx;
