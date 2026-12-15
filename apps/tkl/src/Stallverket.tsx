@@ -22,10 +22,21 @@ type Props = {
   onExit: (section: string, exit: string) => void;
 };
 
-export function Stallverket({ view, outside, journal, screen, sounds, busy, onSend, onExit }: Props) {
+export function StalePicture({ view }: { view: View }) {
+  return (
+    <p className="gammal" role="status">
+      {view.message || "Ingen kontakt med Hubben."}{" "}
+      {view.snapshot ? <>Det här är det senaste TKL fick{view.heard ? ` ${new Date(view.heard).toLocaleTimeString("sv-SE")}` : ""}. </> : null}
+      Vänta på kontakt innan du klarerar.
+    </p>
+  );
+}
+
+export function Stallverket({ view, outside, journal, screen, sounds, busy: sending, onSend, onExit }: Props) {
+  const busy = sending || view.stale;
   const snapshot = view.snapshot;
   if (!snapshot) {
-    return <p className="tom">{view.message ?? "Väntar på hubben …"}</p>;
+    return view.stale ? <StalePicture view={view} /> : <p className="tom">{view.message ?? "Väntar på hubben …"}</p>;
   }
   const on = (Object.keys(SOUND_NAMES) as (keyof Sounds)[]).filter((s) => sounds[s]).map((s) => SOUND_NAMES[s].toLowerCase());
   const waiting = snapshot.clearances.filter(c => c.to_place === snapshot.place.place && c.status === "waiting").length;
@@ -38,17 +49,13 @@ export function Stallverket({ view, outside, journal, screen, sounds, busy, onSe
         <span className="liten">Spårplanen läggs till i Studio. Nivå 1 spårplan · 2 signaler och spårledningar · 3 LocoNet.</span>
         <span className="liten ljudval">{screen && `Skärm ${screen} · `}{on.length ? `Ljud på för ${on.join(", ")}` : "Ljudet är av på den här skärmen"}</span>
       </div>
-      {view.stale ? (
-        <p className="gammal" role="status">
-          {view.message ?? "Ingen kontakt med hubben."} Det här är det senaste TKL fick{view.heard ? ` ${new Date(view.heard).toLocaleTimeString("sv-SE")}` : ""}.
-        </p>
-      ) : null}
+      {view.stale ? <StalePicture view={view} /> : null}
       {snapshot.automatic ? (
         <p className="gammal" role="status">
           Automatiken sköter {snapshot.place.name} just nu. Trafikledningen kan ge platsen tillbaka i Nu.
         </p>
       ) : null}
-      <Questions questions={snapshot.questions} busy={busy || !!view.stale} onExit={onExit} />
+      <Questions questions={snapshot.questions} busy={busy} onExit={onExit} />
       <nav className="niva-genvagar" aria-label="På stationen">
         <a href="#kol-tag">Tåg</a>
         <a href="#kol-klarering" aria-label={waiting ? `Klarering, ${waiting} väntar på svar` : undefined}>
@@ -57,8 +64,8 @@ export function Stallverket({ view, outside, journal, screen, sounds, busy, onSe
         <a href="#kol-handelser">Händelser</a>
       </nav>
       <div className="kolumner">
-        <Tag snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} />
-        <Klarering snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} />
+        <Tag snapshot={snapshot} outside={outside} busy={busy} stale={view.stale} onSend={onSend} />
+        <Klarering snapshot={snapshot} outside={outside} busy={busy} stale={view.stale} onSend={onSend} />
         <Handelser journal={journal} />
       </div>
     </div>
@@ -109,7 +116,7 @@ function TrackChoice({ call, snapshot, outside, busy, onSend }: { call: CallHere
         close();
       }
     }}>
-      <button type="button" ref={trigger} className="chip knapp-chip" aria-label={`Byt spår för ${call.train_number}`}
+      <button type="button" ref={trigger} disabled={busy} className="chip knapp-chip" aria-label={`Byt spår för ${call.train_number}`}
         aria-description={label} aria-expanded={open} onClick={() => setOpen(!open)}>
         {label} ▾
       </button>
@@ -142,12 +149,14 @@ function DriverSaid({ snapshot, trainNumber }: { snapshot: Snapshot; trainNumber
   );
 }
 
-export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; outside: Outside | null; busy: boolean; onSend: Send }) {
+type TrafficProps = { snapshot: Snapshot; outside: Outside | null; busy: boolean; stale?: boolean; onSend: Send };
+
+export function Tag({ snapshot, outside, busy, stale, onSend }: TrafficProps) {
   const { coming, atStation, left, next } = trains(snapshot);
   return (
     <section className="kolumn" aria-labelledby="kol-tag">
       <h2 id="kol-tag" tabIndex={-1}>
-        Tåg <span className="liten">från Hubben</span>
+        Tåg {stale ? <span className="chip gul">Gammal bild</span> : <span className="liten">från Hubben</span>}
       </h2>
       <h3>På väg hit · {coming.length}</h3>
       {coming.length ? (
@@ -173,7 +182,7 @@ export function Tag({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; o
             >
               Ankommit
             </button>
-            <span className="liten"> Tryck när tåget står inne.</span>
+            <span className="liten"> {stale ? "Vänta på kontakt." : "Tryck när tåget står inne."}</span>
           </div>
         ))
       ) : (
@@ -260,13 +269,13 @@ function LineFreeButton({ call, snapshot, busy, onSend }: { call: CallHere; snap
   );
 }
 
-export function Klarering({ snapshot, outside, busy, onSend }: { snapshot: Snapshot; outside: Outside | null; busy: boolean; onSend: Send }) {
+export function Klarering({ snapshot, outside, busy, stale, onSend }: TrafficProps) {
   const [showAll, setShowAll] = useState(false);
   const here = snapshot.place.name;
   return (
     <section className="kolumn" aria-labelledby="kol-klarering">
       <h2 id="kol-klarering" tabIndex={-1}>
-        Klarering <span className="liten">begäran och svar</span>
+        Klarering {stale ? <span className="chip gul">Gammal bild</span> : <span className="liten">begäran och svar</span>}
       </h2>
       {blocks(snapshot, outside).map((block) => (
         <div key={block.section.section} className="block">
@@ -294,7 +303,7 @@ export function Klarering({ snapshot, outside, busy, onSend }: { snapshot: Snaps
                 <button type="button" className="fara" disabled={busy} onClick={() => onSend("clearance.response", { clearance_id: c.clearance_id, approved: false }, undefined, c)}>
                   Neka
                 </button>
-                <span className="liten"> Trafikledningen ser den.</span>
+                <span className="liten"> {stale ? "Vänta på kontakt." : "Trafikledningen ser den."}</span>
               </div>
             );
           })}
@@ -324,7 +333,7 @@ export function Klarering({ snapshot, outside, busy, onSend }: { snapshot: Snaps
           {block.clearedIn.map((c) => (
             <div key={c.clearance_id} className="kort">
               <p>
-                {nameOf(snapshot, c.from_place)} har klart för <b className="tm-mono">{c.train_number}</b> hit <span className="chip gron">Klart</span>
+                {nameOf(snapshot, c.from_place)} har klart för <b className="tm-mono">{c.train_number}</b> hit {stale ? <span className="chip gul">Senaste besked</span> : <span className="chip gron">Klart</span>}
               </p>
               {block.section.clearance_mode === "direct" ? <p className="liten">Direkt klarering: Hubben gav klart när linjen var fri.</p> : null}
             </div>
@@ -339,7 +348,9 @@ export function Klarering({ snapshot, outside, busy, onSend }: { snapshot: Snaps
           ))}
           {block.free && !block.incoming.length && !block.clearedIn.length ? (
             <div className="rad fri">
-              <span className={block.section.detected ? "chip gul" : "chip gron"}>{block.section.detected ? "Linjen belagd enligt detekteringen" : "Linjen fri"}</span>
+              {stale ? <span className="chip gul">Läget är okänt</span> : (
+                <span className={block.section.detected ? "chip gul" : "chip gron"}>{block.section.detected ? "Linjen belagd enligt detekteringen" : "Linjen fri"}</span>
+              )}
               <span className="tm-fyll" />
               {block.canAsk ? (
                 <button

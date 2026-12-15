@@ -432,10 +432,32 @@ try {
   await request.waitFor();
   const line = page.locator(".stv-linjer li", { hasText: "Mellanå" });
   await line.getByText("Begäran för tåg 102").waitFor();
+  // Only the station picture fails. The local panel still works and the
+  // second screen still reaches the hub. No answer is sent on either one.
+  const placeUrl = "**/api/tkl/1/places/asn";
+  await page.route(placeUrl, route => route.abort("connectionreset"));
+  const warning = page.locator(".gammal", { hasText: "Ingen kontakt med TKL" });
+  await warning.waitFor({ timeout: 25_000 });
+  const approveHere = request.getByRole("button", { name: "Ge klart" });
+  check(await approveHere.isDisabled(), "Ställverket kunde ge klart på den gamla bilden.");
+  check(!(await line.count()), "Den gamla sträckan syns fortfarande som aktuell.");
+  const approveThere = second.locator(".kort.begaran", { hasText: "102" }).getByRole("button", { name: "Ge klart" });
+  await approveThere.waitFor();
+  check(await approveThere.isEnabled(), "Den andra skärmen har kontakt med Hubben.");
+  const localStop = page.getByRole("button", { name: /^Signalstopp väster/ });
+  await localStop.click();
+  await page.locator(".stv-svar", { hasText: "Signalstopp väster kopplades in" }).waitFor();
+  await screenshot(page, "avbrott-pa-en-skarm");
+  await localStop.click();
+  await page.locator(".stv-svar", { hasText: "Signalstopp väster kopplades ur" }).waitFor();
+  await page.unroute(placeUrl);
+  await warning.waitFor({ state: "detached", timeout: 25_000 });
+  await line.getByText("Begäran för tåg 102").waitFor();
+  check(await approveHere.isEnabled(), "Ge klart är spärrad efter ett nytt besked.");
   // A tablet on the meet's HTTP network can receive this request but
   // cannot use the secure-context-only crypto.randomUUID to answer it.
   await page.evaluate(() => { delete Crypto.prototype.randomUUID; });
-  await request.getByRole("button", { name: "Ge klart" }).click();
+  await approveHere.click();
   await request.waitFor({ state: "detached" });
   await line.getByText("Klart för tåg 102").waitFor();
   await mellana.send("train.departed", { call: "t102-mla" });
