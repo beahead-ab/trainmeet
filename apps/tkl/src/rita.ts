@@ -1678,8 +1678,16 @@ export function extent(model: FullModel, g: Geometry = geometry(model)): { x: nu
   const cells = [...g.cells.values(), ...[...g.paths.values()].flat()];
   const xs = cells.map((c) => c[0]);
   const ys = cells.map((c) => c[1]);
-  const x = Math.floor(Math.min(0, ...xs)) - 1;
-  const y = Math.floor(Math.min(0, ...ys)) - 1;
+  // An exit names both the exit and its neighbour. Reserve room for its
+  // badge outside the station even if the owner draws right at the edge.
+  const { dx, dy } = model.panel.grid;
+  const u = Math.min(dx, dy);
+  const exits = model.line_exits.flatMap(exit => {
+    const cell = g.cells.get(exit.node);
+    return cell ? [cell] : [];
+  });
+  const x = Math.floor(Math.min(Math.min(0, ...xs) - 1, ...exits.map(c => c[0] - 6 * u / dx)));
+  const y = Math.floor(Math.min(Math.min(0, ...ys) - 1, ...exits.map(c => c[1] - 1.5 * u / dy)));
   const width = Math.max(36, Math.ceil(Math.max(0, ...xs)) + 6) - x;
   const height = Math.max(12, Math.ceil(Math.max(0, ...ys)) + 4) - y;
   return { x, y, width, height };

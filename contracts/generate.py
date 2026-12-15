@@ -2627,6 +2627,7 @@ def tkl_openapi() -> str:
     # Rita (#85): the drawing on the grid, kept as a draft until it is taken into use.
     route("get", a + "/studio/rita", "tklRita", t + "rita")
     route("put", a + "/studio/rita", "tklSaveDrawing", t + "rita", t + "drawing")
+    route("post", a + "/studio/rita/panel", "tklPreviewDrawing", t + "track-plan", t + "drawing")
     use = a + "/studio/rita/use"
     route("post", use, "tklUseDrawing", t + "rita", t + "cad-review")
     paths[use]["post"]["requestBody"]["required"] = False

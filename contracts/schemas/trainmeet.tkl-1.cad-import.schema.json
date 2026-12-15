@@ -2576,6 +2576,20 @@
           "$ref": "#/$defs/StationModel",
           "description": "Stationsmodellen som ritningen blir."
         },
+        "lever_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Spakar med både gemensamma och egna spakar medräknade.",
+          "title": "Lever Count"
+        },
         "loose": {
           "description": "Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",
           "items": {

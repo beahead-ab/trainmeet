@@ -286,6 +286,7 @@ export const api = {
   // Rita (#85): the drawing is saved as a draft, problems and all, until it is taken into use.
   rita: () => call<Rita>(`${TKL}/studio/rita`),
   saveDrawing: (drawing: Drawing) => call<Rita>(`${TKL}/studio/rita`, "PUT", drawing),
+  previewDrawing: (drawing: Drawing) => call<TrackPlan>(`${TKL}/studio/rita/panel`, "POST", drawing),
   useDrawing: (review?: Schemas["trainmeet.tkl-1.cad-review"]) => call<Rita>(`${TKL}/studio/rita/use`, "POST", review),
   forgetDrawing: () => call<Rita>(`${TKL}/studio/rita`, "DELETE"),
   // Ladda upp ritning (#89 del c4): the file goes to TrainMeet CAD through TKL, with the person's
