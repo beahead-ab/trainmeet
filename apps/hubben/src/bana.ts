@@ -18,6 +18,7 @@ export const HEAD_H = 44;
 export const ROW_H = 27;
 export const GAP_X = 120;
 export const GAP_Y = 76;
+export const FOLD_EDGE = 24;
 export const FIELD_W = 82;
 export const FIELD_H = 22;
 const FIELD_SPACE = 16; // 8 on either side for the halt mark and the station edge.
@@ -113,7 +114,9 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     let band = 0;
     for (const [b, row] of order) {
       if (b !== band) {
-        gaps[band] = y - GAP_Y / 2;
+        // Leave room for the clearance and reminder above the return
+        // track (104 units) and the name of a halt below it.
+        gaps[band] = y + GAP_Y - 40;
         y += GAP_Y;
         band = b;
       }
@@ -142,6 +145,19 @@ export function bestBands(pkg: Package, aspect: number, extra = 0): number {
   let scale = 0;
   for (let bands = 1; bands <= 3; bands++) {
     const drawn = drawing(pkg, bands);
+    // A long section may need more fields than fit across a return
+    // track. Two links cannot share the same return track either.
+    const used = new Set<number>();
+    if (drawn.links.some(link => {
+      const a = drawn.boxes.get(link.a)!;
+      const b = drawn.boxes.get(link.b)!;
+      if (a.band === b.band) return false;
+      const [first, second] = a.band < b.band ? [a, b] : [b, a];
+      if (used.has(first.band) || second.band !== first.band + 1) return true;
+      used.add(first.band);
+      const width = first.x + first.w + 2 * FOLD_EDGE - second.x;
+      return width < (link.section?.parts?.length || 1) * (FIELD_W + FIELD_SPACE);
+    })) continue;
     const fits = Math.min(aspect / Math.max(1, drawn.width), 1 / Math.max(1, drawn.height + extra));
     if (fits > scale * 1.05) {
       scale = fits;

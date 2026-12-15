@@ -10,7 +10,7 @@ import { DeltagarePage } from "../src/Deltagare";
 import { grimslov } from "../../skarmar/e2e/grimslov";
 
 const root = createRoot(document.getElementById("root"));
-window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute) => {
+window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute, run_key = "a", nowStatus = "ready") => {
   const now = meet_id ? {
     meet_id, name: meet_id === "grimslov" ? "Grimslöv 2027" : "Vårträffen", version, switch_revision: "revision-" + version, traffic_day: "sat", game_day: 2,
     clock: { time: "14:32", seconds: 52320, running: true, speed: 4, game_day: 2 },
@@ -24,7 +24,8 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
     now.legs = [{ leg: "l2", train: "t8042", train_number: "8042", section: "s-asn-mla",
       from_place: "mla", to_place: "asn", state: "on_the_way", departure: "14:29", arrival: "14:40" }];
   }
-  root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
+  if (now) now.run_key = run_key;
+  root.render(<DeltagarePage now={now} nowStatus={nowStatus} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
 };
 window.visa();
 

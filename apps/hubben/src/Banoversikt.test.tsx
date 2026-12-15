@@ -24,6 +24,19 @@ const labels = (plan: Package, from: string, to: string, state: Leg["state"], fo
 };
 
 describe("Banöversiktens färdriktning (H47)", () => {
+  it("folds only the fitted map and only with room for all train numbers on the return line", () => {
+    const full = lineStrip(pkg, 1);
+    expect(full.drawn.gaps).toHaveLength(1);
+    expect(lineStrip(pkg).drawn.gaps).toHaveLength(0);
+    expect(lineStrip(vertical, 1).drawn.boxes.get("asn")).toMatchObject({ x: 0, y: 300 });
+    const [first, middle, last] = pkg.sections!;
+    // Five halts between the same stations need six separate fields.
+    const stops = ["asn", "lvh", "h2", "h3", "h4", "h5", "mla"];
+    const parts = stops.slice(1).map((to_place, i) => ({ id: "p" + i, from_place: stops[i]!, to_place }));
+    const longer = { ...pkg, sections: [first!, { ...middle!, parts }, last!] };
+    expect(lineStrip(longer, 1).drawn.gaps).toHaveLength(0);
+  });
+
   it("points along the vertical line at the station and on the line, in both directions", () => {
     expect(labels(vertical, "asn", "nby", "planned")).toEqual(["7120 ▲"]);
     expect(labels(vertical, "nby", "asn", "cleared")).toEqual(["7120 ▼"]);
