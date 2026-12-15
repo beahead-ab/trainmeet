@@ -1,4 +1,4 @@
-import { api, Problem, type Client, type DriftEvent, type Now, type Package, type Refusal } from "./api";
+import { api, Problem, type Client, type Command, type DriftEvent, type Now, type Package, type Refusal } from "./api";
 import { actorName, csv, describeInRun, eventRows, logLocation, logTime, placeName, refusalRows, shown } from "./drift";
 
 export const groups = {
@@ -91,6 +91,43 @@ const groupLabels = {
   clearance: "Klarering", train: "Tåg", change: "Driftändring", clock: "Klocka",
   client: "Klienter", version: "Version", refused: "Avvisat",
 };
+
+// A refused station command names an attempted action. An event label like
+// "Klart givet" would imply that it took effect. Keep other text (box keys,
+// older log entries and unknown actions) and the original export fields.
+const stationCommands = new Map(Object.entries({
+  "train.lookup": "Sök tåg",
+  "train.track.change": "Spårbyte",
+  "train.departed": "Avgång",
+  "train.arrived": "Ankomst",
+  "train.position.set": "Uppställning",
+  "train.crew_ready.set": "Föraren på plats",
+  "train.set_aside": "Ställ undan tåg",
+  "clearance.request": "Begäran om klarering",
+  "clearance.response": "Svar på klarering",
+  "clearance.cancel": "Ta tillbaka begäran om klarering",
+  "line.available.publish": "Anmäl ledig linje",
+  "line.available.acknowledge": "Kvittera ledig linje",
+  "section.occupancy": "Beläggning",
+  "signal.exit": "Utfartssignal",
+  "place.leave": "Lämna till automatiken",
+  "place.take_back": "Ta tillbaka stationen",
+  "place.offer": "Erbjud fjärrstyrning",
+  "place.offer.answer": "Svar på erbjudande om fjärrstyrning",
+  "route.request": "Begäran om tågväg",
+  "route.cancel": "Ta bort tågväg",
+  "route.response": "Svar på begäran om tågväg",
+  "route.state": "Stationens läge",
+  "automat.set": "Ändra stationsautomat",
+  "local_release.request": "Begäran om lokalt område",
+  "local_release.response": "Svar på begäran om lokalt område",
+  "local_release.end": "Avsluta lokalt område",
+  "part.answer": "Svar på delens begäran",
+  "part.ring_answer": "Svara när en del ringer",
+  "ready.move": "Flytta tåg i Klara att skicka",
+  "ready.sent": "Markera tåg som skickat",
+} satisfies Record<Command["action"], string>));
+
 const wallClock = new Intl.DateTimeFormat("sv-SE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 function wallTime(value: string) {
   const at = Date.parse(value);
@@ -108,7 +145,8 @@ export function entries({ events, refusals }: Journal, now: Now | null, clients:
       if (Date.parse(refusal.wall_time) <= time) break;
       rows.push({
         refusal, group: "refused", label: "Avvisat", wall: wallTime(refusal.wall_time),
-        detail: refusal.what + ": " + refusal.message, place: refusal.place ? placeName(now, refusal.place) : "",
+        detail: (stationCommands.get(refusal.what) ?? refusal.what) + ": " + refusal.message,
+        place: refusal.place ? placeName(now, refusal.place) : "",
         train: "", who: refusal.client_id,
       });
       i++;
@@ -131,7 +169,8 @@ export function selectEntries(rows: LogEntry[], search: string, group: Group) {
   const counts: Record<Group, number> = { all: 0, clearance: 0, train: 0, change: 0, clock: 0, client: 0, version: 0, refused: 0 };
   const selected = rows.filter((row) => {
     if (words.length) {
-      const text = [row.train, row.place, row.label, row.detail, row.who, row.wall, logTime(row.event ?? row.refusal), row.refusal?.reason]
+      const text = [row.train, row.place, row.label, row.detail, row.who, row.wall,
+        logTime(row.event ?? row.refusal), row.refusal?.what, row.refusal?.reason]
         .join(" ").toLocaleLowerCase("sv");
       if (!words.every((word) => text.includes(word))) return false;
     }
