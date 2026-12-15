@@ -268,6 +268,7 @@ opened (tkl/store.py says what is kept), and Spara i molnet writes a new version
 on top of a newer one with the choice Läs in den nya or Spara ändå ovanpå (H71, TKLMOLN-09):
 
     GET  /api/tkl/1/konto/stationer               TklCloudStations: Dina stationer, from Synk
+    GET  /api/tkl/1/konto/stationer/{id}/kort     TklStationCard: one visible version (#806)
     POST /api/tkl/1/konto/stationer               TklNewStation -> TklState: Ny station, saved
                                                   as version 1 in Synk at once
     POST /api/tkl/1/konto/stationer/{id}/oppna    TklState: the latest version, outside and
@@ -2238,6 +2239,32 @@ def create_app(
             open=own.station_id if own is not None and roles.role(found) is None else None,
         ).model_dump(mode="json")
 
+    @routes.get("/konto/stationer/{station_id}/kort")
+    def station_card(
+        station_id: PartId,
+        version: Annotated[int, Query(ge=1, le=2**31 - 1)],
+        response: Response,
+        slot: SlotCookie = None,
+    ) -> dict[str, Any]:
+        """Small, read-only view of the version on a card. Synk still keeps the inside opaque."""
+        no_store(response)
+        found, account = logged_in(slot)
+        view = read_copy(found)
+        if view.person != account.person:
+            raise HTTPException(412, review_account)
+        try:
+            package = synk_of(found, account).package(station_id, version)
+        except moln.SynkError as error:
+            synk_failed(error)
+        try:
+            card = track_plan.station_card(package, version, view.instance)
+        except ValueError as error:
+            raise HTTPException(502, UNREADABLE) from error
+        current = read_copy(found)
+        if current.instance != view.instance:
+            raise HTTPException(412, review_account)
+        return card.model_dump(mode="json")
+
     @routes.post("/konto/stationer", status_code=201)
     def new_cloud_station(
         change: TklNewStation, request: Request, response: Response, slot: SlotCookie = None
@@ -2272,7 +2299,11 @@ def create_app(
 
     @routes.post("/konto/stationer/{station_id}/oppna")
     def open_cloud_station(
-        station_id: PartId, request: Request, response: Response, slot: SlotCookie = None
+        station_id: PartId,
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        version: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
     ) -> dict[str, Any]:
         """Öppna, and Läs in den nya: the latest version in Synk, the outside and the inside,
         in place of the working copy the browser had."""
@@ -2281,10 +2312,14 @@ def create_app(
         found, account = logged_in(slot)
         expected = checked_copy(request, found, account)
         try:
-            version, package = synk_of(found, account).latest(station_id)
+            latest, package = synk_of(found, account).latest(station_id)
         except moln.SynkError as error:
             synk_failed(error)
-        return open_into(found, package, version, request, response, expected)
+        if version is not None and version != latest:
+            raise HTTPException(
+                412, f"Stationen har fått version {latest} i Synk. Granska den innan du öppnar."
+            )
+        return open_into(found, package, latest, request, response, expected)
 
     @routes.get("/konto/traffar")
     def cloud_meets(response: Response, slot: SlotCookie = None) -> dict[str, Any]:

@@ -617,6 +617,43 @@
         ]
       }
     },
+    "/api/tkl/1/konto/stationer/{station_id}/kort": {
+      "get": {
+        "operationId": "tklStationCard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.station-card"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ]
+      }
+    },
     "/api/tkl/1/konto/stationer/{station_id}/oppna": {
       "post": {
         "operationId": "tklOpenStation",
@@ -642,6 +679,20 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": null
             }
           },
           {
@@ -13767,6 +13818,84 @@
           "saved"
         ],
         "title": "TklCloudStation",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-card": {
+        "additionalProperties": true,
+        "description": "En privat version från Synk. Inga adresser eller driftbesked från den lokala stationen.",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "instance": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Instance",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Level",
+            "type": "integer"
+          },
+          "tracks": {
+            "minimum": 0,
+            "title": "Tracks",
+            "type": "integer"
+          },
+          "exits": {
+            "minimum": 0,
+            "title": "Exits",
+            "type": "integer"
+          },
+          "switches": {
+            "minimum": 0,
+            "title": "Switches",
+            "type": "integer"
+          },
+          "lines": {
+            "description": "Miniatyrens spårlinjer i bildpunkter när planen är tillräckligt liten.",
+            "items": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "station_id",
+          "version",
+          "instance",
+          "level",
+          "tracks",
+          "exits",
+          "switches"
+        ],
+        "title": "TklStationCard",
         "type": "object"
       },
       "trainmeet.tkl-1.new-station": {
