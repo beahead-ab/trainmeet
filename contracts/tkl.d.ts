@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/fjarr/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklRemoteSetUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/konto/traffar": {
         parameters: {
             query?: never;
@@ -4780,6 +4796,30 @@ export interface components {
              * @default false
              */
             changed: boolean;
+            /**
+             * Instance
+             * @description Vilken öppnad arbetskopia sidan visar.
+             * @default null
+             */
+            instance: string | null;
+            /**
+             * Revision
+             * @description Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Drawing Draft
+             * @description Ritning som inte ingår i Synk.
+             * @default false
+             */
+            drawing_draft: boolean;
+            /**
+             * Parts Draft
+             * @description Utkast till delar utanför Synk.
+             * @default false
+             */
+            parts_draft: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -6733,6 +6773,12 @@ export interface components {
         };
         /** TklSaved */
         "trainmeet.tkl-1.saved": {
+            /**
+             * Revision
+             * @description Arbetskopian som svaret hör till i TKL i molnet.
+             * @default null
+             */
+            revision: string | null;
             /**
              * Version
              * @description Sparad som den versionen i molnet.
@@ -23413,7 +23459,10 @@ export interface operations {
     tklIdLogOut: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23428,12 +23477,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.id-state"];
                 };
             };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklSaveInCloud: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23451,6 +23510,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.saved"];
                 };
+            };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -23477,7 +23543,10 @@ export interface operations {
     tklNewStation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23488,7 +23557,7 @@ export interface operations {
         };
         responses: {
             /** @description OK */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23496,12 +23565,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.state"];
                 };
             };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklOpenStation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path: {
                 station_id: string;
             };
@@ -23517,6 +23596,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.state"];
                 };
+            };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tklRemoteSetUp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.remote-setup"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.state"];
+                };
+            };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

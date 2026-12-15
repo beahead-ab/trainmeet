@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CloudStation, Meet, Saved, State } from "./api";
 import { TraffarVy, wayOf } from "./Installningar";
 import { copySaid, DinaStationerVy, Inloggning, KontoradVy, LOGIN } from "./Konto";
+import { leaveQuestion } from "./arbetskopia";
 import { PROV_SAID, ProvChip, ProvRad } from "./Provmarkering";
 
 /** The elements of a view's own tree; nested components are left as they are. */
@@ -49,7 +50,8 @@ const opened = (more: Partial<NonNullable<State["account"]>> = {}): State =>
     set_up: true,
     unlocked: true,
     station: { station_id: "exb", name: "Exempelby", level: 0, tried: false },
-    account: { person: "Tomas Ek", base: 3, changed: false, ...more },
+    account: { person: "Tomas Ek", base: 3, changed: false, instance: "exb1", revision: "start",
+      drawing_draft: false, parts_draft: false, ...more },
   });
 
 const stations: CloudStation[] = [
@@ -67,7 +69,7 @@ describe("Logga in med TrainMeet ID (TKLMOLN-01, TKLMOLN-10)", () => {
   });
 
   it("opens a working copy locked with Lås, and says when the login failed", () => {
-    const locked = cloudState({ set_up: true, unlocked: false, locked: true, station: { station_id: "exb", name: "Exempelby", level: 0, tried: false }, account: { person: "Tomas Ek", base: 1, changed: false } });
+    const locked = { ...opened({ base: 1 }), unlocked: false, locked: true };
     const html = renderToStaticMarkup(<Inloggning state={locked} failed />);
     expect(html).toContain("Exempelby är låst.");
     expect(html).toContain("Logga in med TrainMeet ID igen för att låsa upp.");
@@ -143,7 +145,7 @@ describe("The account row: Spara i molnet and the choice (TKLMOLN-07, TKLMOLN-09
   });
 
   it("offers Läs in den nya and Spara ändå ovanpå when the cloud has a newer version", () => {
-    const saved: Saved = { version: null, behind: 4, message: "Molnet har version 4, sparad från en annan dator eller flik efter den du arbetar i. Läs in den nya, eller spara ändå ovanpå om stationen här är den som gäller." };
+    const saved: Saved = { revision: "start", version: null, behind: 4, message: "Molnet har version 4, sparad från en annan dator eller flik efter den du arbetar i. Läs in den nya, eller spara ändå ovanpå om stationen här är den som gäller." };
     const props = row(opened({ changed: true }), saved);
     const html = renderToStaticMarkup(<KontoradVy {...props} />);
     expect(html).toContain('role="alert"');
@@ -156,8 +158,28 @@ describe("The account row: Spara i molnet and the choice (TKLMOLN-07, TKLMOLN-09
   });
 
   it("says when the save went through", () => {
-    const html = renderToStaticMarkup(<KontoradVy {...row(opened(), { version: 5, behind: null, message: null })} />);
+    const html = renderToStaticMarkup(<KontoradVy {...row(opened(), { revision: "start", version: 5, behind: null, message: null })} />);
     expect(html).toContain("Sparad som version 5 i molnet.");
+  });
+
+  it("distinguishes both Studio drafts from the active package in Synk", () => {
+    const state = opened({ drawing_draft: true, parts_draft: true });
+    const html = renderToStaticMarkup(<KontoradVy {...row(state)} />);
+    expect(html).toContain("version 3 i molnet · utkast här");
+    expect(html).toContain("utkast i Rita och Dela stationen");
+    expect(html).not.toContain("· sparad");
+    expect(leaveQuestion(state)).toContain("Exempelby");
+    expect(leaveQuestion(opened({ parts_draft: true }))).toContain("utkast i Dela stationen");
+    expect(leaveQuestion(opened({ changed: true }))).toContain("inte sparat");
+    expect(leaveQuestion(opened())).toBe("");
+  });
+
+  it("never shows an earlier receipt or choice for a new copy", () => {
+    const fresh = opened({ revision: "next" });
+    const old = { version: 4, revision: "start", behind: null, message: null };
+    expect(renderToStaticMarkup(<KontoradVy {...row(fresh, old)} />)).not.toContain("Sparad som version");
+    const retry = { ...old, version: null, behind: 4 };
+    expect(renderToStaticMarkup(<KontoradVy {...row(fresh, retry)} />)).not.toContain("Spara ändå");
   });
 
   it("is not there without an account", () => {
