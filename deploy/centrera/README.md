@@ -86,7 +86,7 @@ lagring, också säkerhetskopiorna.
   inställningar och lås, som en pool i transaktionsläge inte släpper igenom.
 - `CATALOG_PUBLIC_URL`, `CATALOG_ID_ISSUER`, `CATALOG_ID_SECRET` och `CATALOG_ID_API`: inloggningen
   med TrainMeet ID och ID:s API.
-- `CATALOG_TAG_BASE`: taggarnas adress, `https://trainmeet.app/t/` när den pekar hit (C38).
+- `CATALOG_TAG_BASE` är `https://trainmeet.app/t/` även vid flytt. Tryckta länkar och taggar behåller sin adress. Kontrollera med `sh deploy/testmiljo/taggar.sh trainmeet.app catalog.trainmeet.se` från repots rot efter bytet. Båda anropen ska ge 302 med samma sökväg och frågesträng (C38).
 - `CATALOG_PICTURES_S3_ENDPOINT`, `_BUCKET`, `_REGION` (`se-sto-4`), `_ACCESS_KEY` och
   `_SECRET_KEY`: hinken för bilderna, med Catalogs egen nyckel. Adressen får ha en sökväg, som
   Supabase Storages `https://<värd>/storage/v1/s3`. Utan hink kan bilderna inte sparas här,

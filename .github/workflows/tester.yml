@@ -2313,12 +2313,9 @@ jobs:
               printf 'CATALOG_FLYTT_PEPPER=%s\n' "$CATALOG_FLYTT_PEPPER"
             fi
           } | $SSH "$TARGET" 'umask 077; cat > /srv/trainmeet/catalog-flytt.env'
-          # The printed URL can be served by Centrera on a different IP (C38).
-          TAG_BASE="https://$CATALOG_DOMAIN/t/"
-          WHERE=$(curl --max-time 10 -fsS -o /dev/null -w '%{redirect_url}' "https://$TAGS_DOMAIN/t/prov" || true)
-          if [ "$WHERE" = "https://$CATALOG_DOMAIN/t/prov" ]; then
-            TAG_BASE="https://$TAGS_DOMAIN/t/"
-          fi
+          # The QR code and the NFC tag always use the printed address (C9, C38).
+          # Its redirect may still lead to the old Catalog during this very update.
+          TAG_BASE="https://$TAGS_DOMAIN/t/"
           # up.sh as a file on the server, run with nothing on stdin (23 November): fed to sh -s,
           # the shell read the script 8192 bytes at a time, and docker compose run for the
           # migrations read the rest of it from the same stdin, so the script stopped at line 176.
@@ -2525,12 +2522,11 @@ jobs:
             if [ "$i" = 7 ] && [ "$PEKAR" = "$IP" ]; then
               $SSH "$TARGET" 'cd /srv/trainmeet && docker compose restart caddy'
             fi
-            WHERE=$(curl --max-time 10 -fsS -o /dev/null -w '%{redirect_url}' "https://$TAGS_DOMAIN/t/prov" || true)
-            if [ "$WHERE" = "https://$CATALOG_DOMAIN/t/prov" ]; then
+            if sh deploy/testmiljo/taggar.sh "$TAGS_DOMAIN" "$CATALOG_DOMAIN"; then
               {
                 echo "### Taggarnas adress svarar"
                 echo ""
-                echo "- https://$TAGS_DOMAIN/t/ går vidare till https://$CATALOG_DOMAIN/t/"
+                echo "- https://$TAGS_DOMAIN/t/ svarar 302 till https://$CATALOG_DOMAIN/t/ med samma id och frågesträng."
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

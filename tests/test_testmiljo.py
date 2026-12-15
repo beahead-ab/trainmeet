@@ -333,9 +333,8 @@ def test_catalog_has_its_own_database_behind_the_same_caddy() -> None:
     assert "ports:" not in database
 
 
-def test_the_tags_final_address_goes_on_to_catalog_once_its_dns_row_is_there() -> None:
-    """C38: trainmeet.app/t/<uid> answers in the test environment, and the tags get that address
-    only once trainmeet.app points at the server, so no label carries an address that is dead."""
+def test_the_printed_address_survives_the_catalog_move() -> None:
+    """C9, C38: a tag keeps its URL even when Centrera still points to the old Catalog."""
     folder = ROOT / "deploy" / "testmiljo"
     caddyfile = (folder / "Caddyfile").read_text()
     up = (folder / "up.sh").read_text()
@@ -345,10 +344,10 @@ def test_the_tags_final_address_goes_on_to_catalog_once_its_dns_row_is_there() -
     assert "redir /t/* https://{$CATALOG_DOMAIN}{uri} 302" in site
     assert "redir https://trainmeet.se 302" in site
     assert "TAGS_DOMAIN: ${TAGS_DOMAIN:?" in compose
-    assert 'TAG_BASE="${6:-https://$CATALOG_DOMAIN/t/}"' in up
+    assert 'TAG_BASE="${6:-https://$TAGS_DOMAIN/t/}"' in up
     assert "printf 'TAGS_DOMAIN=%s\\nCATALOG_TAG_BASE=%s\\n'" in up
     assert "TAGS_DOMAIN: ${{ vars.TESTTAGS_DOMAIN || 'trainmeet.app' }}" in workflow
-    assert 'TAG_BASE="https://$TAGS_DOMAIN/t/"' in workflow
+    assert re.findall(r"^\s*TAG_BASE=(.+)$", workflow, re.M) == ['"https://$TAGS_DOMAIN/t/"']
     assert (
         '"$TAGS_DOMAIN" "$TAG_BASE" "$PI_DOMAIN" "$TKL_DOMAIN" "$CAD_DOMAIN" '
         "< /dev/null" in workflow
@@ -356,9 +355,56 @@ def test_the_tags_final_address_goes_on_to_catalog_once_its_dns_row_is_there() -
     assert "- name: Prova taggarnas adress" in workflow
     check = workflow.split("- name: Prova taggarnas adress")[1]
     assert 'if [ "$PEKAR" != "$IP" ]' not in check
-    assert 'if [ "$WHERE" = "https://$CATALOG_DOMAIN/t/prov" ]' in check
+    assert 'if sh deploy/testmiljo/taggar.sh "$TAGS_DOMAIN" "$CATALOG_DOMAIN"; then' in check
     tags = (ROOT / "deploy" / "centrera" / "taggar" / "Caddyfile").read_text()
     assert "redir https://catalog.trainmeet.se{uri} 302" in tags
+
+
+def test_check_printed_links_without_following_the_redirect(tmp_path: Path) -> None:
+    """The check has to fail on the old destination, a changed UID, or a permanent redirect."""
+    script = ROOT / "deploy" / "testmiljo" / "taggar.sh"
+    curl = tmp_path / "curl"
+    curl.write_text(
+        "#!/bin/sh\nset -eu\n"
+        'echo "$*" >> calls\n'
+        "for url do :; done\n"
+        "path=${url#https://trainmeet.app}\n"
+        'case "$path" in\n'
+        "  /t/prov) ;;\n"
+        '  "/t/A01bc?prov=1")\n'
+        '    [ "$MODE" != drop ] || path=/t/A01bc\n'
+        '    [ "$MODE" != case ] || path="/t/a01bc?prov=1" ;;\n'
+        "  *) exit 99 ;;\n"
+        "esac\n"
+        'case "$MODE" in\n'
+        "  fail) exit 60 ;;\n"
+        '  old) echo "302 https://test.catalog.trainmeet.app$path" ;;\n'
+        '  code) echo "301 https://catalog.trainmeet.se$path" ;;\n'
+        '  *) echo "302 https://catalog.trainmeet.se$path" ;;\n'
+        "esac\n"
+    )
+    curl.chmod(0o700)
+
+    def check(mode: str) -> int:
+        return subprocess.run(
+            ["/bin/sh", str(script), "trainmeet.app", "catalog.trainmeet.se"],
+            cwd=tmp_path,
+            env={"PATH": str(tmp_path), "MODE": mode},
+            check=False,
+        ).returncode
+
+    assert check("ok") == 0
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert [line.split()[-1] for line in calls] == [
+        "https://trainmeet.app/t/prov",
+        "https://trainmeet.app/t/A01bc?prov=1",
+    ]
+    for line in calls:
+        assert "--max-redirs 0" in line and "--proto =https" in line
+        assert "%{http_code} %{redirect_url}" in line
+        assert not {"--location", "--insecure", "-L", "-k"} & set(line.split())
+    for mode in ("old", "code", "case", "drop", "fail"):
+        assert check(mode) != 0
 
 
 def test_tkl_in_the_cloud_reaches_the_test_hub_only_over_the_internet() -> None:

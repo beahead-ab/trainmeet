@@ -11,10 +11,9 @@ TAG="$1"
 DOMAIN="$2"
 CATALOG_DOMAIN="$3"
 ID_DOMAIN="$4"
-# The tags' address (C38): trainmeet.app answers /t/ once its DNS row points here, and the job
-# passes https://trainmeet.app/t/ as the tags' base then; until that, Catalog's own address.
+# C9, C38. Keep the printed address even while the destination changes servers.
 TAGS_DOMAIN="${5:-trainmeet.app}"
-TAG_BASE="${6:-https://$CATALOG_DOMAIN/t/}"
+TAG_BASE="${6:-https://$TAGS_DOMAIN/t/}"
 # Låtsas-Pi (#73): the same hub as a Pi runs it, following the test hub.
 PI_DOMAIN="${7:-pi.trainmeet.se}"
 # TKL i molnet (#76): trainmeet-tkl:$1 too.
