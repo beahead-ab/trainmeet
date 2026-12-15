@@ -16,10 +16,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from contracts.cad import StudioGraph
+from contracts.station_model import NodeType, Signal, SignalType
 from contracts.tkl import TklCadImport, TklFromCad, TklRita
+from tkl.store import LOCAL, DrawingChanged, TklStore
 from tkl.tests.test_app import API
 from tkl.tests.test_app_ritning import ACCESS, PretendCad, studio
-from tkl.tests.test_studio_fran_cad import after, before
+from tkl.tests.test_studio_fran_cad import after, before, confirmed
 
 F = API + "/studio/fran-cad"
 
@@ -154,6 +156,97 @@ def test_a_reimport_shows_the_difference(tmp_path: Path, cad: PretendStudio) -> 
     assert client.delete(API + "/studio/rita").status_code == 200
     found = from_cad(client)
     assert found.pending is None and found.link is not None and found.link.revision == 2
+
+
+RITA = API + "/studio/rita"
+
+
+def lost_signal(client: TestClient, cad: PretendStudio) -> TklCadImport:
+    """The owner added S9. CAD now removes the branch it stood on (TKL94)."""
+    view = propose(client, cad).rita
+    model = view.drawing.model
+    stub = next(p for p in model.pieces if p.end == "Stoppbock 1")
+    signal = Signal(name="S9", type=SignalType.DVSI, node=stub.start, approach=stub.id)
+    changed = model.model_copy(update={"signals": [signal]})
+    drawn = view.drawing.model_copy(update={"model": changed})
+    confirm_and_use(client, view.model_copy(update={"drawing": drawn}))
+    old = cad.graph
+    cad.graph = old.model_copy(
+        update={
+            "source": old.source.model_copy(update={"revision": 3}),
+            "graph": old.graph.model_copy(
+                update={
+                    "pieces": [p for p in old.graph.pieces if p.id != stub.id],
+                    "nodes": [n for n in old.graph.nodes if n.type != NodeType.JOINT],
+                    "switches": [],
+                }
+            ),
+        }
+    )
+    return propose(client, cad)
+
+
+def test_a_lost_signal_survives_reload_reimport_and_confirm_all(
+    tmp_path: Path, cad: PretendStudio
+) -> None:
+    client = studio(tmp_path, cad)
+    proposal = lost_signal(client, cad)
+    assert proposal.diff.lost == ["Signal S9"]
+    assert "Signal S9" in client.get(RITA).text
+    assert propose(client, cad).diff.lost == ["Signal S9"]
+    draft = proposal.rita.drawing
+    saved = client.put(
+        RITA,
+        content=draft.model_copy(update={"model": confirmed(draft.model)}).model_dump_json(
+            exclude={"missing"}
+        ),
+    )
+    assert saved.status_code == 200
+    assert "Signal S9" in saved.text
+    refused = client.post(RITA + "/use")
+    assert refused.status_code == 422 and "Signal S9" in refused.text
+    assert [use["revision"] for use in cad.used] == [2]
+    restored = TklRita.model_validate(client.delete(RITA).json())
+    assert restored.state == "in_use" and [s.name for s in restored.model.signals] == ["S9"]
+    assert from_cad(client).pending is None
+
+
+def test_only_the_review_of_this_drawing_can_release_it(tmp_path: Path, cad: PretendStudio) -> None:
+    client = studio(tmp_path, cad)
+    first = lost_signal(client, cad).rita
+    assert first.review and first.drawing.missing == ["Signal S9"]
+    approval = {"revision": first.review, "resolved": ["Signal S9"]}
+    wrong = client.post(RITA + "/use", json={**approval, "resolved": ["Signal S8"]})
+    assert wrong.status_code == 422 and "Signal S9" in wrong.text
+
+    # On another screen the owner put S9 on the remaining line. A plain save
+    # cannot substitute a different list or count as an answer to the question.
+    model = confirmed(first.drawing.model)
+    trunk = model.pieces[0]
+    placed = Signal(name="S9", type=SignalType.DVSI, node=trunk.end, approach=trunk.id)
+    changed = model.model_copy(update={"signals": [placed]})
+    given = first.drawing.model_copy(update={"model": changed, "missing": ["Signal S8"]})
+    newer = TklRita.model_validate(client.put(RITA, content=given.model_dump_json()).json())
+    assert newer.review and newer.review != first.review
+    assert newer.drawing.missing == ["Signal S9"]
+    assert client.post(RITA + "/use", json=approval).status_code == 409
+    assert len(cad.used) == 1
+    assert client.get(RITA).json()["review"] == newer.review
+
+    # Even a save after the server's checks and before the write must win.
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    with pytest.raises(DrawingChanged):
+        store.save_model(LOCAL, first.model, expected_drawing=first.drawing)
+    with pytest.raises(DrawingChanged):
+        store.save_drawing(LOCAL, None, previous=first.drawing)
+    accepted = client.post(RITA + "/use", json={**approval, "revision": newer.review})
+    assert accepted.status_code == 200, accepted.text
+    result = TklRita.model_validate(accepted.json())
+    assert result.state == "in_use" and result.model.signals == [placed]
+    assert not result.drawing.missing and result.review is None
+    assert [use["revision"] for use in cad.used] == [2, 3]
+    assert client.post(RITA + "/use", json=approval).status_code == 409
+    assert len(cad.used) == 2
 
 
 def test_a_source_with_problems_and_cad_that_does_not_answer(
