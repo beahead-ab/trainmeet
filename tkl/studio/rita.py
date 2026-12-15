@@ -719,7 +719,13 @@ def review_of(drawing: TklDrawing) -> str | None:
     return hashlib.sha256(drawing.model_dump_json().encode()).hexdigest()
 
 
-def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None = None) -> TklRita:
+def view(
+    drawing: TklDrawing,
+    state: TklDrawingState,
+    model: StationModel | None = None,
+    *,
+    revision: str | None = None,
+) -> TklRita:
     """What Rita shows: the drawing, the model it becomes, the red dots, the checks and the
     routes. The routes are derived while the drawing is being made, so that the owner sees
     them come; a drawing that does not hang together yet may give none."""
@@ -733,6 +739,7 @@ def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None
     return TklRita(
         drawing=drawing,
         state=state,
+        revision=revision,
         review=review_of(drawing),
         model=made,
         lever_count=len(Levers(made).levers),

@@ -219,10 +219,13 @@ export class Problem extends Error {
   }
 }
 
-export async function call<T>(path: string, method = "GET", body?: unknown, raw?: string | Blob, rawType = "application/json"): Promise<T> {
+export async function call<T>(
+  path: string, method = "GET", body?: unknown, raw?: string | Blob, rawType = "application/json",
+  headers: Record<string, string> = {},
+): Promise<T> {
   const response = await fetch(path, {
     method,
-    headers: body === undefined && raw === undefined ? {} : { "Content-Type": raw instanceof Blob ? rawType : "application/json" },
+    headers: body === undefined && raw === undefined ? headers : { ...headers, "Content-Type": raw instanceof Blob ? rawType : "application/json" },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     credentials: "same-origin",
     cache: "no-store",
@@ -240,6 +243,11 @@ export async function call<T>(path: string, method = "GET", body?: unknown, raw?
     throw new Problem(typeof said === "string" ? said : "Något gick fel. Försök igen.", response.status);
   }
   return answer as T;
+}
+
+function changeDrawing<T>(path: string, method: string, revision: Rita["revision"], body?: unknown) {
+  const headers = revision ? { "X-TrainMeet-Drawing": revision } : undefined;
+  return call<T>(path, method, body, undefined, undefined, headers);
 }
 
 export const api = {
@@ -285,10 +293,11 @@ export const api = {
   useReference: (id: string) => call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}/use`, "POST"),
   // Rita (#85): the drawing is saved as a draft, problems and all, until it is taken into use.
   rita: () => call<Rita>(`${TKL}/studio/rita`),
-  saveDrawing: (drawing: Drawing) => call<Rita>(`${TKL}/studio/rita`, "PUT", drawing),
+  saveDrawing: (drawing: Drawing, revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/rita`, "PUT", revision, drawing),
   previewDrawing: (drawing: Drawing) => call<TrackPlan>(`${TKL}/studio/rita/panel`, "POST", drawing),
-  useDrawing: (review?: Schemas["trainmeet.tkl-1.cad-review"]) => call<Rita>(`${TKL}/studio/rita/use`, "POST", review),
-  forgetDrawing: () => call<Rita>(`${TKL}/studio/rita`, "DELETE"),
+  useDrawing: (revision: Rita["revision"], review?: Schemas["trainmeet.tkl-1.cad-review"]) =>
+    changeDrawing<Rita>(`${TKL}/studio/rita/use`, "POST", revision, review),
+  forgetDrawing: (revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/rita`, "DELETE", revision),
   // Ladda upp ritning (#89 del c4): the file goes to TrainMeet CAD through TKL, with the person's
   // login with TrainMeet ID; the price comes before anything is read.
   upload: () => call<Upload>(`${TKL}/studio/ritning`),
@@ -296,10 +305,11 @@ export const api = {
   uploadJob: (job: string) => call<Upload>(`${TKL}/studio/ritning/${job}`),
   readDrawing: (job: string, page: number, ai: boolean, consent: boolean) => call<Upload>(`${TKL}/studio/ritning/${job}/read`, "POST", { page, ai, consent }),
   answerDrawing: (job: string, key: string, answer: string) => call<Upload>(`${TKL}/studio/ritning/${job}/answers`, "POST", { answers: [{ key, answer }] }),
-  proposal: (job: string) => call<Rita>(`${TKL}/studio/ritning/${job}/forslag`, "POST"),
+  proposal: (job: string, revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/ritning/${job}/forslag`, "POST", revision),
   // Från CAD (#89 del d2): with the person's login with ID, as Ladda upp ritning.
   fromCad: () => call<FromCad>(`${TKL}/studio/fran-cad`),
-  fromCadProposal: (kind: string, source: string) => call<CadImport>(`${TKL}/studio/fran-cad/${kind}/${source}/forslag`, "POST"),
+  fromCadProposal: (kind: string, source: string, revision: Rita["revision"]) =>
+    changeDrawing<CadImport>(`${TKL}/studio/fran-cad/${kind}/${source}/forslag`, "POST", revision),
   // Mätbilden under i Foto (#89 del d4): the station's choice, the same on every screen.
   imageUnder: () => call<ImageUnder>(`${TKL}/matbilden`),
   chooseImageUnder: (on: boolean) => call<ImageUnder>(`${TKL}/matbilden`, "PUT", { on }),

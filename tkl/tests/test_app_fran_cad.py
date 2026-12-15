@@ -19,6 +19,7 @@ from contracts.cad import StudioGraph
 from contracts.station_model import NodeType, Signal, SignalType
 from contracts.tkl import TklCadImport, TklFromCad, TklRita
 from tkl.store import LOCAL, DrawingChanged, TklStore
+from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API
 from tkl.tests.test_app_ritning import ACCESS, PretendCad, studio
 from tkl.tests.test_studio_fran_cad import after, before, confirmed
@@ -159,6 +160,47 @@ def test_a_reimport_shows_the_difference(tmp_path: Path, cad: PretendStudio) -> 
 
 
 RITA = API + "/studio/rita"
+
+
+def test_stale_cad_proposal_never_replaces_a_newer_draft(
+    tmp_path: Path, cad: PretendStudio
+) -> None:
+    client = studio(tmp_path, cad)
+    old = client.get(RITA).json()["revision"]
+    made = propose(client, cad)
+    assert made.rita.revision == client.get(RITA).json()["revision"] != old
+    before_call = len(cad.asked)
+    refused = client.post(
+        f"{F}/assembly/{cad.graph.source.id}/forslag", headers={"X-TrainMeet-Drawing": old}
+    )
+    assert refused.status_code == 412 and len(cad.asked) == before_call
+    assert from_cad(client).pending == made.link
+    assert TklRita.model_validate(client.get(RITA).json()) == made.rita
+
+
+def test_late_cad_receipt_keeps_the_new_draft_and_its_link(
+    tmp_path: Path, cad: PretendStudio
+) -> None:
+    client = studio(tmp_path, cad)
+    first = propose(client, cad)
+    confirm_and_use(client, first.rita)
+    cad.graph = after(cad.graph)
+    next_proposal = propose(client, cad)
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    store.save_cad_links(LOCAL, first.link, next_proposal.link)
+    store.confirm_cad_use(LOCAL, first.link.model_copy(update={"registered": True}))
+    source = store.drawing_source(LOCAL)
+    assert source.in_use and source.in_use.registered
+    assert source.revision == next_proposal.rita.revision
+    assert source.pending == next_proposal.link
+    new_link = next_proposal.link.model_copy(update={"registered": True})
+    store.confirm_cad_use(LOCAL, new_link)
+    assert store.drawing_source(LOCAL) == source
+    # Importing a station model clears the old proposal with its pending link.
+    from tkl.studio.rita import model_of
+
+    store.save_model(LOCAL, model_of(drawing()))
+    assert store.drawing(LOCAL) is None and store.cad_links(LOCAL)[1] is None
 
 
 def lost_signal(client: TestClient, cad: PretendStudio) -> TklCadImport:

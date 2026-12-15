@@ -4,7 +4,7 @@
 // everything yellow until the owner confirms it, with the panel the engine lays out. TrainMeet CAD
 // reads the drawing; TKL's server asks it with the person's login with TrainMeet ID.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type DrawingQuestion, type Rita as RitaView, type Upload } from "./api";
+import { api, type DrawingQuestion, type Upload } from "./api";
 import { chosen, inOrder, open, pageText, priceText, summaryText, working } from "./laddaupp";
 
 const POLL_MS = 1200;
@@ -40,7 +40,7 @@ export function UploadView(props: UploadProps) {
       <div className="rad">
         <h2>Ladda upp ritning</h2>
         <span className="tm-fyll" />
-        <button type="button" className="lank" onClick={props.onClose}>
+        <button type="button" className="lank" disabled={busy} onClick={props.onClose}>
           Tillbaka till Rita
         </button>
       </div>
@@ -155,7 +155,10 @@ function QuestionView({ question, busy, onAnswer }: { question: DrawingQuestion;
 
 /** The panel with TKL behind it: the upload, the read polled until it is done, the answers,
  * and the proposal handed to Rita. */
-export function LaddaUpp({ onProposal, onClose }: { onProposal: (view: RitaView, underlay: string | null) => void; onClose: () => void }) {
+export function LaddaUpp({ onProposal, onClose }: {
+  onProposal: (job: string, underlay: string | null) => Promise<void>;
+  onClose: () => void;
+}) {
   const [upload, setUpload] = useState<Upload | null>(null);
   const [page, setPage] = useState(1);
   const [ai, setAi] = useState(true);
@@ -211,7 +214,7 @@ export function LaddaUpp({ onProposal, onClose }: { onProposal: (view: RitaView,
       onConsent={setConsent}
       onRead={() => job && void act(async () => setUpload(await api.readDrawing(job.id, page, ai, consent)))}
       onAnswer={(key, answer) => job && void act(async () => setUpload(await api.answerDrawing(job.id, key, answer)))}
-      onProposal={() => job && void act(async () => onProposal(await api.proposal(job.id), upload?.underlay ?? null))}
+      onProposal={() => job && void act(() => onProposal(job.id, upload?.underlay ?? null))}
       onClose={onClose}
     />
   );
