@@ -181,7 +181,8 @@ describe("Graf (S6)", () => {
     const draft = { meet: { id: "m", name: "Mellby" }, package: pkg, rulebook: { train_types: [] } } as unknown as Draft;
     const html = renderToStaticMarkup(<GrafPage draft={draft} findings={[{ id: "f1", severity: "conflict", code: "track_conflict", message: "Två tåg på spår 1", refs: ["b", "c2"] }] as never} />);
     expect(html).toContain("2 tåg på fredag på 1 · Huvudlinjen · dra i sidled för resten av dygnet");
-    expect(html).toContain('<span class="pill conflict">Konflikt</span><p>Två tåg på spår 1</p>');
+    expect(html).toContain('<span class="fyndnummer conflict">1</span><strong>Två tåg på samma spår</strong>');
+    expect(html).toContain('<span class="pill conflict">Konflikt</span></div><p>Två tåg på spår 1</p>');
     expect(html).toContain('aria-pressed="true">Fredag</button>');
     expect(html).toContain('class="ring conflict"');
   });
@@ -197,6 +198,17 @@ describe("Graf (S6)", () => {
     expect(pending).toContain("Trafikkontroll saknas");
     expect(pending).not.toContain("Inga fynd.");
     expect(clear).toContain("Inga fynd.");
+  });
+
+  it("keeps unknown findings and their numbers without guessing a heading", () => {
+    const draft = { meet: { name: "Graf" }, package: pkg } as unknown as Draft;
+    const findings = [
+      { severity: "observation", message: "Kontrollera förbindelsen", code: "no_section", refs: ["b", "e"] },
+      { severity: "observation", message: "En annan kontroll", code: "unknown", refs: [] },
+    ];
+    const html = renderToStaticMarkup(<GrafPage draft={draft} findings={findings as never} />);
+    expect(html).toContain('<span class="fyndnummer observation">1</span><strong>Sträcka saknas</strong>');
+    expect(html).toContain('<span class="fyndnummer observation">2</span><span class="pill observation">Iakttagelse</span></div><p>En annan kontroll</p>');
   });
 
   it("uses the supplied A and C intervals, preserving numbers and rejecting an unrelated branch", () => {
