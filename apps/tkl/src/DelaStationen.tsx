@@ -21,6 +21,7 @@ import {
   hasRouteOut,
   markOf,
   newPart,
+  readParts,
   removeStreet,
   renamed,
   renameRouteOut,
@@ -40,6 +41,7 @@ import { points, round, viewBox } from "./sparplan";
 import "./dela.css";
 
 const SAVE_AFTER_MS = 400;
+const REVIEW = "Stationen eller delarna har ändrats. Åtgärden stoppades. Granska det nya underlaget innan du fortsätter.";
 const STATES: Record<string, string> = { draft: "Utkast, sparat på datorn", in_use: "Används i Ställverket" };
 
 export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
@@ -56,25 +58,55 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saver = useRef<DraftSaver | null>(null);
-  saver.current ??= new DraftSaver(api.saveParts, setView, setSaveError, setSaving, SAVE_AFTER_MS);
+  const reading = useRef(0);
+  const [retryRead, setRetryRead] = useState<{ review: boolean; used?: Dela } | null>(null);
+  const notice = useRef<HTMLDivElement>(null);
 
   const load = useCallback((found: Dela) => {
+    saver.current?.reviewed(found);
     setView(found);
+    setMarked(null);
     setParts(found.parts ?? []);
     setChosen((before) => (found.parts ?? []).find((p) => p.id === before)?.id ?? found.parts?.[0]?.id ?? null);
   }, []);
 
-  useEffect(() => {
-    Promise.all([api.stationModel(), api.dela()])
-      .then(([found, shown]) => {
-        setPlan(found);
-        load(shown);
-      })
-      .catch((error: unknown) => {
-        setPlan(null);
-        setMessage(error instanceof Error ? error.message : "TKL svarar inte.");
-      });
+  const refresh = useCallback(async (review: boolean, used?: Dela) => {
+    const token = ++reading.current;
+    setBusy(true);
+    setSaveError(null);
+    setProblems([]);
+    setMessage("");
+    try {
+      const current = await readParts(api.stationModel, api.dela);
+      if (token !== reading.current) return;
+      setPlan(current.drawing);
+      load(current.view);
+      setRetryRead(null);
+      if (review) setMessage(REVIEW);
+      else if (used) setMessage(used.revision === current.view.revision ? USED :
+        "Delarna togs i bruk. Stationen ändrades sedan igen. Granska det nya underlaget.");
+    } catch (error) {
+      if (token !== reading.current) return;
+      setRetryRead({ review, used });
+      const reason = error instanceof Error ? error.message : "TKL svarar inte.";
+      setMessage((review ? "Ditt äldre underlag stoppades. " : used ? "Delarna togs i bruk. " : "") + reason);
+    } finally {
+      if (token === reading.current) setBusy(false);
+    }
   }, [load]);
+
+  saver.current ??= new DraftSaver(api.saveParts, setView, setSaveError, setSaving, SAVE_AFTER_MS, () => void refresh(true));
+
+  useEffect(() => {
+    void refresh(false);
+    return () => { reading.current++; };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!message) return;
+    notice.current?.focus({ preventScroll: true });
+    notice.current?.scrollIntoView({ block: "center" });
+  }, [message]);
 
   const change = (next: StationPart[]) => {
     if (busy) return;
@@ -83,14 +115,27 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
     saver.current?.later(next);
   };
 
-  const act = async (work: () => Promise<Dela>, done?: string) => {
+  const act = async (apply: boolean) => {
+    if (busy || saving || !view || (apply && saveError !== null)) return;
     setBusy(true);
     setMessage("");
     setProblems([]);
     try {
-      load(await work());
-      if (done) setMessage(done);
+      if (apply) {
+        const used = await api.useParts(view.revision);
+        onChanged?.();
+        await refresh(false, used);
+      } else {
+        const before = await api.forgetParts(view.revision);
+        saver.current?.drop();
+        load(before);
+      }
     } catch (error) {
+      if (error instanceof Problem && error.status === 412) {
+        saver.current?.drop();
+        await refresh(true);
+        return;
+      }
       setMessage(error instanceof Error ? error.message : "Det gick inte.");
       setProblems(error instanceof Problem ? error.problems : []);
     } finally {
@@ -98,23 +143,12 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const use = () => {
-    if (busy || saving || saveError !== null) return;
-    return act(async () => {
-      const used = await api.useParts();
-      onChanged?.();
-      return used;
-    }, USED);
-  };
-
-  const forget = () => {
-    if (busy || saving) return;
-    return act(async () => {
-      const before = await api.forgetParts();
-      saver.current?.drop();
-      return before;
-    });
-  };
+  if (retryRead) return (
+    <div className="tom-sida" role="alert" ref={notice} tabIndex={-1}>
+      <p>{message || "Hämtar stationen …"}</p>
+      <button type="button" disabled={busy} onClick={() => void refresh(retryRead.review, retryRead.used)}>Läs in igen</button>
+    </div>
+  );
 
   if (plan === undefined || (plan && !view)) return <p className="tom">{message || "Hämtar stationen …"}</p>;
   if (!plan?.panel || !view) {
@@ -138,14 +172,15 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       onRetry={() => void saver.current?.flush()}
       busy={busy}
       message={message}
+      notice={notice}
       problems={problems}
       onChoose={setChosen}
       onTool={setTool}
       onSide={setSide}
       onMark={setMarked}
       onChange={change}
-      onUse={() => void use()}
-      onForget={() => void forget()}
+      onUse={() => void act(true)}
+      onForget={() => void act(false)}
     />
   );
 }
@@ -165,6 +200,7 @@ type VyProps = {
   onRetry: () => void;
   busy: boolean;
   message: string;
+  notice?: React.Ref<HTMLDivElement>;
   problems: string[];
   onChoose: (id: string | null) => void;
   onTool: (tool: Tool) => void;
@@ -176,7 +212,7 @@ type VyProps = {
 };
 
 /** The page with its state from DelaStationen: the parts, the panel, the lists and the checks. */
-export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, saveError, onRetry, busy, message, problems, onChoose, onTool, onSide, onMark, onChange, onUse, onForget }: VyProps) {
+export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, saveError, onRetry, busy, message, notice, problems, onChoose, onTool, onSide, onMark, onChange, onUse, onForget }: VyProps) {
   const panel = plan.panel as Panel;
   const sections = view.sections ?? {};
   const part = parts.find((p) => p.id === chosen) ?? null;
@@ -229,7 +265,7 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, saving, 
         </div>
       ) : null}
       {message ? (
-        <div className={problems.length ? "fel" : "notis"} role="alert">
+        <div className={problems.length || message === REVIEW ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
           <p>{message}</p>
           {problems.length ? (
             <ul>
@@ -488,7 +524,7 @@ function Gransvaxlar({ part, found, marked, onEdit }: ListProps) {
     <section className="ruta" aria-label="Gränsväxlar">
       <h2>Gränsväxlar</h2>
       {border.length ? (
-        <table>
+        <table className="dela-grans">
           <thead>
             <tr>
               <th>Växel</th>
@@ -500,14 +536,14 @@ function Gransvaxlar({ part, found, marked, onEdit }: ListProps) {
           <tbody>
             {border.map((b) => (
               <tr key={b.switch} data-border-row={b.switch} className={marked?.kind === "switch" && marked.id === b.switch ? "dela-markerad" : undefined}>
-                <td className="tm-mono">{b.switch}</td>
-                <td>
+                <td data-rubrik="Växel" className="tm-mono">{b.switch}</td>
+                <td data-rubrik="Ägare">
                   <select aria-label={`Ägare för ${b.switch}`} value={b.owner ?? "station"} onChange={(e) => onEdit((p) => setBorder(p, b.switch, { owner: e.target.value as BorderOwner }))}>
                     <option value="station">Stationen</option>
                     <option value="part">Delen</option>
                   </select>
                 </td>
-                <td>
+                <td data-rubrik="Mot delen">
                   <select aria-label={`Läge mot delen för ${b.switch}`} value={b.towards_part} onChange={(e) => onEdit((p) => setBorder(p, b.switch, { towards_part: e.target.value as "+" | "-" }))}>
                     <option value="+">+ rakt</option>
                     <option value="-">− avvikande</option>
