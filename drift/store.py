@@ -182,7 +182,22 @@ CREATE TABLE IF NOT EXISTS station_reply (
     answer TEXT NOT NULL,
     PRIMARY KEY (run_id, client_id, message_id)
 );
+-- Shared by every writer of this file, including Synk and older Hub processes.
+-- A change in any run invalidates the store's one cached view. A rollback
+-- rolls back the stamp along with the event. No event data is copied here.
+CREATE TABLE IF NOT EXISTS picture_log (
+    id INTEGER PRIMARY KEY CHECK(id=1), stamp BLOB NOT NULL
+);
+INSERT OR IGNORE INTO picture_log VALUES (1, randomblob(16));
+""" + "".join(
+    f"""
+CREATE TRIGGER IF NOT EXISTS picture_log_{action} AFTER {action} ON preview_event
+BEGIN
+    UPDATE picture_log SET stamp=randomblob(16) WHERE id=1;
+END;
 """
+    for action in ("INSERT", "UPDATE", "DELETE")
+)
 
 
 class MissingRun(Exception):
@@ -393,10 +408,10 @@ class PreviewStore:
         # once SQLite's busy handler would otherwise put each loser back to sleep.
         # Separate files, read transactions and post-commit deliveries stay independent.
         self._writer = Lock()
-        self._last_picture: tuple[str, list[tuple[str]], Drift] | None = None
+        self._last_picture: tuple[str, bytes, Drift] | None = None
         # A waiting box reads alongside the writer. It only needs the immutable
         # clock and the event count. Never share a mutable engine between readers.
-        self._last_clock: tuple[str, list[tuple[str]], Clock] | None = None
+        self._last_clock: tuple[str, bytes, Clock, int] | None = None
         self._last_clients: (
             tuple[list[tuple[str, str, str, str]], dict[str, StationClient]] | None
         ) = None
@@ -514,10 +529,16 @@ class PreviewStore:
         return drift
 
     @staticmethod
+    def _log_stamp(db: sqlite3.Connection) -> bytes | None:
+        """Read within the same transaction as the run, client and history."""
+        row = db.execute("SELECT stamp FROM picture_log WHERE id=1").fetchone()
+        return bytes(row[0]) if row else None
+
+    @staticmethod
     def _picture_events(
         db: sqlite3.Connection, run_id: str
-    ) -> tuple[Iterable[tuple[str]], list[tuple[str]] | None]:
-        """Return all events, and the same rows for comparison if within the limit."""
+    ) -> tuple[Iterable[tuple[str]], int | None]:
+        """Return all events, with a count only when the replay fits in memory."""
         cursor = db.execute("SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,))
         rows: list[tuple[str]] = []
         chars = 0
@@ -526,47 +547,52 @@ class PreviewStore:
             chars += len(row[0])
             if len(rows) > _PICTURE_EVENTS or chars > _PICTURE_CHARS:
                 return chain(rows, cursor), None
-        return rows, rows
+        return rows, len(rows)
 
     def _waiting_box(
         self, db: sqlite3.Connection, run_id: str, box: Box, now: datetime
     ) -> dict[str, Any]:
         self._boot(db, run_id, now)
-        history, rows = self._picture_events(db, run_id)
-        # Another poll can publish a different clock in the meantime. Compare a
-        # single immutable reading with this transaction's own complete history.
+        stamp = self._log_stamp(db)
+        # A different poll may replace the tuple. Only use the immutable clock
+        # belonging to our transaction's snapshot.
         previous = self._last_clock
-        if previous is not None and previous[0] == run_id and previous[1] == rows:
-            clock, count = previous[2], len(rows)
+        if previous is not None and previous[:2] == (run_id, stamp):
+            clock, count = previous[2:]
         else:
+            history, size = self._picture_events(db, run_id)
             state = self._replay(history, now)
             clock, count = state.clock, len(state.history)
-            self._last_clock = (run_id, rows, clock) if rows is not None else None
+            self._last_clock = (
+                (run_id, stamp, clock, count) if stamp is not None and size == count else None
+            )
         return waiting_frame(epoch_of(run_id), box, model_time(clock.at(now)), count)
 
     @contextmanager
     def _picture_state(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Iterator[Drift]:
         """Only for polls under _writer. Keep one replay, never an answer or credentials.
-        Compare the actual ordered bodies. A higher epoch may have replaced events
-        without changing their count or the last event. Recompute time, contact,
-        permissions and the picture itself on every poll.
+        A higher epoch can replace events without changing their count or the last
+        event. The log stamp changes even then. Recompute time, contact, permissions
+        and the picture itself on every poll.
         """
         previous, self._last_picture = self._last_picture, None
         if self._boot(db, run_id, now) != self.boot:
             # A restart must still pause the clock and write the pause to the log.
             yield self._load(db, run_id, now)
             return
-        history, rows = self._picture_events(db, run_id)
-        if previous is not None and previous[0] == run_id and previous[1] == rows:
+        stamp = self._log_stamp(db)
+        if previous is not None and previous[:2] == (run_id, stamp):
             state = previous[2]
+            size: int | None = len(state.history)
         else:
+            history, size = self._picture_events(db, run_id)
             state = self._replay(history, now)
         yield state
         # A first contact can man a place. Never keep a changed or failed poll.
-        if rows is not None and len(state.history) == len(rows):
-            self._last_picture = (run_id, rows, state)
-            self._last_clock = (run_id, rows, state.clock)
-        elif rows is None:
+        if stamp is not None and size is not None and len(state.history) == size:
+            self._last_picture = (run_id, stamp, state)
+            self._last_clock = (run_id, stamp, state.clock, size)
+        else:
             self._last_clock = None
 
     def start(
