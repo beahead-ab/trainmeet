@@ -155,6 +155,10 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const revision = useRef<RitaView["revision"]>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const reviewLatest = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const writing = useRef(false);
   const pending = useRef<FullDrawing | null>(null);
@@ -166,6 +170,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
 
   const load = useCallback((found: RitaView) => {
+    revision.current = found.revision;
     setView(found);
     setState(editor(full(found.drawing)));
     setTool("select");
@@ -178,8 +183,55 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     setRoute(null);
   }, []);
 
+  const showLatest = useCallback((found: RitaView, stopped = false) => {
+    reviewLatest.current = true;
+    load(found);
+    setUnderlay(null);
+    setCadDiff(null);
+    setProblems([]);
+    const reason = stopped ? "TKL stoppade ditt försök eftersom ritningen har ändrats." : "Ritningen har ändrats.";
+    setMessage(`${reason} Här är det nya underlaget. Granska det innan du fortsätter.`);
+  }, [load]);
+
   useEffect(() => {
-    api.rita().then(load).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+    if (reviewLatest.current && notice.current) {
+      reviewLatest.current = false;
+      notice.current.focus({ preventScroll: true });
+      // Leave the top navigation fully visible when the notice fits above the bottom bar.
+      if (window.scrollY + notice.current.getBoundingClientRect().bottom < window.innerHeight - 80) {
+        window.scrollTo(0, 0);
+      } else {
+        notice.current.scrollIntoView({ block: "center" });
+      }
+    }
+  }, [message, view]);
+
+  // No queued edit, old undo step or confirmation may follow the new drawing.
+  const refreshConflict = useCallback(async () => {
+    pending.current = null;
+    if (timer.current) clearTimeout(timer.current);
+    setSaveError(null);
+    setWay("rita");
+    setView(null);
+    setState(null);
+    setNeedsRefresh(false);
+    setMessage("Ritningen har ändrats. Hämtar det nya underlaget …");
+    try {
+      showLatest(await api.rita(), true);
+    } catch {
+      setNeedsRefresh(true);
+      setMessage("Ritningen har ändrats. Ändringen stoppades. Hämta den senaste ritningen innan du fortsätter.");
+    }
+  }, [showLatest]);
+
+  useEffect(() => {
+    let active = true;
+    api.rita().then(found => {
+      if (active) load(found);
+    }).catch((error: unknown) => {
+      if (active) setMessage(error instanceof Error ? error.message : "TKL svarar inte.");
+    });
+    return () => { active = false; };
   }, [load]);
 
   useEffect(() => {
@@ -199,9 +251,14 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
         const drawing = pending.current;
         pending.current = null;
         try {
-          const answer = await api.saveDrawing(toDrawing(drawing));
+          const answer = await api.saveDrawing(toDrawing(drawing), revision.current);
+          revision.current = answer.revision;
           if (!pending.current) setView(answer);
         } catch (error) {
+          if (error instanceof Problem && error.status === 412) {
+            await refreshConflict();
+            break;
+          }
           if (pending.current) continue;
           pending.current = drawing;
           setSaveError(error instanceof Error ? error.message : "TKL svarar inte.");
@@ -212,7 +269,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
       writing.current = false;
       setSaving(false);
     }
-  }, []);
+  }, [refreshConflict]);
 
   const later = (drawing: FullDrawing) => {
     pending.current = drawing;
@@ -257,29 +314,51 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     }
   };
 
+  // The actual proposal is a write. Keep both ways in closed to new edits until
+  // it returns, including the time spent fetching a delayed CAD response.
+  const propose = async (make: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await make();
+      setWay("rita");
+      setProblems([]);
+    } catch (error) {
+      if (error instanceof Problem && error.status === 412) await refreshConflict();
+      else throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const use = async () => {
     setBusy(true);
     setMessage("");
     setProblems([]);
     try {
-      const answer = await api.useDrawing(view?.review ? { revision: view.review, resolved: missing.filter((item) => resolved.includes(item)) } : undefined);
+      const answer = await api.useDrawing(revision.current, view?.review ? {
+        revision: view.review, resolved: missing.filter((item) => resolved.includes(item)),
+      } : undefined);
+      onChanged();
+      if (answer.state !== "in_use") {
+        showLatest(answer);
+        return;
+      }
+      revision.current = answer.revision;
       setView(answer);
+      setState(old => old && { ...old, drawing: full(answer.drawing) });
       setResolved([]);
       setCadDiff(null);
-      onChanged();
       setMessage("Ritningen är stationens modell. Ställverket kör den, och utsidan räknas fram ur den.");
     } catch (error) {
+      if (error instanceof Problem && error.status === 412) {
+        await refreshConflict();
+        return;
+      }
       setMessage(error instanceof Error ? error.message : "Det gick inte.");
       setProblems(error instanceof Problem ? error.problems : []);
       if (error instanceof Problem && (error.status === 409 || error.status === 422)) {
         const latest = await api.rita().catch(() => null);
-        if (latest && latest.review !== view?.review) {
-          load(latest);
-          setUnderlay(null);
-          setCadDiff(null);
-          setProblems([]);
-          setMessage("Ritningen har ändrats. Här är det nya underlaget. Granska det innan du fortsätter.");
-        }
+        if (latest && (latest.review !== view?.review || latest.revision !== revision.current)) showLatest(latest);
       }
     } finally {
       setBusy(false);
@@ -289,14 +368,21 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const forget = async () => {
     setBusy(true);
     try {
-      const original = await api.forgetDrawing();
+      const original = await api.forgetDrawing(revision.current);
       pending.current = null;
       setSaveError(null);
+      if (original.state === "draft") {
+        showLatest(original);
+        return;
+      }
       load(original);
       setCadDiff(null);
+      setUnderlay(null);
+      setProblems([]);
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      if (error instanceof Problem && error.status === 412) await refreshConflict();
+      else setMessage(error instanceof Error ? error.message : "Det gick inte.");
     } finally {
       setBusy(false);
     }
@@ -324,7 +410,12 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     return () => removeEventListener("keydown", key);
   });
 
-  if (!state || !view) return <p className="tom">{message || "Hämtar ritningen …"}</p>;
+  if (!state || !view) return (
+    <div className="tom">
+      <p role={needsRefresh ? "alert" : "status"}>{message || "Hämtar ritningen …"}</p>
+      {needsRefresh && <button type="button" autoFocus onClick={() => void refreshConflict()}>Hämta senaste ritningen</button>}
+    </div>
+  );
   const drawing = state.drawing;
   const missing = view.drawing.missing ?? [];
   const findings = [...(view.findings ?? []), ...missing
@@ -374,26 +465,25 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
       {way === "cad" && cad.open ? (
         <FranCad
           onClose={() => setWay("rita")}
-          onProposal={(made) => {
+          onProposal={(source) => propose(async () => {
+            const made = await api.fromCadProposal(source.kind, source.id, view.revision);
             load(made.rita);
-            setWay("rita");
             setUnderlay(null);
             setCadDiff(made.diff);
             setMessage("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
-          }}
+          })}
         />
       ) : null}
       {cadDiff && way === "rita" ? <DiffView diff={cadDiff} onClose={() => setCadDiff(null)} /> : null}
       {way === "upload" && entry.open ? (
         <LaddaUpp
           onClose={() => setWay("rita")}
-          onProposal={(found, picture) => {
-            load(found);
-            setWay("rita");
+          onProposal={(job, picture) => propose(async () => {
+            load(await api.proposal(job, view.revision));
             setUnderlay(picture);
             setCadDiff(null);
             setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
-          }}
+          })}
         />
       ) : null}
       {missing.length > 0 && way === "rita" ? (
@@ -406,7 +496,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
       ) : null}
       {saveError !== null ? <p className="fel" role="alert">Ritningen sparades inte. {saveError} Spara igen innan du lämnar sidan.</p> : null}
       {message ? (
-        <div className={problems.length ? "fel" : "notis"} role="alert">
+        <div className={problems.length ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
           <p>{message}</p>
           {problems.length ? (
             <ul>
@@ -700,7 +790,7 @@ export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay
   return (
     <>
       <nav className="rita-vagar" aria-label="Väg in">
-        <button type="button" aria-pressed={way === "rita"} onClick={() => onWay("rita")}>
+        <button type="button" aria-pressed={way === "rita"} disabled={blocked && way !== "rita"} onClick={() => onWay("rita")}>
           Rita
         </button>
         <button type="button" aria-pressed={way === "upload"} disabled={blocked || !entry.open} title={entry.reason ?? undefined} onClick={() => onWay("upload")}>
