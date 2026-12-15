@@ -1223,6 +1223,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Den angivna mätbilden används inte av stationen."
           }
         },
         "parameters": [
@@ -1240,6 +1243,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "bild",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "default": null
             }
           }
         ]

@@ -23254,7 +23254,9 @@ export interface operations {
     };
     tklImageUnderImage: {
         parameters: {
-            query?: never;
+            query?: {
+                bild?: string;
+            };
             header?: never;
             path: {
                 module: string;
@@ -23272,6 +23274,13 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                 };
+            };
+            /** @description Den angivna mätbilden används inte av stationen. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

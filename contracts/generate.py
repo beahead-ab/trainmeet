@@ -2682,12 +2682,19 @@ def tkl_openapi() -> str:
     mb = a + "/matbilden"
     route("get", mb, "tklImageUnder", t + "image-under")
     route("put", mb, "tklChooseImageUnder", t + "image-under", t + "image-under-choice")
-    route("get", mb + "/{module}/{version}", "tklImageUnderImage", None)
+    route(
+        "get",
+        mb + "/{module}/{version}",
+        "tklImageUnderImage",
+        None,
+        query={"bild": {"type": "string", "format": "uuid", "default": None}},
+    )
     paths[mb + "/{module}/{version}"]["get"]["responses"] = {
         "200": {
             "description": "The measuring image, JPEG at 1 px per mm",
             "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}},
-        }
+        },
+        "404": {"description": "Den angivna mätbilden används inte av stationen."},
     }
     # Studio, Dela stationen (#87 del b): the parts, kept as a draft until they are used.
     route("get", a + "/studio/dela", "tklParts", t + "dela")
@@ -3326,7 +3333,14 @@ def cad_openapi() -> str:
     # Mätbilden i TKL:s Foto (#89 del d4): the modules' measuring images, for Studio.
     images = a + "/studio/{kind}/{source}/images"
     route("get", images, "cadStudioImages", "studio-images", problems=read)
-    route("get", images + "/{module}/{version}", "cadStudioImage", "studio-images", problems=read)
+    route(
+        "get",
+        images + "/{module}/{version}",
+        "cadStudioImage",
+        "studio-images",
+        query=(("bild", {"type": "string", "format": "uuid"}),),
+        problems=(*read, 409),
+    )
     paths[images + "/{module}/{version}"]["get"]["responses"]["200"] = {
         "description": "The module's measuring image, JPEG at 1 px per mm.",
         "content": {cad.STUDIO_IMAGE_TYPE: {"schema": {"type": "string", "format": "binary"}}},
