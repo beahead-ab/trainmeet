@@ -8,7 +8,9 @@
 // stationer; the account row stands over the pages, and a preview run is marked PROV.
 import { BottomNav, commandId, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
+import { api, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
+import { usePlaceView } from "./usePlaceView";
+import { useConnection } from "./useConnection";
 import { DelaStationen } from "./DelaStationen";
 import { DelSida } from "./Delar.tsx";
 import { FirstStartChoice, FjarrApp, FjarrSida } from "./Fjarr.tsx";
@@ -48,9 +50,6 @@ const STUDIO_INSTALLNINGAR = "/studio/installningar";
 /** A part's own screen (TKL102): /del/<id>, behind the same PIN as TKL. */
 const PART = /^\/del\/([^/?#]+)/;
 const REFRESH_MS = 10_000;
-/** After the approval TKL keeps asking: a part may be approved later (TRAFIK-35). TKL's server
- * asks the hub no more often than it should. */
-const FOLLOW_MS = 15_000;
 const REQUEST_AGAIN_MS = 30_000;
 
 // A visit to Inställningar and a reload must keep the same numbered screen.
@@ -228,7 +227,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
 }
 
 function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string, replace?: boolean) => void; onDirty: (dirty: boolean) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
-  const [connection, setConnection] = useState<Connection | null>(null);
+  const { connection, readConnection, changedConnection } = useConnection();
   const [studio, setStudio] = useState<StudioData | null>(null);
   const studioRead = useRef(0);
   const rememberStudio = useCallback((data: StudioData) => {
@@ -241,7 +240,6 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     if (request === studioRead.current) setStudio(next);
   }, []);
   const [progress, setProgress] = useState("");
-  const [view, setView] = useState<View | null>(null);
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
   const [hubs, setHubs] = useState<FoundHub[] | null>(null);
@@ -254,14 +252,13 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     if (path === "/installningar/uppdatering") setPart("uppdatering");
     else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" ? "anslutning" : previous);
   }, [path]);
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [, tick] = useState(0);
   const last = useRef<Snapshot | null>(null);
   const soundsRef = useRef(sounds);
   soundsRef.current = sounds;
   // The station's own place: with parts that are their own driftplatser, TKL runs several.
-  const place = connection?.status === "approved" ? (connection.place ?? connection.places?.[0] ?? null) : null;
+  const place = connection?.connected && connection.status === "approved" ? (connection.place ?? connection.places?.[0] ?? null) : null;
 
   const fail = (error: unknown) => {
     if (error instanceof Problem && error.status === 401 && /PIN|TrainMeet ID/.test(error.message)) {
@@ -276,8 +273,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     void api.state().then(onLocked).catch(() => setNotice("Kunde inte läsa stationens läge."));
   }, [onLocked]);
 
-  const show = useCallback((next: View) => {
-    setView(next);
+  const show = useCallback((_at: string, next: View) => {
     if (next.snapshot && !next.stale) {
       setHeardAt(Date.now());
       const found = happenings(last.current, next.snapshot);
@@ -289,34 +285,21 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     }
   }, []);
 
-  const readPlace = useCallback(async () => {
-    if (!place) return;
-    try {
-      show(await api.place(place));
-    } catch (error) {
-      if (error instanceof Problem && (error.status === 401 || error.status === 409)) {
-        setConnection(await api.connection());
-      }
-      if (!(error instanceof Problem && error.status === 0)) setNotice(error instanceof Error ? error.message : "");
+  const readFailed = useCallback((error: unknown) => {
+    if (error instanceof Problem && (error.status === 401 || error.status === 409)) {
+      void readConnection().catch(() => undefined);
     }
-  }, [place, show]);
+    if (!(error instanceof Problem && error.status === 0)) setNotice(error instanceof Error ? error.message : "");
+  }, [readConnection]);
+  const { view, busy, read: readPlace, write, command } = usePlaceView(place, api.place, show, readFailed, connection?.address);
 
   useEffect(() => {
-    api.connection().then(setConnection).catch(fail);
+    void readConnection().catch(fail);
     if (path !== PAGES.studio) void refreshStudio().catch(fail);
     const second = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(second);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // While TKL waits for approval, ask how it stands every few seconds; after it, now and then,
-  // since a part of the station may be approved or refused later (TRAFIK-35).
-  useEffect(() => {
-    if (!connection?.connected || (connection.status !== "waiting" && connection.status !== "approved")) return;
-    const every = connection.status === "waiting" ? 3000 : FOLLOW_MS;
-    const waiting = setInterval(() => api.connection().then(setConnection).catch(() => undefined), every);
-    return () => clearInterval(waiting);
-  }, [connection?.connected, connection?.status]);
 
   // The place: at once, on every hint from the hub, and every ten seconds.
   useEffect(() => {
@@ -348,47 +331,26 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const send = async (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => {
     const snapshot = view?.snapshot;
     if (!snapshot || !place) return;
-    setBusy(true);
     setNotice("");
-    try {
-      const reply = await api.command({
-        message_id: `tkl-${commandId()}`,
-        place,
-        context: snapshot.context,
-        action,
-        expected_revision: revisionOf(action, call, clearance),
-        payload,
-      });
-      show({ snapshot: full(reply.snapshot), stale: false, heard: new Date().toISOString(), message: null });
-      if (reply.status === "rejected") setNotice(reply.message ?? "Hubben sa nej.");
-    } catch (error) {
-      fail(error);
-    } finally {
-      setBusy(false);
-    }
+    await command(() => api.command({
+      message_id: `tkl-${commandId()}`,
+      place,
+      context: snapshot.context,
+      action,
+      expected_revision: revisionOf(action, call, clearance),
+      payload,
+    }), fail);
   };
 
   const answerTrack = async (at: string, answer: TrackAnswer) => {
     if (busy || at !== place || view?.stale) return;
-    setBusy(true);
     setNotice("");
-    try {
-      show(await api.answerTrack(at, answer));
-    } catch (error) {
-      fail(error);
-      await readPlace();
-    } finally {
-      setBusy(false);
-    }
+    await write(() => api.answerTrack(at, answer), fail);
   };
 
   const answerExit = async (section: string, exit: string) => {
     if (!place) return;
-    try {
-      show(await api.answerExit(place, section, exit));
-    } catch (error) {
-      fail(error);
-    }
+    await write(() => api.answerExit(place, section, exit), fail);
   };
 
   const snapshot = view?.snapshot ?? null;
@@ -508,14 +470,15 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
           api.hubs().then(setHubs).catch(() => setHubs([]));
         }}
         onConnect={async (address, code) => {
-          setConnection(await api.connect(address, code));
-          await refreshStudio();
+          changedConnection(await api.connect(address, code));
           setJournal([]);
           last.current = null;
+          await refreshStudio();
         }}
         onDisconnect={async () => {
-          setConnection(await api.disconnect());
-          setView(null);
+          changedConnection(await api.disconnect());
+          setJournal([]);
+          last.current = null;
           setHubs(null);
         }}
         onExit={(section, exit) => void answerExit(section, exit)}
@@ -559,7 +522,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
       />
     );
   } else if (view) {
-    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
+    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} screen={screen} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
   } else {
     body = <p className="tom">Hämtar {place} från hubben …</p>;
   }
