@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import re
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -181,16 +182,28 @@ PERSON_FIELDS = frozenset(
 )
 
 
-def words(value: Any) -> Iterator[str]:
-    """Every key and every value in a JSON value, as text."""
+def generated(path: tuple[str, ...], value: str) -> bool:
+    """1101, the fixture's DCC address, can occur in the hub's hashes or microseconds."""
+    if path in {("run_key",), ("switch_revision",)}:
+        return re.fullmatch(r"[a-f0-9]{64}", value) is not None
+    if path in {("run_started",), ("sources", "[]", "added")} and "T" in value:
+        try:
+            return datetime.fromisoformat(value).tzinfo is not None
+        except ValueError:
+            return False
+    return False
+
+
+def words(value: Any, path: tuple[str, ...] = ()) -> Iterator[str]:
+    """Every key and each value that could have come from the file or the planner."""
     if isinstance(value, dict):
         for key, item in value.items():
             yield str(key)
-            yield from words(item)
+            yield from words(item, (*path, key))
     elif isinstance(value, list):
         for item in value:
-            yield from words(item)
-    elif value is not None:
+            yield from words(item, (*path, "[]"))
+    elif value is not None and not generated(path, str(value)):
         yield str(value)
 
 
@@ -199,6 +212,33 @@ def without_people(value: Any) -> bool:
     found = list(words(value))
     keys = {word.casefold() for word in found}
     return not keys & PERSON_FIELDS and not [w for w in PEOPLE if any(w in x for x in found)]
+
+
+def test_the_people_check_only_recognises_the_hubs_own_generated_values() -> None:
+    marker = "a" * 60 + "1101"
+    instant = "2026-12-15T16:30:18.110125Z"
+    assert without_people(
+        {
+            "run_key": marker,
+            "switch_revision": marker,
+            "run_started": instant,
+            "sources": [{"added": instant}],
+        }
+    )
+    leaked: dict[str, Any]
+    for leaked in (
+        {"owner": marker},
+        {"dccAddress": 1101},
+        {"run_key": "DCC 1101"},
+        {"switch_revision": "1101"},
+        {"run_started": "Provägare"},
+        {"sources": [{"added": "1101"}]},
+        {"label": "Motorvagn 1101"},
+        {"label": marker},
+        {"tracks": [{"added": instant}]},
+        {"contributors": []},
+    ):
+        assert not without_people(leaked)
 
 
 @dataclass
