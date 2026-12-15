@@ -66,6 +66,12 @@ main.tkl:has(> .nollvy) > .prov-rad { margin: 8px 0; }
   background: var(--tm-blue-soft);
 }
 .nollvy .ljudval { margin-left: auto; }
+.nollvy .gammal {
+  color: var(--gul);
+  background: var(--gul-yta);
+  border: 1px solid var(--gul-kant);
+  margin: 0 0 var(--rand);
+}
 .nollvy :is(.niva-plats, .niva-genvagar) { display: none; }
 .nollvy .planerat { display: inline-block; max-width: 100%; }
 .nollvy .kolumner {

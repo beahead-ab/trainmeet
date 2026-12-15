@@ -60,6 +60,7 @@ async function latePicture(remote, scenario) {
     "fjarr/places/vby": { ...view, snapshot: { ...sample, place: west, sections: [], clearances: [], neighbours: [place] } },
   };
   let delay, release, reads = 0;
+  let fault = scenario === "first" ? "network" : null;
   const held = new Promise(resolve => { release = resolve; });
   await page.route("**/api/**", async route => {
     const req = route.request();
@@ -70,13 +71,23 @@ async function latePicture(remote, scenario) {
       sent.push([command.place, command.action, command.payload.approved]);
       sample.clearances[0].status = "approved";
       sample.place_revision++;
+      if (scenario === "uncertain") {
+        fault = "network";
+        return route.abort("connectionreset");
+      }
       if (scenario === "lost") return route.fulfill({ status: 503, json: { detail: "Svaret försvann." } });
       const json = { status: "accepted", snapshot: structuredClone(sample) };
       if (delay === key) await held;
       return route.fulfill({ json });
     }
     if (!Object.hasOwn(here, key) || req.method() !== "GET") problems.push(req.method() + " " + key);
-    if (key === resource) reads++;
+    if (key === resource) {
+      reads++;
+      if (fault === "network") return route.abort("internetdisconnected");
+      if (fault === "error") return route.fulfill({ status: 503, json: { detail: "Stationsbilden saknas." } });
+      if (fault === "hub") return route.fulfill({ json: { ...here[resource], stale: true, message: "Ingen kontakt med Hubben." } });
+      if (fault === "timeout") await held;
+    }
     const json = structuredClone(here[key] ?? {});
     if (delay === key) {
       delay = null;
@@ -94,7 +105,51 @@ async function latePicture(remote, scenario) {
     sample.place_revision++;
   };
   await page.goto(new URL(remote ? "/klarering" : "/", url).href);
+  const warning = page.locator(".gammal").first();
+  if (scenario === "first") {
+    await warning.waitFor();
+    assert.equal(await approve.count(), 0);
+    fault = null;
+    await step();
+  }
   await approve.waitFor();
+  if (["first", "network", "hub", "error", "timeout", "uncertain"].includes(scenario)) {
+    const recovering = scenario === "uncertain";
+    if (recovering) {
+      await approve.press("Enter");
+      await page.waitForFunction(() => document.querySelector(".gammal")?.textContent.includes("Ingen kontakt"));
+    } else {
+      fault = scenario === "first" ? "network" : scenario;
+      const read = page.waitForRequest(r => r.url().endsWith("/" + resource));
+      await step();
+      await read;
+      if (fault === "timeout") await page.clock.fastForward(16000);
+      await warning.waitFor();
+    }
+    assert.ok(await approve.isDisabled(), "Ge klart på en gammal bild");
+    assert.match(await page.locator("#kol-klarering").innerText(), /Gammal bild/i);
+    assert.doesNotMatch(await page.locator(".kolumner").innerText(), /Linjen fri/i);
+    assert.ok(await page.getByRole("button", { name: "Neka", exact: true }).isDisabled());
+    if (!remote) assert.equal(await page.locator("header .klocka").count(), 0);
+    assert.match(await warning.innerText(), /Ingen kontakt|Stationsbilden saknas/);
+    assert.deepEqual(sent, recovering ? [["eby", "clearance.response", true]] : []);
+    fault = null;
+    release();
+    await step();
+    await warning.waitFor({ state: "detached" });
+    assert.doesNotMatch(await page.locator("body").innerText(), /Gammal bild|Stationsbilden saknas|Ingen kontakt/i);
+    if (!recovering) {
+      assert.equal(await approve.isEnabled(), true);
+      assert.deepEqual(sent, [], "En omläsning ska inte skicka något");
+      await approve.press("Enter");
+    }
+    await page.locator(".handelser").getByText("Du gav klart för 9715").waitFor();
+    await approve.waitFor({ state: "detached" });
+    assert.deepEqual(sent, [["eby", "clearance.response", true]]);
+    assert.deepEqual(problems, []);
+    await page.close();
+    return;
+  }
   const newerRead = scenario === "newer" || scenario === "oldError";
   const slowRead = newerRead || scenario === "poll" || scenario === "lost";
   const delayed = slowRead ? resource : prefix + "commands";
@@ -294,10 +349,12 @@ try {
   await page.close();
   for (const remote of [false, true]) {
     await disconnect(remote);
+    for (const test of ["network", "hub", "error", "first", "timeout", "uncertain"]) await latePicture(remote, test);
     for (const test of ["poll", "lost", "during", "newer", "oldError"]) await latePicture(remote, test);
   }
   await latePicture(true, "switch");
   console.log("Sen läsning, tappat svar, avgång under klarering, frånkoppling och stationsbyte i Fjärr.");
+  console.log("Kontaktavbrott före och efter en order, hängande läsning och återkomst i TKL och Fjärr.");
   console.log("Nivå 0: tåg, klarering, påminnelse, spårval, telefon och meddelande från föraren.");
 } finally {
   await browser.close();
