@@ -771,6 +771,32 @@ class TklRita(Contract):
     route_list: list[TklRoute] = Field(default_factory=list)
 
 
+class TklJmriPanel(Contract):
+    """One Layout Editor drawing in an owner's file, before making a draft."""
+
+    key: Id = Field(description="Identifierar panelen i just det granskade underlaget.")
+    name: Text
+    pieces: int = Field(ge=0)
+    switches: int = Field(ge=0)
+    signals: int = Field(ge=0)
+    tracks: list[Name]
+    exits: list[Name]
+    manual: list[Name] = Field(default_factory=list)
+    levers: dict[Name, list[Name]] = Field(
+        default_factory=dict, description="Förslag från växelnamnen. Kräver ägarens val."
+    )
+    notes: list[Text] = Field(default_factory=list)
+    problem: Text | None = Field(
+        default=None, description="Varför panelen inte kan bli ett förslag."
+    )
+
+
+class TklJmri(Contract):
+    """Layout Editor panels in file order. TKL does not keep the file (TKL41)."""
+
+    panels: list[TklJmriPanel]
+
+
 class TklUpload(Contract):
     """Ladda upp ritning i Studio (#89 del c4, STUDIO-01, STUDIO-03, CAD6): whether the way in is
     open here and why not, and the drawing being read, as TrainMeet CAD answers it. TKL asks

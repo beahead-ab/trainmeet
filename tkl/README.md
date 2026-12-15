@@ -49,6 +49,16 @@ PROV_TKL=http://127.0.0.1:8096 PROV_LATSAS=8097 CHROME_PATH=/usr/bin/google-chro
 
 med TKL startad med `TKL_ID_ISSUER=http://127.0.0.1:8097/realms/trainmeet`, `TKL_PUBLIC_URL=http://127.0.0.1:8096` och `TKL_CAD=http://127.0.0.1:8097`.
 
+## En spårplan från JMRI
+
+Välj *Studio › Rita › JMRI* (TKL41, STUDIO-15). TKL läser en XML-fil från Layout Editor eller en zip med en sådan fil. Storleksgränsen är 16 MB både före och efter uppackning. En lokal TKL kan läsa den utan CAD, internet och TrainMeet ID. TKL i molnet tar emot filen på den inloggade stationen. Båda läser den i minnet. De sparar bara det förslag du väljer att göra.
+
+Välj panel och kontrollera spåren, utfarterna och vad TKL har lämnat utanför. En panel med okända anslutningar behöver rättas i JMRI. Om en signaltyp är okänd visar TKL var signalen behöver läggas in i Rita. TKL använder panelens lägen för att lägga ut spåren på rutnätet. De anger inga avstånd i millimeter. Kontrollera särskilt riktningarna, vilka växlar som ska läggas för hand och om några växlar ska följas åt på samma spak. Du väljer själv om du vill använda förslaget till spakar.
+
+*Gör förslaget i Rita* sparar ett gult utkast. Ett befintligt utkast ersätts bara efter ett uttryckligt val. Om någon hunnit ändra underlaget måste du granska det nya. Bekräfta varje uppgift för sig eller använd *Bekräfta förslaget* för alla återstående. *Använd ritningen* ändrar stationen. TKL räknar själv fram vägarna. Skript och styrlogik från JMRI körs aldrig. Utrustningen kopplas in separat.
+
+Kör `pytest tkl/tests/test_studio_jmri.py tkl/tests/test_app_jmri.py` för fil- och stationsproven. Med miljövariabeln `TKL_JMRI_FIL` satt till sökvägen till `Trakvista.xml.zip` i specifikationens referensmaterial jämförs även signaler, vägar och växellägen. Webbläsarprovet ingår i `apps/tkl/e2e/rita.mjs`.
+
 ## Från CAD
 
 Den tredje vägen in (STUDIO-01, STUDIO-03, #89 del d2) går till samma TrainMeet CAD på samma sätt. *Från CAD* listar personens anläggningar och egna godkända moduler, och *Gör förslaget i Rita* gör Ritas utkast av spårgrafen CAD skickar (tkl/studio/fran_cad.py): spåren med sin verkliga form, så att stationen får skalet Foto, växlarna, ett spår vid en fri gavel som linjeutfart och ett som slutar i en modul som stoppbock, allt gult tills ägaren bekräftar det. CAD skapar aldrig en station (CAD-15): när ägaren använder ritningen säger TKL till CAD vilken station som använder anläggningen, och CAD visar den under *Används i*.

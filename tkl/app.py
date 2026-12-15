@@ -17,6 +17,8 @@
     GET  /api/tkl/1/studio/rita           TklRita: utkastet, eller stationens modell att rita om
     PUT  /api/tkl/1/studio/rita           TklDrawing -> TklRita (sparas som utkast, med problemen)
     POST /api/tkl/1/studio/rita/panel     TklDrawing -> TklTrackPlan (förhandsvisning, sparar inget)
+    POST /api/tkl/1/studio/rita/jmri      XML eller zip -> TklJmri (paneler, sparar inget)
+    POST /api/tkl/1/studio/rita/jmri/{panel}/forslag   samma fil -> TklRita (gult utkast)
     POST /api/tkl/1/studio/rita/use       TklRita (Använd ritningen: 422 med problem, 409 med vägar)
     DELETE /api/tkl/1/studio/rita         TklRita (släng utkastet)
     GET  /api/tkl/1/studio/dela           TklDela: Dela stationen, delarna som utkast eller i bruk
@@ -486,7 +488,7 @@ from tkl.store import (
     first_outside,
     token_hash,
 )
-from tkl.studio import dela, fran_cad, rita
+from tkl.studio import dela, fran_cad, jmri, jmri_file, rita
 from tkl.studio import fjarr as remote_choice
 from tkl.studio import ritning as studio_ritning
 
@@ -1127,6 +1129,57 @@ def create_app(
                 for e in error.errors()[:5]
             ]
             refuse_model("Ritningen gick inte att läsa.", said)
+
+    # A Layout Editor file is an independent drawing, not a CAD job. Neither
+    # endpoint stores the XML. Only a second, reviewed request writes a draft.
+    async def read_jmri(
+        request: Request, response: Response, slot: SlotCookie, session: SessionCookie
+    ) -> tuple[str, bytes]:
+        same_site(request)
+        no_store(response)
+        found = await run_in_threadpool(unlocked, slot, session)
+        body = bytearray()
+        async for part in request.stream():
+            if len(body) + len(part) > jmri_file.LIMIT:
+                raise HTTPException(413, jmri_file.TOO_LARGE)
+            body.extend(part)
+        return found, bytes(body)
+
+    @routes.post("/studio/rita/jmri")
+    async def jmri_panels(
+        request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> dict[str, Any]:
+        found, body = await read_jmri(request, response, slot, session)
+        base = await run_in_threadpool(store.drawing_source, found)
+        try:
+            choice = await run_in_threadpool(jmri.panels, body, base.station_id, base.name)
+        except jmri_file.Unreadable as error:
+            raise HTTPException(422, str(error)) from error
+        return choice.model_dump(mode="json")
+
+    @routes.post("/studio/rita/jmri/{panel}/forslag")
+    async def jmri_proposal(
+        panel: str,
+        request: Request,
+        response: Response,
+        spakar: bool = False,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        found, body = await read_jmri(request, response, slot, session)
+        if not request.headers.get("X-TrainMeet-Drawing"):
+            raise HTTPException(412, changed_drawing)
+
+        def propose() -> dict[str, Any]:
+            base = drawing_source(request, found)
+            try:
+                made = jmri.drawing(body, panel, base.station_id, base.name, group=spakar)
+            except jmri_file.Unreadable as error:
+                raise HTTPException(422, str(error)) from error
+            unlocked(slot, session)
+            return keep_drawing(found, made, base, links=(base.in_use, None))
+
+        return await run_in_threadpool(propose)
 
     @routes.post("/studio/rita/panel")
     async def preview_drawing(

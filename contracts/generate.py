@@ -96,6 +96,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.tkl-1.reference": tkl.TklReference,
     "trainmeet.tkl-1.drawing": tkl.TklDrawing,
     "trainmeet.tkl-1.rita": tkl.TklRita,
+    "trainmeet.tkl-1.jmri": tkl.TklJmri,
     # Ladda upp ritning (#89 del c4): the drawing read by TrainMeet CAD, through TKL.
     "trainmeet.tkl-1.upload": tkl.TklUpload,
     # Från CAD (#89 del d2): an assembly or a module from TrainMeet CAD, through TKL.
@@ -2685,6 +2686,36 @@ def tkl_openapi() -> str:
         }
     }
     route("post", rd + "/{job}/forslag", "tklUploadProposal", t + "rita")
+    # JMRI is a drawing only (TKL41). Only the second request makes a draft.
+    jmri = a + "/studio/rita/jmri"
+    selected = jmri + "/{panel}/forslag"
+    route("post", jmri, "tklJmriPanels", t + "jmri")
+    route(
+        "post",
+        selected,
+        "tklJmriProposal",
+        t + "rita",
+        query={"spakar": {"type": "boolean", "default": False}},
+    )
+    for path in (jmri, selected):
+        paths[path]["post"]["requestBody"] = {
+            "required": True,
+            "description": "En XML-fil från JMRI Layout Editor, även i zip.",
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    proposal = paths[selected]["post"]
+    proposal["parameters"].append(
+        {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "required": True,
+            "schema": {"type": "string"},
+            "description": "Granskad revision från Rita.",
+        }
+    )
+    proposal["responses"]["412"] = {"description": "Ritningen har ändrats. Granska den på nytt."}
     # Från CAD (#89 del d2): the person's assemblies and modules in CAD; Gör förslaget is Rita's
     # draft, with the difference against what the station had.
     fc = a + "/studio/fran-cad"
