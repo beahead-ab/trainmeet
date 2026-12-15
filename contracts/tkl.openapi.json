@@ -517,7 +517,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -557,7 +557,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -612,7 +612,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -650,7 +650,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -690,7 +690,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -13560,8 +13560,22 @@
               }
             ],
             "default": null,
-            "description": "Den senaste versionen i molnet som TKL har sparat eller sett.",
+            "description": "Versionen som TKL har öppnat eller själv sparat i molnet.",
             "title": "Saved"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Granskat konto och lokal version för X-TrainMeet-Copy.",
+            "title": "Revision"
           },
           "local": {
             "anyOf": [
@@ -13630,7 +13644,7 @@
               }
             ],
             "default": null,
-            "description": "Arbetskopian som svaret hör till i TKL i molnet.",
+            "description": "Den lokala versionen eller arbetskopian som svaret hör till.",
             "title": "Revision"
           },
           "version": {
@@ -13681,6 +13695,20 @@
         "additionalProperties": true,
         "description": "Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.",
         "properties": {
+          "instance": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Arbetskopian som listan gäller.",
+            "title": "Instance"
+          },
           "stations": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.tkl-1.cloud-stations.TklCloudStation"
