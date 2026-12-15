@@ -284,8 +284,9 @@ function changeParts(method: "PUT" | "POST" | "DELETE", revision: Dela["revision
 
 export const api = {
   state: () => call<State>(`${TKL}/state`),
-  program: () => call<Program>(`${TKL}/program`),
-  updateProgram: (change: Schemas["trainmeet.tkl-1.update"]) => call<Program>(`${TKL}/program`, "POST", change),
+  program: (signal?: AbortSignal) => call<Program>(`${TKL}/program`, "GET", undefined, undefined, undefined, {}, signal),
+  updateProgram: (change: Schemas["trainmeet.tkl-1.update"], signal?: AbortSignal) =>
+    call<Program>(`${TKL}/program`, "POST", change, undefined, undefined, {}, signal),
   setUp: (change: SetUp) => call<State>(`${TKL}/setup`, "POST", change),
   unlock: (pin: string) => call<State>(`${TKL}/unlock`, "POST", { pin }),
   lock: () => call<State>(`${TKL}/lock`, "POST"),
