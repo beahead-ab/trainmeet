@@ -2,7 +2,7 @@
 // types are generated from the contracts (contracts/tkl.py); nothing here is typed by hand.
 // LocoNet is only in a local TKL: in the cloud the server says why, and the page shows it.
 import type { components } from "../../../contracts/tkl";
-import { call, TKL } from "./api";
+import { call, Problem, TKL } from "./api";
 
 type Schemas = components["schemas"];
 export type KopplaIn = Schemas["trainmeet.tkl-1.koppla-in"];
@@ -30,13 +30,18 @@ export type Calls = {
   disconnect: () => Promise<KopplaIn>;
   discover: () => Promise<KopplaIn>;
   module: (card: number, module: string | null) => Promise<KopplaIn>;
-  change: (change: ObjectChange) => Promise<KopplaIn>;
-  learn: (kind: ObjectKind, name: string) => Promise<KopplaIn>;
-  answer: (question: number, answer: Answer, object: string | null) => Promise<KopplaIn>;
-  level: (level: number) => Promise<KopplaIn>;
+  change: (change: ObjectChange, revision: string | null) => Promise<KopplaIn>;
+  learn: (kind: ObjectKind, name: string, revision: string | null) => Promise<KopplaIn>;
+  answer: (question: number, answer: Answer, object: string | null, revision: string | null) => Promise<KopplaIn>;
+  level: (level: number, revision: string | null) => Promise<KopplaIn>;
   listen: () => Promise<Listen>;
   wagon: (trackCircuit: string, occupied: boolean) => Promise<KopplaIn>;
 };
+
+function wiring(path: string, method: string, body: unknown, revision: string | null) {
+  const headers = revision ? { "X-TrainMeet-Model": revision } : undefined;
+  return call<KopplaIn>(K + path, method, body, undefined, undefined, headers);
+}
 
 export const kopplaIn: Calls = {
   view: () => call<KopplaIn>(K),
@@ -45,10 +50,10 @@ export const kopplaIn: Calls = {
   disconnect: () => call<KopplaIn>(`${K}/disconnect`, "POST"),
   discover: () => call<KopplaIn>(`${K}/discover`, "POST"),
   module: (card, module) => call<KopplaIn>(`${K}/card`, "PUT", { card, module }),
-  change: (change) => call<KopplaIn>(`${K}/object`, "PUT", change),
-  learn: (kind, name) => call<KopplaIn>(`${K}/learn`, "POST", { kind, name }),
-  answer: (question, answer, object) => call<KopplaIn>(`${K}/answer`, "POST", { question, answer, object }),
-  level: (level) => call<KopplaIn>(`${K}/level`, "POST", { level }),
+  change: (change, revision) => wiring("/object", "PUT", change, revision),
+  learn: (kind, name, revision) => wiring("/learn", "POST", { kind, name }, revision),
+  answer: (question, answer, object, revision) => wiring("/answer", "POST", { question, answer, object }, revision),
+  level: (level, revision) => wiring("/level", "POST", { level }, revision),
   listen: () => call<Listen>(`${K}/lyssna`),
   wagon: (trackCircuit, occupied) => call<KopplaIn>(`${K}/latsas`, "POST", { track_circuit: trackCircuit, occupied }),
 };
@@ -125,10 +130,11 @@ export function connectAsk(type: LoconetType, port: string, channel: number): { 
 }
 
 /** The owner's edit of one row. */
-export type Edit = { address: string; without: boolean; reversed: boolean; feedback: FeedbackType | ""; straight: string; diverging: string; dropDelay: string };
+export type Edit = { revision: string | null; address: string; without: boolean; reversed: boolean; feedback: FeedbackType | ""; straight: string; diverging: string; dropDelay: string };
 
-export function editOf(object: KopplaObject): Edit {
+export function editOf(object: KopplaObject, revision: string | null = null): Edit {
   return {
+    revision,
     address: object.address === null || object.address === undefined ? "" : String(object.address),
     without: object.state === "without",
     reversed: object.reversed ?? false,
@@ -173,11 +179,12 @@ export function heardAt(heard: Heard): string {
 }
 
 /** Run a call: the next view, or what went wrong in words with the problems. */
-export async function attempt<T>(work: () => Promise<T>): Promise<{ done: T } | { error: string; problems: string[] }> {
+export async function attempt<T>(work: () => Promise<T>): Promise<{ done: T } | { error: string; problems: string[]; refresh: boolean }> {
   try {
     return { done: await work() };
   } catch (error) {
     const problems = error && typeof error === "object" && "problems" in error && Array.isArray(error.problems) ? (error.problems as string[]) : [];
-    return { error: error instanceof Error ? error.message : "Det gick inte.", problems };
+    const refresh = error instanceof Problem && (error.status === 409 || error.status === 412);
+    return { error: error instanceof Error ? error.message : "Det gick inte.", problems, refresh };
   }
 }
