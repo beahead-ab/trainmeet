@@ -244,7 +244,20 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
           {placeLabels}
         </svg>
       </div>
-      <div className="graf-rulla" ref={props.scroller} tabIndex={0} role="region" aria-label={`Dygnet på ${line.name}; rulla i sidled med piltangenterna`}>
+      <div
+        className="graf-rulla"
+        ref={props.scroller}
+        tabIndex={0}
+        role="region"
+        aria-label={`Dygnet på ${line.name}. Rulla i sidled med piltangenterna. Home går till början och End till slutet av dygnet.`}
+        aria-keyshortcuts="Home End"
+        onKeyDown={event => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (event.key !== "Home" && event.key !== "End") return;
+          event.preventDefault();
+          event.currentTarget.scrollLeft = event.key === "Home" ? 0 : event.currentTarget.scrollWidth;
+        }}
+      >
         {blad}
       </div>
     </div>

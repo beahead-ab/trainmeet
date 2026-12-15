@@ -136,14 +136,15 @@ try {
       const bounds = (await period.innerText()).split("–").map(text => text.split(":").reduce((n, d) => n * 60 + Number(d), 0));
       assert.ok(Math.abs((bounds[0] + bounds[1])/2 - 896) <= 1);
     }
-    await sheet.evaluate(el => { el.scrollLeft = 0; });
+    await sheet.press("Home");
     await ready();
     assert.match(await period.innerText(), /^00:00–/);
     await captions();
-    await sheet.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await sheet.press("End");
     await ready();
     assert.match(await period.innerText(), /–24:00$/);
     await captions();
+    assert.ok(await sheet.evaluate(el => document.activeElement === el));
     assert.equal((await page.locator(".graf-vanster").boundingBox()).x, fixed.x);
     await page.selectOption("#line", "branch");
     assert.match(await finding.innerText(), /Inte på den här linjen/);
