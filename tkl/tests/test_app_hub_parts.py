@@ -17,6 +17,7 @@ from contracts import station
 from contracts.tkl import TklAnswer, TklConnection, TklPartTrains, TklReportKind
 from tkl import hub_places
 from tkl.app import create_app
+from tkl.hub_client import HubClient
 from tkl.tests.provstation import bangard
 from tkl.tests.test_app import API, set_up
 from tkl.tests.test_app_stallverk import with_model
@@ -141,6 +142,29 @@ def trains(client: TestClient) -> TklPartTrains:
     answer = client.get(P + "/trains")
     assert answer.status_code == 200, answer.text
     return TklPartTrains.model_validate(answer.json())
+
+
+def test_only_the_first_response_carries_the_key_even_if_it_arrives_last(
+    connected: tuple[TestClient, PartsHub], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, hub = connected
+    hub.approve(HOME)
+    original = HubClient.connection
+
+    def slow(made: HubClient, client_id: str) -> station.ConnectReply:
+        with_key = original(made, client_id)
+        assert with_key.key is not None
+        monkeypatch.setattr(HubClient, "connection", original)
+        assert connection(client).status == station.ApprovalStatus.APPROVED
+        return with_key
+
+    monkeypatch.setattr(HubClient, "connection", slow)
+    assert connection(client).place == HOME
+    assert client.get(API + "/places/" + HOME).status_code == 200
+    hub.approve(YARD)
+    monkeypatch.setattr(hub_places, "FOLLOW_WAITING", 0.0)
+    assert connection(client).parts[0].status == station.ApprovalStatus.APPROVED
+    assert client.get(API + "/places/" + YARD).status_code == 200
 
 
 def test_the_station_and_its_part_are_two_places_approved_on_their_own(

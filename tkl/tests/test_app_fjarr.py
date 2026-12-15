@@ -530,6 +530,22 @@ def test_the_overview_comes_through_the_relay_and_stays_when_the_hub_is_gone(
     assert kept.overview == through.overview == first.overview
 
 
+def test_the_remote_overview_is_forgotten_on_disconnection(
+    remote: tuple[TestClient, PretendHub],
+) -> None:
+    client, hub = remote
+    hub.controls = [NEXT]
+    assert picture(client).controls == [NEXT]
+    client.delete(API + "/connection").raise_for_status()
+    hub.key_given = False
+    hub.controls = []
+    client.post(API + "/fjarr/connection", json={"address": HUB}).raise_for_status()
+    assert client.get(API + "/connection").json()["status"] == "approved"
+    hub.down.update({HUB, "http://relaet.invalid"})
+    kept = picture(client)
+    assert kept.stale and kept.overview is None and not kept.controls
+
+
 def test_clearance_for_a_controlled_station(remote: tuple[TestClient, PretendHub]) -> None:
     """FR17: the one who controls a station clears for the whole station, with the normal
     clearance actions and the station as the place; Hubben decides what it may read."""

@@ -2377,6 +2377,13 @@ def create_app(
         found = find_hubs(client, (lambda: []) if cloud else discover, internet, here)
         return [hub.model_dump(mode="json") for hub in found]
 
+    def forget_pictures(found: str) -> None:
+        # Remote overviews live outside SQLite. End their lifetime together with
+        # the connection's saved station pictures, including the deck's view.
+        pictures.pop(found, None)
+        remote_pictures.pop(found, None)
+        remote_shown.pop(found, None)
+
     def hub(made: Connection) -> HubClient:
         return HubClient(client, made.address, made.relay, made.key)
 
@@ -2398,34 +2405,42 @@ def create_app(
             relayed=RELAY_PATH.match(made.address) is not None,
         ).model_dump(mode="json")
 
-    def follow(found: str, made: Connection) -> Connection:
+    def follow(found: str, made: Connection) -> Connection | None:
         """Ask the hub how the approval stands; the key comes once. After the approval TKL
         keeps asking, since a part approved later comes with the same key (TRAFIK-35): as
         often as before while a place waits, more seldom once each has its answer."""
+
+        def current() -> Connection | None:
+            now = store.connection(found)
+            if now is None or now.client_id != made.client_id or now.address != made.address:
+                return None
+            return now
+
         settled = made.status != station.ApprovalStatus.WAITING and made.key is not None
         if settled and time.time() - made.asked < hub_places.next_question(made):
             return made
         try:
             reply = hub(made).connection(made.client_id)
         except Unreachable:
-            store.asked(found)
-            return store.connection(found) or made
+            store.asked(found, made)
+            return current()
         except HubError as error:
             if error.status == 404 and made.key is None:
                 store.approval(
                     found,
+                    made,
                     station.ApprovalStatus.REVOKED,
                     [],
                     None,
                     "Hubben känner inte igen TKL längre. Anslut igen.",
                 )
             else:
-                store.asked(found)
-            return store.connection(found) or made
+                store.asked(found, made)
+            return current()
         store.approval(
-            found, reply.status, reply.places, reply.key, reply.message, list(reply.wanted)
+            found, made, reply.status, reply.places, reply.key, reply.message, list(reply.wanted)
         )
-        return store.connection(found) or made
+        return current()
 
     @routes.get("/connection")
     def connection(
@@ -2434,7 +2449,9 @@ def create_app(
         no_store(response)
         found = unlocked(slot, session)
         made = store.connection(found)
-        return shown(follow(found, made) if made else None)
+        if made is None:
+            return shown(None)
+        return shown(follow(found, made) or store.connection(found))
 
     def hub_part(address: str) -> str:
         """The hub of an address: itself, or the cloud hub whose relay it is (SYNK-11)."""
@@ -2534,6 +2551,7 @@ def create_app(
                 asked=time.time(),
             ),
         )
+        forget_pictures(found)
         return shown(store.connection(found))
 
     @routes.delete("/connection")
@@ -2547,6 +2565,7 @@ def create_app(
         no_store(response)
         found = unlocked(slot, session)
         store.disconnect(found)
+        forget_pictures(found)
         no_controller(found)
         return shown(None)
 
@@ -2573,14 +2592,17 @@ def create_app(
             raise HTTPException(409, NOT_CONNECTED)
         if place not in made.places:
             made = follow(found, made)
+            if made is None or made.key is None:
+                raise HTTPException(409, NOT_CONNECTED)
         if place not in made.places:
             raise HTTPException(403, "TKL är inte godkänd för den driftplatsen.")
         return made
 
-    def refused(found: str, error: HubError) -> NoReturn:
+    def refused(found: str, made: Connection, error: HubError) -> NoReturn:
         if error.status == 401:
             store.approval(
                 found,
+                made,
                 station.ApprovalStatus.REVOKED,
                 [],
                 None,
@@ -2588,8 +2610,14 @@ def create_app(
             )
         raise HTTPException(error.status, error.detail) from error
 
-    def seen(found: str, place: str, message: str) -> dict[str, Any]:
-        last = store.last_seen(found, place)
+    def fresh_view(found: str, made: Connection, snapshot: station.Snapshot) -> dict[str, Any]:
+        current = store.remember(found, made, snapshot)
+        if current is None:
+            raise HTTPException(409, NOT_CONNECTED)
+        return TklView(snapshot=current[0], heard=current[1]).model_dump(mode="json")
+
+    def seen(found: str, made: Connection, place: str, message: str) -> dict[str, Any]:
+        last = store.last_seen(found, made, place)
         if last is None:
             return TklView(stale=True, message=message).model_dump(mode="json")
         snapshot, heard = last
@@ -2607,11 +2635,10 @@ def create_app(
         try:
             snapshot = hub(made).snapshot(place)
         except Unreachable:
-            return seen(found, place, NO_CONTACT)
+            return seen(found, made, place, NO_CONTACT)
         except HubError as error:
-            refused(found, error)
-        heard = store.remember(found, snapshot)
-        return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
+            refused(found, made, error)
+        return fresh_view(found, made, snapshot)
 
     @routes.post("/commands")
     def command(
@@ -2633,8 +2660,8 @@ def create_app(
         except Unreachable as error:
             raise HTTPException(502, NO_CONTACT) from error
         except HubError as error:
-            refused(found, error)
-        store.remember(found, reply.snapshot)
+            refused(found, made, error)
+        store.remember(found, made, reply.snapshot)
         if given.action == station.Action.PLACE_TAKE_BACK:
             # Taken back: the station's own panel lays again at once, not at the next look.
             remote.soon(found)
@@ -2659,9 +2686,8 @@ def create_app(
         except Unreachable as error:
             raise HTTPException(502, NO_CONTACT) from error
         except HubError as error:
-            refused(found, error)
-        heard = store.remember(found, snapshot)
-        return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
+            refused(found, made, error)
+        return fresh_view(found, made, snapshot)
 
     @routes.post("/places/{place}/tracks")
     def tracks(
@@ -2682,9 +2708,8 @@ def create_app(
         except Unreachable as error:
             raise HTTPException(502, NO_CONTACT) from error
         except HubError as error:
-            refused(found, error)
-        heard = store.remember(found, snapshot)
-        return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
+            refused(found, made, error)
+        return fresh_view(found, made, snapshot)
 
     @routes.get("/places/{place}/events")
     async def events(
@@ -2886,7 +2911,7 @@ def create_app(
             done += sent
         for snapshot in seen_now.values():
             if not isinstance(snapshot, str):
-                store.remember(found, snapshot)
+                store.remember(found, made, snapshot)
         return done
 
     @routes.get("/stallverk")
@@ -3033,7 +3058,7 @@ def create_app(
         try:
             snapshot = hub(made).snapshot(place)
         except (Unreachable, HubError):
-            last = store.last_seen(found, place)
+            last = store.last_seen(found, made, place)
             if last is None:
                 return NO_CONTACT
             snapshot = last[0]
@@ -3236,10 +3261,10 @@ def create_app(
             try:
                 fresh = hub(made).snapshot(place)
             except (Unreachable, HubError):
-                last = store.last_seen(found, place)
+                last = store.last_seen(found, made, place)
                 return last[0] if last is not None else None
-            store.remember(found, fresh)
-            return fresh
+            current = store.remember(found, made, fresh)
+            return current[0] if current is not None else None
 
         link = next((w.place for w in made.wanted if w.part == part.id), part.spec.place)
         own = hub_places.part_place(made, part.id, part.spec.place)
@@ -3512,7 +3537,7 @@ def create_app(
                 return deck_logic.Said(False, NO_CONTACT)
             except HubError as error:
                 return deck_logic.Said(False, error.detail)
-            store.remember(self.found, reply.snapshot)
+            store.remember(self.found, made, reply.snapshot)
             accepted = reply.status != station.ReplyStatus.REJECTED
             return deck_logic.Said(accepted, reply.message or ("Ja." if accepted else "Nej."))
 
@@ -3574,14 +3599,19 @@ def create_app(
             return None, None, False
         made, place = reached
         drift = not made.preview
-        last = store.last_seen(found, place)
+        last = store.last_seen(found, made, place)
         if last is not None and (datetime.now(UTC) - last[1]).total_seconds() < DECK_FRESH:
             return last[0], last[1], drift
         try:
             snapshot = hub(made).snapshot(place)
         except (Unreachable, HubError):
+            # A command may have succeeded, or we may have disconnected, while waiting.
+            last = store.last_seen(found, made, place)
             return (last[0], last[1], drift) if last else (None, None, drift)
-        return snapshot, store.remember(found, snapshot), drift
+        current = store.remember(found, made, snapshot)
+        if current is None:
+            return None, None, False
+        return current[0], current[1], drift
 
     def deck_clock(
         snapshot: station.Snapshot | None, heard: datetime | None
@@ -3602,15 +3632,16 @@ def create_app(
 
     def deck_seen(found: str, made: Connection, place: str) -> station.Snapshot | None:
         """A place's snapshot for the deck, at most DECK_FRESH seconds old, else the last."""
-        last = store.last_seen(found, place)
+        last = store.last_seen(found, made, place)
         if last is not None and (datetime.now(UTC) - last[1]).total_seconds() < DECK_FRESH:
             return last[0]
         try:
             fresh = hub(made).snapshot(place)
         except (Unreachable, HubError):
+            last = store.last_seen(found, made, place)
             return last[0] if last is not None else None
-        store.remember(found, fresh)
-        return fresh
+        current = store.remember(found, made, fresh)
+        return current[0] if current is not None else None
 
     def deck_part_trains(found: str, plant: Plant, part_id: str) -> list[TklPartTrain] | None:
         """The trains the shunter's train key steps through (SD60): the same list as
@@ -3681,9 +3712,13 @@ def create_app(
         selection = room.selection(found, settings.workplace)
         reached = store.connection(found)
         # Every place's latest snapshot: the shunter's train key reads the part's too (#87).
-        heard = tuple(
-            (last[1] if (last := store.last_seen(found, place)) else None)
-            for place in (reached.places if reached is not None else [])
+        heard = (
+            tuple(
+                (last[1] if (last := store.last_seen(found, reached, place)) else None)
+                for place in reached.places
+            )
+            if reached is not None
+            else ()
         )
         drift = store.deck_drift(found)
         return (
@@ -3736,11 +3771,18 @@ def create_app(
     def deck_fjarr(found: str) -> TklFjarr | None:
         """The fjärrbild's data for the deck, at most a second old: None without contact, never
         an old picture (SD21)."""
-        kept = remote_pictures.get(found)
-        if kept is not None and time.monotonic() - kept[0] < REMOTE_DECK_FRESH:
-            return kept[1]
         made = store.connection(found)
-        if made is not None and made.key is None:
+        if made is None:
+            return None
+        kept = remote_pictures.get(found)
+        if (
+            made.key is not None
+            and kept is not None
+            and time.monotonic() - kept[0] < REMOTE_DECK_FRESH
+            and (kept[1] is None or kept[1].client_id == made.client_id)
+        ):
+            return kept[1]
+        if made.key is None:
             made = follow(found, made)
         seen: TklFjarr | None = None
         if made is not None and made.key is not None:
@@ -3749,6 +3791,8 @@ def create_app(
                 seen = fjarr.picture(hub(made), made, home)
             except (Unreachable, HubError):
                 seen = None
+            if not store.current(found, made):
+                return None
         remote_pictures[found] = (time.monotonic(), seen)
         remote_shown[found] = deck_remote.shown_of(seen)
         return seen
@@ -5215,6 +5259,7 @@ def create_app(
                 asked=time.time(),
             ),
         )
+        forget_pictures(found)
         return shown(store.connection(found))
 
     def keyed(found: str) -> Connection:
@@ -5243,12 +5288,16 @@ def create_app(
             seen = fjarr.picture(hub(made), made, home)
         except Unreachable:
             last = pictures.get(found)
+            if last is not None and last.client_id != made.client_id:
+                last = None
             kept = last or TklFjarr(client_id=made.client_id)
             return kept.model_copy(update={"stale": True, "message": NO_CONTACT}).model_dump(
                 mode="json"
             )
         except HubError as error:
-            refused(found, error)
+            refused(found, made, error)
+        if not store.current(found, made):
+            raise HTTPException(409, NOT_CONNECTED)
         pictures[found] = seen
         return seen.model_dump(mode="json")
 
@@ -5267,11 +5316,10 @@ def create_app(
         try:
             snapshot = hub(made).snapshot(place)
         except Unreachable:
-            return seen(found, place, NO_CONTACT)
+            return seen(found, made, place, NO_CONTACT)
         except HubError as error:
-            refused(found, error)
-        heard = store.remember(found, snapshot)
-        return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
+            refused(found, made, error)
+        return fresh_view(found, made, snapshot)
 
     @routes.post("/fjarr/commands")
     def remote_command(
@@ -5298,8 +5346,8 @@ def create_app(
         except Unreachable as error:
             raise HTTPException(502, NO_CONTACT) from error
         except HubError as error:
-            refused(found, error)
-        store.remember(found, reply.snapshot)
+            refused(found, made, error)
+        store.remember(found, made, reply.snapshot)
         return reply
 
     app.include_router(routes)
