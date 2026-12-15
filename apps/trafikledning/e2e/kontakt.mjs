@@ -10,7 +10,10 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  for (const [width, locale, colorScheme] of [[320, "sv-SE", "dark"], [390, "en-GB", "light"], [1440, "sv-SE", "light"]]) {
+  for (const [width, locale, colorScheme] of [
+    [320, "sv-SE", "dark"], [390, "en-GB", "light"],
+    [1280, "sv-SE", "light"], [1440, "sv-SE", "light"], [1920, "sv-SE", "dark"],
+  ]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale, colorScheme });
     page.setDefaultTimeout(5000);
     const en = locale === "en-GB";
@@ -46,7 +49,28 @@ try {
     };
     const show = text => page.locator(".deltagare-live").filter({ hasText: text }).waitFor();
     const clocks = () => page.locator("#clock b,.stor-klocka").allTextContents();
-    await page.goto(server.resolvedUrls.local[0] + "deltagare");
+    // Both routes must mount the full participant page, including its outer
+    // layout. The isolated participant fixture supplies <main> itself.
+    for (const route of ["", "deltagare"]) {
+      await page.goto(server.resolvedUrls.local[0] + route);
+      const line = page.locator(".bana-svep");
+      await line.waitFor();
+      assert.equal(await page.locator("main.deltagare").count(), 1);
+      const [visible, total] = await line.evaluate(el => [el.clientWidth, el.scrollWidth]);
+      if (width >= 1280) {
+        assert.equal(visible, total, "Hela Provbanan ska rymmas på datorn");
+        assert.equal(await page.locator(".bana-tips").isVisible(), false);
+        const events = await page.locator(".deltagare-handelser").boundingBox();
+        const login = await page.locator(".deltagare-anslut").boundingBox();
+        assert.ok(events.x < login.x && Math.abs(events.y - login.y) < 1,
+          "Nästa händelser och Logga in ska stå bredvid varandra");
+      } else {
+        assert.ok(visible < total, "På telefonen ska banan gå att svepa");
+        await page.locator(".bana-hoger button").first().waitFor();
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.equal(await page.locator("#dela-traffen, #anslut-box, #snabb-anslut").count(), 0);
+    }
     await show("Live");
     await page.locator(".stor-klocka").waitFor();
     assert.deepEqual(await clocks(), ["14:32", "14:32"]);
