@@ -7,6 +7,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dela, Panel, StationPart, SwitchStreet, TrackPlan } from "./api";
+import { Problem } from "./api";
 import {
   addStreet,
   checkList,
@@ -14,6 +15,7 @@ import {
   clickSignal,
   clickSwitch,
   DraftSaver,
+  readParts,
   hasRouteOut,
   idFrom,
   markOf,
@@ -59,6 +61,8 @@ const sections = { a: ["a"], b: ["b"], y: ["y"], w: ["w"], v: ["v", "u"], x: ["x
 const yard = (more: Partial<StationPart> = {}): StationPart => ({ ...newPart([]), id: "bangarden", name: "Bangården", ...more });
 const view = (parts: StationPart[], more: Partial<Dela> = {}): Dela => ({
   state: "draft",
+  revision: "start",
+  model_revision: "modell",
   parts,
   sections,
   found: [
@@ -259,6 +263,55 @@ describe("the checks", () => {
 });
 
 describe("saving", () => {
+  it("only combines sections and a panel from the same model", async () => {
+    const old = { ...plan, model_revision: "före" };
+    const latest = { ...plan, model_revision: "modell" };
+    const draft = view([yard()]);
+    const lookup = vi.fn(async () => latest).mockResolvedValueOnce(old);
+    expect(await readParts(lookup, async () => draft)).toEqual({ drawing: latest, view: draft });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    await expect(readParts(async () => old, async () => draft)).rejects.toMatchObject({ status: 412 });
+    expect((await readParts(async () => old, async () => view([], { model_revision: null }))).drawing).toBe(old);
+  });
+
+  it("uses the last acknowledged revision for queued edits, even when the previous reply is not displayed", async () => {
+    const send = vi.fn(async (parts: StationPart[], revision: Dela["revision"]) => view(parts, { revision: revision + "+" }));
+    const shown = vi.fn();
+    const saver = new DraftSaver(send, shown, vi.fn(), vi.fn());
+    saver.reviewed(view([]));
+    saver.later([yard({ name: "Före" })]);
+    const done = saver.flush();
+    saver.later([yard({ name: "Efter" })]);
+    expect(await done).toBe(true);
+    expect(send.mock.calls.map(([, revision]) => revision)).toEqual(["start", "start+"]);
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(shown.mock.calls[0]?.[0].revision).toBe("start++");
+  });
+
+  it("stops a queued overwrite on a conflict and waits for a new view", async () => {
+    const send = vi.fn(async (parts: StationPart[], _revision: Dela["revision"]) => view(parts))
+      .mockRejectedValueOnce(new Problem("Nya delar", 412));
+    const shown = vi.fn();
+    const conflict = vi.fn();
+    const saver = new DraftSaver(send, shown, vi.fn(), vi.fn(), 400, conflict);
+    saver.reviewed(view([]));
+    saver.later([yard({ name: "Södra" })]);
+    const done = saver.flush();
+    saver.later([yard({ name: "Ignorera" })]);
+    expect(await done).toBe(false);
+    saver.later([yard({ name: "Medan den nya bilden hämtas" })]);
+    expect(await saver.flush()).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(shown).not.toHaveBeenCalled();
+    expect(conflict).toHaveBeenCalledTimes(1);
+    saver.reviewed(view([yard({ name: "Västra" })], { revision: "efter" }));
+    const explicit = [yard({ name: "Östra" })];
+    saver.later(explicit);
+    expect(await saver.flush()).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(explicit, "efter");
+  });
+
   it("keeps a single writer until the latest edit has reached the station", async () => {
     vi.useFakeTimers();
     const answers: (() => void)[] = [];
@@ -305,7 +358,7 @@ describe("saving", () => {
     expect(failed).toHaveBeenLastCalledWith("Avbrott");
     expect(shown).not.toHaveBeenCalled();
     expect(await saver.flush()).toBe(true);
-    expect(send).toHaveBeenLastCalledWith(parts);
+    expect(send).toHaveBeenLastCalledWith(parts, null);
     expect(shown).toHaveBeenLastCalledWith(view(parts));
     expect(failed).toHaveBeenLastCalledWith(null);
 

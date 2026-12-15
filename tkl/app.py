@@ -473,6 +473,8 @@ from tkl.store import (
     InterlockingBusy,
     NoModel,
     NotSetUp,
+    PartsChanged,
+    PartsSource,
     TklStore,
     TooManyAttempts,
     WiringChanged,
@@ -1176,13 +1178,21 @@ def create_app(
             panels[key] = track_plan.panel_of(model)
         return panels[key]
 
-    def dela_view(found: str, given: list[StationPart] | None = None) -> dict[str, Any]:
+    changed_parts = "Stationen eller delarna har ändrats. Granska det nya underlaget."
+
+    def dela_source(found: str, request: Request | None = None) -> PartsSource:
+        expected = request.headers.get("X-TrainMeet-Parts") if request else None
+        try:
+            return store.parts_source(found, expected)
+        except NoModel as error:
+            raise HTTPException(404, NO_MODEL) from error
+        except PartsChanged as error:
+            raise HTTPException(412, changed_parts) from error
+
+    def dela_view(source: PartsSource) -> dict[str, Any]:
         """The parts as the draft has them, else as the model does, with what Studio works out
         for them and the checks."""
-        model = store.station_model(found)
-        if model is None:
-            raise HTTPException(404, NO_MODEL)
-        draft = given if given is not None else store.parts_draft(found)
+        model, draft = source.model, source.draft
         state = TklDelaState.DRAFT if draft is not None else TklDelaState.IN_USE
         plant = plant_of(model)
         shown = dela.view(
@@ -1191,15 +1201,25 @@ def create_app(
             draft if draft is not None else list(model.parts),
             state,
             dela_panel(model, plant.fingerprint),
+            revision=source.revision,
         )
         return shown.model_dump(mode="json")
+
+    def keep_parts(
+        found: str, parts: list[StationPart] | None, source: PartsSource
+    ) -> dict[str, Any]:
+        try:
+            kept = store.save_parts_draft(found, parts, expected_revision=source.revision)
+        except PartsChanged as error:
+            raise HTTPException(412, changed_parts) from error
+        return dela_view(kept)
 
     @routes.get("/studio/dela")
     def parts_view(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
     ) -> dict[str, Any]:
         no_store(response)
-        return dela_view(unlocked(slot, session))
+        return dela_view(dela_source(unlocked(slot, session)))
 
     @routes.put("/studio/dela")
     def save_parts(
@@ -1214,18 +1234,15 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        model = store.station_model(found)
-        if model is None:
-            raise HTTPException(404, NO_MODEL)
+        source = dela_source(found, request)
+        model = source.model
         plant = plant_of(model)
         panel = dela_panel(model, plant.fingerprint)
         cells = {n.id: n.cell for n in panel.nodes} if panel is not None else {}
         parts = dela.ordered(plant, list(given.parts), cells)
         if to_json_parts(parts) == to_json_parts(list(model.parts)):
-            store.forget_parts_draft(found)
-            return dela_view(found)
-        store.save_parts_draft(found, parts)
-        return dela_view(found, parts)
+            return keep_parts(found, None, source)
+        return keep_parts(found, parts, source)
 
     @routes.post("/studio/dela/use")
     def use_parts(
@@ -1240,20 +1257,20 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        draft = store.parts_draft(found)
+        source = dela_source(found, request)
+        draft = source.draft
         if draft is None:
-            return dela_view(found)
-        model = store.station_model(found)
-        if model is None:
-            raise HTTPException(404, NO_MODEL)
-        wrong = [c.text for c in dela.checks(plant_of(model), draft) if c.problem]
+            return dela_view(source)
+        wrong = [c.text for c in dela.checks(plant_of(source.model), draft) if c.problem]
         if wrong:
             refuse_model("Delarna kan inte användas än. Rätta problemen först.", wrong)
         try:
-            store.save_parts(found, draft)
+            kept = store.save_parts(found, expected_revision=source.revision)
+        except PartsChanged as error:
+            raise HTTPException(412, changed_parts) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
-        return dela_view(found)
+        return dela_view(kept)
 
     @routes.delete("/studio/dela")
     def forget_parts(
@@ -1266,8 +1283,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        store.forget_parts_draft(found)
-        return dela_view(found)
+        return keep_parts(found, None, dela_source(found, request))
 
     # --- Manöver, the owner's free panel (STV-46) ---------------------------------------------
 
