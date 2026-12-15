@@ -18,6 +18,7 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { wiring } from "./koppla-in.mjs";
 
 const TKL = (process.env.PROV_TKL ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const PIN = process.env.PROV_TKL_PIN ?? "4711";
@@ -559,6 +560,7 @@ try {
   await page.getByRole("button", { name: "Använd ritningen" }).click();
   await page.getByText("Används i Ställverket", { exact: true }).waitFor();
   await screenshot(page, "anvand");
+  await wiring(page, TKL, screenshot);
 
   // 5. Tågvägen A1 → 1Ö i Ställverket.
   await page.goto(`${TKL}/`);

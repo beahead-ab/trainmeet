@@ -6,7 +6,7 @@
 // shows the last messages in Swedish. A track circuit's Ändra also sets its släpptid, for an IR
 // sensor that is free between the wagons (STUDIO-35, #274). While connected the page asks the
 // server every second, so that a question comes as soon as a sensor reports.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./kopplain.css";
 import {
   addressText,
@@ -49,20 +49,33 @@ export function KopplaIn({ calls = kopplaIn }: { calls?: Calls }) {
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
+  const [disconnected, setDisconnected] = useState(false);
+  const generation = useRef(0);
+
   const run = useCallback(
     async (work: () => Promise<View>) => {
+      const current = ++generation.current;
       setBusy(true);
       setError("");
       setProblems([]);
       const done = await attempt(work);
-      if ("done" in done) setView(done.done);
-      else {
+      if (current !== generation.current) return;
+      if ("done" in done) {
+        setView(done.done);
+        setDisconnected(false);
+      } else {
+        if (done.refresh) {
+          const fresh = await attempt(calls.view);
+          if (current !== generation.current) return;
+          if ("done" in fresh) setView(fresh.done);
+          setDisconnected(!("done" in fresh));
+        }
         setError(done.error);
         setProblems(done.problems);
       }
       setBusy(false);
     },
-    [],
+    [calls],
   );
 
   useEffect(() => {
@@ -71,31 +84,70 @@ export function KopplaIn({ calls = kopplaIn }: { calls?: Calls }) {
   }, [calls, run]);
 
   const connected = view?.loconet.connected ?? false;
+  const listening = listen !== null;
   useEffect(() => {
-    if (!connected) return;
-    const every = setInterval(() => {
-      calls.view().then(setView).catch(() => undefined);
-      if (listen) calls.listen().then(setListen).catch(() => undefined);
-    }, POLL_MS);
-    return () => clearInterval(every);
-  }, [calls, connected, listen]);
+    if (!listening) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
+      try {
+        const messages = await calls.listen();
+        if (active) setListen(messages);
+      } catch {
+        if (active) setListen({ connected: false, messages: [] });
+      }
+      if (active && connected) timer = setTimeout(read, POLL_MS);
+    };
+    void read();
+    return () => { active = false; clearTimeout(timer); };
+  }, [calls, listening, connected]);
 
-  if (!view) return <p className="tom">{error || "Läser Koppla in …"}</p>;
+  // Keep the live read independent of Lyssna. A pending GET must never
+  // restore an older question or connection after a command has started.
+  useEffect(() => {
+    if (!connected || busy) return;
+    const current = generation.current;
+    let active = true;
+    let pending = false;
+    const valid = () => active && generation.current === current;
+    const every = setInterval(async () => {
+      if (pending || !valid()) return;
+      pending = true;
+      try {
+        const fresh = await calls.view();
+        if (!valid()) return;
+        setDisconnected(false);
+        setView(fresh);
+      } catch {
+        if (valid()) setDisconnected(true);
+      } finally {
+        pending = false;
+      }
+    }, POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(every);
+    };
+  }, [calls, connected, busy]);
+
+  if (!view) return <p className="tom">{error || "Läser Koppla in …"} {error ? <button type="button" onClick={() => void run(calls.view)}>Försök igen</button> : null}</p>;
   return (
     <KopplaInView
       view={view}
       ports={ports}
       listen={listen}
       error={error}
+      offline={disconnected}
+      onRetry={() => void run(calls.view)}
       problems={problems}
       busy={busy}
-      {...handlers(calls, (work) => void run(work), setError, setListen)}
+      {...handlers(calls, (work) => void run(work), setError, setListen, view.model_revision)}
     />
   );
 }
 
 /** What the page's buttons do: each a call to TKL's server, whose answer is the next view. */
-export function handlers(calls: Calls, run: (work: () => Promise<View>) => void, fail: (message: string) => void, shown: (listen: Listen | null) => void): Handlers {
+export function handlers(calls: Calls, run: (work: () => Promise<View>) => void, fail: (message: string) => void, shown: (listen: Listen | null) => void, revision: string | null): Handlers {
   return {
     onConnect: (type, port, channel) => run(() => calls.connect(type, port, channel)),
     onDisconnect: () => run(calls.disconnect),
@@ -104,16 +156,13 @@ export function handlers(calls: Calls, run: (work: () => Promise<View>) => void,
     onChange: (object, edit) => {
       const made = changeOf(object, edit);
       if ("error" in made) fail(made.error);
-      else run(() => calls.change(made.change));
+      else run(() => calls.change(made.change, edit.revision));
     },
-    onLearn: (kind, name) => run(() => calls.learn(kind, name)),
-    onAnswer: (question, answer, other) => run(() => calls.answer(question, answer, other)),
-    onLevel: (level) => run(() => calls.level(level)),
+    onLearn: (kind, name) => run(() => calls.learn(kind, name, revision)),
+    onAnswer: (question, answer, other) => run(() => calls.answer(question, answer, other, revision)),
+    onLevel: (level) => run(() => calls.level(level, revision)),
     onWagon: (name, occupied) => run(() => calls.wagon(name, occupied)),
-    onListen: (open) => {
-      if (!open) shown(null);
-      else calls.listen().then(shown).catch(() => shown({ connected: false, messages: [] }));
-    },
+    onListen: (open) => shown(open ? { connected: false, messages: [] } : null),
     onError: fail,
   };
 }
@@ -136,13 +185,19 @@ export function KopplaInView({
   view,
   ports,
   listen,
+  offline = false,
+  onRetry,
   error = "",
   problems = [],
   busy = false,
   ...on
-}: { view: View; ports: Port[]; listen: Listen | null; error?: string; problems?: string[]; busy?: boolean } & Handlers) {
+}: { view: View; ports: Port[]; listen: Listen | null; error?: string; offline?: boolean; onRetry?: () => void; problems?: string[]; busy?: boolean } & Handlers) {
   const loconet = view.loconet;
   const pretend = loconet.connected && loconet.type === "pretend";
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) notice.current?.focus();
+  }, [error]);
   return (
     <div className="koppla-in">
       <div className="sidrubrik">
@@ -151,8 +206,13 @@ export function KopplaInView({
           Anslut till banan över LocoNet och lär stationen genom att röra: ställ en vagn, lägg om en växel, skicka kör. Varje objekt är grått tills det har en adress, gult när adressen är angiven och grönt när det är bekräftat på banan. Utan adress väljs för manuella växlar och virtuella signaler.
         </p>
       </div>
+      {offline ? (
+        <p className="fel" role="alert">
+          Kontakten med TKL bröts. Du ser det senaste svaret. <button type="button" disabled={busy} onClick={onRetry}>Läs in igen</button>
+        </p>
+      ) : null}
       {error ? (
-        <div className="fel" role="alert">
+        <div ref={notice} tabIndex={-1} className="fel" role="alert">
           <p>{error}</p>
           {problems.length ? (
             <ul>
@@ -163,13 +223,13 @@ export function KopplaInView({
           ) : null}
         </div>
       ) : null}
-      {view.message ? (
+      {view.message && !error ? (
         <p className="notis" role="status">
           {view.message}
         </p>
       ) : null}
       <Connection loconet={loconet} ports={ports} busy={busy} on={on} />
-      {view.question ? <Asking question={view.question} busy={busy} on={on} /> : null}
+      {view.question ? <Asking key={view.question.id} question={view.question} busy={busy || offline} on={on} /> : null}
       {view.learning && !view.question ? (
         <p className="notis lar" role="status">
           {view.learning.text} Koppla in lyssnar efter givaren som slår till.
@@ -456,7 +516,7 @@ function Objects({ view, busy, connected, pretend, on }: { view: View; busy: boo
               </thead>
               <tbody>
                 {rows.map((o) => (
-                  <ObjectRow key={o.name} object={o} busy={busy} connected={connected} pretend={pretend} on={on} />
+                  <ObjectRow key={o.name} object={o} revision={view.model_revision} busy={busy} connected={connected} pretend={pretend} on={on} />
                 ))}
               </tbody>
             </table>
@@ -467,7 +527,7 @@ function Objects({ view, busy, connected, pretend, on }: { view: View; busy: boo
   );
 }
 
-function ObjectRow({ object, busy, connected, pretend, on }: { object: KopplaObject; busy: boolean; connected: boolean; pretend: boolean; on: Handlers }) {
+function ObjectRow({ object, revision, busy, connected, pretend, on }: { object: KopplaObject; revision: string | null; busy: boolean; connected: boolean; pretend: boolean; on: Handlers }) {
   const [editing, setEditing] = useState<Edit | null>(null);
   const kind = object.kind;
   const without = object.state === "without";
@@ -505,7 +565,7 @@ function ObjectRow({ object, busy, connected, pretend, on }: { object: KopplaObj
               av
             </button>
           ) : null}
-          <button type="button" className="lank" onClick={() => setEditing(editing ? null : editOf(object))}>
+          <button type="button" className="lank" onClick={() => setEditing(editing ? null : editOf(object, revision))}>
             {editing ? "Stäng" : "Ändra"}
           </button>
         </td>
@@ -513,7 +573,12 @@ function ObjectRow({ object, busy, connected, pretend, on }: { object: KopplaObj
       {editing ? (
         <tr className="redigera">
           <td colSpan={kind === "switch" ? 6 : 5}>
-            <EditRow
+            {editing.revision !== revision ? (
+              <p role="alert">
+                Stationen har ändrats. Granska den nya raden ovan.
+                {" "}<button type="button" onClick={() => setEditing(editOf(object, revision))}>Utgå från den nya raden</button>
+              </p>
+            ) : <EditRow
               object={object}
               edit={editing}
               busy={busy}
@@ -522,7 +587,7 @@ function ObjectRow({ object, busy, connected, pretend, on }: { object: KopplaObj
                 on.onChange(object, editing);
                 setEditing(null);
               }}
-            />
+            />}
           </td>
         </tr>
       ) : null}

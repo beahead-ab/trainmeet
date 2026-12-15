@@ -23,12 +23,14 @@ from contracts.tkl import (
     TklKopplaIn,
     TklListen,
     TklMode,
+    TklObjectChange,
 )
 from tkl.app import create_app
-from tkl.loconet.service import Settings
+from tkl.loconet.service import Settings, object_changed
 from tkl.loconet.transports import Transport, TransportError
-from tkl.store import LOCAL, Connection
+from tkl.store import LOCAL, Connection, TklStore
 from tkl.tests.niva3 import level_3
+from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_app_stallverk import PLACE, PretendHub, model, with_model
 
@@ -81,6 +83,108 @@ def test_koppla_in_shows_the_objects_in_their_four_states_and_the_ports(
     client.post(API + "/lock")
     assert client.get(K).status_code == 401
     assert client.post(K + "/connect", json={"type": "pretend"}).status_code == 401
+
+
+@pytest.mark.parametrize("change", [{"address": 57}, {"address": 1, "reversed": True}])
+def test_an_old_question_never_confirms_an_untested_address(
+    client: TestClient, change: dict[str, Any]
+) -> None:
+    shown(client.post(K + "/connect", json={"type": "pretend"}))
+    switch = {"kind": "switch", "name": "1"}
+    asked = shown(client.post(K + "/learn", json=switch))
+    assert asked.question and asked.question.address == 1
+    edited = shown(client.put(K + "/object", json={**switch, **change}))
+    old = client.post(K + "/answer", json={"question": asked.question.id, "answer": "yes"})
+    assert old.status_code == 409
+    assert edited.question is None
+    current = row(shown(client.get(K)), "switch", "1")
+    assert current.address == change["address"] and current.state.value == "yellow"
+    again = shown(client.post(K + "/learn", json=switch))
+    assert again.question and again.question.id != asked.question.id
+    yes = shown(client.post(K + "/answer", json={"question": again.question.id, "answer": "yes"}))
+    assert row(yes, "switch", "1").state.value == "green"
+
+
+def test_an_old_row_cannot_edit_or_learn_a_new_model(client: TestClient) -> None:
+    connected = shown(client.post(K + "/connect", json={"type": "pretend"}))
+    assert connected.model_revision
+    headers = {"X-TrainMeet-Model": connected.model_revision}
+    switch = {"kind": "switch", "name": "1"}
+    change = {**switch, "address": 57}
+    newer = shown(client.put(K + "/object", json=change, headers=headers))
+    assert newer.model_revision != connected.model_revision
+    for path, body in (
+        ("/learn", switch),
+        ("/answer", {"question": 1, "answer": "yes"}),
+        ("/level", {"level": 2}),
+    ):
+        response = client.post(K + path, json=body, headers=headers)
+        assert response.status_code == 412 and "Granska" in response.json()["detail"]
+    assert (
+        client.put(K + "/object", json={**switch, "address": 9}, headers=headers).status_code == 412
+    )
+    current = shown(client.get(K))
+    assert current.question is None and current.model_revision == newer.model_revision
+    assert row(current, "switch", "1").address == 57
+
+
+@pytest.mark.parametrize("concurrent", ["drawing", "wiring"])
+def test_the_model_is_checked_in_the_write_transaction(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, concurrent: str
+) -> None:
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    original = store.save_model
+    switch = {"kind": "switch", "name": "1"}
+
+    def race(*args: Any, **kwargs: Any) -> StationModel:
+        monkeypatch.setattr(store, "save_model", original)
+        if concurrent == "drawing":
+            store.save_drawing(LOCAL, drawing())
+        else:
+            old = store.station_model(LOCAL)
+            assert old
+            change = TklObjectChange.model_validate({**switch, "address": 65})
+            original(LOCAL, object_changed(old, change), wiring_from=old)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(store, "save_model", race)
+    refused = client.put(K + "/object", json={**switch, "address": 53})
+    assert refused.status_code == (409 if concurrent == "drawing" else 412)
+    assert store.drawing(LOCAL) == (drawing() if concurrent == "drawing" else None)
+    assert row(shown(client.get(K)), "switch", "1").address == (
+        1 if concurrent == "drawing" else 65
+    )
+
+
+def test_wiring_leaves_the_drawing_and_the_parts_draft_alone(client: TestClient) -> None:
+    store = client.app.state.store  # type: ignore[attr-defined]
+    store.save_parts_draft(LOCAL, [])
+    switch = {"kind": "switch", "name": "1"}
+    shown(client.put(K + "/object", json={**switch, "address": 51}))
+    assert store.parts_draft(LOCAL) == []
+    store.save_drawing(LOCAL, drawing())
+    shown(client.post(K + "/connect", json={"type": "pretend"}))
+    refused = client.put(K + "/object", json={**switch, "address": 57})
+    assert refused.status_code == 409 and "Rita" in refused.json()["detail"]
+    assert client.post(K + "/level", json={"level": 2}).status_code == 409
+    assert client.post(K + "/learn", json=switch).status_code == 409
+    assert store.drawing(LOCAL) == drawing()
+    assert store.parts_draft(LOCAL) == []
+    assert row(shown(client.get(K)), "switch", "1").address == 51
+
+
+def test_another_window_can_save_a_drawing_before_the_answer(client: TestClient) -> None:
+    store = client.app.state.store  # type: ignore[attr-defined]
+    shown(client.post(K + "/connect", json={"type": "pretend"}))
+    ask = {"kind": "track_circuit", "name": "Spår 1"}
+    shown(client.post(K + "/learn", json=ask))
+    asked = shown(client.post(K + "/latsas", json={"track_circuit": "Spår 1"}))
+    assert asked.question
+    store.save_drawing(LOCAL, drawing())
+    answer = client.post(K + "/answer", json={"question": asked.question.id, "answer": "yes"})
+    assert answer.status_code == 409 and "Rita" in answer.json()["detail"]
+    assert store.drawing(LOCAL) == drawing()
+    assert row(shown(client.get(K)), "track_circuit", "Spår 1").state.value == "grey"
 
 
 def test_the_pretend_loconet_is_connected_discovered_and_learnt_by_touching(
@@ -279,8 +383,13 @@ def test_the_cloud_never_opens_a_port_and_shows_level_3_as_unavailable(tmp_path:
         answer = client.post(K + path, json=body)
         assert answer.status_code == 409 and "aldrig LocoNet" in answer.json()["detail"], path
     assert opened == []
+    assert view.model_revision
+    headers = {"X-TrainMeet-Model": view.model_revision}
     view = shown(client.put(K + "/object", json={"kind": "signal", "name": "In", "address": 201}))
     assert row(view, "signal", "In").state.value == "yellow"
+    change = {"kind": "signal", "name": "In", "address": 315}
+    assert client.put(K + "/object", headers=headers, json=change).status_code == 412
+    assert row(shown(client.get(K)), "signal", "In").address == 201
     assert TklListen.model_validate(client.get(K + "/lyssna").json()).connected is False
 
 

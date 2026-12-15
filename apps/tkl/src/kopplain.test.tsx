@@ -33,6 +33,7 @@ const objects: KopplaObject[] = [
 ];
 
 const quiet: KopplaIn = {
+  model_revision: "aktuellt",
   loconet: { available: true, reason: null, connected: false, type: null, port: null, channel: null, label: null, error: null, since: null },
   level: 2,
   level_3: { on: false, possible: false, reason: "Rätta det som står nedan först.", problems: ["Växel 2 saknar återrapport: välj från kortet, två givare, ingen eller manuell."] },
@@ -135,6 +136,7 @@ function pretend(next: KopplaIn) {
     (work) => void work().then((v) => views.push(v)),
     (m) => failed.push(m),
     () => undefined,
+    next.model_revision,
   );
   return { asked, views, failed, done };
 }
@@ -262,7 +264,7 @@ describe("Koppla in", () => {
     done.onAnswer(4, "yes", null);
     done.onAnswer(4, "yes", "Vx1");
     await Promise.resolve();
-    expect(asked).toEqual(['answer(4, "yes", null)', 'answer(4, "yes", "Vx1")']);
+    expect(asked).toEqual(['answer(4, "yes", null, "aktuellt")', 'answer(4, "yes", "Vx1", "aktuellt")']);
     const after = render(views[0] as KopplaIn);
     expect(after).toContain("Spår 2 är grön: givare 4.");
     expect(after).not.toContain("alertdialog");
@@ -277,7 +279,7 @@ describe("Koppla in", () => {
     done.onLearn("signal", "In");
     done.onLearn("track_circuit", "Spår 2");
     done.onWagon("Spår 2", true);
-    expect(asked).toEqual(['learn("switch", "2")', 'learn("signal", "In")', 'learn("track_circuit", "Spår 2")', 'wagon("Spår 2", true)']);
+    expect(asked).toEqual(['learn("switch", "2", "aktuellt")', 'learn("signal", "In", "aktuellt")', 'learn("track_circuit", "Spår 2", "aktuellt")', 'wagon("Spår 2", true)']);
   });
 
   it("changes an address, the polarity, the feedback or Utan adress, and turns level 3 on", () => {
@@ -288,12 +290,12 @@ describe("Koppla in", () => {
     });
     expect(changeOf(yellow, { ...edit, address: "x" })).toEqual({ error: "Adressen är ett heltal 1–4096." });
     const { asked, failed, done } = pretend(connected);
-    done.onChange(yellow, { ...editOf(yellow), without: true });
+    done.onChange(yellow, { ...editOf(yellow, "när ägaren öppnade raden"), without: true });
     done.onChange(yellow, { ...edit, address: "0" });
     done.onLevel(3);
-    expect(asked[0]).toBe('change({"kind":"switch","name":"2","address":2,"without":true,"reversed":false,"feedback":null,"straight":null,"diverging":null,"drop_delay":null})');
+    expect(asked[0]).toBe('change({"kind":"switch","name":"2","address":2,"without":true,"reversed":false,"feedback":null,"straight":null,"diverging":null,"drop_delay":null}, "när ägaren öppnade raden")');
     expect(failed).toEqual(["Adressen är ett heltal 1–4096."]);
-    expect(asked[1]).toBe("level(3)");
+    expect(asked[1]).toBe('level(3, "aktuellt")');
     const html = render(quiet);
     expect(html).toContain("Växel 2 saknar återrapport");
     expect(html).toMatch(/<button type="button" class="primar" disabled="">Slå på nivå 3<\/button>/);
