@@ -384,9 +384,13 @@ describe("Ställverket at level 1–2: the page and its screens", () => {
     const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
     expect(screenNumber("?skarm=2")).toBe(2);
     expect(screenNumber("?skarm=nej")).toBe(1);
+    expect(screenNumber("?skarm=9")).toBe(9);
+    expect(screenNumber("?skarm=10")).toBe(1);
     expect(readScreen(1, storage)).toEqual({ view: "all", skin: "85", proportion: 62 });
     saveScreen(2, { view: "row", skin: "85", proportion: 40 }, storage);
     expect(readScreen(2, storage)).toEqual({ view: "row", skin: "85", proportion: 40 });
+    changeScreen(2, readScreen(2, storage), { view: "clock" }, storage);
+    expect(readScreen(2, storage)).toEqual({ view: "clock", skin: "85", proportion: 40 });
     expect(readScreen(1, storage).view).toBe("all");
     kept.set("tkl.skarm.3", JSON.stringify({ view: "panel", skin: "95", proportion: 400 }));
     expect(readScreen(3, storage)).toEqual({ view: "panel", skin: "95", proportion: 90 });
