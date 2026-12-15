@@ -115,11 +115,11 @@ group("The log as a file (TRAFIK-20, F27)", () => {
     { seq: 1, game_day: 1, model_time: "06:00", wall_time: "2026-11-16T09:00:00Z", kind: "meet.started", place: null, train: null, actor: { kind: "system", id: null }, data: {} },
   ] as unknown as DriftEvent[];
 
-  it("lists the events oldest first, in the words Logg uses", () => {
+  it("lists the events oldest first and keeps an unrecorded number empty", () => {
     const rows = eventRows(events, now, [client({ name: "Box; 12" })]);
     expect(rows[0]).toEqual(["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag"]);
     expect(rows[1]).toEqual(["1", "1", "06:00", "Träffen startade", "", "", "Hubben", "2026-11-16T09:00:00Z"]);
-    expect(rows[2]).toEqual(["2", "1", "06:01", "Klarering begärd", "101", "Norrby", "Box; 12", "2026-11-16T09:01:00Z"]);
+    expect(rows[2]).toEqual(["2", "1", "06:01", "Klarering begärd", "", "Norrby", "Box; 12", "2026-11-16T09:01:00Z"]);
   });
 
   it("writes CSV a Swedish spreadsheet opens, and never a formula", () => {
