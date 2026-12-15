@@ -120,6 +120,7 @@ export function App() {
       <Frame state={state} page={page} navigate={navigate}>
         <DinaStationer
           state={state}
+          onRefresh={setState}
           onState={(next) => {
             setState(next);
             navigate("/");
@@ -153,7 +154,7 @@ export function App() {
   if (part) return <PartScreen state={state} part={decodeURIComponent(part[1] ?? "")} />;
   return (
     <Unlocked
-      key={JSON.stringify([copy, state.station?.station_id, screen])}
+      key={JSON.stringify([copy, state.station?.station_id, state.account?.instance, screen])}
       onDirty={onDirty}
       screen={screen}
       state={state}

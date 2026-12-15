@@ -318,7 +318,7 @@ from contracts.cad import (
     StudioSourceKind,
 )
 from contracts.hub import Version
-from contracts.station_model import StationModel, StationPart, dump
+from contracts.station_model import StationModel, StationPart
 from contracts.station_outside import StationOutside
 from contracts.sync import RelayWay, StationPackage
 from contracts.tkl import (
@@ -468,7 +468,9 @@ from tkl.store import (
     SLOT_LIFETIME,
     AlreadySetUp,
     CadPhoto,
+    CloudCopy,
     Connection,
+    CopyChanged,
     DrawingChanged,
     DrawingSource,
     Full,
@@ -684,16 +686,24 @@ def create_app(
             request.headers.get("x-forwarded-proto") == "https"
         )
 
-    def account_of(slot: str | None, found: TklStation | None) -> TklAccount | None:
+    def account_of(
+        slot: str | None, found: TklStation | None, copy: CloudCopy | None
+    ) -> TklAccount | None:
         """The account logged in with ID in this browser, in TKL in the cloud (#88)."""
-        account = store.cloud_account(slot) if bound else None
-        if account is None or slot is None:
+        if copy is None:
             return None
-        changed = found is not None and roles.role(slot) is None and store.cloud_changed(slot)
-        return TklAccount(person=account.name, base=account.saved, changed=changed)
+        return TklAccount(
+            person=copy.name,
+            base=copy.base,
+            changed=found is not None and roles.role(slot) is None and copy.changed,
+            instance=copy.instance,
+            revision=copy.revision,
+            drawing_draft=copy.drawing,
+            parts_draft=copy.parts,
+        )
 
     def state(slot: str | None, session: str | None) -> dict[str, Any]:
-        found = store.station_of(slot)
+        found, copy = store.cloud_view(slot) if bound else (store.station_of(slot), None)
         return TklState(
             mode=mode,
             software=f"TKL {VERSION}",
@@ -703,7 +713,7 @@ def create_app(
             locked=found is not None and store.station_locked(slot),
             remote=roles.role(slot) if found is not None else None,
             login=bound,
-            account=account_of(slot, found),
+            account=account_of(slot, found, copy),
         ).model_dump(mode="json")
 
     def opened(request: Request, response: Response, token: str) -> None:
@@ -1549,6 +1559,17 @@ def create_app(
     def synk_failed(error: moln.SynkError) -> NoReturn:
         raise HTTPException(error.status, error.detail) from error
 
+    review_copy = "Arbetskopian har ändrats. Granska den öppna stationen innan du väljer igen."
+
+    def read_copy(found: str) -> CloudCopy:
+        try:
+            copy = store.cloud_copy(found)
+        except CopyChanged as error:
+            raise HTTPException(412, review_copy) from error
+        if copy.locked:
+            raise HTTPException(401, BOUND_UNLOCK)
+        return copy
+
     @routes.get("/id")
     def id_state(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
@@ -1556,6 +1577,17 @@ def create_app(
         """Vem som är inloggad med ID, och stationspaketet i molnet."""
         no_store(response)
         found = unlocked(slot, session)
+        if bound:
+            copy = read_copy(found)
+            return TklIdState(
+                available=True,
+                person=copy.name,
+                cloud=cloud_hub,
+                saved=copy.base,
+                local=copy.local,
+                bound=True,
+                changed=roles.role(found) is None and copy.changed,
+            ).model_dump(mode="json")
         account = account_here(found)
         studio = store.studio(found)
         versions = studio.versions
@@ -1565,8 +1597,8 @@ def create_app(
             cloud=cloud_hub,
             saved=account.saved if account else None,
             local=versions[0].number if versions else None,
-            bound=bound,
-            changed=bound and roles.role(found) is None and store.cloud_changed(found),
+            bound=False,
+            changed=False,
         ).model_dump(mode="json")
 
     def slot_cookie(request: Request, response: Response, given: str) -> None:
@@ -1683,7 +1715,10 @@ def create_app(
         if bound:
             found = slot_of(slot)
             if found is not None:
-                store.forget_cloud(found)
+                try:
+                    store.forget_cloud(found, request.headers.get("X-TrainMeet-Copy"))
+                except CopyChanged as error:
+                    raise HTTPException(412, review_copy) from error
                 roles.forget(found)
             response.delete_cookie(SESSION)
             response.delete_cookie(SLOT)
@@ -1692,23 +1727,23 @@ def create_app(
         store.forget_account(found)
         return id_state(response, slot, session)
 
-    def package_of(found: str) -> StationPackage:
-        """The station package of the latest version: the outside, and the inside with the
-        model and the owner's settings that go with it (SYNK-12, SD49, #36 del b)."""
-        number, outside, model = store.latest_package(found)
-        inside: dict[str, object] = {} if model is None else {"station_model": dump(model)}
-        if model is not None:
-            settings = store.manover_of_version(found, number)
-            if settings is not None:
-                inside["manover"] = settings.model_dump(mode="json", exclude_defaults=True)
-            own = store.deck_deviations_of_version(found, number)
-            if own is not None:
-                # The owner's Stream Deck profiles, as deviations per size (SD49).
-                inside["streamdeck"] = own.model_dump(mode="json", exclude_defaults=True)
-            chosen = store.fjarr_of_version(found, number)
-            if chosen is not None:
-                inside["fjarrstyrning"] = chosen.model_dump(mode="json", exclude_defaults=True)
-        return StationPackage(station_id=outside.station_id, outside=outside, inside=inside)
+    def checked_copy(
+        request: Request, found: str, account: IdAccount, *, leaving: bool = True
+    ) -> CloudCopy:
+        """A review in this browser, independent of the latest version in Synk (H71)."""
+        copy = read_copy(found)
+        expected = request.headers.get("X-TrainMeet-Copy")
+        if (
+            account.person != copy.person
+            or account.saved != copy.base
+            or (expected is not None and expected != copy.revision)
+        ):
+            raise HTTPException(412, review_copy)
+        if leaving and not expected and (copy.drawing or copy.parts):
+            raise HTTPException(
+                412, "Det finns utkast i Studio. Läs om sidan och granska dem först."
+            )
+        return copy
 
     @routes.post("/id/save")
     def save_in_cloud(
@@ -1731,11 +1766,12 @@ def create_app(
             raise HTTPException(401, "Logga in med TrainMeet ID först.")
         if bound and roles.role(found) is not None:
             raise HTTPException(409, "Ett fjärrställverk har inget stationspaket att spara.")
+        expected = checked_copy(request, found, account, leaving=False) if bound else None
         synk = synk_of(found, account)
-        if bound:
-            store.new_version(found)
-        number = store.latest_outside(found)[0]
-        package = package_of(found)
+        try:
+            number, package, copy = store.package_to_save(found, expected)
+        except CopyChanged as error:
+            raise HTTPException(412, review_copy) from error
         base = asked.on_top if asked.on_top is not None else (account.saved or 0)
         try:
             version = synk.save(package, base)
@@ -1747,7 +1783,10 @@ def create_app(
                     message=f"Molnet har version {behind.latest}, sparad från en annan dator. "
                     "Spara ovanpå den om stationen på den här datorn är den som gäller.",
                 ).model_dump(mode="json")
+            if copy is None or read_copy(found) != copy:
+                raise HTTPException(412, review_copy) from behind
             return TklSaved(
+                revision=copy.revision,
                 behind=behind.latest,
                 message=f"Molnet har version {behind.latest}, sparad från en annan dator eller "
                 "flik efter den du arbetar i. Läs in den nya, eller spara ändå ovanpå om "
@@ -1757,8 +1796,15 @@ def create_app(
             if error.status == 401:
                 raise HTTPException(401, error.detail) from error
             synk_failed(error)
-        if bound:
-            store.cloud_base(found, version, number)
+        if copy is not None:
+            try:
+                current = store.cloud_base(found, version, number, copy)
+            except CopyChanged as error:
+                raise HTTPException(
+                    412,
+                    "Paketet sparades i Synk. Arbetskopian har bytts. Kontrollera Dina stationer.",
+                ) from error
+            return TklSaved(version=version, revision=current.revision).model_dump(mode="json")
         else:
             store.saved_in_cloud(found, version)
         return TklSaved(version=version).model_dump(mode="json")
@@ -2124,10 +2170,20 @@ def create_app(
         return found, account
 
     def open_into(
-        found: str, package: StationPackage, version: int, request: Request, response: Response
+        found: str,
+        package: StationPackage,
+        version: int,
+        request: Request,
+        response: Response,
+        expected: CloudCopy,
+        *,
+        created: bool = False,
     ) -> dict[str, Any]:
         try:
-            token = store.open_copy(found, package, version)
+            token = store.open_copy(found, package, version, expected)
+        except CopyChanged as error:
+            note = "Stationen skapades i Synk men öppnades inte. " if created else ""
+            raise HTTPException(412, note + review_copy) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BOUND_BUSY) from error
         except ValueError as error:
@@ -2166,6 +2222,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found, account = logged_in(slot)
+        expected = checked_copy(request, found, account)
         name = " ".join(change.name.split())
         package = StationPackage(
             station_id=change.station_id, outside=first_outside(change.station_id, name)
@@ -2186,7 +2243,7 @@ def create_app(
                     "Välj ett annat.",
                 ) from error
             synk_failed(error)
-        return open_into(found, package, version, request, response)
+        return open_into(found, package, version, request, response, expected, created=True)
 
     @routes.post("/konto/stationer/{station_id}/oppna")
     def open_cloud_station(
@@ -2197,11 +2254,12 @@ def create_app(
         same_site(request)
         no_store(response)
         found, account = logged_in(slot)
+        expected = checked_copy(request, found, account)
         try:
             version, package = synk_of(found, account).latest(station_id)
         except moln.SynkError as error:
             synk_failed(error)
-        return open_into(found, package, version, request, response)
+        return open_into(found, package, version, request, response, expected)
 
     @routes.get("/konto/traffar")
     def cloud_meets(response: Response, slot: SlotCookie = None) -> dict[str, Any]:
@@ -5009,9 +5067,14 @@ def create_app(
             name=" ".join(change.name.split()), area=change.area, places=change.places
         )
         if bound:
-            found, _ = logged_in(slot)
+            found, account = logged_in(slot)
+            expected = checked_copy(request, found, account)
             try:
-                token = store.open_remote(found, fjarr.remote_id(remote.name), remote.name)
+                token = store.open_remote(
+                    found, fjarr.remote_id(remote.name), remote.name, expected
+                )
+            except CopyChanged as error:
+                raise HTTPException(412, review_copy) from error
             except InterlockingBusy as error:
                 raise HTTPException(409, BOUND_BUSY) from error
             roles.keep(found, remote)

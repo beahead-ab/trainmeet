@@ -8,6 +8,7 @@ import { api, type Connection, type FoundHub, type IdState, type Meet, type Meet
 import { SOUND_NAMES, type Sounds } from "./ljud";
 import { SIDE } from "./niva0";
 import { ProvChip } from "./Provmarkering";
+import { leaveQuestion } from "./arbetskopia";
 import { Uppdatering, type ProgramInfo } from "./Uppdatering";
 
 export type Part = "anslutning" | "molnet" | "ljud" | "pin" | "uppdatering";
@@ -354,14 +355,19 @@ export function Molnet({ initial }: { initial?: IdState }) {
         {state.changed ? <p className="varning">Logga ut tar bort arbetskopian här, med ändringarna som inte är sparade.</p> : null}
         <button
           type="button"
-          onClick={() =>
-            void api.idLogOut().then(() => {
+          onClick={() => {
+            void (async () => {
+              const latest = await api.state().catch(() => null);
+              const question = latest ? leaveQuestion(latest) : "TKL kan inte kontrollera ändringar. Vill du logga ut och lämna arbetskopian?";
+              if (question && !window.confirm(question)) return;
+              await api.idLogOut(latest?.account?.revision);
               location.assign("/");
-            })
-          }
+            })().catch((e: unknown) => setMessage(e instanceof Error ? e.message : "Det gick inte att logga ut. Försök igen."));
+          }}
         >
           Logga ut från TKL i molnet
         </button>
+        {message ? <p className="fel" role="alert">{message}</p> : null}
       </section>
     );
   }
