@@ -126,6 +126,11 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(html).toContain("Nivå 0");
     expect(html).toContain("Klarering utan spårplan.");
     expect(html).toContain("Ljud på för begäran, tåg på väg hit, larm");
+    expect(html).toContain("På väg hit · 1");
+    expect(html).toContain("På stationen · 1");
+    expect(html).toContain("Har lämnat · 0");
+    expect(html).toContain('aria-label="Klarering, 1 väntar på svar"');
+    expect(html).toContain("<time>06:06</time>");
     expect(html).toContain(">Ankommit<");
     expect(html).toContain("planerat spår 2");
     expect(html).toContain('aria-label="Byt spår för 102"');
@@ -150,6 +155,21 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     const noModel = renderToStaticMarkup(<StallverketSida level={2} {...props} initial={{ plan: null, state: null }} />);
     expect(noModel).toBe(plain);
     expect(noModel).not.toContain("stv-panel");
+  });
+
+  it("counts only unanswered requests to this station and keeps the model time from the hub", () => {
+    const incoming = base.clearances[0]!;
+    const approved = { ...incoming, status: "approved" as const };
+    const sent = { ...incoming, from_place: "asn", to_place: "mla", section: "s-asn-mla", clearance_id: "c-10", requested_at: "05:52" };
+    const snapshot = { ...base, clearances: [approved, sent] };
+    const html = renderToStaticMarkup(
+      <Stallverket view={{ snapshot, stale: false, heard: null, message: null }} outside={outside} journal={[]} screen={3}
+        sounds={{ request: false, alarm: false, coming: false }} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(html).toContain("Skärm 3 · Ljudet är av på den här skärmen");
+    expect(html).not.toContain('aria-label="Klarering,');
+    expect(html).toContain("<time>05:52</time>");
+    expect(html).not.toContain(">Ge klart<");
   });
 
   it("asks for the line for the train at the station, when it may", () => {
