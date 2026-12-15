@@ -53,6 +53,8 @@ För en station från CAD hämtar *Gör förslaget* och *Läs in igen* också mo
 
 I Ställverket har Foto knappen *Mätbilden under*, av från början. Den gäller stationen på alla skärmar och skickar inga order. På: bilderna ligger under spåren, var och en klippt efter sin modul, och rälsen ritas i skalans spårvidd ovanpå fotots. Utan foton är knappen grå och säger varför; en modul utan foto ritas som vektorer. Webbläsarprovet ovan slår på den med syntetiska mätbilder som CAD:s egen kod gör (`python -m cad.matbild_example`).
 
+När ett nytt foto av samma modulversion följer med ett nytt utkast visar Foto den tidigare mätbilden tills ägaren väljer *Använd ritningen*. Slängs utkastet ligger den tidigare bilden kvar. Vid första start med en äldre databas behåller TKL mätbilderna som finns sparade. Om ett foto redan skrivits över visas modulen som vektorer. Läs in anläggningen igen från CAD för att hämta aktuella bilder.
+
 ## Stream Deck över USB
 
 En lokal TKL sköter sina Stream Deck själv över USB (SD50). Decket fungerar då utan att någon flik är öppen, och i alla webbläsare. TKL letar efter deck var tredje sekund, så ett deck kan kopplas in och ur när som helst. Varje deck känns igen på sitt serienummer och får förvalet för sin modell. I Ställverket står det *Decket sköts av TKL över USB* i rutan Stream Deck.
