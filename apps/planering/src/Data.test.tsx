@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft, ImportPreview } from "./api";
+import { matchesColumns } from "./Kolumnfilter";
 import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
@@ -33,6 +34,43 @@ const draft = {
 } as unknown as Draft;
 
 const page = (admin: boolean, given: Draft = draft) => renderToStaticMarkup(<DataPage admin={admin} meet="varnamo" draft={given} findings={[]} versions={[]} onTell={go} />);
+
+describe("Data, filters for individual columns (S5)", () => {
+  const facts = new Facts(draft.facts ?? [], draft.package);
+  const table = {
+    key: "sections", label: "Sträckor", rows: [], ref: (row: unknown) => String(row),
+    columns: [
+      { name: "Från", text: () => "Östra\u00a0gården" },
+      { name: "Till", text: () => "Sjövik" },
+      { name: "", text: () => "Avgång +1" },
+    ],
+  };
+  it("matches within each column, including the text column, Swedish and non-breaking spaces", () => {
+    const show = (fields: Record<string, string>) => matchesColumns(table, "section:s1", fields, facts, draft.sources);
+    expect(show({ Från: "  O\u0308STRA  GÅRDEN ", Till: "sjö", Text: "+1", Källa: "REGEL" })).toBe(true);
+    expect(show({ Från: "Sjövik" })).toBe(false);
+    expect(show({ Till: "Östra", Text: "Avgång" })).toBe(false);
+    expect(show({ Text: ".*" })).toBe(false);
+  });
+
+  it("matches either source badge but only the certainty actually shown", () => {
+    const show = (fields: Record<string, string>) => matchesColumns(table, "place:nby", fields, facts, draft.sources);
+    expect(show({ Källa: "PLAN", Säkerhet: "confirmed" })).toBe(true);
+    expect(show({ Källa: "JSON" })).toBe(true);
+    expect(show({ Källa: "REGEL" })).toBe(false);
+    expect(show({ Säkerhet: "sure" })).toBe(false);
+    expect(matchesColumns(table, "place:sjv", { Källa: "–", Säkerhet: "–" }, facts, draft.sources)).toBe(true);
+  });
+
+  it("offers the same collapsed filters to the reader and the planner", () => {
+    for (const admin of [false, true]) {
+      const html = page(admin);
+      expect(html).toContain('aria-label="Kolumnfilter för Sträckor"');
+      expect(html).toContain('aria-controls="kolumner-places" aria-expanded="false"');
+      expect(html).not.toContain('Rensa kolumnfilter');
+    }
+  });
+});
 
 describe("Data (S6, PLAN-37)", () => {
   it("follows the number on the map to the pinned exits at both ends of a section", () => {
