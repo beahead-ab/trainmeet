@@ -19,6 +19,7 @@ from hub.app import create_app as create_hub
 from hub.build_info import BuildInfo
 from hub.tests.test_tmbox_web import started
 from tkl.app import create_app as create_tkl
+from tkl.hub_client import HubClient, HubError, Unreachable
 
 API = "/api/tkl/1"
 HUB = "http://testserver"
@@ -93,10 +94,11 @@ def b_sends(tkl: TestClient, action: station.Action, **payload: Any) -> station.
 
 
 def approve_b(hub: TestClient) -> None:
-    [b] = [c for c in hub.get("/api/provbanan/clients").json()["clients"] if c["kind"] == "tkl"]
+    clients = hub.get("/api/provbanan/clients").json()["clients"]
+    [b] = [c for c in clients if c["kind"] == "tkl" and c["status"] == "waiting"]
     hub.post(
         "/api/provbanan/clients/approve", json={"client_id": b["client_id"], "places": ["asn"]}
-    )
+    ).raise_for_status()
 
 
 def test_steg_2_with_tkl_as_b(hub: TestClient, tkl: TestClient) -> None:
@@ -143,6 +145,154 @@ def test_steg_2_with_tkl_as_b(hub: TestClient, tkl: TestClient) -> None:
     here = next(c for c in arrived.snapshot.calls if c.call == coming.call)
     assert here.arrival_state == station.ArrivalState.ARRIVED
     assert a.seen().have_left == []
+
+
+def test_slow_read_does_not_restore_a_request_during_an_outage(
+    hub: TestClient, tkl: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first GET left the hub before clearance but reaches TKL after the answer."""
+    code = started(hub)
+    tkl.post(API + "/connection", json={"address": HUB, "code": code}).raise_for_status()
+    approve_b(hub)
+    a = A(hub, code)
+    assert (
+        a.send(
+            station.Action.CLEARANCE_REQUEST,
+            call="t102-mla",
+            section="s-asn-mla",
+            clearance_id="c-102",
+        ).status
+        == station.ReplyStatus.ACCEPTED
+    )
+    get = HubClient.snapshot
+
+    def slow(client: HubClient, place: str) -> station.Snapshot:
+        old = get(client, place)
+        monkeypatch.setattr(HubClient, "snapshot", get)
+        assert old.clearances[0].status == station.ClearanceStatus.WAITING
+        reply = b_sends(tkl, station.Action.CLEARANCE_RESPONSE, clearance_id="c-102", approved=True)
+        assert reply.status == station.ReplyStatus.ACCEPTED
+        assert reply.snapshot.clearances[0].status == station.ClearanceStatus.APPROVED
+        return old
+
+    def offline(client: HubClient, place: str) -> station.Snapshot:
+        raise Unreachable
+
+    monkeypatch.setattr(HubClient, "snapshot", slow)
+    first = tkl.get(API + "/places/asn")
+    monkeypatch.setattr(HubClient, "snapshot", offline)
+    seen = tkl.get(API + "/places/asn").json()
+    assert seen["stale"] is True
+    assert seen["snapshot"]["clearances"][0]["status"] == "approved"
+    assert first.json()["snapshot"]["clearances"][0]["status"] == "approved"
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_slow_snapshot_stays_with_its_original_connection(
+    hub: TestClient, tkl: TestClient, monkeypatch: pytest.MonkeyPatch, remote: bool
+) -> None:
+    """A new approval for the same place starts without any cached traffic."""
+    code = started(hub)
+    address = {"address": HUB, "code": code}
+    tkl.post(API + "/connection", json=address).raise_for_status()
+    approve_b(hub)
+    b_sees(tkl)
+    original = HubClient.snapshot
+    path = API + ("/fjarr" if remote else "") + "/places/asn"
+
+    def offline(client: HubClient, place: str) -> station.Snapshot:
+        raise Unreachable
+
+    def change(client: HubClient, place: str) -> station.Snapshot:
+        old = original(client, place)
+        tkl.delete(API + "/connection").raise_for_status()
+        tkl.post(API + "/connection", json=address).raise_for_status()
+        approve_b(hub)
+        assert tkl.get(API + "/connection").json()["status"] == "approved"
+        monkeypatch.setattr(HubClient, "snapshot", offline)
+        return old
+
+    monkeypatch.setattr(HubClient, "snapshot", change)
+    old = tkl.get(path)
+    current = tkl.get(path).json()
+    assert current["stale"] is True and current["snapshot"] is None
+    assert old.status_code == 409
+
+
+@pytest.mark.parametrize("join_again", [False, True])
+def test_slow_approval_cannot_bring_back_a_connection(
+    hub: TestClient, tkl: TestClient, monkeypatch: pytest.MonkeyPatch, join_again: bool
+) -> None:
+    address = {"address": HUB, "code": started(hub)}
+    tkl.post(API + "/connection", json=address).raise_for_status()
+    approve_b(hub)
+    original = HubClient.connection
+
+    def change(client: HubClient, client_id: str) -> station.ConnectReply:
+        old = original(client, client_id)
+        monkeypatch.setattr(HubClient, "connection", original)
+        tkl.delete(API + "/connection").raise_for_status()
+        if join_again:
+            assert tkl.post(API + "/connection", json=address).json()["status"] == "waiting"
+        return old
+
+    monkeypatch.setattr(HubClient, "connection", change)
+    late = tkl.get(API + "/connection").json()
+    current = tkl.get(API + "/connection").json()
+    assert late == current
+    assert current["connected"] is join_again
+    if join_again:
+        assert current["status"] == "waiting" and not current["places"]
+
+
+def test_new_leader_can_start_lower_and_let_the_clock_run(
+    hub: TestClient, tkl: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A later leader outranks the old one. A clock tick needs no new place revision."""
+    code = started(hub)
+    tkl.post(API + "/connection", json={"address": HUB, "code": code}).raise_for_status()
+    approve_b(hub)
+    old = b_sees(tkl)
+    delayed = old.model_copy(update={"place_revision": old.place_revision + 2})
+    leader = old.model_copy(
+        update={
+            "context": old.context.model_copy(update={"epoch": old.context.epoch + 1}),
+            "place_revision": 0,
+        }
+    )
+    tick = leader.model_copy(
+        update={"clock": leader.clock.model_copy(update={"seconds": old.clock.seconds + 1})}
+    )
+    answers = iter([delayed, leader, tick, delayed])
+    monkeypatch.setattr(HubClient, "snapshot", lambda client, place: next(answers))
+    assert b_sees(tkl) == delayed
+    assert b_sees(tkl) == leader
+    latest = tkl.get(API + "/places/asn").json()
+    assert station.Snapshot.model_validate(latest["snapshot"]) == tick
+    assert tkl.get(API + "/places/asn").json() == latest
+
+
+def test_revoking_the_old_key_does_not_revoke_a_new_one(
+    hub: TestClient, tkl: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = {"address": HUB, "code": started(hub)}
+    tkl.post(API + "/connection", json=address).raise_for_status()
+    approve_b(hub)
+    b_sees(tkl)
+    original = HubClient.snapshot
+
+    def change(client: HubClient, place: str) -> station.Snapshot:
+        monkeypatch.setattr(HubClient, "snapshot", original)
+        tkl.delete(API + "/connection").raise_for_status()
+        tkl.post(API + "/connection", json=address).raise_for_status()
+        approve_b(hub)
+        assert tkl.get(API + "/connection").json()["status"] == "approved"
+        raise HubError(401, "Den förra anslutningen är återkallad.")
+
+    monkeypatch.setattr(HubClient, "snapshot", change)
+    assert tkl.get(API + "/places/asn").status_code == 401
+    assert tkl.get(API + "/connection").json()["status"] == "approved"
+    assert b_sees(tkl).place.place == "asn"
 
 
 def test_a_refusal_comes_back_as_the_hub_said_it(hub: TestClient, tkl: TestClient) -> None:
