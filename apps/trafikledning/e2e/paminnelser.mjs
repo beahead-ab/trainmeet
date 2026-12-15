@@ -25,6 +25,21 @@ try {
     await button(42).click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-asn-mla");
     const pan = page.locator(".nu-bana .bana-svep");
+    if (width === 1920) {
+      const open = page.getByRole("button", { name: "Öppna som skärm" });
+      await open.press("Enter");
+      const all = page.locator("dialog[open]");
+      await all.locator(".pratbubbla").nth(1).waitFor();
+      assert.equal(await page.locator("#nu-section-s-asn-mla").count(), 1);
+      await all.getByRole("button", { name: "Stäng" }).press("Enter");
+      assert.ok(await open.evaluate(el => el === document.activeElement));
+      await open.press("Enter");
+      await page.evaluate(() => window.showRequests(2, false));
+      await all.waitFor({ state: "detached" });
+      assert.equal(await open.count(), 0);
+      await page.evaluate(() => window.showRequests(2));
+      await pan.waitFor();
+    }
     if (width === 390) {
       assert.ok(await pan.evaluate(el => el.scrollWidth > el.clientWidth && el.scrollLeft > 0),
         "Visa sträcka ska rulla fram den andra sträckan i det läsbara utsnittet");
