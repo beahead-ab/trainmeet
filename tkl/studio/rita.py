@@ -76,6 +76,7 @@ from tkl.standard import Route, checks, derive, lay_out
 from tkl.standard.graph import Graph, Step, length, parts
 from tkl.standard.grid import cell_text
 from tkl.standard.layout import CELL_PX
+from tkl.standard.levers import Levers
 from tkl.standard.plan import TOLERANCE_MM
 from tkl.standard.routes import TRAIN_ENDS, TRAIN_STARTS
 
@@ -734,6 +735,7 @@ def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None
         state=state,
         review=review_of(drawing),
         model=made,
+        lever_count=len(Levers(made).levers),
         loose=loose,
         findings=findings(made, loose, drawing.model.panel),
         routes={kind: counted.get(kind.value, 0) for kind in RouteKind},

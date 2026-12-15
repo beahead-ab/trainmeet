@@ -15,6 +15,7 @@
     POST /api/tkl/1/referens/{id}/use     TklTrackPlan (Använd som min station)
     GET  /api/tkl/1/studio/rita           TklRita: utkastet, eller stationens modell att rita om
     PUT  /api/tkl/1/studio/rita           TklDrawing -> TklRita (sparas som utkast, med problemen)
+    POST /api/tkl/1/studio/rita/panel     TklDrawing -> TklTrackPlan (förhandsvisning, sparar inget)
     POST /api/tkl/1/studio/rita/use       TklRita (Använd ritningen: 422 med problem, 409 med vägar)
     DELETE /api/tkl/1/studio/rita         TklRita (släng utkastet)
     GET  /api/tkl/1/studio/dela           TklDela: Dela stationen, delarna som utkast eller i bruk
@@ -1017,13 +1018,45 @@ def create_app(
         missing = list(dict.fromkeys((previous.missing if previous else []) + (lost or [])))
         drawing = given.model_copy(update={"model": model, "missing": missing})
         made = rita.model_of(drawing)
-        same = not missing and made == store.station_model(found)
+        # A model imported without circuits gains derived circuits on the first edit.
+        # Undoing every edit must also recognise the original, unexpanded drawing.
+        stored = store.station_model(found)
+        original = model.model_copy(update={"panel": None}) if drawing.proposal else model
+        same = not missing and (made == stored or original == stored)
         try:
             store.save_drawing(found, None if same else drawing, previous=previous)
         except DrawingChanged as error:
             raise HTTPException(409, changed_drawing) from error
         state = TklDrawingState.IN_USE if same else TklDrawingState.DRAFT
         return rita.view(drawing, state, made).model_dump(mode="json")
+
+    async def read_drawing(request: Request) -> TklDrawing:
+        body = await request.body()
+        if len(body) > MODEL_LIMIT:
+            raise HTTPException(413, "Ritningen är för stor.")
+        try:
+            return TklDrawing.model_validate_json(body)
+        except ValidationError as error:
+            said = [
+                f"{'.'.join(str(part) for part in e['loc']) or 'ritningen'}: {e['msg']}"
+                for e in error.errors()[:5]
+            ]
+            refuse_model("Ritningen gick inte att läsa.", said)
+
+    @routes.post("/studio/rita/panel")
+    async def preview_drawing(
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        """Preview exactly what the owner is editing, even before autosave (STUDIO-30)."""
+        same_site(request)
+        no_store(response)
+        await run_in_threadpool(unlocked, slot, session)
+        given = await read_drawing(request)
+        plan = await run_in_threadpool(lambda: track_plan.view(rita.model_of(given)))
+        return plan.model_dump(mode="json")
 
     @routes.put("/studio/rita")
     async def save_drawing(
@@ -1036,17 +1069,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
-        body = await request.body()
-        if len(body) > MODEL_LIMIT:
-            raise HTTPException(413, "Ritningen är för stor.")
-        try:
-            given = TklDrawing.model_validate_json(body)
-        except ValidationError as error:
-            said = [
-                f"{'.'.join(str(part) for part in e['loc']) or 'ritningen'}: {e['msg']}"
-                for e in error.errors()[:5]
-            ]
-            refuse_model("Ritningen gick inte att läsa.", said)
+        given = await read_drawing(request)
         previous = await run_in_threadpool(store.drawing, found)
         return await run_in_threadpool(keep_drawing, found, given, previous)
 
