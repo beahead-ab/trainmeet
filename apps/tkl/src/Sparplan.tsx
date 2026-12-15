@@ -6,32 +6,60 @@
 // close to skin 85: black ground (STV-42), grey track, the signal in the track line with its id
 // beside it (TKL45). Under the own station's panel, the owner sets Manöver, the free panel with
 // the symbols of one of the standard skins, the owner's labels and what is shown (STV-46).
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { api, Problem, type Checks, type Panel, type PanelSignal, type Reference, type Route, type TrackPlan } from "./api";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { api, Problem, type Checks, type Panel, type PanelSignal, type Reference, type Route, type StationPlan, type TrackPlan } from "./api";
 import { ManoverInstallningar } from "./ManoverInstallningar";
 import { LEVELS, points, readModelFile, round, routeLines, routeName, routesByKind, SIGNAL_NAMES, viewBox, type Form } from "./sparplan";
 
 const MINE = "";
 
 export function Sparplan({ onChanged }: { onChanged: () => void }) {
-  const [own, setOwn] = useState<TrackPlan | null | undefined>(undefined);
+  const [station, setStation] = useState<StationPlan | null>(null);
   const [references, setReferences] = useState<Reference[]>([]);
-  const [shown, setShown] = useState<string>(MINE);
+  const [shown, setShown] = useState(MINE);
   const [looked, setLooked] = useState<Record<string, TrackPlan>>({});
   const [message, setMessage] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const file = useRef<HTMLInputElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const sequence = useRef(0);
 
-  useEffect(() => {
-    api.stationModel().then(setOwn).catch((error: unknown) => {
-      setOwn(null);
-      setMessage(error instanceof Error ? error.message : "TKL svarar inte.");
-    });
-    api.references().then(setReferences).catch(() => setReferences([]));
+  const refresh = useCallback(async (reason = "") => {
+    const current = ++sequence.current;
+    setBusy(true);
+    setShown(MINE);
+    setStation(null);
+    setMessage(reason);
+    setProblems([]);
+    try {
+      // The panel and the revision are read together. A 404 or a lost
+      // connection must never be treated as an empty station at level 0.
+      const fresh = await api.stationPlan();
+      if (!fresh?.revision || fresh.plan === undefined) throw new Error("TKL saknar underlag för Spårplan.");
+      if (current === sequence.current) setStation(fresh);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : "TKL svarar inte.";
+      if (current === sequence.current) setMessage([reason, "Kunde inte läsa stationen.", why].filter(Boolean).join(" "));
+    } finally {
+      if (current === sequence.current) setBusy(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void refresh();
+    void api.references().then(setReferences).catch(() => setReferences([]));
+    return () => { sequence.current++; };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (busy || !message) return;
+    notice.current?.focus({ preventScroll: true });
+    notice.current?.scrollIntoView({ block: "center" });
+  }, [busy, message]);
+
   const look = async (id: string) => {
+    const current = ++sequence.current;
     setShown(id);
     setMessage("");
     setProblems([]);
@@ -40,52 +68,51 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
       const found = await api.reference(id);
       setLooked((before) => ({ ...before, [id]: found }));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att hämta referensstationen.");
+      if (current === sequence.current) setMessage(error instanceof Error ? error.message : "Det gick inte att hämta referensstationen.");
     }
   };
 
-  const take = async (work: () => Promise<TrackPlan>) => {
+  const take = async (work: (revision: string) => Promise<unknown>) => {
+    if (busy || !station?.revision || station.blocked) return;
+    const current = ++sequence.current;
     setBusy(true);
     setMessage("");
     setProblems([]);
     try {
-      setOwn(await work());
-      setShown(MINE);
+      await work(station.revision);
+      if (current !== sequence.current) return;
       onChanged();
+      await refresh();
     } catch (error) {
+      if (current !== sequence.current) return;
+      if (error instanceof Problem && [0, 409, 412].includes(error.status)) {
+        const why = error.status === 0 ? "Svaret uteblev. Granska Min station innan du väljer igen." : error.message;
+        await refresh(why);
+        return;
+      }
       setMessage(error instanceof Error ? error.message : "Det gick inte.");
       setProblems(error instanceof Problem ? error.problems : []);
     } finally {
-      setBusy(false);
+      if (current === sequence.current) setBusy(false);
     }
   };
 
-  const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
+  const importFile = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0];
     event.target.value = "";
     if (!chosen) return;
-    const read = readModelFile(await chosen.text());
-    if ("error" in read) {
-      setMessage(read.error);
-      setProblems([]);
-      return;
-    }
-    await take(() => api.importModel(read.text));
+    void take(async revision => {
+      const current = sequence.current;
+      const read = readModelFile(await chosen.text());
+      if (current !== sequence.current) return;
+      if ("error" in read) throw new Error(read.error);
+      await api.importModel(read.text, revision);
+    });
   };
 
-  const forget = async () => {
-    setBusy(true);
-    try {
-      await api.forgetModel();
-      setOwn(null);
-      onChanged();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  const own = station?.plan;
+  const disabled = busy || !station?.revision;
+  const blocked = disabled || Boolean(station?.blocked);
   const reference = references.find((r) => r.id === shown) ?? null;
   const plan = shown === MINE ? own : looked[shown];
   return (
@@ -98,34 +125,40 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
       </div>
       <div className="rad val-rad">
         <nav className="spar-val" aria-label="Station att visa">
-          <button type="button" aria-pressed={shown === MINE} onClick={() => void look(MINE)}>
+          <button type="button" disabled={disabled} aria-pressed={shown === MINE} onClick={() => void look(MINE)}>
             Min station
           </button>
           {references.map((r) => (
-            <button key={r.id} type="button" aria-pressed={shown === r.id} onClick={() => void look(r.id)}>
+            <button key={r.id} type="button" disabled={disabled} aria-pressed={shown === r.id} onClick={() => void look(r.id)}>
               {r.name}
             </button>
           ))}
         </nav>
         <span className="tm-fyll" />
-        <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Stationsmodell att importera" onChange={(e) => void importFile(e)} />
-        <button type="button" disabled={busy} onClick={() => file.current?.click()}>
+        <input ref={file} type="file" disabled={blocked} accept=".json,application/json" hidden aria-label="Stationsmodell att importera" onChange={importFile} />
+        <button type="button" disabled={blocked} onClick={() => file.current?.click()}>
           Importera stationsmodell …
         </button>
         {shown === MINE && own ? (
-          <button type="button" className="lank" disabled={busy} onClick={() => void forget()}>
+          <button type="button" className="lank" disabled={blocked} onClick={() => void take(api.forgetModel)}>
             Ta bort modellen (nivå 0)
           </button>
         ) : null}
         {reference ? (
-          <button type="button" className="primar" disabled={busy} onClick={() => void take(() => api.useReference(reference.id))}>
+          <button type="button" className="primar" disabled={blocked || !plan} onClick={() => void take(revision => api.useReference(reference.id, revision))}>
             Använd som min station
           </button>
         ) : null}
       </div>
+      {station?.blocked ? (
+        <p className="notis" role="status">
+          {station.blocked} <button type="button" disabled={busy} onClick={() => void refresh()}>Läs in stationen igen</button>
+        </p>
+      ) : null}
       {message ? (
-        <div className="fel" role="alert">
-          <p>{message}</p>
+        <div className="fel" role="alert" ref={notice} tabIndex={-1}>
+          <p>{message === station?.blocked ? "Bytet stoppades. Stationen och utkastet finns kvar." : message}</p>
+          {!busy && !station ? <button type="button" onClick={() => void refresh()}>Läs in stationen igen</button> : null}
           {problems.length ? (
             <ul>
               {problems.map((p) => (
@@ -136,13 +169,13 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
         </div>
       ) : null}
       {plan === undefined ? (
-        <p className="tom">Hämtar …</p>
+        busy || !message ? <p className="tom">Hämtar …</p> : null
       ) : plan === null ? (
         <div className="tom-sida">
-          <p>Stationen har ingen stationsmodell än. Importera en fil, eller titta på en referensstation och använd den som din.</p>
+          <p>Stationen har ingen stationsmodell än. {!station?.blocked && "Importera en fil, eller titta på en referensstation och använd den som din."}</p>
         </div>
       ) : (
-        <TrackPlanView key={shown} plan={plan} reference={reference} />
+        <TrackPlanView key={shown || station?.revision} plan={plan} reference={reference} />
       )}
     </div>
   );
