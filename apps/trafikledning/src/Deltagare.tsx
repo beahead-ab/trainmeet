@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
+import { Tidtabell } from "./Tidtabell";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
 // two columns on a computer. The clock, the line and the next happenings come from Drift's open
@@ -194,7 +195,7 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   // Back from ID with a login that did not go through: the login is open, with the reason.
   const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
-  const { pkg: current, failed } = usePackage(initial ? null : now);
+  const { pkg: current, failed } = usePackage(initial ? null : now, now?.run_key ?? "");
   const pkg = initial ? initial.pkg : current;
 
   useEffect(() => {
@@ -282,7 +283,10 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
 
       {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={nowStatus !== "ready"} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
-      {now && <Happenings now={now} pkg={pkg} t={t} />}
+      {now && <Happenings now={now} pkg={pkg} t={t}>
+        {pkg && <Tidtabell key={JSON.stringify([now.run_key, now.game_day, now.traffic_day, now.version, now.switch_revision])}
+          now={now} pkg={pkg} language={language} stale={nowStatus !== "ready"} />}
+      </Happenings>}
 
       <section className="kort deltagare-anslut">
         {full ? (
@@ -347,7 +351,7 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
   );
 }
 
-function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text }) {
+function Happenings({ now, pkg, t, children }: { now: Now; pkg: Package | null; t: Text; children: ReactNode }) {
   const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
   const found = nextHappenings(now, names, 8, t.words);
   const [expanded, setExpanded] = useState(false);
@@ -377,6 +381,7 @@ function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text })
           {expanded ? t.showTwo : t.showAll(found.length)}
         </button>
       )}
+      {children}
     </section>
   );
 }
