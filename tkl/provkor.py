@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from secrets import token_hex
 from typing import Final, Literal
 
 from contracts.tkl import (
@@ -82,6 +83,7 @@ class Provkor:
         self.on_change = on_change
         self.index = 0
         self.route_id: int | None = None
+        self.step_id: str | None = None
         self.pieces: list[str] = []
         self.results: list[TklProvaRoute] = []
         self.waiting: str | None = None
@@ -105,6 +107,9 @@ class Provkor:
             route = _found(state, outcome.route) if outcome.accepted else None
             if route is not None:
                 self.route_id = outcome.route
+                # A subsequent run can reuse the same way and even the same
+                # interlocking route number. Only this occurrence can be answered.
+                self.step_id = token_hex(16)
                 self.pieces = [p for s in route.sections for p in s.pieces]
                 self._settle(route)
                 return
@@ -115,6 +120,7 @@ class Provkor:
 
     def _end(self) -> None:
         self.running, self.route_id, self.waiting, self.asking = False, None, None, False
+        self.step_id = None
         self.finished = self.now()
         self.on_change(self)
 
@@ -185,6 +191,7 @@ class Provkor:
             done=len(self.results),
             total=len(self.ways),
             route=way_of(way, self.pieces or None) if way is not None else None,
+            step_id=self.step_id,
             waiting=self.waiting if self.running else None,
             question=question(way) if way is not None and self.asking else None,
             routes=failures_first(self.results),

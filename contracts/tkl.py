@@ -2153,6 +2153,9 @@ class TklProvkor(Contract):
     done: int = Field(default=0, ge=0)
     total: int = Field(default=0, ge=0)
     route: TklProvaWay | None = Field(default=None, description="Vägen som provas nu.")
+    step_id: Id | None = Field(
+        default=None, description="Identifierar just det här steget i Provkör, även under väntan."
+    )
     waiting: Text | None = Field(
         default=None, description="Vad TKL väntar på, till exempel återrapporten från en växel."
     )
@@ -2174,6 +2177,13 @@ class TklProva(Contract):
         default=None, description="Hur tåget körs; inget utan stationsmodell."
     )
     running: bool = False
+    route: TklProvaWay | None = Field(
+        default=None, description="Vägen som simulatorn provar nu. Ingen mellan vägarna."
+    )
+    pending: list[TklProvaWay] = Field(
+        default_factory=list,
+        description="Vägar kvar i simulatorns provordning, utan den som provas just nu.",
+    )
     done: int = Field(default=0, ge=0, description="Vägarna som är provade hittills.")
     total: int = Field(default=0, ge=0, description="Vägarna i modellen.")
     routes: list[TklProvaRoute] = Field(
@@ -2197,6 +2207,10 @@ class TklProvkorAnswer(Contract):
     skipped."""
 
     answer: Literal["right", "wrong", "skip"]
+    step_id: Id | None = Field(
+        default=None,
+        description="Skicka step_id från visad väg. Saknat eller inaktuellt id ger 409.",
+    )
 
 
 # --- Stream Deck (#86 del a): the deck's model, its logic and the deck on the screen --------

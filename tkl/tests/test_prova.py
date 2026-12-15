@@ -213,6 +213,8 @@ def test_the_runner_runs_in_the_background_with_its_progress() -> None:
     assert waiting.wait(10)
     shown = prova.view(model, "fp", None, runner.job("slot"), idle(False, None))
     assert (shown.running, shown.done, shown.total) == (True, 2, 11)
+    assert shown.route == prova.way_of(job.order[2])
+    assert shown.pending == [prova.way_of(way) for way in job.order[3:]]
     assert runner.start("slot", model, "fp", finish) is job, "one run per station"
     gate.set()
     assert job.thread is not None
