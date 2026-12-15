@@ -327,6 +327,7 @@ from contracts.tkl import (
     TklAutomatAsk,
     TklCadImport,
     TklCadLink,
+    TklCadReview,
     TklCardModule,
     TklCloudStation,
     TklCloudStations,
@@ -462,6 +463,7 @@ from tkl.store import (
     SLOT_LIFETIME,
     AlreadySetUp,
     Connection,
+    DrawingChanged,
     Full,
     HasModel,
     IdAccount,
@@ -1000,19 +1002,28 @@ def create_app(
         made, state = drawn(unlocked(slot, session))
         return rita.view(made, state).model_dump(mode="json")
 
-    def keep_drawing(found: str, given: TklDrawing) -> dict[str, Any]:
+    changed_drawing = "Ritningen har ändrats. Granska det nya underlaget innan du fortsätter."
+
+    def keep_drawing(
+        found: str, given: TklDrawing, previous: TklDrawing | None, lost: list[str] | None = None
+    ) -> dict[str, Any]:
         """Kept as a draft, with the station's own id and name. A drawing that is the
         station's model as it is is no draft."""
         own = store.station_of(found)
         assert own is not None
         model = given.model.model_copy(update={"station_id": own.station_id, "name": own.name})
-        drawing = given.model_copy(update={"model": model})
+        # Only a CAD diff may add to this list. An autosave, even from an older screen
+        # without the field, cannot clear it. Only a reviewed use or a discard can.
+        missing = list(dict.fromkeys((previous.missing if previous else []) + (lost or [])))
+        drawing = given.model_copy(update={"model": model, "missing": missing})
         made = rita.model_of(drawing)
-        if made == store.station_model(found):
-            store.forget_drawing(found)
-            return rita.view(drawing, TklDrawingState.IN_USE, made).model_dump(mode="json")
-        store.save_drawing(found, drawing)
-        return rita.view(drawing, TklDrawingState.DRAFT, made).model_dump(mode="json")
+        same = not missing and made == store.station_model(found)
+        try:
+            store.save_drawing(found, None if same else drawing, previous=previous)
+        except DrawingChanged as error:
+            raise HTTPException(409, changed_drawing) from error
+        state = TklDrawingState.IN_USE if same else TklDrawingState.DRAFT
+        return rita.view(drawing, state, made).model_dump(mode="json")
 
     @routes.put("/studio/rita")
     async def save_drawing(
@@ -1036,12 +1047,14 @@ def create_app(
                 for e in error.errors()[:5]
             ]
             refuse_model("Ritningen gick inte att läsa.", said)
-        return await run_in_threadpool(keep_drawing, found, given)
+        previous = await run_in_threadpool(store.drawing, found)
+        return await run_in_threadpool(keep_drawing, found, given, previous)
 
     @routes.post("/studio/rita/use")
     def use_drawing(
         request: Request,
         response: Response,
+        review: TklCadReview | None = None,
         slot: SlotCookie = None,
         session: SessionCookie = None,
     ) -> dict[str, Any]:
@@ -1053,6 +1066,8 @@ def create_app(
         found = unlocked(slot, session)
         draft = store.drawing(found)
         stored = store.station_model(found)
+        if review is not None and (draft is None or review.revision != rita.review_of(draft)):
+            raise HTTPException(409, changed_drawing)
         if draft is None:
             if stored is None:
                 raise HTTPException(404, "Det finns ingen ritning att använda. Rita först.")
@@ -1061,10 +1076,14 @@ def create_app(
         if stored is not None:
             made = rita.ordered_like(made, stored)
         wrong = problems(made) + rita.unconfirmed_problems(made)
+        if draft.missing and (review is None or review.resolved != draft.missing):
+            wrong.extend(f"{item} saknar koppling efter importen." for item in draft.missing)
         if wrong:
             refuse_model("Ritningen kan inte användas än. Rätta problemen först.", wrong)
         try:
-            kept = store.save_model(found, made)
+            kept = store.save_model(found, made, expected_drawing=draft)
+        except DrawingChanged as error:
+            raise HTTPException(409, changed_drawing) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
         _, pending = store.cad_links(found)
@@ -1751,8 +1770,9 @@ def create_app(
             raise HTTPException(
                 409, f"Motorn kan inte lägga ut förslaget ur ritningen. {error}"
             ) from error
+        view = keep_drawing(found, made, store.drawing(found))
         forget_pending(found)
-        return keep_drawing(found, made)
+        return view
 
     # --- Från CAD (#89 del d2, STUDIO-01, STUDIO-03, CAD-15, CAD-20) ------------------------
 
@@ -1861,7 +1881,8 @@ def create_app(
                 modules=fran_cad.modules_of(studio),
             )
         )
-        view = TklRita.model_validate(keep_drawing(found, made))
+        view = TklRita.model_validate(keep_drawing(found, made, draft, diff.lost))
+        diff = diff.model_copy(update={"lost": view.drawing.missing})
         if view.state == TklDrawingState.DRAFT:
             store.save_cad_links(found, in_use, link)
         else:

@@ -157,8 +157,8 @@ export function DiffView({ diff, onClose }: { diff: CadDiff; onClose?: () => voi
           )}
           {kept.length ? <p className="ok">Kvar av det du har lagt till: {kept.join(", ")}.</p> : null}
           {lost.length ? (
-            <div className="fel">
-              <p>Det här hängde på spår som är borta och följer inte med:</p>
+            <div className="liten">
+              <p>Granska det som tappat sin koppling i Rita.</p>
               <ul>
                 {lost.map((l) => (
                   <li key={l}>{l}</li>
