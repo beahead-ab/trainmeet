@@ -16,7 +16,7 @@ reason when the station has nothing to show: not from CAD, or no module photogra
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 from uuid import UUID
 
@@ -24,7 +24,7 @@ from contracts.cad import StudioSourceKind
 from contracts.station_model import StationModel
 from contracts.tkl import TklCadImage, TklCadLink, TklImageUnder
 from tkl.cad_client import Cad, CadError
-from tkl.store import TklStore
+from tkl.store import CadPhoto, TklStore
 from tkl.studio.fran_cad import from_cad
 
 IMAGE_LIMIT: Final = 4 * 1024 * 1024
@@ -63,6 +63,7 @@ class Fetched:
     gauge: float | None = None
     failed: bool = False
     """CAD did not give the list: the images a link has keep while its track plan stays."""
+    photos: list[CadPhoto] = field(default_factory=list)
 
     def on(self, link: TklCadLink) -> TklCadLink:
         return link.model_copy(
@@ -79,6 +80,7 @@ def fetch(cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: 
     except CadError as error:
         return Fetched([], [f"{FAILED}: {error.detail}"], failed=True)
     kept = store.cad_images(slot)
+    photos: list[CadPhoto] = []
     images: list[TklCadImage] = []
     missing = [f"{m.title}: {m.reason}" for m in listed.missing]
     total = 0
@@ -99,7 +101,7 @@ def fetch(cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: 
             missing.append(f"{title}: {NO_ROOM}")
             continue
         if data is not None:
-            store.keep_cad_image(slot, str(found.module), found.version, str(found.job), data)
+            photos.append(CadPhoto(str(found.module), found.version, str(found.job), data))
         total += size
         images.append(
             TklCadImage(
@@ -114,7 +116,7 @@ def fetch(cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: 
                 bytes=size,
             )
         )
-    return Fetched(images, missing, listed.gauge)
+    return Fetched(images, missing, listed.gauge, photos=photos)
 
 
 def under(link: TklCadLink | None, model: StationModel | None, on: bool) -> TklImageUnder:

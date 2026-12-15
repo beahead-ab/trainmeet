@@ -2661,6 +2661,23 @@ def tkl_openapi() -> str:
     fc = a + "/studio/fran-cad"
     route("get", fc, "tklFromCad", t + "from-cad")
     route("post", fc + "/{kind}/{source}/forslag", "tklFromCadProposal", t + "cad-import")
+    for action, path in (
+        ("put", a + "/studio/rita"),
+        ("delete", a + "/studio/rita"),
+        ("post", use),
+        ("post", rd + "/{job}/forslag"),
+        ("post", fc + "/{kind}/{source}/forslag"),
+    ):
+        change = paths[path][action]
+        change.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Drawing",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskad revision från Rita. Valfri för äldre klienter.",
+            }
+        )
+        change["responses"]["412"] = {"description": "Ritningen har ändrats. Granska den på nytt."}
     # Mätbilden under i Foto (#89 del d4): the measuring images kept with the station.
     mb = a + "/matbilden"
     route("get", mb, "tklImageUnder", t + "image-under")
