@@ -10,7 +10,7 @@ import { blocks, clockAt, driverSaid, revisionOf, trackChoices, trackLabel, trai
 import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
 import { text } from "./texter";
-import { FROM_MODEL, problems, Studio, withTrack } from "./Studio";
+import { EarlierList, FROM_MODEL, problems, Studio, withTrack } from "./Studio";
 
 // Åsen in Provbanan, as the hub's snapshot has it: Norrby to the west, Mellanå to the east.
 const call = (given: Partial<CallHere> & Pick<CallHere, "call" | "train_number">): CallHere => ({
@@ -313,7 +313,28 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   };
   const studio = { draft: derived, versions: [], changed: true };
   const draw = (stationModel: boolean) =>
-    renderToStaticMarkup(<Studio studio={{ ...studio, station_model: stationModel }} onSave={async () => undefined} onVersion={async () => undefined} />);
+    renderToStaticMarkup(<Studio initial={{ ...studio, station_model: stationModel, revision: "start" }} />);
+
+  it("does not offer to save on an older server without the revision", () => {
+    const html = renderToStaticMarkup(<Studio initial={{ ...studio, station_model: false, revision: null }} />);
+    expect(html).toContain("Uppdatera TKL");
+    expect(html).toMatch(/<fieldset[^>]*disabled/);
+  });
+
+  it("compares the old tracks and exits by id and never claims a failed read is a removal", () => {
+    const next: Outside = {
+      ...derived,
+      tracks: [{ id: "2", label: "Spår 2" }, { id: "1", label: "Lastkajen" }],
+      exits: [{ ...derived.exits[1]!, side: "left" }, { ...derived.exits[0]!, id: "A" }],
+    };
+    const html = renderToStaticMarkup(<EarlierList copy={derived} shown={next} />);
+    expect(html).toContain("1 · Spår 1</span><strong>Nu · Lastkajen");
+    expect(html).not.toContain("Nu · Spår 2");
+    expect(html).toContain("Nu · Väster · Öst 1 mot Mellanå");
+    expect(html).toContain("Saknas på stationen");
+    expect(html).toContain("A · Saknas i min lista");
+    expect(renderToStaticMarkup(<EarlierList copy={derived} />)).not.toContain("Saknas");
+  });
 
   it("shows the outside derived from the model, read-only, with the line saying where it comes from", () => {
     const html = draw(true);

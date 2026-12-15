@@ -19,6 +19,7 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
+import { versionList, versionOfModel } from "./utsidan.mjs";
 import { concurrentParts } from "./dela-samtidigt.mjs";
 import { changePlan, waitingParts } from "./sparplan-byte.mjs";
 import { borderView } from "./dela-vy.mjs";
@@ -495,6 +496,7 @@ try {
   // 1. Första start, och Studio › Rita med de fyra vägarna in (STUDIO-01). Utan TrainMeet CAD är
   //    Ladda upp ritning grå med skälet, och Rita fungerar ändå (CAD6).
   await firstStart(page);
+  await versionList(page, TKL, screenshot);
   await page.goto(`${TKL}/studio/rita`);
   await page.getByRole("heading", { name: "Rita", exact: true }).waitFor();
   check(await page.getByRole("button", { name: "Ladda upp ritning", exact: true }).isDisabled(), "Ladda upp ritning går att välja utan CAD.");
@@ -630,6 +632,7 @@ try {
   // 6. Dela stationen (#87 del b): spår 2 och benet dit från växel 1 blir delen Lastplatsen.
   await dela(page);
   await changePlan(page, TKL, screenshot);
+  await versionOfModel(page, TKL);
   await signaler(page);
   await borderView(page, TKL, screenshot);
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);

@@ -1,0 +1,57 @@
+.utsidan { overflow-wrap: anywhere; }
+.utsidan .utsida-form {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.utsidan :is(input, select, button, summary, [role=alert]) { scroll-margin-block: 86px; }
+.utsidan [role=alert] { color: light-dark(#b32920, #ff9a91); }
+.utsidan [role=alert] button { display: block; margin-top: 8px; }
+.utsidan .egen-lista { margin-block: 12px; }
+.utsidan .egen-lista summary { font-weight: 600; cursor: pointer; }
+.utsidan .egen-lista p { margin: 6px 0; }
+.utsidan .egen-lista h2 { font-size: 16px; margin: 12px 0 6px; }
+.utsidan .egen-lista ul { list-style: none; padding: 0; margin: 6px 0; }
+.utsidan .egen-lista li { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-block: 4px; }
+.utsidan .egen-lista li strong { color: var(--tm-blue-text); }
+.utsidan .studio .ruta { min-width: 0; container-type: inline-size; }
+.utsidan .studio td button { white-space: nowrap; font-size: 14px; }
+.utsidan .studio :is(input, select) { min-width: 0; max-width: 100%; }
+.utsidan .sidrubrik h1 { font-size: 24px; margin: 0; }
+.utsidan .sidrubrik p { margin: 6px 0 12px; }
+@container (max-width: 480px) {
+  .utsidan .utsida-utfarter, .utsidan .utsida-utfarter tbody { display: block; }
+  .utsida-utfarter thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  .utsidan .utsida-utfarter tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 0;
+  }
+  .utsida-utfarter tr + tr { border-top: 1px solid var(--tm-line); }
+  .utsidan .utsida-utfarter td {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: center;
+    padding-inline: 0;
+  }
+  .utsida-utfarter td::before { color: var(--tm-mute); font-size: 14px; }
+  .utsida-utfarter td:nth-child(1)::before { content: "Utfart"; }
+  .utsida-utfarter td:nth-child(2)::before { content: "Sida"; }
+  .utsida-utfarter td:nth-child(3)::before { content: "Mot"; }
+  .har-modell .utsida-utfarter td:nth-child(3)::before { content: "Namn"; }
+  .har-modell .utsida-utfarter td:nth-child(4)::before { content: "Spår dit"; }
+  .har-modell .utsida-utfarter td:nth-child(5)::before { content: "Signaler"; }
+  .utsida-utfarter td button { grid-column: 2; justify-self: start; }
+}
+@container (max-width: 320px) {
+  .utsidan .utsida-spar :is(th, td) { padding-inline: 2px; }
+  .utsidan .utsida-spar :is(th, td):first-child { width: 24%; }
+  .utsidan .utsida-spar td button { min-height: 40px; }
+  .utsidan .utsida-spar input { padding-inline: 6px; }
+}
