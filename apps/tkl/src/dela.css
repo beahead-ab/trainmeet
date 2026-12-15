@@ -4,6 +4,10 @@
   margin: 4px 0 10px;
   align-items: center;
 }
+.dela { overflow-wrap: anywhere; }
+.dela [role=alert] { scroll-margin-block: 84px; }
+.dela .fel[role=alert] { color: #ff9a91; }
+.dela .dela-delar button { white-space: normal; max-width: 100%; }
 .dela .dela-delar {
   display: flex;
   flex-wrap: wrap;
@@ -25,12 +29,41 @@
 }
 .dela-listor {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 10px;
   align-items: start;
 }
 .dela-listor .ruta {
   margin: 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+.dela-listor :is(input, select) { min-width: 0; max-width: 100%; }
+@container (max-width: 360px) {
+  .dela-grans, .dela-grans tbody { display: block; }
+  .dela-grans thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .dela-grans tr {
+    display: grid;
+    gap: 6px;
+    padding-block: 8px;
+    border-top: 1px solid var(--tm-line);
+  }
+  .dela-grans td[data-rubrik] {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .dela-grans td[data-rubrik]::before { content: attr(data-rubrik); color: var(--tm-mute); }
+  .dela-grans select { width: 100%; }
+  .dela-grans td:last-child { text-align: right; }
+  .dela-listor .dela-lista li { grid-template-columns: minmax(0, 1fr) auto; }
+  .dela-listor .dela-lista li > input { grid-column: 1 / -1; }
 }
 .dela-listor .dela-ande {
   grid-column: 1 / -1;
