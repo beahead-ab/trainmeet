@@ -26,8 +26,10 @@ from contracts.tkl import DeckModelId, TklDeckDeviations, TklIdState, TklMode, T
 from hub import id_login as hub_id
 from hub.app import create_app as create_hub
 from hub.build_info import BuildInfo
+from tkl import moln
 from tkl.app import create_app as create_tkl
 from tkl.id_login import TklIdSettings, code_challenge
+from tkl.store import CopyChanged, TklStore
 
 API = "/api/tkl/1"
 ISSUER = "https://id.example.test/realms/trainmeet"
@@ -193,8 +195,85 @@ def test_a_save_on_top_of_an_older_version_is_refused_and_the_owner_chooses(
     told = TklSaved.model_validate(tkl.post(API + "/id/save", json={}).json())
     assert (told.version, told.behind) == (None, 2)
     assert "sparad från en annan dator" in (told.message or "")
-    on_top = TklSaved.model_validate(tkl.post(API + "/id/save", json={"on_top": 2}).json())
+    assert id_state(tkl).saved == 1
+    again = TklSaved.model_validate(tkl.post(API + "/id/save", json={}).json())
+    assert again == told and told.revision, "ordinary retry is still on version 1 (H71)"
+    old = {"X-TrainMeet-Copy": told.revision}
+    draft = tkl.get(API + "/studio").json()["draft"]
+    draft["tracks"][0]["label"] = "Ny etikett"
+    assert tkl.put(API + "/studio", json=draft).status_code == 200
+    assert tkl.post(API + "/studio/version").status_code == 200
+    assert tkl.post(API + "/id/save", json={"on_top": 2}, headers=old).status_code == 412
+    assert id_state(tkl).saved == 1
+    latest = TklSaved.model_validate(tkl.post(API + "/id/save", json={}).json())
+    assert latest.behind == 2 and latest.revision and latest.revision != told.revision
+    headers = {"X-TrainMeet-Copy": latest.revision}
+    on_top = TklSaved.model_validate(
+        tkl.post(API + "/id/save", json={"on_top": 2}, headers=headers).json()
+    )
     assert on_top.version == 3
+    assert id_state(tkl).saved == 3 and on_top.revision == id_state(tkl).revision
+    assert tkl.post(API + "/id/save", json={"on_top": 2}, headers=headers).status_code == 412
+
+
+@pytest.mark.parametrize("refusal", [False, True])
+def test_local_receipts_are_for_the_signed_in_account_only(
+    tkl: TestClient, pretend: PretendId, monkeypatch: pytest.MonkeyPatch, refusal: bool
+) -> None:
+    log_in(tkl, pretend)
+    original = moln.Synk.save
+
+    def late(self: moln.Synk, package: StationPackage, base: int) -> int:
+        version = original(self, package, base)
+        pretend.subject = str(uuid.uuid4())
+        log_in(tkl, pretend)
+        if refusal:
+            raise moln.Behind(version, "Ny version")
+        return version
+
+    monkeypatch.setattr(moln.Synk, "save", late)
+    old = id_state(tkl).revision
+    assert old
+    save = tkl.post(API + "/id/save", headers={"X-TrainMeet-Copy": old}, json={})
+    assert save.status_code == 412 and "behind" not in save.json()
+    current = id_state(tkl)
+    assert current.revision != old and current.saved is None
+    headers = {"X-TrainMeet-Copy": old}
+    assert tkl.post(API + "/id/logout", headers=headers).status_code == 412
+    assert tkl.post(API + "/id/save", json={}, headers=headers).status_code == 412
+    assert id_state(tkl) == current
+
+
+@pytest.mark.parametrize("bound", [False, True])
+def test_a_refresh_is_tied_to_its_login(tmp_path: Path, bound: bool) -> None:
+    """A later login or renewal wins. Local test data only."""
+    store = TklStore(tmp_path / "login.db")
+    slot = "local"
+    if not bound:
+        store.set_up(slot, "exb", "Exempelby", "4711")
+    keep = store.keep_cloud_account if bound else store.keep_account
+    lookup = store.cloud_account if bound else store.account
+    keep(slot, "a", "Först", "a1", "f1", 1.0)
+    first = lookup(slot)
+    assert first
+    store.new_tokens(slot, first, "a2", "f2", 2.0, bound=bound)
+    current = lookup(slot)
+    assert current and current.access_until == 2.0
+    with pytest.raises(CopyChanged):
+        store.new_tokens(slot, first, "försenat", None, 3.0, bound=bound)
+    assert lookup(slot) == current
+    keep(slot, "b", "Nästa", "b1", None, 4.0)
+    with pytest.raises(CopyChanged):
+        store.new_tokens(slot, current, "försenat", None, 5.0, bound=bound)
+    last = lookup(slot)
+    assert last and last.person == "b" and last.access_until == 4.0
+    if bound:
+        store.forget_cloud(slot, None)
+    else:
+        store.forget_account(slot, None)
+    with pytest.raises(CopyChanged):
+        store.new_tokens(slot, last, "försenat", None, 6.0, bound=bound)
+    assert lookup(slot) is None
 
 
 def test_logging_out_of_id_in_tkl_forgets_the_person(tkl: TestClient, pretend: PretendId) -> None:

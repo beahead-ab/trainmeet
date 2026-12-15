@@ -2647,7 +2647,8 @@ def tkl_openapi() -> str:
                 "in": "header",
                 "schema": {"type": "string"},
                 "description": (
-                    "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+                    "Granskad version i lokal TKL eller arbetskopia i molnet. "
+                    "Krävs vid stationsbyte med utkast."
                 ),
             }
         )

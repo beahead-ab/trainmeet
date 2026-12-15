@@ -477,6 +477,7 @@ from tkl.store import (
     HasModel,
     IdAccount,
     InterlockingBusy,
+    LocalCopy,
     NoModel,
     NotSetUp,
     OutsideChanged,
@@ -1545,10 +1546,10 @@ def create_app(
         except id_login.IdFailed as failed:
             LOGGER.warning("ID:s token förnyades inte: %s", failed)
             raise HTTPException(401, "Logga in med TrainMeet ID igen.") from failed
-        if bound:
-            store.cloud_tokens(found, access, refresh, until)
-        else:
-            store.new_tokens(found, access, refresh, until)
+        try:
+            store.new_tokens(found, account, access, refresh, until, bound=bound)
+        except CopyChanged as error:
+            raise HTTPException(412, review_account) from error
         return access
 
     def synk_of(found: str, account: IdAccount) -> moln.Synk:
@@ -1559,6 +1560,7 @@ def create_app(
     def synk_failed(error: moln.SynkError) -> NoReturn:
         raise HTTPException(error.status, error.detail) from error
 
+    review_account = "Kontot eller versionen har ändrats. Granska uppgifterna innan du väljer igen."
     review_copy = "Arbetskopian har ändrats. Granska den öppna stationen innan du väljer igen."
 
     def read_copy(found: str) -> CloudCopy:
@@ -1588,15 +1590,14 @@ def create_app(
                 bound=True,
                 changed=roles.role(found) is None and copy.changed,
             ).model_dump(mode="json")
-        account = account_here(found)
-        studio = store.studio(found)
-        versions = studio.versions
+        local = store.local_copy(found)
         return TklIdState(
             available=with_id is not None,
-            person=account.name if account else None,
+            person=local.name if with_id else None,
             cloud=cloud_hub,
-            saved=account.saved if account else None,
-            local=versions[0].number if versions else None,
+            saved=local.base if with_id else None,
+            local=local.local,
+            revision=local.revision if with_id else None,
             bound=False,
             changed=False,
         ).model_dump(mode="json")
@@ -1724,7 +1725,10 @@ def create_app(
             response.delete_cookie(SLOT)
             return TklIdState(available=True, cloud=cloud_hub, bound=True).model_dump(mode="json")
         found = unlocked(slot, session)
-        store.forget_account(found)
+        try:
+            store.forget_account(found, request.headers.get("X-TrainMeet-Copy"))
+        except CopyChanged as error:
+            raise HTTPException(412, review_account) from error
         return id_state(response, slot, session)
 
     def checked_copy(
@@ -1766,24 +1770,37 @@ def create_app(
             raise HTTPException(401, "Logga in med TrainMeet ID först.")
         if bound and roles.role(found) is not None:
             raise HTTPException(409, "Ett fjärrställverk har inget stationspaket att spara.")
-        expected = checked_copy(request, found, account, leaving=False) if bound else None
+        expected: LocalCopy | CloudCopy
+        if bound:
+            expected = checked_copy(request, found, account, leaving=False)
+        else:
+            expected = store.local_copy(found)
+            reviewed = request.headers.get("X-TrainMeet-Copy")
+            if (
+                expected.person != account.person
+                or expected.base != account.saved
+                or (reviewed is not None and reviewed != expected.revision)
+            ):
+                raise HTTPException(412, review_account)
         synk = synk_of(found, account)
         try:
             number, package, copy = store.package_to_save(found, expected)
         except CopyChanged as error:
-            raise HTTPException(412, review_copy) from error
+            raise HTTPException(412, review_copy if bound else review_account) from error
         base = asked.on_top if asked.on_top is not None else (account.saved or 0)
         try:
             version = synk.save(package, base)
         except moln.Behind as behind:
-            if not bound:
-                store.saved_in_cloud(found, behind.latest)
+            if isinstance(copy, LocalCopy):
+                if store.local_copy(found) != copy:
+                    raise HTTPException(412, review_account) from behind
                 return TklSaved(
+                    revision=copy.revision,
                     behind=behind.latest,
                     message=f"Molnet har version {behind.latest}, sparad från en annan dator. "
                     "Spara ovanpå den om stationen på den här datorn är den som gäller.",
                 ).model_dump(mode="json")
-            if copy is None or read_copy(found) != copy:
+            if read_copy(found) != copy:
                 raise HTTPException(412, review_copy) from behind
             return TklSaved(
                 revision=copy.revision,
@@ -1796,7 +1813,7 @@ def create_app(
             if error.status == 401:
                 raise HTTPException(401, error.detail) from error
             synk_failed(error)
-        if copy is not None:
+        if isinstance(copy, CloudCopy):
             try:
                 current = store.cloud_base(found, version, number, copy)
             except CopyChanged as error:
@@ -1805,9 +1822,14 @@ def create_app(
                     "Paketet sparades i Synk. Arbetskopian har bytts. Kontrollera Dina stationer.",
                 ) from error
             return TklSaved(version=version, revision=current.revision).model_dump(mode="json")
-        else:
-            store.saved_in_cloud(found, version)
-        return TklSaved(version=version).model_dump(mode="json")
+        try:
+            receipt = store.saved_in_cloud(found, version, copy)
+        except CopyChanged as error:
+            raise HTTPException(
+                412,
+                "Paketet sparades i Synk. Kontrollera vilket konto och vilken version som visas.",
+            ) from error
+        return TklSaved(version=version, revision=receipt.revision).model_dump(mode="json")
 
     # --- Ladda upp ritning (#89 del c4, STUDIO-01, STUDIO-03, CAD6) -------------------------
 
@@ -2202,8 +2224,11 @@ def create_app(
             listed = synk_of(found, account).stations()
         except moln.SynkError as error:
             synk_failed(error)
-        own = store.station_of(found)
+        own, copy = store.cloud_view(found)
+        if copy is None or copy.person != account.person or copy.locked:
+            raise HTTPException(412, review_account)
         return TklCloudStations(
+            instance=copy.instance,
             stations=[
                 TklCloudStation(
                     station_id=s.station_id, name=s.name, version=s.version, saved=s.saved
@@ -2302,6 +2327,8 @@ def create_app(
                 address=cloud_hub,
             )
         )
+        if read_copy(found).person != account.person:
+            raise HTTPException(412, review_account)
         return TklMeets(meets=meets, message=message).model_dump(mode="json")
 
     # --- Connecting to the meet ----------------------------------------------------------------
