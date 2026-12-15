@@ -22,6 +22,7 @@ model to save; the service sends and saves.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from secrets import randbits
 from typing import Final, Literal
 
 from contracts.station_model import Address, FeedbackType, Position, StationModel, SwitchFeedback
@@ -81,7 +82,16 @@ class Learning:
     thrown: dict[str, Position] = field(default_factory=dict)
     inputs: dict[int, bool] = field(default_factory=dict)
     message: str | None = None
-    _last: int = 0
+    # Old answers may still be in a browser when TKL restarts.
+    _last: int = field(default_factory=lambda: randbits(48))
+    _source: StationModel | None = field(default=None, repr=False)
+
+    def review(self, model: StationModel | None) -> None:
+        """An answer is evidence for the model that issued the order, never its successor."""
+        if (self.question or self.target) and self._source != model:
+            self.question, self.target = None, None
+            self.message = "Stationen har ändrats. Prova kopplingen igen."
+        self._source = model
 
     # --- what the page shows ------------------------------------------------------------------
 
@@ -109,7 +119,9 @@ class Learning:
     def forget(self) -> None:
         """A new connection: nothing asked, nothing known about the sensors."""
         self.question, self.target, self.message = None, None, None
+        self._source = None
         self.inputs.clear()
+        self.thrown.clear()
 
     def _ask(
         self,
@@ -142,6 +154,7 @@ class Learning:
 
     def observe(self, model: StationModel, message: Message) -> bool:
         """A message from the layout while Koppla in listens; True when the page has news."""
+        self.review(model)
         q = self.question
         if isinstance(message, SwitchReport):
             if q is None or q.kind == ObjectKind.TRACK_CIRCUIT or message.address != q.address:
@@ -228,6 +241,7 @@ class Learning:
 
     def learn(self, model: StationModel, kind: ObjectKind, name: str) -> list[bytes]:
         """Lär in: the frames to send now. LearnError when it cannot be done."""
+        self.review(model)
         o = find(model, kind, name)
         if o is None:
             raise LearnError(f"{_cap(KIND_WORD[kind])} {name} finns inte i stationsmodellen.")
@@ -273,6 +287,7 @@ class Learning:
     def answer(
         self, model: StationModel, question: int, answer: Answer, other: str | None = None
     ) -> Learnt:
+        self.review(model)
         q = self.question
         if q is None or q.id != question:
             raise LearnError("Frågan gäller inte längre. Läs in sidan igen.")

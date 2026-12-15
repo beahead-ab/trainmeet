@@ -15906,6 +15906,12 @@ export interface components {
          */
         "trainmeet.tkl-1.koppla-in": {
             loconet: components["schemas"]["trainmeet.tkl-1.koppla-in.TklLoconet"];
+            /**
+             * Model Revision
+             * @description Visa objektens lägen på Spårplan bara för den här modellen.
+             * @default null
+             */
+            model_revision: string | null;
             /** Level */
             level: number;
             level_3: components["schemas"]["trainmeet.tkl-1.koppla-in.TklLevel3"];
@@ -24356,7 +24362,10 @@ export interface operations {
     tklObjectChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24375,12 +24384,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
             };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklLearn: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24399,12 +24418,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
             };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklLearnAnswer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24423,12 +24452,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
             };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklLevel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24446,6 +24485,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
+            };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

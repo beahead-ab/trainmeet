@@ -275,6 +275,14 @@ class DrawingChanged(Exception):
     """Another editor saved, discarded or took the drawing into use."""
 
 
+class WiringChanged(Exception):
+    """The owner needs to review a different model or a pending drawing in Rita."""
+
+    def __init__(self, message: str, status: int = 409) -> None:
+        super().__init__(message)
+        self.status = status
+
+
 class Full(Exception):
     """TKL in the cloud has as many stations as it takes."""
 
@@ -681,6 +689,29 @@ class TklStore:
             body = self._model(db, slot)
         return None if body is None else StationModel.model_validate_json(body)
 
+    def wiring_model(self, slot: str, expected: str | None = None) -> StationModel:
+        """Check before a learning order as well as when saving the answer."""
+        with self._transaction() as db:
+            return self._wiring_model(db, slot, expected)
+
+    def _wiring_model(
+        self, db: sqlite3.Connection, slot: str, expected: str | None
+    ) -> StationModel:
+        body = self._model(db, slot)
+        if body is None:
+            raise NoModel()
+        model = StationModel.model_validate_json(body)
+        if expected is not None and fingerprint(model) != expected:
+            raise WiringChanged(
+                "Stationen har ändrats. Granska den nya kopplingen och försök igen.", 412
+            )
+        if self._draft(db, slot) is not None or self._cad_links(db, slot)[1] is not None:
+            raise WiringChanged(
+                "Det finns ett utkast i Rita. Granska och använd eller släng utkastet där "
+                "innan du ändrar kopplingen."
+            )
+        return model
+
     def save_model(
         self,
         slot: str,
@@ -688,13 +719,18 @@ class TklStore:
         *,
         expected_drawing: TklDrawing | None = None,
         expected_revision: str | None = None,
+        wiring_from: StationModel | None = None,
     ) -> StationModel:
         """The station's model, with the station's own id and name, and the outside derived
         from it as the draft (STD-08). The station's level follows the model: 1, 2, or 3 once
         the owner has turned it on in Koppla in (#85). The model must give an outside
         (tkl.standard.checks), else OutsideError."""
         with self._transaction() as db:
-            if expected_revision is not None:
+            if wiring_from is not None:
+                # Another window can replace the model or save a draft between
+                # reading it and entering this write transaction.
+                self._wiring_model(db, slot, fingerprint(wiring_from))
+            elif expected_revision is not None:
                 source = self._current_drawing(db, slot, expected_revision)
                 if source.pending is not None:
                     self._save_cad_links(db, slot, source.pending, None)
@@ -714,8 +750,9 @@ class TklStore:
             draft = self._outside(db, slot, kept, row[0], row[1])
             self._new_interlocking(db, slot, kept)
             db.execute("INSERT OR REPLACE INTO station_model VALUES (?, ?)", (slot, to_json(kept)))
-            db.execute("DELETE FROM rita WHERE slot=?", (slot,))
-            db.execute("DELETE FROM dela WHERE slot=?", (slot,))
+            if wiring_from is None:
+                db.execute("DELETE FROM rita WHERE slot=?", (slot,))
+                db.execute("DELETE FROM dela WHERE slot=?", (slot,))
             db.execute(
                 "UPDATE station SET level=?, draft=? WHERE slot=?",
                 (kept.level, draft.model_dump_json(), slot),

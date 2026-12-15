@@ -2512,6 +2512,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2523,7 +2526,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/learn": {
@@ -2539,6 +2552,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2550,7 +2566,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/answer": {
@@ -2566,6 +2592,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2577,7 +2606,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/level": {
@@ -2593,6 +2632,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2604,7 +2646,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/lyssna": {
@@ -31448,6 +31500,19 @@
         "properties": {
           "loconet": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.koppla-in.TklLoconet"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Visa objektens lägen på Spårplan bara för den här modellen.",
+            "title": "Model Revision"
           },
           "level": {
             "maximum": 3,
