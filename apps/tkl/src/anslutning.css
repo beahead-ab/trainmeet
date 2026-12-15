@@ -37,7 +37,7 @@ main.tkl:has(> .stationens-val) > :is(.notis, .kontorad) { margin: 10px 20px; }
   overflow-wrap: anywhere;
 }
 @media (prefers-color-scheme: dark) {
-  .installningar.stationens-val {
+  :root:not([data-tkl-theme]) .installningar.stationens-val {
     --gron: #6de897;
     --klar: #10291d;
     --gul: #ffce58;

@@ -7,18 +7,26 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, Problem, type IdState, type Meet, type Meets, type Saved } from "./api";
 import { Anslutning, type ConnectionProps } from "./Anslutning";
 import { Skarmar } from "./Skarmar";
+import { Utseende } from "./Utseende";
 import type { Screens } from "./useScreens";
 import { ProvChip } from "./Provmarkering";
 import { leaveQuestion } from "./arbetskopia";
 import { newer, Uppdatering, type ProgramInfo } from "./Uppdatering";
 
-export type Part = "anslutning" | "molnet" | "ljud" | "pin" | "uppdatering";
+export type Part = "anslutning" | "molnet" | "ljud" | "pin" | "uppdatering" | "utseende";
+export function settingsPart(path: string): Part {
+  for (const key of ["molnet", "ljud", "uppdatering", "utseende", "pin"] as const) {
+    if (path === "/installningar/" + key) return key;
+  }
+  return "anslutning";
+}
 type Props = ConnectionProps & {
   program: ProgramInfo;
   screens: Screens;
   clock?: string;
   part: Part;
   onPart: (part: Part) => void;
+  onPlan: () => void;
   onPin: (old: string, pin: string) => Promise<void>;
 };
 
@@ -40,6 +48,7 @@ export function Installningar(props: Props) {
         {item("anslutning", "Anslutning")}
         <p className="meny-rubrik">{cloud ? "Den här webbläsaren" : "Den här datorn"}</p>
         {item("ljud", "Skärmar och ljud")}
+        {item("utseende", "Utseende")}
         {!state.login && item("pin", "PIN")}
         {item("molnet", "TrainMeet ID och molnet")}
         {!cloud && item("uppdatering", "Uppdatering")}
@@ -56,6 +65,8 @@ export function Installningar(props: Props) {
         ) : null}
         {part === "molnet" ? <Molnet /> : null}
         {part === "ljud" ? <Skarmar screens={props.screens} clock={props.clock} level={state.station?.level ?? 0} /> : null}
+        {part === "utseende" ? <Utseende key={`${state.station?.station_id}-${state.station?.level}-${props.screens.current}`}
+          screens={props.screens} level={state.station?.level ?? 0} onPlan={props.onPlan} /> : null}
         {part === "pin" ? <Pin onPin={props.onPin} /> : null}
         {part === "uppdatering" && !cloud ? <Uppdatering info={props.program} connected={!!connection?.connected} /> : null}
       </div>

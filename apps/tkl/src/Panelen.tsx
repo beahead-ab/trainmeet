@@ -24,6 +24,8 @@ type Props = {
   say: Say;
   /** The station's name: model 59 has it above the plan. */
   title?: string;
+  /** Show the same detail around a switch in the small, inert skin samples. */
+  sample?: boolean;
   choice?: Choice | null;
   /** The set route chosen for the buttons: its start gets a white ring. */
   chosen?: { id: number; start: string } | null;
@@ -58,7 +60,7 @@ const unit = (v: Cell): Cell => {
 /** The arrow's colours (FR33): as in the remote picture, the same in every skin. */
 export const ARROW = { red: "#e02020", green: "#18c018" } as const;
 
-export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen = null, height, onPoint, onToggle, onSwitch, onRoute, onButton, onTable, owner = null, area = null, arrows = {} }: Props) {
+export function Panelen({ panel, drawn, skin, say, title, sample, choice = null, chosen = null, height, onPoint, onToggle, onSwitch, onRoute, onButton, onTable, owner = null, area = null, arrows = {} }: Props) {
   const outside = (piece: string) => !!area && !area.pieces.has(piece);
   const signalOutside = (name: string) => !!area && !area.signals.has(name);
   const switchOutside = (parts: string[]) => !!area && !parts.some((p) => area.switches.has(p));
@@ -89,6 +91,15 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
   const lamps = skin.style === "lamps";
   const p59 = skin.plan59;
   const px = (c: Cell): Cell => [c[0] * dx, c[1] * dy];
+  let view = box;
+  if (sample && drawn.switches.length && box.width > 24 * u) {
+    // Choose a real point on the tracks even if the centre of the plan is empty.
+    const distance = ([x, y]: Cell) => Math.hypot(x - (grid.x + grid.width / 4), y - (grid.y + grid.height / 2));
+    const [x, y] = drawn.switches.map(s => px(s.cell)).reduce((a, b) => distance(a) <= distance(b) ? a : b);
+    const width = Math.max(24 * u, box.width * .38);
+    const height = width / 2.32;
+    view = { x: x - width * .38, y: y - height * .64, width, height };
+  }
   const line = (cells: Cell[]) => cells.map((c) => px(c).map(round).join(",")).join(" ");
   const font = skin.text * u;
   const said = (text: string) => (skin.upper ? text.toUpperCase() : text);
@@ -197,7 +208,7 @@ export function Panelen({ panel, drawn, skin, say, title, choice = null, chosen 
       <svg
         className={`stv-panel ${skinClass}`}
         data-symbols={owner ? skin.id : undefined}
-        viewBox={`${round(box.x)} ${round(box.y)} ${round(box.width)} ${round(box.height)}`}
+        viewBox={`${round(view.x)} ${round(view.y)} ${round(view.width)} ${round(view.height)}`}
         role="group"
         aria-label={say("panel")}
         preserveAspectRatio="xMidYMid meet"
