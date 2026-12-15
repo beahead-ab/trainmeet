@@ -75,6 +75,7 @@ function cadImages() {
 }
 const IMAGES = cadImages();
 const imagesOf = () => (graph === AFTER ? IMAGES.lists[1] : IMAGES.lists[0]);
+const photoFile = (image) => join(IMAGES.dir, `${image.module}-${image.version}-${image.job}.jpg`);
 let imagesFetched = 0;
 let graph = BEFORE;
 const stationUses = [];
@@ -190,13 +191,17 @@ const pretend = createServer(async (req, res) => {
     }
     if (path.startsWith(`${where}/images/`)) {
       const [module, version] = path.slice(`${where}/images/`.length).split("/");
-      const file = join(IMAGES.dir, `${module}-${version}.jpg`);
-      if (!/^[0-9a-f-]{36}$/.test(module ?? "") || !/^\d+$/.test(version ?? "") || !existsSync(file)) {
+      const image = imagesOf().images.find(i => i.module === module && String(i.version) === version);
+      if (!image || !existsSync(photoFile(image))) {
         reply(res, 404, { code: "not_found", message: "Finns inte." });
         return;
       }
+      if (url.searchParams.get("bild") !== image.job) {
+        reply(res, 409, { code: "changed", message: "Fotot har ändrats." });
+        return;
+      }
       imagesFetched += 1;
-      reply(res, 200, readFileSync(file), "image/jpeg");
+      reply(res, 200, readFileSync(photoFile(image)), "image/jpeg");
       return;
     }
     if (path === "/api/cad/1/studio") reply(res, 200, { sources: [graph.source] });
@@ -354,6 +359,39 @@ async function franCad(page) {
   await diff.getByText("M-003 Linje bortom · spår 1").waitFor();
   await page.getByRole("button", { name: /Bekräfta förslaget \(3\)/ }).waitFor();
   await screenshot(page, "fran-cad-skillnad");
+  await sameModuleNewPhoto(page);
+}
+
+/** #781. The browser may have cached the original. Check the URL picked
+ * by Foto and also ask the server for the actual bytes without that cache. */
+async function sameModuleNewPhoto(page) {
+  const [first, next] = IMAGES.lists.map(list => list.images[0]);
+  check(first.module === next.module && first.version === next.version && first.job !== next.job,
+    "Provet behöver två foton av samma modulversion.");
+  check(!readFileSync(photoFile(first)).equals(readFileSync(photoFile(next))), "De två fotona ska skilja sig.");
+  const url = i => `/api/tkl/1/matbilden/${i.module}/${i.version}?bild=${i.job}`;
+  const show = await page.context().newPage();
+  const checkPicture = async (active, other, label) => {
+    await show.goto(TKL + "/");
+    await show.getByRole("group", { name: "Skal" }).getByRole("button", { name: "Foto", exact: true }).click();
+    const displayed = show.locator(`svg.skal-foto g[data-matbild="${active.module}:${active.version}"] image`);
+    await displayed.waitFor({ state: "attached" });
+    check(await displayed.getAttribute("href") === url(active), "Foto har fel bildadress " + label);
+    const actual = await show.request.get(TKL + url(active));
+    check(actual.ok() && (await actual.body()).equals(readFileSync(photoFile(active))), "Fel bildfil " + label);
+    check((await show.request.get(TKL + url(other))).status() === 404, "Fel bild-id gav en fil " + label);
+    await screenshot(show, "foto-" + label);
+  };
+  try {
+    await checkPicture(first, next, "med-utkast");
+    await page.getByRole("button", { name: "Bekräfta förslaget (3)" }).click();
+    await page.getByRole("button", { name: "Använd ritningen", disabled: false }).click();
+    await page.getByText("Används i Ställverket").waitFor();
+    await checkPicture(next, first, "efter-anvand");
+  } finally {
+    await show.close();
+  }
+  console.log("Två foton av samma modulversion. Foto visade det nya först efter Använd ritningen. Båda JPEG-filerna stämde.");
 }
 
 // --- Mätbilden under i Foto (#89 del d4) -------------------------------------------------------
