@@ -1,0 +1,70 @@
+/* Inställningar › Uppdatering. Also used below Anslutning in Fjärr. */
+.stationens-val > .innehall:has(.program) { max-width: none; }
+.program {
+  --p-gap: clamp(14px, 1.15vw, 22px);
+  --p-pad: clamp(16px, 1.2vw, 23px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+  font-size: clamp(1rem, .94vw, 1.125rem);
+}
+.program :is(p,h2,h3,ol,dl,dd) { margin: 0; }
+.program header { margin-bottom: var(--p-gap); }
+.program header p, .program-val p, .program-fot, .programkort dt, .programkort dd + dd { color: var(--tm-mute); }
+.program header .overrad { text-transform: uppercase; letter-spacing: .07em; font-weight: 600; font-size: .875rem; }
+.program header h2 { font-size: 1.55em; line-height: 1.25; letter-spacing: -.025em; margin: 6px 0 4px; }
+.program h3 { font-size: 1.1em; }
+.programkort { display: grid; grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); gap: var(--p-gap); }
+.programkort .ruta { border-radius: 18px; padding: var(--p-pad); margin: 0; }
+.program-rubrik { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .6em; }
+.program-ny {
+  border-radius: .6em;
+  padding: .15em .65em;
+  font-weight: 600;
+  color: var(--gul, var(--tm-text));
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.programkort dl { margin: .6em 0; }
+.programkort dl div {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) minmax(0, 2fr) auto;
+  gap: .5em 1em;
+  border-bottom: 1px solid var(--tm-line);
+  padding: .8em 0;
+}
+.programkort dl div:last-child { border-bottom: 0; }
+.programkort dd:only-of-type { grid-column: 2/-1; }
+.programkort :is([role=status],[role=alert]) { margin-top: .75em; }
+.programkort :is([role=alert], .fel) { color: var(--fel, var(--tm-text)); font-weight: 650; }
+.program-val, .program-hjalp { display: flex; gap: var(--p-gap); min-width: 0; }
+.program-val { align-items: center; flex-wrap: wrap; margin-top: 1.3em; }
+.program-val p { flex: 1 1 16rem; }
+.program-val button { padding: .65em 1.3em; min-height: 48px; font-size: 1em; max-width: 100%; }
+.program-val button:disabled { opacity: 1; background: var(--tm-panel-2); color: var(--tm-mute); border-color: var(--tm-line); }
+.program-hjalp { flex-direction: column; }
+.program-hjalp p { color: var(--tm-mute); }
+.program-hjalp .program-sparr { margin-top: 1em; padding: .6em .9em; border: 1px solid var(--tm-line); border-radius: .7em; }
+.program-hjalp ol { display: grid; gap: .75em; margin-top: 1em; padding: 0; list-style: none; counter-reset: steg; }
+.program-hjalp li { position: relative; padding-left: 2.45em; counter-increment: steg; }
+.program-hjalp li::before {
+  content: counter(steg);
+  position: absolute;
+  left: 0;
+  top: -.1em;
+  width: 1.7em;
+  line-height: 1.7;
+  text-align: center;
+  font-weight: 650;
+  background: var(--tm-panel-2);
+  border-radius: 50%;
+}
+.program .program-fot { margin-top: 1.15em; }
+@container (max-width: 65rem) {
+  .programkort { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 35rem) {
+  .programkort dl div { grid-template-columns: minmax(0,1fr); gap: 3px; }
+  .programkort dd:only-of-type { grid-column: 1; }
+  .program-val { align-items: stretch; flex-direction: column; }
+  .program-val p { flex: auto; }
+}
