@@ -559,7 +559,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
       />
     );
   } else if (view) {
-    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
+    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} screen={screen} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
   } else {
     body = <p className="tom">Hämtar {place} från hubben …</p>;
   }
