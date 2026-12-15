@@ -30,7 +30,7 @@ import { Linjer } from "./Linjer";
 import { trackLabel, trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
 import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
-import { Klarering, Questions, Stallverket, type Send } from "./Stallverket";
+import { Klarering, Questions, StalePicture, Stallverket, type Send } from "./Stallverket";
 import { DeckPanel } from "./Deck.tsx";
 import { PartBox, PartPlaces } from "./Delar.tsx";
 import { attention, rings } from "./delar";
@@ -295,6 +295,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
           {say("deck")}
         </button>
       </div>
+      {view?.stale ? <StalePicture view={view} /> : null}
       <div className="stv-station">
         <DriftformBar snapshot={snapshot} busy={busy} onSend={onSend} />
         <Stationsrad
@@ -412,7 +413,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
           <div className="kolumner">
             <Trains state={state} outside={outside} view={view} hubNote={hubNote ?? null} working={working} say={say} onPut={put} />
             {snapshot ? (
-              <Klarering snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} />
+              <Klarering snapshot={snapshot} outside={outside} busy={busy} stale={view?.stale} onSend={onSend} />
             ) : (
               <section className="kolumn" aria-labelledby="kol-klarering">
                 <h2 id="kol-klarering">{say("clearance")}</h2>

@@ -33,7 +33,7 @@ import { Pin } from "./Installningar";
 import { Uppdatering, useProgram } from "./Uppdatering";
 import { revisionOf } from "./niva0";
 import { screenNumber } from "./skal";
-import { Handelser, Klarering, Tag } from "./Stallverket";
+import { Handelser, Klarering, StalePicture, Tag } from "./Stallverket";
 import { DeckPanel } from "./Deck.tsx";
 import { tone } from "./ljud";
 import { readDeck, REMOTE_ROLE, saveDeck } from "./deck";
@@ -704,7 +704,8 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
   }, []);
 
   const readFailed = useCallback((error: unknown) => {
-    if (!(error instanceof Problem && error.status === 0)) onProblem(error);
+    // The picture itself reports read failures until it is fresh again.
+    if (error instanceof Problem && [401, 403, 409].includes(error.status)) onProblem(error);
   }, [onProblem]);
   const { view, busy, read, command } = usePlaceView(place, fjarrApi.place, take, readFailed);
   useEffect(() => {
@@ -734,20 +735,16 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
         ))}
       </nav>
       <p className="liten">Den som fjärrstyr klarerar för hela stationen. Styrs båda ändarna av en sträcka härifrån går sträckan direkt.</p>
-      {view?.stale ? (
-        <p className="gammal" role="status">
-          {view.message ?? "Ingen kontakt med hubben."}
-        </p>
-      ) : null}
+      {view?.stale ? <StalePicture view={view} /> : null}
       {snapshot ? (
         <div className="kolumner">
-          <Tag snapshot={snapshot} outside={outside} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
-          <Klarering snapshot={snapshot} outside={outside} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
+          <Tag snapshot={snapshot} outside={outside} busy={busy} stale={view?.stale} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
+          <Klarering snapshot={snapshot} outside={outside} busy={busy} stale={view?.stale} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
           <Handelser journal={journal[place] ?? []} />
         </div>
-      ) : (
+      ) : !view?.stale ? (
         <p className="tom">Hämtar {names.get(place) ?? place} från hubben …</p>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -210,6 +210,22 @@ export function full(snapshot: RawSnapshot): Snapshot {
 
 const viewed = (view: RawView): View => ({ ...view, snapshot: view.snapshot ? full(view.snapshot) : null });
 
+// Bound one read, including the response body. Give TKL time to reach the
+// hub first. A hung browser connection must not keep an old picture live.
+export async function readPlace(path: string): Promise<View> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const view = await call<RawView>(path, "GET", undefined, undefined, undefined, {}, controller.signal);
+    if (controller.signal.aborted || (!view?.stale && !view?.snapshot)) {
+      throw new Problem("Ingen kontakt med TKL. Försöker igen …", 0);
+    }
+    return viewed(view);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** What TKL or the hub said no to, in its own words; status 0 when TKL could not be reached.
  * A refused station model also lists its problems. */
 export class Problem extends Error {
@@ -283,7 +299,7 @@ export const api = {
   connection: () => call<Connection>(`${TKL}/connection`),
   connect: (address: string, code: string | null) => call<Connection>(`${TKL}/connection`, "POST", { address, code }),
   disconnect: () => call<Connection>(`${TKL}/connection`, "DELETE"),
-  place: async (place: string) => viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}`)),
+  place: (place: string) => readPlace(`${TKL}/places/${encodeURIComponent(place)}`),
   command: (command: Command) => call<Reply>(`${TKL}/commands`, "POST", command),
   // TrainMeet ID och molnet (TKL18, SYNK-30): the login goes through TKL's server.
   idState: () => call<IdState>(`${TKL}/id`),
