@@ -247,6 +247,12 @@ export async function call<T>(
   return answer as T;
 }
 
+/** Synk versions and the open browser copy are separate checks (#804). */
+function changeCopy<T>(path: string, revision: string | null | undefined, body?: unknown) {
+  const headers = revision ? { "X-TrainMeet-Copy": revision } : undefined;
+  return call<T>(path, "POST", body, undefined, undefined, headers);
+}
+
 function changeDrawing<T>(path: string, method: string, revision: Rita["revision"], body?: unknown) {
   const headers = revision ? { "X-TrainMeet-Drawing": revision } : undefined;
   return call<T>(path, method, body, undefined, undefined, headers);
@@ -279,14 +285,18 @@ export const api = {
   command: (command: Command) => call<Reply>(`${TKL}/commands`, "POST", command),
   // TrainMeet ID och molnet (TKL18, SYNK-30): the login goes through TKL's server.
   idState: () => call<IdState>(`${TKL}/id`),
-  idLogOut: () => call<IdState>(`${TKL}/id/logout`, "POST"),
-  saveInCloud: (onTop: number | null) => call<Saved>(`${TKL}/id/save`, "POST", onTop === null ? {} : { on_top: onTop }),
+  idLogOut: (revision?: string | null) => changeCopy<IdState>(`${TKL}/id/logout`, revision),
+  saveInCloud: (onTop: number | null, revision?: string | null) =>
+    changeCopy<Saved>(`${TKL}/id/save`, revision, onTop === null ? {} : { on_top: onTop }),
   // TKL i molnet (#88): Dina stationer from Synk, a working copy opened from it, and the meets.
   cloudStations: () => call<CloudStations>(`${TKL}/konto/stationer`),
-  newStation: (name: string, station_id: string) => call<State>(`${TKL}/konto/stationer`, "POST", { name, station_id }),
-  openStation: (stationId: string) => call<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna`, "POST"),
+  newStation: (name: string, station_id: string, revision: string | null | undefined) =>
+    changeCopy<State>(`${TKL}/konto/stationer`, revision, { name, station_id }),
+  openStation: (stationId: string, revision: string | null | undefined) =>
+    changeCopy<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna`, revision),
   meets: () => call<Meets>(`${TKL}/konto/traffar`),
-  remoteSetUpInCloud: (name: string, area: string | null, places: string[]) => call<State>(`${TKL}/fjarr/setup`, "POST", { name, area, places }),
+  remoteSetUpInCloud: (name: string, area: string | null, places: string[], revision: string | null | undefined) =>
+    changeCopy<State>(`${TKL}/fjarr/setup`, revision, { name, area, places }),
   // Spårplan (#83): the station's model, imported or copied from a reference station.
   stationPlan: () => call<StationPlan>(`${TKL}/studio/sparplan`),
   stationModel: async () => {
