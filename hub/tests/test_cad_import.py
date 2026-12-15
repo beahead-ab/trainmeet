@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from contracts import planning, sync
@@ -24,8 +25,9 @@ from hub.build_info import BuildInfo
 from hub.cad_access import NO_CAD, NO_LOGIN
 from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
 from hub.tests.test_id_roles import AUTUMN, SETTINGS, PretendIdApi
+from hub.tests.test_planering import publish_draft
 from hub.tests.test_synk import wire
-from integrationer import cad_example
+from integrationer import cad_assembly, cad_example
 from integrationer.tests.test_cad_assembly import TOKEN, pretend_cad
 from integrationer.tests.test_planning_json import plan
 
@@ -112,7 +114,10 @@ def planned_meet(person: TestClient) -> str:
         headers={"Content-Type": "application/octet-stream"},
     )
     assert read.status_code == 201, read.text
-    applied = person.post(f"{API}/meets/{meet}/sources/{read.json()['source']['id']}/apply")
+    applied = person.post(
+        f"{API}/meets/{meet}/sources/{read.json()['source']['id']}/apply",
+        json=read.json()["review"],
+    )
     assert applied.status_code == 200, applied.text
     return meet
 
@@ -142,11 +147,28 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     assert asked.status_code == 201, asked.text
     preview = planning.ImportPreview.model_validate(asked.json())
     assert preview.source.kind == planning.SourceKind.CAD_ASSEMBLY
+    assert preview.cad is not None
+    assert (preview.cad.name, preview.cad.scale, preview.cad.revision) == (
+        "Provträffens anläggning",
+        "H0",
+        3,
+    )
+    assert [(m.number, m.version) for m in preview.cad.modules] == [
+        (f"M-00{n}", 1) for n in range(1, 7)
+    ]
+    assert preview.cad.modules[0].model_dump() == {
+        "number": "M-001",
+        "name": "Aby station",
+        "version": 1,
+    }
     kept_as_it_came = hashlib.sha256(cad_example.assembly_bytes()).hexdigest()
     assert preview.source.sha256 == kept_as_it_came
     assert preview.lengths == 1 and preview.places.changed == 0
     draft = planning.Draft.model_validate(
-        person.post(f"{API}/meets/{meet}/sources/{preview.source.id}/apply").json()
+        person.post(
+            f"{API}/meets/{meet}/sources/{preview.source.id}/apply",
+            json=preview.review.model_dump(),
+        ).json()
     )
     # Aby – Cby: 2 500 mm of line to Bby, 2 000 mm through it, 1 200 mm on to Cby.
     [length] = draft.lengths
@@ -163,7 +185,7 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     assert again.lengths == 0
 
     # Published, the version carries the assembly with its modules (CAD-12).
-    published = owner.post(f"{API}/meets/{meet}/versions")
+    published = publish_draft(owner, f"{API}/meets/{meet}")
     assert published.status_code == 201, published.text
     package = person.get(f"{API}/meets/{meet}/versions/1").json()
     assert ATTACHMENT in {a["id"] for a in package["attachments"]}
@@ -197,6 +219,69 @@ def test_the_planner_adds_the_assembly_from_cad_and_bana_gets_its_lengths(
     # Only a Pi that follows the meet gets the file, and only a file a version names.
     stranger = owner.get(f"/api/sync/1/meets/{meet}/files/{'0' * 64}")
     assert stranger.status_code == 401
+
+
+def test_bad_cad_selection_leaves_the_review_draft_and_published_version_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pretend = PretendIdWithAccess()
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    owner, person = cloud_with(tmp_path, pretend, [])
+    url = f"{API}/meets/{planned_meet(person)}"
+    assert publish_draft(owner, url).status_code == 201
+    published = owner.get(f"{url}/versions/1").json()
+    before = person.get(url).json()
+    cad = f"{url}/cad/{cad_example.ASSEMBLY}"
+    data = json.loads(cad_example.assembly_bytes())
+    data["modules"].reverse()  # Assembly order comes from the placements.
+    data["placed"][1]["version"] = 4
+    data["modules"][-2]["version"] = 4
+
+    def give(self: cad_assembly.CadClient, token: str, ident: object) -> bytes:
+        return json.dumps(data).encode()
+
+    monkeypatch.setattr(cad_assembly.CadClient, "assembly", give)
+    previous = person.post(cad)
+    assert previous.status_code == 201
+    seen = previous.json()
+    assert seen["cad"]["modules"][1] == {"number": "M-002", "name": "Linje 1", "version": 4}
+    data["modules"][-2]["version"] = 5
+    bad = person.post(cad)
+    assert bad.status_code == 422
+    assert "modul" in bad.text
+    assert person.get(url).json() == before
+    assert owner.get(f"{url}/versions/1").json() == published
+    kept = person.post(f"{url}/sources/{seen['source']['id']}/apply", json=seen["review"])
+    assert kept.status_code == 200
+    assert kept.json()["assembly"]["modules"] == 6
+    assert owner.get(f"{url}/versions/1").json() == published
+
+
+def test_cad_needs_a_new_comparison_if_the_plan_changed(tmp_path: Path) -> None:
+    pretend = PretendIdWithAccess()
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    _, person = cloud_with(tmp_path, pretend, [])
+    path = f"{API}/meets/{planned_meet(person)}"
+    url = f"{path}/cad/{cad_example.ASSEMBLY}"
+    preview = person.post(url).raise_for_status().json()
+    first = person.get(path).json()
+    place = first["package"]["places"][0]["id"]
+    assert preview["review"]["revision"] == first["revision"]
+    saved = (
+        person.post(
+            path + "/changes",
+            json={"revision": first["revision"], "changes": [{"place": place, "phone": "317"}]},
+        )
+        .raise_for_status()
+        .json()
+    )
+    apply = path + "/sources/" + preview["source"]["id"] + "/apply"
+    assert person.post(apply, json=preview["review"]).status_code == 412
+    assert person.get(path).json() == saved
+    assert not saved.get("assembly")
+    reviewed = person.post(url).raise_for_status().json()
+    assert person.post(apply, json=reviewed["review"]).raise_for_status().json()["assembly"]
 
 
 def test_without_cad_the_way_is_grey_and_cad_saying_no_is_said(tmp_path: Path) -> None:

@@ -21,6 +21,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { unexpectedConflicts } from "./konflikter.mjs";
 import { chromium, devices } from "playwright-core";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -60,9 +61,10 @@ export async function mobil(page, { base, shot, check, chrome }) {
       permissions: ["camera", "accelerometer", "gyroscope", "magnetometer"],
     });
     const phone = await context.newPage();
-    phone.on("pageerror", (error) => problems.push(String(error)));
+    unexpectedConflicts(phone, base, () => "mobil · kamera", problems);
+    phone.on("pageerror", () => problems.push("JavaScript-fel i telefonen"));
     phone.on("console", (message) => {
-      if (message.type() === "error") problems.push(message.text());
+      if (message.type() === "error") problems.push("Konsolfel i telefonen");
     });
     const mshot = async (name) => {
       await phone.screenshot({ path: shot.dir ? join(shot.dir, `${name}.png`) : undefined, fullPage: false });
@@ -76,6 +78,7 @@ export async function mobil(page, { base, shot, check, chrome }) {
     await page.getByText("Öppnad i mobilen").waitFor();
     // Once: the same link again is refused, and says how to go on.
     const again = await context.newPage();
+    unexpectedConflicts(again, base, () => "mobil · återanvänd länk", problems);
     await again.goto(link);
     await again.getByRole("heading", { name: "Koden gäller inte" }).waitFor();
     await again.close();
@@ -221,7 +224,8 @@ export async function mobil(page, { base, shot, check, chrome }) {
     await page.getByText("Går det inte att skanna?").click();
     const bound = await page.locator("[data-mobil-lank]").getAttribute("href");
     const second = await context.newPage();
-    second.on("pageerror", (error) => problems.push(String(error)));
+    unexpectedConflicts(second, base, () => "mobil · ny bild", problems);
+    second.on("pageerror", () => problems.push("JavaScript-fel i andra telefonfönstret"));
     await second.goto(bound);
     await second.getByRole("heading", { name: "Fota uppifrån" }).waitFor();
     check(!(await second.getByText("Hur vill du börja?").count()), "En kod från modulens sida ska gå direkt till 3 Fota.");
@@ -234,7 +238,7 @@ export async function mobil(page, { base, shot, check, chrome }) {
     for (const context of phoneBrowser.contexts()) {
       for (const p of context.pages()) await p.screenshot({ path: shot.dir ? join(shot.dir, "fel-mobil.png") : undefined }).catch(() => undefined);
     }
-    if (problems.length) console.error(`Fel i telefonens webbläsare: ${problems.join(" | ")}`);
+    if (problems.length) throw new Error(`Fel i telefonens webbläsare: ${problems.join(" | ")}`);
     throw error;
   } finally {
     await phoneBrowser.close();

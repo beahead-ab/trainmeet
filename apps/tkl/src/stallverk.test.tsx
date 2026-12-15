@@ -51,6 +51,7 @@ const panel: Panel = {
 };
 
 const plan: TrackPlan = {
+  model_revision: null,
   summary: { station_id: "provby", name: "Provby", level: 2, pieces: 4, switches: 1, levers: 1, signals: 2, track_circuits: 3, station_tracks: ["Spår 1", "Spår 2"], line_exits: ["V", "O"], turntables: 0, plan: false },
   checks: { problems: [], notes: [] },
   routes: { train: 2, shunting: 1 },
@@ -457,6 +458,49 @@ const stationFunctions: FunctionShown[] = [
 
 describe("Ställverket at level 1–2: skins 95 and 59 (STV-12, STV-13, STV-36, STV-37, STV-45)", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["85", "95"] as const)("keeps the name clear of the signal in a drawn plan in %s (STD-15)", (skin) => {
+    const plan: Panel = {
+      ...panel,
+      source: "plan",
+      signals: (panel.signals ?? []).map((s, i) => ({ ...s, toward: [i === 0 ? 1 : -1, 0], side: i === 0 ? "over" : "under", label: [s.symbol[0], i === 0 ? 1.7 : 2.45] })),
+    };
+    const drawn = drawing(plan, filled(running), new Set(), ends);
+    const html = renderToStaticMarkup(<Panelen panel={plan} drawn={drawn} skin={skinOf(skin)} say={say} />);
+    const rows = [...html.matchAll(/data-signal-id="(In|Ut)" x="([^"]+)" y="([^"]+)"/g)];
+    // 24 px cells. Keep the text above/below the symbol at y = 48, on its own column.
+    expect(rows.map((m) => [m[1], Number(m[2])])).toEqual([["In", 144], ["Ut", 576]]);
+    expect(Number(rows[0]?.[3])).toBeLessThan(35);
+    expect(Number(rows[1]?.[3])).toBeGreaterThan(74);
+  });
+
+  it.each(["85", "95", "59"] as const)("separates facing signals on a sloping track and keeps both controls and rings with them in %s", (skin) => {
+    const plan: Panel = {
+      ...panel,
+      source: "plan",
+      cell: [40, 24],
+      signals: (panel.signals ?? []).map((s, i) => ({
+        ...s,
+        type: "hsi",
+        cell: [6, 2],
+        symbol: [6, 2],
+        toward: i === 0 ? [1, -1] : [-1, 1],
+        side: i === 0 ? "over" : "under",
+        label: [6, i === 0 ? 1.7 : 2.45],
+      })),
+    };
+    const drawn = drawing(plan, filled(running), new Set(), ends);
+    const html = renderToStaticMarkup(<Panelen panel={plan} drawn={drawn} skin={skinOf(skin)} say={say} chosen={{ id: 1, start: "In" }} />);
+    const hits = [...html.matchAll(/aria-label="Signal (?:In|Ut)"[^>]*><circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)];
+    expect(hits.length).toBe(2);
+    const [a, b] = hits.map((m) => ({ x: Number(m[1]), y: Number(m[2]), r: Number(m[3]) }));
+    expect(a!.x).toBeLessThan(240);
+    expect(b!.x).toBeGreaterThan(240);
+    for (const p of [a!, b!]) expect((p.x - 240) / 40).toBeCloseTo(-(p.y - 48) / 24);
+    expect(a!.r + b!.r).toBeCloseTo(Math.hypot(a!.x - b!.x, a!.y - b!.y));
+    expect(html).toContain(`data-chosen="In" cx="${a!.x}" cy="${a!.y}"`);
+    expect(drawn.signals.map((s) => s.symbol)).toEqual([[6, 2], [6, 2]]);
+  });
 
   it("draws 95 after TDOK 2021:0552: its colours and widths, open symbols, and the ids' colours (STV-37)", () => {
     const drawn = drawing(panel, filled(running), new Set(), ends);

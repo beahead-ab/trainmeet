@@ -17,7 +17,8 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.running import Running
 from hub.tests import test_planering, test_synk
-from hub.tests.test_planering import DRIFT, MEET, new_hub, run_varnamo
+from hub.tests.start import start_meet
+from hub.tests.test_planering import DRIFT, MEET, new_hub, publish_draft, run_varnamo
 
 hub = test_planering.hub
 planned = test_planering.planned
@@ -90,7 +91,7 @@ def test_restart_after_selecting_another_meet(
     monkeypatch.setattr(original.planning, "propose", interrupted)
     change = add(planned, from_paper)
     assert original.planning.proposals(MEET) == []
-    assert planned.post(DRIFT + "/start", json={"version": 1}).status_code == 201
+    assert start_meet(planned).status_code == 201
     with new_hub(tmp_path) as restarted:
         current = running(restarted)
         assert current.meet == "provbanan"
@@ -98,6 +99,11 @@ def test_restart_after_selecting_another_meet(
         assert (proposal.meet, proposal.version, proposal.id) == (MEET, 1, change)
         assert isinstance(proposal.change, drift.ExtraTrain)
         assert proposal.change.paper == ("paper1" if from_paper else None)
+        if from_paper:
+            assert proposal.names is not None
+            assert (proposal.names.origin, proposal.names.destination) == ("Munkerød", "Gårdsjö")
+        else:
+            assert proposal.copied_number == store.package.trains[0].number
         assert current.planning.answers("provbanan") == {}
         old = current.mirror(MEET, 1).state(run)
         assert [t.id for t in old.package.trains if t.number == "9841"] == [f"x-{change}"]
@@ -119,7 +125,7 @@ def test_two_deliveries_do_not_reopen_an_answer(
 
     monkeypatch.setattr(current.planning, "propose", before_ack)
     change = add(planned)
-    current.planning.reject(MEET, change)
+    current.planning.reject(MEET, change, current.planning.draft(MEET).revision)
     together = Barrier(2, timeout=5)
 
     def both(*args: Any, **kwargs: Any) -> None:
@@ -193,7 +199,7 @@ def test_retry_keeps_the_version_after_a_live_switch(
     current = running(planned)
     place = current.store.package.places[0].id
     assert test_planering.save(planned, {"place": place, "phone": "240"}).status_code == 200
-    assert planned.post(f"{test_planering.API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     preview = planned.get(DRIFT + "/switch/2").json()
     decision = {"version": 2, "revision": preview["revision"], "waits_for": preview["waits_for"]}
     assert planned.post(DRIFT + "/switch", json=decision).status_code == 200

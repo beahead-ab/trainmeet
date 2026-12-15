@@ -320,14 +320,18 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   };
   useEffect(() => {
     if (!admin || initial) return;
-    void hub.tellurian().then(take, () => undefined);
-  }, [admin, initial]);
+    let live = true;
+    void hub.tellurian(now.run_key).then((found) => {
+      if (live && found.meet === now.meet_id) take(found);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [admin, initial, now.run_key, now.meet_id]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setSaid(mode === "shadow" ? "Läser Tellurian …" : "");
     try {
-      const saved = await hub.saveTellurian({ mode, address, test_instance: test });
+      const saved = await hub.saveTellurian({ mode, address, test_instance: test }, now.run_key);
       take(saved);
       setSaid(saved.mode === "shadow" ? "Sparat. Tellurian läses i skugga, och Nu visar det bredvid Drift." : "Sparat. Tellurian läses inte.");
     } catch (error) {
@@ -416,14 +420,18 @@ export function Klockan({ admin, now, initial }: { admin: boolean; now: Now; ini
   };
   useEffect(() => {
     if (!admin || initial) return;
-    void hub.clockSource().then(take, () => undefined);
-  }, [admin, initial]);
+    let live = true;
+    void hub.clockSource(now.run_key).then((found) => {
+      if (live && found.meet === now.meet_id) take(found);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [admin, initial, now.run_key, now.meet_id]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setSaid(source === "fastclock" ? "Läser FastClock …" : "");
     try {
-      const saved = await hub.saveClockSource({ source, clock_name: name, url, user, password: password || null, poll_interval: every });
+      const saved = await hub.saveClockSource({ source, clock_name: name, url, user, password: password || null, poll_interval: every }, now.run_key);
       take(saved);
       setPassword("");
       setSaid(saved.source === "fastclock" ? "Sparat. Klockan följer FastClock." : "Sparat. Drifts klocka står där FastClock var; starta den i Nu.");
@@ -1019,6 +1027,14 @@ export function newSeed(random: () => number = Math.random): string {
   return `${part()}-${part()}`;
 }
 
+function LockedSetting() {
+  return (
+    <p className="liten" role="status">
+      Drift är spärrad. <a href="/drift#locked">Granska läget i Nu</a> innan du låser upp och sparar.
+    </p>
+  );
+}
+
 /** Under träffen: Automatiken (F14, F15, H42), changed as a whole and saved with Spara. */
 function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { now: Now }) {
   const saved = automation?.settings ?? null;
@@ -1058,6 +1074,7 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
   return (
     <section id="automatik" className="kort" aria-labelledby="automatik-rubrik">
       <h2 id="automatik-rubrik">Automatik</h2>
+      {now.locked && <LockedSetting />}
       <p className="liten">{`Gäller ${now.name} medan den körs. En driftplats som ingen box eller TKL arbetar med sköts av automatiken.`}</p>
       <div className="installning">
         <span className="etikett">Automatiken</span>
@@ -1141,7 +1158,7 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
           <button type="button" disabled={saving || !changed} onClick={() => setDraft(null)}>
             Avbryt
           </button>
-          <button id="settings-save" type="button" className="primar" disabled={saving || !changed} onClick={() => void save()}>
+          <button id="settings-save" type="button" className="primar" disabled={!!now.locked || saving || !changed} onClick={() => void save()}>
             Spara
           </button>
         </span>
@@ -1176,6 +1193,7 @@ function Dygnsskifte({ admin, now, onDay }: SettingsProps & { now: Now }) {
   return (
     <section id="dygnsskifte" className="kort" aria-labelledby="dygnsskifte-rubrik">
       <h2 id="dygnsskifte-rubrik">Dygnsskifte</h2>
+      {now.locked && <LockedSetting />}
       <p className="liten">När nästa speldygn börjar. Natten hör till dygnet före fram till skiftet.</p>
       <div className="installning">
         <span className="etikett">Ny dag</span>
@@ -1200,7 +1218,7 @@ function Dygnsskifte({ admin, now, onDay }: SettingsProps & { now: Now }) {
           <button type="button" disabled={!changed} onClick={() => setDraft(saved)}>
             Avbryt
           </button>
-          <button id="day-save" type="button" className="primar" disabled={!changed} onClick={() => onDay?.({ mode: draft.mode, time: draft.time || null })}>
+          <button id="day-save" type="button" className="primar" disabled={!!now.locked || !changed} onClick={() => onDay?.({ mode: draft.mode, time: draft.time || null })}>
             Spara
           </button>
         </span>
@@ -1238,6 +1256,7 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
   return (
     <section id="telefon" className="kort" aria-labelledby="telefon-rubrik">
       <h2 id="telefon-rubrik">Telefonnummer</h2>
+      {now.locked && <LockedSetting />}
       <p className="liten">Träffens leknummer per driftplats. TKL och appen visar dem i telefonlistan.</p>
       {now.places.map((place) => (
         <div className="installning" key={place.place}>
@@ -1255,7 +1274,7 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
           <button type="button" disabled={saving || !changes.length} onClick={() => setEdits({})}>
             Avbryt
           </button>
-          <button id="phone-save" type="button" className="primar" disabled={saving || !changes.length} onClick={() => void save()}>
+          <button id="phone-save" type="button" className="primar" disabled={!!now.locked || saving || !changes.length} onClick={() => void save()}>
             Spara
           </button>
         </span>

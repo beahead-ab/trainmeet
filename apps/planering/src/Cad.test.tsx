@@ -18,6 +18,7 @@ const listed: CadAssemblies = {
 };
 
 const preview = {
+  review: { revision: 8, fingerprint: "a".repeat(64) },
   source: { id: "u-cad", kind: "cad_assembly", filename: "Provträffens anläggning, revision 3.json", size: 10, sha256: "c".repeat(64), level: 2, added: "2026-11-20T10:00:00Z" },
   report: { source: "u-cad", level: 4, notes: ["Anläggningen Provträffens anläggning, revision 3: 6 moduler, 3 platser. 3 driftplatser i planen finns i anläggningen, och 2 sträckor får sin längd ur den."], places: {}, sections: 0, trains: 0, calls: 0, duties: 0, turns: 0 },
   first: false,
@@ -50,8 +51,33 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     expect(empty).toContain("Du har inga anläggningar i CAD än.");
   });
 
+  it("shows the pinned module versions and points out a changed CAD revision before Lägg in", () => {
+    const cad = {
+      name: "Den hämtade banan", revision: 4, scale: "H0",
+      modules: [
+        { number: "M-009", name: "Aby station", version: 3 },
+        { number: "M-002", name: "Linje 1", version: 17 },
+      ],
+    };
+    const show = (listedRevision: number) => renderToStaticMarkup(
+      <Underlag meet="m" onClose={go} onApplied={go} initial={{ name: cad.name, state: "read", preview: { ...preview, cad }, listedRevision }} cad={listed} />,
+    );
+    const html = show(3);
+    expect(html).toContain("Revision 4 · H0 · 2 moduler");
+    expect(html).toContain("Listan visade revision 3");
+    expect(html).toContain("Moduler som följer med");
+    expect(html).toContain("<span>M-009</span><b>Aby station</b><span>Version 3</span>");
+    expect(html).toContain("<span>M-002</span><b>Linje 1</b><span>Version 17</span>");
+    expect(html.indexOf("M-009")).toBeLessThan(html.indexOf("M-002"));
+    expect(html.indexOf("M-002")).toBeLessThan(html.indexOf('id="apply"'));
+    expect(show(4)).not.toContain("Listan visade revision");
+  });
+
   it("shows what the assembly gives before it is laid in", () => {
     const html = renderToStaticMarkup(<Underlag meet="m" onClose={go} onApplied={go} initial={{ name: "Provträffens anläggning", state: "read", preview }} cad={listed} />);
+    expect(html).toContain("Jämfört med utkastets revision 8.");
+    expect(html).not.toContain('id="cad-review"'); // No invented module list on an older Hub.
+    expect(html).not.toContain(preview.review.fingerprint);
     expect(readLine(preview)).toBe("Anläggning från CAD · 2 sträckor får längd");
     expect(html).toContain('<span class="kalla">CAD</span>');
     expect(html).toContain("2 sträckor får sin längd ur den.");
@@ -59,6 +85,45 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     expect(html).toContain("Anläggningen läses med kod ur modulernas riktiga geometri. Inga tokens.");
     expect(html).toContain('id="apply" type="button" class="primar"');
     expect(html).not.toContain('id="apply" type="button" class="primar" disabled=""');
+  });
+
+  it("also shows CAD's reservations when no scheduled journey changes", () => {
+    const notes = [...(preview.report.notes ?? []), "Samma anläggning som redan finns.", "CAD: Gaveln saknar en anslutning."];
+    const current = { ...preview, lengths: 0, questions: 0, report: { ...preview.report, notes } };
+    const html = renderToStaticMarkup(<Underlag meet="m" onClose={go} onApplied={go} initial={{ name: "Åsen", state: "read", preview: current }} cad={listed} />);
+    for (const note of notes) expect(html).toContain(note);
+    expect(html).toContain("Inga ändringar i trafikplanen.");
+  });
+
+  it("describes a new, repeated or replaced station without saying that nothing changes", () => {
+    for (const note of ["Koppla stationen till en driftplats i Data.", "Samma utsida som redan finns.", "Version 2 av stationen ersätter version 1."]) {
+      const current: ImportPreview = {
+        ...preview, lengths: 0, questions: 0,
+        source: { ...preview.source, kind: "station_outside" },
+        report: { ...preview.report, notes: [note] },
+      };
+      expect(describePreview(current)).toBe(note);
+      const html = renderToStaticMarkup(<Underlag meet="m" onClose={go} onApplied={go} initial={{ name: "Åsen", state: "read", preview: current }} cad={listed} />);
+      expect(html.split(note)).toHaveLength(2);
+      expect(html).not.toContain("Inget ändras");
+    }
+  });
+
+  it("blocks an old preview that cannot identify the comparison", () => {
+    const old = { ...preview, review: undefined } as unknown as ImportPreview;
+    const html = renderToStaticMarkup(<Underlag meet="m" onClose={go} onApplied={go} initial={{ name: "Åsen", state: "read", preview: old }} cad={listed} />);
+    expect(html).toContain("Hubben behöver uppdateras");
+    expect(html).toContain('id="apply" type="button" class="primar" disabled=""');
+  });
+
+  it("posts exactly the comparison that was shown, even if the filename and draft sound alike", async () => {
+    const calls: unknown[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      calls.push([url, init.method, JSON.parse(String(init.body))]);
+      return Promise.resolve(new Response("{}"));
+    });
+    await planning.apply("höst", "U Åsen", preview.review);
+    expect(calls).toEqual([["/api/planering/1/meets/h%C3%B6st/sources/U%20%C3%85sen/apply", "POST", preview.review]]);
   });
 
   it("asks the hub for the list and for one assembly, with the planner's own login", async () => {

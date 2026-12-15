@@ -5,8 +5,11 @@ hub's meet is asked for each time, since Byt träff may change it.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any, TypeVar
+
+from fastapi.concurrency import run_in_threadpool
 
 from contracts import station
 from contracts.terminal import DisplaySize
@@ -19,6 +22,15 @@ T = TypeVar("T")
 class AnyRun:
     def __init__(self, *stores: Callable[[], PreviewStore]) -> None:
         self.stores = stores
+        # A screen refresh may register contact and take the meet's one writer.
+        # Queue before borrowing HTTP workers, leaving them free for commands.
+        # Allow a reader and another run to make progress alongside the writer.
+        self._pictures = asyncio.Semaphore(3)
+
+    async def picture(self, read: Callable[[], T]) -> T:
+        """One poll, never an entire stream. Read the current run once admitted."""
+        async with self._pictures:
+            return await run_in_threadpool(read)
 
     def _first(self, missing: type[Exception], ask: Callable[[PreviewStore], T]) -> T:
         for store in self.stores[:-1]:
@@ -54,6 +66,9 @@ class AnyRun:
 
     def station_exit(self, key: str, place: str, answer: station.ExitAnswer) -> station.Snapshot:
         return self._first(UnknownClient, lambda store: store.station_exit(key, place, answer))
+
+    def station_track(self, key: str, place: str, answer: station.TrackAnswer) -> station.Snapshot:
+        return self._first(UnknownClient, lambda store: store.station_track(key, place, answer))
 
     def station_track_display(
         self, key: str, place: str, change: station.TrackDisplayChange

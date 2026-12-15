@@ -32,7 +32,7 @@ from hub.hubben import TICKET_COOKIE
 from hub.local import LocalLogin
 from hub.tests.test_id_login import INTERNAL, ISSUER, PUBLIC, SECRET
 from hub.tests.test_id_roles import AUTUMN, PretendIdApi
-from hub.tests.test_planering import API, DRIFT, MEET, upload
+from hub.tests.test_planering import API, DRIFT, MEET, publish_draft, upload
 from hub.tests.test_synk import SYNC, follow, link, set_up, wire
 from synk.follower import Unreachable
 
@@ -102,9 +102,15 @@ def cloud(tmp_path: Path, pretend: PretendIdTickets) -> TestClient:
     client = set_up(TestClient(made, base_url=PUBLIC, follow_redirects=False), "Molnet")
     meet = {"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "id_meet": str(AUTUMN)}
     assert client.post(API + "/meets", json=meet).status_code == 201
-    source = upload(client).json()["source"]["id"]
-    assert client.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
-    assert client.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    preview = upload(client).json()
+    source = preview["source"]["id"]
+    assert (
+        client.post(
+            f"{API}/meets/{MEET}/sources/{source}/apply", json=preview["review"]
+        ).status_code
+        == 200
+    )
+    assert publish_draft(client).status_code == 201
     return client
 
 

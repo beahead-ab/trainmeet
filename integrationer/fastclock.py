@@ -475,30 +475,42 @@ class ExternalClock:
                 precision="minute" if sample is not None and sample.minute_precision else "second",
             )
 
-    def control(self, action: str, reason: str = "") -> None:
+    def control(
+        self,
+        action: str,
+        reason: str = "",
+        *,
+        before_send: Callable[[Settings], None] | None = None,
+    ) -> None:
         """Start or stop in FastClock. Nothing is shown as started or stopped until FastClock
         itself says so."""
         if action not in ("start", "stop"):
             raise FastClockError("Tiden och hastigheten ändras i FastClock när den är klockan.")
         with self.io_lock:
             with self.lock:
-                settings = self.settings
+                settings, version = self.settings, self.version
                 if settings.source != "fastclock" or not settings.user:
                     raise FastClockError(
                         "Ange en användare i FastClock under klockans inställning för att "
                         "starta eller stoppa härifrån."
                     )
+            if before_send is not None:
+                before_send(settings)
             try:
                 self.transport(settings, "start" if action == "start" else "stop", reason[:160])
             except FastClockError:
                 with self.lock:
-                    self.error = "FastClock bekräftade inte kommandot. Kontrollera klockan."
+                    if self.version == version:
+                        self.error = "FastClock bekräftade inte kommandot. Kontrollera klockan."
                 raise
             try:
                 sample = self.probe(settings)
             except FastClockError:
+                message = "Kommandot skickades, men klockans läge kunde inte bekräftas."
                 with self.lock:
-                    self.error = "Kommandot skickades, men klockans läge kunde inte bekräftas."
-                    raise FastClockError(self.error) from None
+                    if self.version == version:
+                        self.error = message
+                raise FastClockError(message) from None
             with self.lock:
-                self._accept(sample)
+                if self.version == version:
+                    self._accept(sample)

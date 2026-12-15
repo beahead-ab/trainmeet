@@ -15,6 +15,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
 from contracts import hub
@@ -53,6 +54,7 @@ from hub.pin import take_pin_file
 from hub.push import Pusher, Senders
 from hub.running import Running
 from hub.stores import AnyRun
+from integrationer import pdf_page
 from integrationer.fastclock import ExternalClock
 from integrationer.tellurian import TellurianClient
 from planering.store import Planning, PlanningError
@@ -245,6 +247,7 @@ def create_app(
             # At most one network request in flight. Never drain a backlog on shutdown.
             notices.join(timeout=1)
             proposals.join(timeout=1)
+            await run_in_threadpool(pdf_page.close_reader)
 
     # The interactive API pages are off: they load scripts from another site. The contracts
     # get their own readable pages in step 1, part 2.
@@ -261,6 +264,12 @@ def create_app(
     app.state.relay = relay
     app.state.owners = owners
     app.state.pusher = pusher
+
+    # These two protocols own /api/terminal and /api/station/1. They poll far more
+    # often than the other clients. Match them before walking the planning, account
+    # and other API routes on every frame. Each protocol still checks its own key.
+    app.include_router(tmbox_web.router(runs))
+    app.include_router(station_api.router(runs, relay_address, meet=lambda: running.store))
 
     def current_run() -> str | None:
         """The meet that runs: a role let in with a one-time code holds only there (H56)."""
@@ -385,8 +394,6 @@ def create_app(
     # chooses the meet; on the Pi the administrator starts it, and the code is the reserve.
     app.include_router(pi_link.cloud_router(plans, links, homes, hello, login, may, with_id))
     app.include_router(pi_link.pi_router(login, follower))
-    app.include_router(tmbox_web.router(runs))
-    app.include_router(station_api.router(runs, relay_address, meet=lambda: running.store))
     app.include_router(station_api.relay_router(relay))
 
     def screen_share(request: Request) -> ScreenShare:

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CadDiff, CadSource, FromCad } from "./api";
 import { DiffView, FromCadView, type FromCadProps } from "./FranCad";
 import { wayIn } from "./laddaupp";
-import { cadWay, WaysIn } from "./Rita.tsx";
+import { cadWay, MissingLinks, WaysIn } from "./Rita.tsx";
 import { confirmAll, FROM_CAD, proposed, type FullDrawing } from "./rita";
 import { provby } from "./ritaprov";
 
@@ -94,6 +94,22 @@ describe("Från CAD", () => {
     const drawing: FullDrawing = { ...base, model: { ...base.model, pieces: base.model.pieces.map((p) => ({ ...p, origin: fromCad })) } };
     expect(proposed(drawing.model)).toBe(drawing.model.pieces.length);
     expect(proposed(confirmAll(drawing).model)).toBe(0);
+  });
+
+  it("requires a separate choice for each lost connection, even after a reload", () => {
+    const missing = ["Signal S9", "Spak V1"];
+    const onChange = vi.fn();
+    const view = MissingLinks({ missing, resolved: ["Spak V1"], disabled: false, onChange });
+    const boxes = elements(view).filter((el) => el.type === "input");
+    expect(boxes.map((box) => box.props.checked)).toEqual([false, true]);
+    expect(renderToStaticMarkup(view)).toContain("Saknade kopplingar");
+    (boxes[0]!.props.onChange as (event: unknown) => void)({ target: { checked: true } });
+    expect(onChange).toHaveBeenCalledWith(["Spak V1", "Signal S9"]);
+    (boxes[1]!.props.onChange as (event: unknown) => void)({ target: { checked: false } });
+    expect(onChange).toHaveBeenCalledWith([]);
+    const waiting = renderToStaticMarkup(<MissingLinks missing={missing} resolved={[]} disabled onChange={onChange} />);
+    expect(waiting).toContain('disabled=""');
+    expect(waiting).not.toContain('checked=""');
   });
 
   it("shows the difference on a re-import, and what of the owner's stays", () => {

@@ -23,6 +23,7 @@ export type Changes = Schemas["trainmeet.planning-1.changes"];
 export type TrackPicture = Schemas["trainmeet.planning-1.track-picture"];
 export type Answer = Schemas["trainmeet.planning-1.answer"];
 export type Proposal = Schemas["trainmeet.planning-1.proposal"];
+export type StationProposal = Schemas["trainmeet.planning-1.station-proposal"];
 export type DoubleTrackAnswer = Schemas["trainmeet.planning-1.double-track-answer"];
 /** Anläggning från CAD (CAD-11): the planner's assemblies in TrainMeet CAD, or why not. */
 export type CadAssemblies = Schemas["trainmeet.planning-1.cad-assemblies"];
@@ -70,10 +71,10 @@ export const planning = {
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
   versions: (id: string) => call<Version[]>(`${meet(id)}/versions`),
-  publish: (id: string) => call<Version>(`${meet(id)}/versions`, {}),
+  publish: (id: string, revision: number) => call<Version>(`${meet(id)}/versions`, { revision }),
   doubleTrack: (id: string, section: string, answer: DoubleTrackAnswer) => call<Draft>(`${meet(id)}/double-track/${encodeURIComponent(section)}`, answer),
-  letStand: (id: string, deviation: Deviation) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { fingerprint: deviation.fingerprint }),
-  takeBack: (id: string, deviation: Deviation) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, {}),
+  letStand: (id: string, deviation: Deviation, revision: number) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { revision, fingerprint: deviation.fingerprint }),
+  takeBack: (id: string, deviation: Deviation, revision: number) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, { revision, fingerprint: deviation.fingerprint }),
   withdraw: (id: string, number: number) => call<Version>(`${meet(id)}/versions/${number}/withdraw`, {}),
   // Koppla en Pi (SYNK-02): a code for the meet, and the Pis that follow it.
   linkCode: (id: string) => call<LinkCode>(`/api/sync/1/meets/${encodeURIComponent(id)}/code`, {}),
@@ -93,34 +94,27 @@ export const planning = {
   /** Egna urtavlor (F13): what the file holds, without saving it. */
   checkClock: async (id: string, file: File): Promise<ClockCheck> => fileCall<ClockCheck>(`${meet(id)}/clock-faces/check?name=${encodeURIComponent(file.name)}`, file, "Klockpaketet gick inte att läsa."),
   /** The approved faces, with the right to use them confirmed. */
-  uploadClock: async (id: string, file: File, approved: string[]): Promise<Draft> => {
+  uploadClock: async (id: string, file: File, approved: string[], review: ClockCheck): Promise<Draft> => {
     const query = approved.map((face) => `approved=${encodeURIComponent(face)}`).join("&");
-    return fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&rights=true&${query}`, file, "Klockpaketet gick inte att lägga in.");
+    return fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&revision=${review.revision}&fingerprint=${encodeURIComponent(review.fingerprint)}&rights=true&${query}`, file, "Klockpaketet gick inte att lägga in.");
   },
   clockFaces: (id: string) => call<ClockStamps>(`${meet(id)}/clock-faces`),
-  removeClock: (id: string, face: string) => call<Draft>(`${meet(id)}/clock-faces/remove`, { face }),
-  clockStyle: (id: string, style: string) => call<Draft>(`${meet(id)}/clock-style`, { style }),
+  removeClock: (id: string, face: string, revision: number) => call<Draft>(`${meet(id)}/clock-faces/remove`, { face, revision }),
+  clockStyle: (id: string, style: string, revision: number) => call<Draft>(`${meet(id)}/clock-style`, { style, revision }),
   /** Förarna (PLAN-40): the general instructions as PDF, its bytes in the body. */
-  instructionsPdf: async (id: string, file: File): Promise<Draft> => {
-    const response = await fetch(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/pdf" },
-      body: file,
-      credentials: "same-origin",
-    }).catch(() => null);
-    if (!response) throw new Problem("Kontakten med Hubben bröts. Försök igen.", 0);
-    const answer: unknown = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const said = (answer as { detail?: unknown } | null)?.detail;
-      throw new Problem(typeof said === "string" ? said : "PDF:en gick inte att lägga in.", response.status);
-    }
-    return answer as Draft;
-  },
+  instructionsPdf: (id: string, revision: number, file: File) =>
+    fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, "PDF:en gick inte att lägga in."),
   answer: (id: string, given: Answer) => call<Draft>(`${meet(id)}/answers`, given),
+  stationProposals: (id: string) => call<StationProposal[]>(`${meet(id)}/station-proposals`),
+  takeStation: (id: string, proposal: string, revision: number) =>
+    call<Draft>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/take`, { revision }),
+  rejectStation: (id: string, proposal: string, revision: number) =>
+    call<StationProposal>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
   proposals: (id: string) => call<Proposal[]>(`${meet(id)}/proposals`),
-  take: (id: string, proposal: string) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, {}),
-  reject: (id: string, proposal: string) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, {}),
-  apply: (id: string, source: string) => call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, {}),
+  take: (id: string, proposal: string, revision: number) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, { revision }),
+  reject: (id: string, proposal: string, revision: number) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
+  apply: (id: string, source: string, review: ImportPreview["review"]) =>
+    call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, review),
   /** Anläggning från CAD (CAD-11): the planner's assemblies, and one read as a source. */
   cadAssemblies: (id: string) => call<CadAssemblies>(`${meet(id)}/cad`),
   readCad: (id: string, assembly: string) => call<ImportPreview>(`${meet(id)}/cad/${encodeURIComponent(assembly)}`, {}),
@@ -157,3 +151,15 @@ export const planning = {
     return { preview: answer as ImportPreview };
   },
 };
+
+// PLAN-38, H81. Refresh for review, never resubmit a decision against an unseen revision.
+export async function reviewConflict(error: unknown, meet: string, show: (fresh: Draft) => void): Promise<unknown> {
+  if (error instanceof Problem && error.status === 412) {
+    try {
+      show(await planning.draft(meet));
+    } catch {
+      return new Problem("Utkastet har ändrats. Det gick inte att läsa in det nya underlaget. Ladda om sidan.", 412);
+    }
+  }
+  return error;
+}

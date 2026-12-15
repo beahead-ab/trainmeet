@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { DriftEvent, Now } from "./api";
-import { entries, type Journal } from "./logEntries";
+import { eventRows } from "./drift";
+import { entries, exportText, selectEntries, type Journal } from "./logEntries";
 import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 
 const now = { meet_id: "m", version: 2, places: [{ place: "b", name: "Mellby" }],
@@ -20,4 +21,71 @@ it("keeps historical numbers and both ends of a leg for one run only", () => {
   const rows = entries(journal, now, [], null);
   expect(numbered(rows, "41")).toHaveLength(2);
   expect(numbered(rows, "116")).toHaveLength(0);
+});
+
+it("offers removed places recorded only on an event or a refusal, without guessing names or trains", () => {
+  const refusal = { place: "hamn", client_id: "box", what: "Avgång", reason: null, message: "Klarering saknas.",
+    wall_time: "2026-12-13T10:00:00Z", model_time: "14:32" };
+  const journal: Journal = { run: "one", events: [{ ...old("a"), seq: 4, place: "depa", data: {} }],
+    refusals: [refusal, { ...refusal, place: null }, { ...refusal, place: "b" }] };
+  const choices = optionsFor(now, remember(emptyOptions, journal, false));
+  expect([...choices.places]).toEqual([["b", "Mellby"], ["depa", "depa"], ["hamn", "hamn"]]);
+  expect(choices.numbers).toEqual(["116"]);
+});
+
+it("keeps the newest recorded station name when a train filter only returns older rows", () => {
+  const before = { ...old("a"), seq: 3 };
+  const after = { ...old("b"), seq: 7, data: { leg_at_event: { ...leg, departure: "Västra", train_number: "73" } } };
+  const journal = { run: "one", events: [after, before], refusals: [] };
+  const all = remember(emptyOptions, journal, false);
+  const filtered = remember(all, { ...journal, events: [before] }, true);
+  expect(optionsFor(now, filtered).places.get("v")).toBe("Västra");
+  expect(optionsFor(now, remember(filtered, { ...journal, events: [before] }, false)).places.get("v")).toBe("Västby");
+});
+
+it("finds a version by either corrected train without counting it twice", () => {
+  const before = { departure: "08:00", day_offset: 0 };
+  const after = { departure: "08:10", day_offset: 0 };
+  const corrections = [
+    { place: "n", place_name: "Norrby", train_number: "41", before, after },
+    { place: "s", place_name: "Sjövik", train_number: "77", before, after },
+  ];
+  const event = { seq: 4, kind: "version.switched", data: { version: 2, small: true, corrections } } as unknown as DriftEvent;
+  const journal = { events: [event], refusals: [] };
+  const history = remember(emptyOptions, journal, false);
+  expect(optionsFor(now, history).numbers).toEqual(["41", "77", "116"]);
+  expect(optionsFor(now, history).places.get("n")).toBe("Norrby");
+  const rows = entries(journal, now, [], null);
+  expect(rows).toHaveLength(1);
+  expect(numbered(rows, "77")).toEqual(rows);
+  expect(numbered(rows, "41")).toEqual(rows);
+  expect(numbered(rows, "116")).toEqual([]);
+});
+
+
+it("keeps the recorded number of a change in the filter, search, column and CSV", () => {
+  const change = (seq: number, train: string | null, kind: string, train_number: string | null, number?: string) =>
+    ({ meet_id: "m", version: 1, seq, kind: "change.made", train, wall_time: "2026-12-14T05:30:00Z",
+       model_time: "05:00", actor: { kind: "dispatcher" },
+       data: { change_id: "c" + seq, train_number, change: { kind, train, number, copy_of: "a", departure: "18:20" } } }) as unknown as DriftEvent;
+  const events = [
+    change(4, "a", "number", "41", "116"),
+    change(3, null, "extra", null, "90123"),
+    change(2, "b", "cancel", "41"),
+    change(1, "a", "cancel", "7123"),
+  ];
+  const journal = { run: "one", events, refusals: [] };
+  const rows = entries(journal, now, [], null);
+  expect(rows.map((r) => r.train)).toEqual(["41", "90123", "41", "7123"]);
+  expect(optionsFor(now, remember(emptyOptions, journal, false)).numbers).toEqual(["41", "116", "7123", "90123"]);
+  expect(numbered(rows, "116")).toEqual([]);
+  expect(numbered(rows, "41").map((r) => r.event?.seq)).toEqual([4, 2]);
+  expect(numbered(rows, "90123").map((r) => r.event?.seq)).toEqual([3]);
+  expect(selectEntries(rows, "7123", "all").selected).toEqual(numbered(rows, "7123"));
+  expect(eventRows(events, now, []).slice(1).map((cells) => cells[4])).toEqual(["7123", "41", "90123", "41"]);
+  expect(JSON.parse(exportText(rows, "json", now, [], null))).toEqual([...events].reverse());
+  const missing = { ...change(5, "a", "number", null, "116"), version: now.version };
+  const legacy = entries({ ...journal, events: [missing] }, now, [], null);
+  expect(legacy[0]?.train).toBe("");
+  expect(numbered(legacy, "116")).toEqual([]);
 });

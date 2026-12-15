@@ -17,8 +17,21 @@ from contracts import driver as contract
 from contracts import planning
 from contracts.common import Language
 from contracts.meet import AttachmentKind
+from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
-from hub.tests.test_planering import API, DRIFT, MEET, PIN, new_hub, save, upload
+from hub.tests.test_planering import (
+    API,
+    DRIFT,
+    MEET,
+    PIN,
+    new_hub,
+    publish_draft,
+    save,
+    upload,
+)
+from hub.tests.test_planering import (
+    revision as draft_revision,
+)
 
 PDF = b"%PDF-1.7\n" + b"0" * 2048 + b"\n%%EOF\n"
 OTHER_PDF = b"%PDF-1.7\n" + b"1" * 2048 + b"\n%%EOF\n"
@@ -29,8 +42,12 @@ def planned(tmp_path: Path) -> TestClient:
     hub = new_hub(tmp_path)
     assert hub.post("/api/hub/setup", json={"name": "Hubben", "pin": PIN}).status_code == 201
     assert hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"}).status_code == 201
-    source = upload(hub).json()["source"]["id"]
-    assert hub.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
+    preview = upload(hub).json()
+    source = preview["source"]["id"]
+    assert (
+        hub.post(f"{API}/meets/{MEET}/sources/{source}/apply", json=preview["review"]).status_code
+        == 200
+    )
     return hub
 
 
@@ -56,10 +73,10 @@ def test_original_is_private_and_bound_to_the_actual_assignment(planned: TestCli
     assert planned.get(path).content == PDF
     assert public.get(path).status_code == 401
     assert data["package"]["attachments"] == draft["package"]["attachments"]
-    assert planned.post(meet + "/versions").status_code == 201
+    assert publish_draft(planned, meet).status_code == 201
     second = planned.post(path, params={"revision": data["revision"]}, content=OTHER_PDF)
     assert second.status_code == 200
-    assert planned.post(meet + "/versions").status_code == 201
+    assert publish_draft(planned, meet).status_code == 201
     assert planned.get(path).content == OTHER_PDF
     removed = planned.post(path, params={"revision": second.json()["revision"], "remove": "true"})
     assert removed.status_code == 200
@@ -95,7 +112,11 @@ def test_the_instructions_are_text_or_a_pdf_in_the_package(planned: TestClient) 
     package = draft(planned).package
     assert package is not None and package.about[Language.SV].instructions == "Kör lugnt."
     # The PDF: kept by its checksum, and in the package as an attachment.
-    sent = planned.post(f"{API}/meets/{MEET}/instructions.pdf?name=Allmänt.pdf", content=PDF)
+    sent = planned.post(
+        f"{API}/meets/{MEET}/instructions.pdf",
+        params={"revision": draft_revision(planned), "name": "Allmänt.pdf"},
+        content=PDF,
+    )
     assert sent.status_code == 200, sent.text
     package = draft(planned).package
     assert package is not None
@@ -104,7 +125,11 @@ def test_the_instructions_are_text_or_a_pdf_in_the_package(planned: TestClient) 
     read = TestClient(planned.app).get(f"{API}/meets/{MEET}/attachments/{pdf.id}")
     assert (read.status_code, read.content) == (200, PDF), "everyone may look at the plan"
     # A new PDF replaces the one before; the text stays.
-    planned.post(f"{API}/meets/{MEET}/instructions.pdf", content=OTHER_PDF)
+    planned.post(
+        f"{API}/meets/{MEET}/instructions.pdf",
+        params={"revision": draft_revision(planned)},
+        content=OTHER_PDF,
+    )
     package = draft(planned).package
     assert package is not None
     assert [a.size for a in package.attachments if a.kind == AttachmentKind.INSTRUCTIONS] == [
@@ -116,13 +141,25 @@ def test_the_instructions_are_text_or_a_pdf_in_the_package(planned: TestClient) 
     package = draft(planned).package
     assert package is not None and package.attachments == []
     assert (
-        planned.post(f"{API}/meets/{MEET}/instructions.pdf", content=b"<html>").status_code == 415
+        planned.post(
+            f"{API}/meets/{MEET}/instructions.pdf",
+            params={"revision": draft_revision(planned)},
+            content=b"<html>",
+        ).status_code
+        == 415
     )
 
 
 def test_only_the_planner_adds_them(planned: TestClient) -> None:
     looker = TestClient(planned.app)
-    assert looker.post(f"{API}/meets/{MEET}/instructions.pdf", content=PDF).status_code == 401
+    assert (
+        looker.post(
+            f"{API}/meets/{MEET}/instructions.pdf",
+            params={"revision": draft_revision(looker)},
+            content=PDF,
+        ).status_code
+        == 401
+    )
     refused = looker.post(
         f"{API}/meets/{MEET}/changes",
         json={"revision": 0, "changes": [{"instructions": "text", "text": "x"}]},
@@ -133,8 +170,12 @@ def test_only_the_planner_adds_them(planned: TestClient) -> None:
 def test_lokforaren_shows_what_the_version_has(planned: TestClient) -> None:
     """LOK-34: with the version, the text and the PDF reach Drift, and the drivers read them."""
     save(planned, {"instructions": "text", "language": "en", "text": "Drive gently."})
-    planned.post(f"{API}/meets/{MEET}/instructions.pdf", content=PDF)
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    planned.post(
+        f"{API}/meets/{MEET}/instructions.pdf",
+        params={"revision": draft_revision(planned)},
+        content=PDF,
+    )
+    assert publish_draft(planned).status_code == 201
     assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
     looker = TestClient(planned.app)
     response = looker.get(DRIFT + "/drivers/instructions")
@@ -161,5 +202,5 @@ def test_lokforaren_shows_what_the_version_has(planned: TestClient) -> None:
     assert listed.kind == "duty" and listed.services
     assert listed.services[0].level == "experienced"
     # Even restarting the same version revokes a link from the previous run.
-    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(planned, meet=MEET).status_code == 201
     assert looker.get(shown.pdf, params={"revision": revision}).status_code == 409

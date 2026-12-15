@@ -187,6 +187,72 @@ Buttons = dict[str, tuple[str, str]]
 Translate = Callable[..., str]
 
 
+def _view_token(epoch: str, box: Box, revision: int) -> str:
+    text = f"{epoch}:{box.client_id}:{box.place}:{box.revision}:{revision}"
+    return sha256(text.encode()).hexdigest()[:24]
+
+
+def _entry_context(epoch: str, box: Box) -> str:
+    return f"{epoch}:{box.client_id}:{box.place or '-'}:{box.place_revision}"
+
+
+def _entry(epoch: str, box: Box, last: str) -> dict[str, Any]:
+    """The picture while a train number is typed; the digits go at row 0, column 5."""
+    language = box.language
+    width, blank = box.cols, " " * box.cols
+    first = lcd.row(terminal_text.text(language, "TÅG: _____"), "", width)
+    lines = [first, blank, blank, last] if box.rows == 4 else [first, last]
+    return {
+        "context": _entry_context(epoch, box),
+        "max_length": 5,
+        "lines": lines,
+        "lcd": lcd.encode(lines),
+        "row": 0,
+        "column": 5,
+        "commit": "#",
+        "cancel": "*",
+        "erase": "B",
+        "shortcut": "A",
+    }
+
+
+def waiting_frame(epoch: str, box: Box, clock: str, revision: int) -> dict[str, Any]:
+    """A box nobody has assigned yet: it says so and waits (Väntar in Klienter)."""
+    language = box.language
+    width = box.cols
+    lines = [
+        lcd.centered(terminal_text.text(language, "VÄNTAR PÅ"), width),
+        lcd.centered(terminal_text.text(language, "TILLDELNING"), width),
+    ]
+    lines += [" " * width] * (box.rows - 2)
+    last = lcd.row(terminal_text.text(language, "#Sök B:Del"), clock, width)
+    entry = _entry(epoch, box, last)
+    return {
+        "profile": PROFILE,
+        "device_id": box.client_id,
+        "station": box.name,
+        "station_code": "-",
+        "rows": box.rows,
+        "cols": width,
+        "lines": lines,
+        "lcd": lcd.encode(lines),
+        "attention": {"epoch": epoch, "seq": box.attention_seq, "kind": None},
+        "view_token": _view_token(epoch, box, revision),
+        "revision": revision,
+        "view_revision": box.revision,
+        "input_guard_ms": 500,
+        "language": language,
+        "keys": {},
+        "entry": {key: entry[key] for key in ("context", "max_length", "lines", "lcd")},
+        "status": terminal_text.text(
+            language,
+            "{name} väntar på att trafikledningen tilldelar en driftplats.",
+            name=box.name,
+        ),
+        "waiting": True,
+    }
+
+
 class Boxes:
     """The boxes of one run over one Drift. `now` is the wall clock, not the model clock."""
 
@@ -428,16 +494,34 @@ class Boxes:
 
     def catch_up(self) -> None:
         """Tell every box what happened since it last looked (old _notify_*)."""
-        for event in self.drift.history:
+        last = len(self.drift.history)
+        first = min((b.seen for b in self.boxes.values() if b.place is not None), default=last)
+        # Event numbers start at one. A poll normally has no messages to catch up on.
+        for event in self.drift.history[max(0, first) :]:
             for box in self.boxes.values():
                 if box.place is None or event.seq <= box.seen:
                     continue
                 self._told(box, event)
-        last = len(self.drift.history)
         for box in self.boxes.values():
             box.seen = max(box.seen, last)
 
     def _told(self, box: Box, event: events.DriftEvent) -> None:
+        if box.place is None:
+            return
+        if event.kind in (
+            events.EventKind.DAY_CHANGED,
+            events.EventKind.TIME_JUMP,
+            events.EventKind.TIME_JUMP_UNDONE,
+        ):
+            # A receipt is about the old position, just as a pending choice is.
+            box.receipts, box.receipt_until = [], None
+            self._reset_choice(box)
+            return
+        if event.kind in (events.EventKind.VERSION_SWITCHED, events.EventKind.LEADER_TAKEN) or (
+            self.drift.call_change_seq.get(box.place) == event.seq
+        ):
+            self._reset_choice(box)
+            return
         clearance = event.data.get("clearance_id")
         case = self.drift.cases.get(str(clearance)) if clearance is not None else None
         if case is None:
@@ -621,7 +705,7 @@ class Boxes:
             if box.selected not in self._active_trains(box):
                 return buttons  # Never silently select or confirm another train.
         if box.selected in self._to_put_away(box):
-            buttons["#"] = ("stable", "Ställ undan")  # # puts it away and frees the track.
+            buttons["#"] = ("stable", "Ställ undan")
             return buttons
         leg = self.legs.get(box.selected or "")
         if leg is None or self._completed(leg.departure.id):
@@ -715,10 +799,6 @@ class Boxes:
         titles = [lcd.centered(name, width)] if len(name) <= width else []
         return [*titles, lcd.centered(place.code, width), " " * width]
 
-    def _token(self, box: Box) -> str:
-        text = f"{self.epoch}:{box.client_id}:{box.place}:{box.revision}:{len(self.drift.history)}"
-        return sha256(text.encode()).hexdigest()[:24]
-
     def _clock(self) -> str:
         return model_time(self.drift.clock.at(self.now))
 
@@ -806,9 +886,10 @@ class Boxes:
         Rows one and four of a 20×4 say what a 16×2 says; two and three are extra."""
         clock = self._clock()
         if box.place is None:
-            return self._waiting_frame(box, clock)
+            return waiting_frame(self.epoch, box, clock, len(self.drift.history))
         self._advance(box)
         buttons = self._buttons(box)
+        action = buttons.get("#", ("", ""))[0]
         language = box.language
 
         def t(key: str, **values: object) -> str:
@@ -904,11 +985,7 @@ class Boxes:
         elif box.screen == "active" and not active_position:
             first = row_(t("LÄGET ÄNDRAT" if active else "INGA AKTIVA TÅG"))
             hint = "C/D B:Öv"
-        elif (
-            box.screen in {"detail", "active"}
-            and selected is not None
-            and buttons.get("#", ("",))[0] == "stable"
-        ):
+        elif box.screen in {"detail", "active"} and selected is not None and action == "stable":
             first = row_(t("{number} SLUTAR HÄR", number=selected.train.number))
             hint = "#Undan"
             middle = self._leg_rows(box, selected, t)
@@ -916,7 +993,6 @@ class Boxes:
             label, side = self._label(box.place, selected)
             first = row_(label) if side == "left" else row_("", label)
             middle = self._leg_rows(box, selected, t)
-            action = buttons.get("#", ("", ""))[0]
             hint = {
                 "request": "#Beg A:Kö",
                 "accept": "#Ja *Nej",
@@ -944,7 +1020,7 @@ class Boxes:
                     if len(lcd.cells(hint)) > room:
                         hint = prefix + " " + compact(len(active))
 
-        status = self._status(box, selected, requests, active, active_position, t)
+        status = self._status(box, selected, requests, active, active_position, action, t)
         hint = t(hint)
         titles = [first]
         if box.screen == "overview" and not box.notice and not first.strip():
@@ -1001,6 +1077,7 @@ class Boxes:
         requests: list[str],
         active: list[str],
         active_position: int,
+        action: str,
         t: Translate,
     ) -> str:
         status = t("Skriv tågnummer direkt, eller bläddra med C/D")
@@ -1027,11 +1104,27 @@ class Boxes:
                     box.browse_filter
                 ]
                 status = f"{position}/{len(choices)} · {t(label)} · " + status
-        if selected is not None and selected.departure.id in self._to_put_away(box):
-            status = t(
-                "Tåg {number} slutar här. # ställer undan det, så blir spåret fritt.",
-                number=selected.train.number,
+        # An arrival notice still owns #. Its acknowledgement changes no traffic.
+        if box.notice and selected is not None and selected.departure.id in self._to_put_away(box):
+            return t(
+                "Tåg {number} slutar här. # stänger meddelandet.", number=selected.train.number
             )
+        if action == "stable" and selected is not None:
+            track = self.drift.standing_track(selected.arrival.id)
+            if not track:
+                status = t(
+                    "Tåg {number} slutar här. # ställer undan det.", number=selected.train.number
+                )
+            elif self.drift.occupant(selected.arrival.place, track, selected.departure.id):
+                status = t(
+                    "Tåg {number} slutar här. # ställer undan det. Ett annat tåg står på spåret.",
+                    number=selected.train.number,
+                )
+            else:
+                status = t(
+                    "Tåg {number} slutar här. # ställer undan det, så blir spåret fritt.",
+                    number=selected.train.number,
+                )
         if box.screen == "requests":
             status = (
                 t(
@@ -1130,7 +1223,7 @@ class Boxes:
                 "seq": box.attention_seq,
                 "kind": box.attention_kind,
             },
-            "view_token": self._token(box),
+            "view_token": _view_token(self.epoch, box, len(self.drift.history)),
             "revision": len(self.drift.history),
             "view_revision": box.revision,
             "input_guard_ms": 500,
@@ -1144,7 +1237,7 @@ class Boxes:
                 for key, (action, text) in buttons.items()
             },
             "entry": {
-                **self._entry(box, clock),
+                **_entry(self.epoch, box, self._footer(box, t("#Sök B:Del"), clock)),
                 "labels": {
                     "#": t("Sök tåg (begär direkt)"),
                     "*": t("Avbryt inmatning"),
@@ -1181,64 +1274,6 @@ class Boxes:
         line = f"{code} {hint}".rstrip()
         return lcd.row(line, clock if len(line) + len(clock) < box.cols else "", box.cols)
 
-    def _entry_context(self, box: Box) -> str:
-        return f"{self.epoch}:{box.client_id}:{box.place or '-'}:{box.place_revision}"
-
-    def _entry(self, box: Box, clock: str) -> dict[str, Any]:
-        """The picture while a train number is typed; the digits go at row 0, column 5."""
-        language = box.language
-        width, blank = box.cols, " " * box.cols
-        first = lcd.row(terminal_text.text(language, "TÅG: _____"), "", width)
-        last = self._footer(box, terminal_text.text(language, "#Sök B:Del"), clock)
-        lines = [first, blank, blank, last] if box.rows == 4 else [first, last]
-        return {
-            "context": self._entry_context(box),
-            "max_length": 5,
-            "lines": lines,
-            "lcd": lcd.encode(lines),
-            "row": 0,
-            "column": 5,
-            "commit": "#",
-            "cancel": "*",
-            "erase": "B",
-            "shortcut": "A",
-        }
-
-    def _waiting_frame(self, box: Box, clock: str) -> dict[str, Any]:
-        """A box nobody has assigned yet: it says so and waits (Väntar in Klienter)."""
-        language = box.language
-        width = box.cols
-        lines = [
-            lcd.centered(terminal_text.text(language, "VÄNTAR PÅ"), width),
-            lcd.centered(terminal_text.text(language, "TILLDELNING"), width),
-        ]
-        lines += [" " * width] * (box.rows - 2)
-        entry = self._entry(box, clock)
-        return {
-            "profile": PROFILE,
-            "device_id": box.client_id,
-            "station": box.name,
-            "station_code": "-",
-            "rows": box.rows,
-            "cols": width,
-            "lines": lines,
-            "lcd": lcd.encode(lines),
-            "attention": {"epoch": self.epoch, "seq": box.attention_seq, "kind": None},
-            "view_token": self._token(box),
-            "revision": len(self.drift.history),
-            "view_revision": box.revision,
-            "input_guard_ms": 500,
-            "language": language,
-            "keys": {},
-            "entry": {key: entry[key] for key in ("context", "max_length", "lines", "lcd")},
-            "status": terminal_text.text(
-                language,
-                "{name} väntar på att trafikledningen tilldelar en driftplats.",
-                name=box.name,
-            ),
-            "waiting": True,
-        }
-
     # --- A key press ---------------------------------------------------------------------
 
     def press(self, box: Box, body: dict[str, Any]) -> dict[str, Any]:
@@ -1256,7 +1291,7 @@ class Boxes:
                 return self._answer(box, command_id, accepted, message, duplicate=True)
         if box.place is None:
             result = (False, "Boxen väntar på tilldelning")
-        elif body.get("view_token") != self._token(box):
+        elif body.get("view_token") != _view_token(self.epoch, box, len(self.drift.history)):
             result = (False, "Läget ändrades. Läs displayen och försök igen.")
         else:
             result = self._dispatch(box, body)
@@ -1353,7 +1388,7 @@ class Boxes:
 
     def _enter(self, box: Box, body: dict[str, Any]) -> tuple[bool, str]:
         number = body["train_number"]
-        context = self._entry_context(box)
+        context = _entry_context(self.epoch, box)
         if body.get("entry_context") != context or not (
             isinstance(number, str) and number.isascii() and number.isdigit() and len(number) <= 5
         ):
@@ -1516,7 +1551,7 @@ class Boxes:
         if reason is not None:
             return REFUSED_TEXT.get(reason, TEXT_SV[reason].rstrip("."))
         if action == "stable":
-            # Put away: the track is free, and the box says so with the train's number.
+            # Acknowledge this train. Another one may still be on the track.
             box.notice, box.notice_hint = "UNDANSTÄLLT", number
             box.notice_until = self.t + NOTICE_SECONDS
             box.screen, box.selected = "overview", None
@@ -1564,8 +1599,25 @@ class Boxes:
         self._focus_place(box, places[0])
         self._open_here(box)
 
+    def restart(self) -> None:
+        """Recover the cases, never a partial number or confirmation (H34, rule 7).
+
+        Keep the assignment, receipts and processed command IDs. Both an old
+        picture and a number typed on it must expire, even on a stopped clock.
+        """
+        for box in self.boxes.values():
+            self._reset_choice(box)
+
+    def _reset_choice(self, box: Box) -> None:
+        # Keep the place and processed IDs. Invalidate the picture AND the digits
+        # on the device, even when the new train has the same number (#713).
+        if box.place is not None:
+            self._focus_place(box, box.place)
+            if not self._automatic_here(box):
+                self._open_here(box)
+
     def _focus_place(self, box: Box, place: str) -> None:
-        assert place in box.places
+        assert place in box.assigned
         box.place = place
         box.screen, box.selected, box.return_screen = "overview", None, "detail"
         box.notice, box.notice_hint, box.notice_until = "", "", None

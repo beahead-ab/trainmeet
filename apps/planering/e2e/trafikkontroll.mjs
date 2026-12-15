@@ -1,0 +1,222 @@
+// PLAN-35, PLAN-38, PLAN-39. The graph, grid and versions must share one revision (#733).
+import assert from "node:assert/strict";
+import { PDFDocument } from "pdf-lib";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { nightTrain } from "./nattag.mjs";
+
+const baseURL = process.env.PROV_ADRESS;
+assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+try {
+  const loggedIn = async width => {
+    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const login = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
+    assert.equal(login.status(), 200);
+    return context;
+  };
+  const writer = await loggedIn(1440);
+  const page = await (await loggedIn(390)).newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.setDefaultTimeout(20000);
+  const get = async url => {
+    const r = await writer.request.get(url);
+    assert.ok(r.ok(), url + " " + r.status());
+    return r.json();
+  };
+  const post = async (url, data, options = {}) => {
+    const r = await writer.request.post(url, { data, ...options });
+    assert.ok(r.ok(), url + " " + r.status() + " " + (!r.ok() ? (await r.text()).slice(0, 120) : ""));
+    return r.json();
+  };
+  const snapshot = async name => {
+    if (!process.env.PROV_BILDER) return;
+    await mkdir(process.env.PROV_BILDER, { recursive: true });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: join(process.env.PROV_BILDER, "graf-" + name + ".png"), animations: "disabled" });
+  };
+  const plan = "/api/planering/1/meets";
+  const { meet } = await post(plan, { name: "Värnamo Moduldagar", first_date: "2026-10-30", last_date: "2026-11-01" });
+  const path = plan + "/" + meet.id;
+  const { source, review } = await post(path + "/sources",
+    await readFile("integrationer/tests/fixtures/varnamo.json.gz"),
+    { params: { name: "varnamo.json.gz" }, headers: { "Content-Type": "application/octet-stream" } },
+  );
+  let draft = await post(path + "/sources/" + source.id + "/apply", review);
+  const original = await get(path + "/check");
+  assert.equal(original.findings.length, 10);
+  assert.equal(original.double_track.length, 0);
+  const open = view => "/planering/" + meet.id + "/" + view;
+  const notice = page.locator("#check-review");
+  const refresh = notice.getByRole("button", { name: "Hämta utkast och kontroll" });
+  const findings = page.locator("#graph-findings li:not(.tom)");
+  const widthFits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+
+  // The writer moves 538 between GET draft and GET check from a second login.
+  const interrupted = async (view, move) => {
+    const shift = time => {
+      const [hour, minute] = time.split(":").map(Number);
+      const total = 60 * hour + minute + move;
+      return [Math.floor(total / 60) % 24, total % 60].map(n => String(n).padStart(2, "0")).join(":");
+    };
+    const changes = draft.package.trains.find(t => t.id === "t185").calls.flatMap(c =>
+      ["arrival", "departure"].filter(field => c[field]).map(field => ({ call: c.id, field, value: shift(c[field]) })),
+    );
+    const revision = draft.revision;
+    await page.route("**" + path + "/check", async route => {
+      draft = await post(path + "/changes", { revision, changes });
+      await route.continue();
+    }, { times: 1 });
+    await page.goto(open(view));
+    await notice.waitFor();
+    assert.match(await notice.innerText(), new RegExp("Du ser revision " + revision + ".*gäller revision " + draft.revision));
+    await widthFits();
+    return get(path + "/check");
+  };
+  const again = async () => {
+    await refresh.press("Enter");
+    await page.locator("#check-reviewed:focus").waitFor();
+    assert.match(await page.locator("#check-reviewed").innerText(), new RegExp("Granska revision " + draft.revision + "\\."));
+  };
+  const noPrint = async () => {
+    for (const id of ["#print-line", "#print-all"]) assert.ok(await page.locator(id).isDisabled());
+    assert.equal(await findings.count(), 0);
+    assert.equal(await page.locator("[data-fynd]").count(), 0);
+    assert.doesNotMatch(await page.locator("#graph-findings").innerText(), /Inga fynd/);
+  };
+  const changed = await interrupted("graf", 2);
+  assert.equal(changed.findings.length, 12);
+  assert.equal(changed.double_track.length, 1);
+  await noPrint();
+  await snapshot("avbruten");
+  await again();
+  await findings.nth(11).waitFor();
+  await snapshot("ny");
+  assert.equal(await findings.count(), 12);
+  assert.ok(await page.locator("#print-line").isEnabled());
+  console.log("Graf · 10 fynd på revision 1, kontroll av revision 2 avskild tills det nya utkastet hämtats, sedan 12 fynd");
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  // A missing response cannot count as a successful check of a conflict-free day.
+  await page.route("**" + path + "/check", route => route.fulfill({ status: 503, json: { detail: "Kontrollprovet avbröts." } }), { times: 1 });
+  await page.goto(open("graf"));
+  await notice.getByText("Trafikkontrollen saknas.").waitFor();
+  await noPrint();
+  await widthFits();
+  await snapshot("otillganglig");
+  await again();
+  await findings.nth(11).waitFor();
+  assert.ok(await page.locator("#print-all").isEnabled());
+  console.log("Graf · avbruten kontroll vid 320 pixlar, ny hämtning med tangentbordet");
+
+  const restored = await interrupted("data", -2);
+  assert.equal(restored.findings.length, 10);
+  const control = page.locator("#blocks button").filter({ hasText: "Kontroll" });
+  assert.match(await control.innerText(), /…/);
+  const place = draft.package.places[0];
+  const row = page.locator('[aria-labelledby="block-places"] tbody tr').filter({ hasText: place.name }).first();
+  await row.click();
+  const phone = page.getByLabel("Telefon " + place.name, { exact: true });
+  await phone.fill("317");
+  await phone.press("Enter");
+  await page.locator("#save:enabled").waitFor();
+  await again();
+  await control.filter({ hasNotText: /…/ }).waitFor();
+  assert.equal(await phone.inputValue(), "317");
+  assert.notEqual((await get(path)).package.places[0].phone, "317");
+  const saved = page.waitForResponse(r => r.url().endsWith(path + "/changes") && r.request().method() === "POST");
+  await page.locator("#save").click();
+  const response = await saved;
+  assert.equal(response.status(), 200);
+  draft = await response.json();
+  assert.equal(draft.package.places[0].phone, "317");
+  assert.equal(draft.revision, restored.revision + 1);
+  console.log("Data · osparat nummer 317 kvar vid ny hämtning, sparat först efter eget val");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const last = await interrupted("versioner", 2);
+  assert.equal(last.double_track.length, 1);
+  assert.equal(await page.locator("#double-track").count(), 0);
+  assert.equal(await page.locator("#findings .pill").count(), 0);
+  assert.ok(await page.locator("#publish").isDisabled());
+  await again();
+  await page.locator("#double-track").getByText(/Nättelund–Mohult/).first().waitFor();
+  assert.equal(await page.locator("#findings .pill").count(), last.findings.length);
+  assert.ok(await page.locator("#publish").isEnabled());
+  assert.deepEqual(await get(path + "/versions"), []);
+  console.log("Versioner · frågan om dubbelspår syns först på rätt revision");
+
+  // A fresh browser with no login may read the same plan, switch day/line
+  // and print. Keep the actual print DOM for Chromium's PDF renderer.
+  const reader = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+  reader.setDefaultTimeout(20000);
+  reader.on("pageerror", e => errors.push(e.message));
+  const writes = [];
+  reader.on("request", r => {
+    if (r.url().includes(path) && r.method() !== "GET") writes.push(r.method());
+  });
+  await reader.addInitScript(() => {
+    window.print = () => { window.printed = document.querySelector("#print").innerHTML; };
+  });
+  await reader.goto(open("bana"));
+  const target = reader.locator('#map .lank[aria-label*="Tjärby"][aria-label*="Rotebro"]');
+  await target.waitFor({ state: "attached" });
+  assert.equal(await reader.locator('#map .lank[role="button"]').count(), 17);
+  await target.press("Enter");
+  await reader.locator("#choice h2").filter({ hasText: /Tjärby.*Rotebro/ }).waitFor();
+  assert.equal(await target.getAttribute("aria-pressed"), "true");
+  await reader.goto(open("versioner"));
+  await reader.locator("#findings .pill").first().waitFor();
+  assert.equal(await reader.locator("#publish,#double-track button,#deviations button").count(), 0);
+  assert.equal(await reader.locator("#findings .pill").count(), last.findings.length);
+  await reader.goto(open("graf"));
+  const line = reader.locator("#line");
+  await line.waitFor();
+  const names = await line.locator("option").allTextContents();
+  assert.equal(names.length, 9);
+  const main = "5 · Huvudlinje i Sverige";
+  await line.selectOption({ label: main });
+  const chooseDay = async name => {
+    const day = reader.locator("#days button").filter({ hasText: name });
+    await day.press("Enter");
+    assert.equal(await day.getAttribute("aria-pressed"), "true");
+  };
+  const count = reader.locator("#graph-count");
+  await chooseDay("Fredag");
+  assert.match(await count.innerText(), /på fredag/);
+  await chooseDay("Lördag");
+  assert.match(await count.innerText(), /113 tåg på lördag/);
+  await line.selectOption({ label: "1 · Danmark" });
+  assert.match(await count.innerText(), /61 tåg på lördag/);
+  await line.selectOption({ label: main });
+  await reader.locator("#print-line:enabled").waitFor();
+  if (process.env.PROV_BILDER) {
+    await reader.evaluate(() => document.fonts.ready);
+    await reader.screenshot({ path: join(process.env.PROV_BILDER, "graf-lordag.png"), animations: "disabled" });
+  }
+  for (const [selector, labels] of [["#print-line", [main]], ["#print-all", names]]) {
+    await reader.locator(selector).press("Enter");
+    await reader.waitForFunction(() => window.printed);
+    const print = reader.locator("#print");
+    await print.evaluate(el => { el.innerHTML = window.printed; window.printed = null; });
+    assert.deepEqual(await print.locator("h2").allTextContents(), labels.map(l => meet.name + " · " + l + " · Lördag"));
+    const bytes = await reader.pdf({ preferCSSPageSize: true, printBackground: true });
+    const pdf = await PDFDocument.load(bytes);
+    assert.equal(pdf.getPageCount(), labels.length);
+    for (const sheet of pdf.getPages()) {
+      const { width, height } = sheet.getSize();
+      assert.ok(Math.abs(width - 1191) < 2 && Math.abs(height - 842) < 2);
+    }
+    await print.evaluate(el => el.replaceChildren());
+  }
+  assert.deepEqual(writes, []);
+  assert.deepEqual(await get(path), draft);
+  console.log("Läsning utan inloggning · Tjärby–Rotebro, fredag och lördag, 113 tåg i Sverige, 61 i Danmark, 1 och 9 liggande A3-sidor");
+  await nightTrain({ page, reader, open, get, path });
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

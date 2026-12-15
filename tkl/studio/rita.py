@@ -33,6 +33,7 @@ Pure Python without I/O, using only the contracts and the engine. No code here n
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -72,9 +73,11 @@ from contracts.tkl import (
     TklRoute,
 )
 from tkl.standard import Route, checks, derive, lay_out
-from tkl.standard.graph import Graph, Step, parts
+from tkl.standard.graph import Graph, Step, length, parts
 from tkl.standard.grid import cell_text
 from tkl.standard.layout import CELL_PX
+from tkl.standard.levers import Levers
+from tkl.standard.plan import TOLERANCE_MM
 from tkl.standard.routes import TRAIN_ENDS, TRAIN_STARTS
 
 DRAWN: Final = Origin(source=Source.DRAWN, confirmed=True)
@@ -126,6 +129,44 @@ def drawing_of(model: StationModel) -> TklDrawing:
     return TklDrawing(model=model.model_copy(update={"panel": plan}), proposal=True)
 
 
+def _switch_links(graph: Graph) -> set[str]:
+    """A slip may be two switch trunks at the same point in the drawing (STD-26).
+    The panel gives them distinct cells. A signal point can split the connecting
+    piece. Never infer a link from just short lengths or missing geometry."""
+    links: set[str] = set()
+    for switch in graph.switch_at.values():
+        node, piece = switch.node, switch.trunk
+        path: set[str] = set()
+        distance = 0.0
+        previous: tuple[float, float] | None = None
+        while piece and piece in graph.pieces and piece not in path and piece not in links:
+            track = graph.pieces[piece]
+            if node not in (track.start, track.end) or len(track.geometry) < 2:
+                break
+            step = graph.leaving(piece, node)
+            start, end = track.geometry[0], track.geometry[-1]
+            if not step.forward:
+                start, end = end, start
+            if previous is not None:
+                distance += math.dist(previous, start)
+            previous = end
+            distance += length(track)
+            if distance >= TOLERANCE_MM:
+                break
+            path.add(piece)
+            node = graph.end_node(step)
+            other = graph.switch_at.get(node)
+            if other:
+                if node != switch.node and other.trunk == piece:
+                    links.update(path)
+                break
+            if len(graph.touching[node]) != 2 or graph.node_type.get(node) in ENDS:
+                break
+            a, b = graph.touching[node]
+            piece = b if a == piece else a
+    return links
+
+
 def plan_of(model: StationModel, panel: Panel) -> PanelPlan:
     """The engine's layout as a track plan: every node in its cell, every piece a track of its
     own over the cells where it turns, and the labels where the engine puts them.
@@ -134,9 +175,10 @@ def plan_of(model: StationModel, panel: Panel) -> PanelPlan:
     becomes a grid of cells twice as wide: the panel looks the same (TKL81)."""
     graph = Graph(model)
     wide = 2 if panel.angle == PanelAngle.FLAT else 1
+    links = _switch_links(graph)
 
     def cell(c: Cell) -> Cell:
-        return (round(c[0] / wide, 4), c[1])
+        return (c[0] / wide, c[1])
 
     cells = {n.id: cell(n.cell) for n in panel.nodes}
     tracks: list[PanelTrack] = []
@@ -155,6 +197,7 @@ def plan_of(model: StationModel, panel: Panel) -> PanelPlan:
                 end=piece.end,
                 pieces=[PanelPiece(id=piece.id)],
                 via=way,
+                link=piece.id in links,
                 free=line.free,
             )
         )
@@ -598,39 +641,34 @@ def _named(text: str, at: int, name: str) -> bool:
     return text.startswith(name, at) and (end == len(text) or text[end] in " .,:;)–")
 
 
-def unconfirmed(model: StationModel) -> int:
-    """How many of the things proposed from an uploaded drawing or from TrainMeet CAD the owner
-    has not confirmed: a station is never made from them without the owner's yes (TKL27, CAD6,
-    CAD-15)."""
-    items: list[Any] = [
-        *model.pieces,
-        *model.switches,
-        *model.signals,
-        *model.line_exits,
-    ]
-    return sum(
-        1
+def _unconfirmed(model: StationModel) -> list[Origin]:
+    """The owner must accept every proposal before use (TKL27, TKL41, CAD-15)."""
+    return [
+        origin
+        for items in (model.pieces, model.switches, model.signals, model.line_exits)
         for item in items
-        if item.origin is not None and item.origin.note in PROPOSED and not item.origin.confirmed
-    )
+        if (origin := item.origin) is not None and origin.note in PROPOSED and not origin.confirmed
+    ]
+
+
+def unconfirmed(model: StationModel) -> int:
+    return len(_unconfirmed(model))
 
 
 def unconfirmed_problems(model: StationModel) -> list[str]:
-    left = unconfirmed(model)
-    if not left:
+    origins = _unconfirmed(model)
+    if not origins:
         return []
-    where = (
-        "ur TrainMeet CAD"
-        if any(
-            i.origin is not None and i.origin.note == FROM_CAD
-            for items in (model.pieces, model.switches, model.line_exits)
-            for i in items
-        )
-        else "ur den uppladdade ritningen"
-    )
+    where = "ur den uppladdade ritningen"
+    if any(origin.note == FROM_CAD for origin in origins):
+        where = "ur TrainMeet CAD"
+    elif any(origin.source == Source.JMRI for origin in origins):
+        where = "ur spårplanen från JMRI"
+    if len(origins) == 1:
+        return [f"1 sak {where} är inte bekräftad. Bekräfta den i Rita."]
     return [
-        f"{left} {'sak' if left == 1 else 'saker'} {where} är inte "
-        "bekräftade. Bekräfta dem en och en, eller alla med Bekräfta förslaget."
+        f"{len(origins)} saker {where} är inte bekräftade. "
+        "Bekräfta dem en och en, eller alla med Bekräfta förslaget."
     ]
 
 
@@ -669,7 +707,20 @@ def findings(
     return found
 
 
-def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None = None) -> TklRita:
+def review_of(drawing: TklDrawing) -> str | None:
+    """Bind acceptance of lost connections to the drawing the owner actually saw."""
+    if not drawing.missing:
+        return None
+    return hashlib.sha256(drawing.model_dump_json().encode()).hexdigest()
+
+
+def view(
+    drawing: TklDrawing,
+    state: TklDrawingState,
+    model: StationModel | None = None,
+    *,
+    revision: str | None = None,
+) -> TklRita:
     """What Rita shows: the drawing, the model it becomes, the red dots, the checks and the
     routes. The routes are derived while the drawing is being made, so that the owner sees
     them come; a drawing that does not hang together yet may give none."""
@@ -683,7 +734,10 @@ def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None
     return TklRita(
         drawing=drawing,
         state=state,
+        revision=revision,
+        review=review_of(drawing),
         model=made,
+        lever_count=len(Levers(made).levers),
         loose=loose,
         findings=findings(made, loose, drawing.model.panel),
         routes={kind: counted.get(kind.value, 0) for kind in RouteKind},

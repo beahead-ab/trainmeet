@@ -214,6 +214,12 @@ class TklAccount(Contract):
     changed: bool = Field(
         default=False, description="Arbetskopian har ändringar som inte är sparade i molnet."
     )
+    instance: Id | None = Field(default=None, description="Vilken öppnad arbetskopia sidan visar.")
+    revision: Id | None = Field(
+        default=None, description="Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy."
+    )
+    drawing_draft: bool = Field(default=False, description="Ritning som inte ingår i Synk.")
+    parts_draft: bool = Field(default=False, description="Utkast till delar utanför Synk.")
 
 
 class TklCloudStation(Contract):
@@ -228,6 +234,7 @@ class TklCloudStation(Contract):
 class TklCloudStations(Contract):
     """Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk."""
 
+    instance: Id | None = Field(default=None, description="Arbetskopian som listan gäller.")
     stations: list[TklCloudStation] = Field(default_factory=list)
     open: Id | None = Field(
         default=None, description="Stationen som är öppen i den här webbläsaren."
@@ -271,6 +278,11 @@ class TklStudio(Contract):
     """
 
     draft: StationOutside
+    revision: str | None = Field(
+        default=None,
+        description="Underlaget för Spara på datorn och Ny version av utsidan. "
+        "Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.",
+    )
     versions: list[OutsideVersion] = Field(default_factory=list, description="Senaste först.")
     changed: bool = Field(
         description="Listan eller stationsmodellen skiljer sig från den senaste versionen."
@@ -387,7 +399,10 @@ class TklIdState(Contract):
     person: Text | None = Field(default=None, description="Den som är inloggad: namnet.")
     cloud: Text | None = Field(default=None, description="Molnhubben där stationspaketen sparas.")
     saved: int | None = Field(
-        default=None, description="Den senaste versionen i molnet som TKL har sparat eller sett."
+        default=None, description="Versionen som TKL har öppnat eller själv sparat i molnet."
+    )
+    revision: Id | None = Field(
+        default=None, description="Granskat konto och lokal version för X-TrainMeet-Copy."
     )
     local: int | None = Field(default=None, description="Utsidans senaste version på datorn.")
     bound: bool = Field(
@@ -407,6 +422,9 @@ class TklSave(Contract):
 
 
 class TklSaved(Contract):
+    revision: Id | None = Field(
+        default=None, description="Den lokala versionen eller arbetskopian som svaret hör till."
+    )
     version: int | None = Field(default=None, description="Sparad som den versionen i molnet.")
     behind: int | None = Field(
         default=None, description="Molnet har en nyare version, sparad från en annan dator."
@@ -632,10 +650,24 @@ class TklTrackPlan(Contract):
     """Spårplan i Studio: the model's summary, the checks, the routes and the panel."""
 
     summary: TklModelSummary
+    model_revision: str | None = Field(
+        default=None, description="Samma stationsmodell som i Koppla in när värdena stämmer."
+    )
+    circuits: dict[Name, list[Name]] = Field(
+        default_factory=dict, description="Spårbitarna per spårledning i panelen."
+    )
     checks: TklChecks
     routes: dict[RouteKind, int] = Field(description="Vägarna per slag.")
     route_list: list[TklRoute] = Field(default_factory=list)
     panel: Panel | None = Field(default=None, description="Inget när panelen inte går att bygga.")
+
+
+class TklStationPlan(Contract):
+    """Spårplan: the owner's plan and everything a change of model could replace."""
+
+    plan: TklTrackPlan | None = Field(description="På nivå 0 finns bara listan.")
+    revision: Id = Field(description="Underlaget för att byta modell, även på nivå 0.")
+    blocked: Text | None = Field(description="Vilka utkast behöver granskas före ett byte?")
 
 
 class TklReference(Contract):
@@ -672,6 +704,18 @@ class TklDrawing(Contract):
         description="Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren "
         "ritar om det.",
     )
+    missing: list[Text] = Field(
+        default_factory=list,
+        description="Det som tappade sin koppling vid omimport. "
+        "TKL behåller listan vid en vanlig sparning.",
+    )
+
+
+class TklCadReview(Contract):
+    """The owner's decisions about missing links for this exact drawing (TKL94)."""
+
+    revision: Id
+    resolved: list[Text] = Field(min_length=1)
 
 
 class TklDrawingState(StrEnum):
@@ -716,7 +760,19 @@ class TklRita(Contract):
 
     drawing: TklDrawing
     state: TklDrawingState
+    revision: Id | None = Field(
+        default=None,
+        description=(
+            "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar."
+        ),
+    )
+    review: Id | None = Field(
+        default=None, description="Den ritning som ägaren tar ställning till vid bortfall."
+    )
     model: StationModel = Field(description="Stationsmodellen som ritningen blir.")
+    lever_count: int | None = Field(
+        default=None, ge=0, description="Spakar med både gemensamma och egna spakar medräknade."
+    )
     loose: list[Name] = Field(
         default_factory=list,
         description="Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",
@@ -726,6 +782,32 @@ class TklRita(Contract):
     )
     routes: dict[RouteKind, int] = Field(description="Vägarna per slag.")
     route_list: list[TklRoute] = Field(default_factory=list)
+
+
+class TklJmriPanel(Contract):
+    """One Layout Editor drawing in an owner's file, before making a draft."""
+
+    key: Id = Field(description="Identifierar panelen i just det granskade underlaget.")
+    name: Text
+    pieces: int = Field(ge=0)
+    switches: int = Field(ge=0)
+    signals: int = Field(ge=0)
+    tracks: list[Name]
+    exits: list[Name]
+    manual: list[Name] = Field(default_factory=list)
+    levers: dict[Name, list[Name]] = Field(
+        default_factory=dict, description="Förslag från växelnamnen. Kräver ägarens val."
+    )
+    notes: list[Text] = Field(default_factory=list)
+    problem: Text | None = Field(
+        default=None, description="Varför panelen inte kan bli ett förslag."
+    )
+
+
+class TklJmri(Contract):
+    """Layout Editor panels in file order. TKL does not keep the file (TKL41)."""
+
+    panels: list[TklJmriPanel]
 
 
 class TklUpload(Contract):
@@ -1808,6 +1890,13 @@ class TklDela(Contract):
     sections to click the area with, what Studio works out per part, and the checks."""
 
     state: TklDelaState
+    revision: str | None = Field(
+        default=None,
+        description="Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.",
+    )
+    model_revision: str | None = Field(
+        default=None, description="Spårplanens modell som områdena och kontrollerna hör till."
+    )
     parts: list[StationPart] = Field(default_factory=list)
     sections: dict[Name, list[Name]] = Field(
         default_factory=dict,
@@ -2031,6 +2120,9 @@ class TklKopplaIn(Contract):
     learning question as it comes."""
 
     loconet: TklLoconet
+    model_revision: str | None = Field(
+        default=None, description="Visa objektens lägen på Spårplan bara för den här modellen."
+    )
     level: int = Field(ge=0, le=3)
     level_3: TklLevel3
     cards: list[TklCard] = Field(default_factory=list)
@@ -2153,6 +2245,9 @@ class TklProvkor(Contract):
     done: int = Field(default=0, ge=0)
     total: int = Field(default=0, ge=0)
     route: TklProvaWay | None = Field(default=None, description="Vägen som provas nu.")
+    step_id: Id | None = Field(
+        default=None, description="Identifierar just det här steget i Provkör, även under väntan."
+    )
     waiting: Text | None = Field(
         default=None, description="Vad TKL väntar på, till exempel återrapporten från en växel."
     )
@@ -2174,6 +2269,13 @@ class TklProva(Contract):
         default=None, description="Hur tåget körs; inget utan stationsmodell."
     )
     running: bool = False
+    route: TklProvaWay | None = Field(
+        default=None, description="Vägen som simulatorn provar nu. Ingen mellan vägarna."
+    )
+    pending: list[TklProvaWay] = Field(
+        default_factory=list,
+        description="Vägar kvar i simulatorns provordning, utan den som provas just nu.",
+    )
     done: int = Field(default=0, ge=0, description="Vägarna som är provade hittills.")
     total: int = Field(default=0, ge=0, description="Vägarna i modellen.")
     routes: list[TklProvaRoute] = Field(
@@ -2197,6 +2299,10 @@ class TklProvkorAnswer(Contract):
     skipped."""
 
     answer: Literal["right", "wrong", "skip"]
+    step_id: Id | None = Field(
+        default=None,
+        description="Skicka step_id från visad väg. Saknat eller inaktuellt id ger 409.",
+    )
 
 
 # --- Stream Deck (#86 del a): the deck's model, its logic and the deck on the screen --------

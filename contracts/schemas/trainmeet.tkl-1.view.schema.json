@@ -91,6 +91,65 @@
       "title": "AutomatOn",
       "type": "object"
     },
+    "CallCorrection": {
+      "additionalProperties": true,
+      "description": "One changed visit in a version taken automatically, identified even on a return.",
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "place_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        },
+        "before": {
+          "$ref": "#/$defs/CallPlan"
+        },
+        "after": {
+          "$ref": "#/$defs/CallPlan"
+        }
+      },
+      "required": [
+        "call",
+        "train",
+        "train_number",
+        "place",
+        "place_name",
+        "days",
+        "before",
+        "after"
+      ],
+      "title": "CallCorrection",
+      "type": "object"
+    },
     "CallHere": {
       "additionalProperties": true,
       "description": "A call at this place, with what the client may do with it right now.",
@@ -274,6 +333,63 @@
         "revision"
       ],
       "title": "CallHere",
+      "type": "object"
+    },
+    "CallPlan": {
+      "additionalProperties": true,
+      "description": "Planned times and track, before any Drift changes are applied (F5).",
+      "properties": {
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "day_offset": {
+          "maximum": 7,
+          "minimum": 0,
+          "title": "Day Offset",
+          "type": "integer"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        }
+      },
+      "required": [
+        "day_offset"
+      ],
+      "title": "CallPlan",
       "type": "object"
     },
     "Clearance": {
@@ -1782,6 +1898,14 @@
           "title": "Calls",
           "type": "array"
         },
+        "corrections": {
+          "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+          "items": {
+            "$ref": "#/$defs/CallCorrection"
+          },
+          "title": "Corrections",
+          "type": "array"
+        },
         "on_the_way": {
           "description": "På väg hit.",
           "items": {
@@ -1840,6 +1964,27 @@
           "title": "Questions",
           "type": "array"
         },
+        "track_map": {
+          "additionalProperties": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "description": "Planens spårnamn till spår-id i den kopplade stationen.",
+          "propertyNames": {
+            "maxLength": 500,
+            "minLength": 1
+          },
+          "title": "Track Map",
+          "type": "object"
+        },
+        "track_questions": {
+          "description": "Spårnamn som stationens TKL kan koppla (H27).",
+          "items": {
+            "$ref": "#/$defs/TrackQuestion"
+          },
+          "title": "Track Questions",
+          "type": "array"
+        },
         "track_display": {
           "$ref": "#/$defs/TrackDisplay",
           "description": "Spår-vyn: platsens spår i stationens ordning (BOXIOS-16)."
@@ -1887,6 +2032,30 @@
       "title": "Snapshot",
       "type": "object"
     },
+    "StationTrack": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "description": "Det som står på skärmen, till exempel Spår 1a.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "StationTrack",
+      "type": "object"
+    },
     "TrackDisplay": {
       "additionalProperties": true,
       "description": "Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden\nones too. Set once per meet and place and shared by every app there; only presentation, it\nchanges nothing in the traffic. Ported from the old Server (docs/tmbox-sparvisning.md).",
@@ -1923,6 +2092,80 @@
       ],
       "title": "TrackKind",
       "type": "string"
+    },
+    "TrackQuestion": {
+      "additionalProperties": true,
+      "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+      "properties": {
+        "station_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "track": {
+          "description": "Spårets namn i planen.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "reference": {
+          "description": "Binder svaret till träffen, platsen och de visade valen.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Reference",
+          "type": "string"
+        },
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/StationTrack"
+          },
+          "minItems": 1,
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "suggested": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tidigare svar som behöver bekräftas.",
+          "title": "Suggested"
+        },
+        "missing_track": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+          "title": "Missing Track"
+        }
+      },
+      "required": [
+        "station_id",
+        "place",
+        "track",
+        "reference",
+        "alternatives"
+      ],
+      "title": "TrackQuestion",
+      "type": "object"
     },
     "TrackShown": {
       "additionalProperties": true,
@@ -2021,6 +2264,20 @@
       ],
       "title": "TrainOnSection",
       "type": "object"
+    },
+    "Weekday": {
+      "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "title": "Weekday",
+      "type": "string"
     }
   },
   "additionalProperties": true,

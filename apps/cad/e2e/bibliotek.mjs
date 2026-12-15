@@ -19,10 +19,12 @@ import { anlaggning } from "./anlaggning.mjs";
 import { anyrail } from "./anyrail.mjs";
 import { foto } from "./foto.mjs";
 import { fotomatt } from "./fotomatt.mjs";
+import { unexpectedConflicts } from "./konflikter.mjs";
 import { kurvaOchSkiss } from "./kurvaskiss.mjs";
 import { landskap } from "./landskap.mjs";
 import { mobil } from "./mobil.mjs";
 import { ritningen } from "./ritningen.mjs";
+import { sentSvar } from "./sentsvar.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8095").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -46,9 +48,11 @@ function check(condition, message) {
 const browser = await chromium.launch({ executablePath: CHROME || undefined, args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, locale: "sv-SE", colorScheme: "light" });
 const problems = [];
-page.on("pageerror", (error) => problems.push(String(error)));
+let part = "biblioteket";
+unexpectedConflicts(page, BASE, () => part, problems);
+page.on("pageerror", () => problems.push("JavaScript-fel"));
 page.on("console", (message) => {
-  if (message.type() === "error") problems.push(message.text());
+  if (message.type() === "error") problems.push("Konsolfel");
 });
 
 try {
@@ -150,13 +154,15 @@ try {
 
   const checkBrowser = (step) => check(problems.length === 0, `Fel i webbläsaren efter ${step}: ${problems.join(" | ")}`);
   checkBrowser("biblioteket");
-  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt]) {
+  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt, sentSvar]) {
+    part = step.name;
     await step(page, { base: BASE, shot, check, chrome: CHROME });
     checkBrowser(step.name);
   }
-  console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom.");
+  console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom. Ett fördröjt svar lämnade den senaste ritningen kvar.");
 } catch (error) {
-  await shot(page, "fel");
+  await shot(page, "fel").catch(() => undefined);
+  if (problems.length) throw new Error(`Fel i webbläsaren efter ${part}: ${problems.join(" | ")}`);
   throw error;
 } finally {
   await browser.close();

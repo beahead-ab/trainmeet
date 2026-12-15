@@ -1,6 +1,6 @@
 import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
-import { useCallback, useEffect, useState } from "react";
-import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type Version } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type StationProposal, type Version } from "./api";
 import { BanaPage } from "./Bana";
 import { DataPage } from "./Data.tsx";
 import { ForarnaPage } from "./Forarna";
@@ -8,7 +8,7 @@ import { KlockanPage } from "./Klockan";
 import { GrafPage } from "./Graf.tsx";
 import { TraffarPage } from "./Traffar";
 import { ValjTraff } from "./ValjTraff";
-import { VersionerPage } from "./Versioner";
+import { VersionerPage, type DecisionNotice } from "./Versioner";
 
 // Planering (PLAN-23) under the Hub's header: Träffar, and for each meet Data, Bana, Graf,
 // Versioner (S6) and Förarna (PLAN-40, H77).
@@ -134,7 +134,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     try {
       await action();
     } catch (error) {
-      if (error instanceof Problem && error.status === 409) refresh();
+      if (error instanceof Problem && (error.status === 409 || error.status === 412)) refresh();
       throw error;
     }
   });
@@ -156,8 +156,26 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const mayWithdraw = owner || (mine?.may_withdraw ?? false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [reviewedRevision, setReviewedRevision] = useState<number | null>(null);
+  const reviewResult = useRef<HTMLParagraphElement>(null);
+  // A second planner can save between GET draft and GET check (#733).
+  // An absent result must not turn into a successful check with no findings.
+  const mismatch = draft && check && check.revision !== draft.revision;
+  const findings = draft && check && !mismatch ? check.findings ?? [] : null;
+  const withCheck = route.page === "data" || route.page === "graf" || route.page === "versioner";
+  const updated = withCheck && findings !== null && reviewedRevision === draft?.revision;
+  useEffect(() => {
+    // Restore keyboard focus after the retry button disappears. Do not
+    // interrupt a planner who has already moved on to editing a cell.
+    if (updated && document.activeElement === document.body) reviewResult.current?.focus();
+  }, [updated, reviewedRevision]);
+  useEffect(() => { setReviewedRevision(null); }, [route.page]);
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
+  const [stations, setStations] = useState<StationProposal[] | "unavailable" | null>(null);
+  const [changedOffer, setChangedOffer] = useState<string | null>(null);
+  const [decisionNotice, setDecisionNotice] = useState<DecisionNotice | null>(null);
   const [busy, setBusy] = useState(false);
 
   const tell = useCallback(
@@ -168,19 +186,46 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     [say],
   );
 
+  const lastRead = useRef(0);
   const readVersions = useCallback(
     async (id: string) => {
+      const request = ++lastRead.current;
+      setCheck(null);
+      setCheckFailed(false);
       try {
         const [checked, listed, proposed] = await Promise.all([planning.check(id), planning.versions(id), planning.proposals(id)]);
+        if (request !== lastRead.current) return;
         setCheck(checked);
         setVersions(listed);
         setProposals(proposed);
       } catch (error) {
+        if (request !== lastRead.current) return;
+        setCheckFailed(true);
         fail(error);
       }
     },
     [fail],
   );
+
+  // Only an explicit choice fetches a different draft. Never replay a
+  // decision. Data keeps local edits and checks their targets on refresh.
+  const review = async () => {
+    if (!meet || !draft || busy) return;
+    const request = ++lastRead.current;
+    setBusy(true);
+    tell("");
+    try {
+      const fresh = await planning.draft(meet);
+      if (request !== lastRead.current) return;
+      setDraft(fresh);
+      setReviewedRevision(fresh.revision);
+      await readVersions(meet);
+    } catch (error) {
+      if (request === lastRead.current) fail(error);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // The list says which meets the one logged in may plan, so it is read on every page.
   useEffect(() => {
@@ -206,6 +251,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     setCheck(null);
     setVersions(null);
     setProposals(null);
+    setChangedOffer(null);
+    setDecisionNotice(null);
     void (async () => {
       try {
         const found = await planning.draft(meet);
@@ -218,6 +265,22 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     })();
     return () => { active = false; };
   }, [meet, readVersions, fail]);
+
+  // H28. Read the outside only on Versioner and refresh it after a decision.
+  useEffect(() => {
+    setStations(null);
+    if (!meet || route.page !== "versioner" || !versions) return;
+    let active = true;
+    void planning.stationProposals(meet).then(
+      (items) => { if (active) setStations(items.filter((p) => p.meet === meet)); },
+      (error) => {
+        if (!active) return;
+        // A Hub without H28 still serves the ordinary drift changes.
+        setStations(error instanceof Problem && error.status === 404 ? [] : "unavailable");
+      },
+    );
+    return () => { active = false; };
+  }, [meet, route.page, versions]);
 
   // The hub name may arrive after the draft. Prefer the selected plan's title.
   useEffect(() => {
@@ -249,48 +312,78 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   };
 
   const onPublish = async () => {
-    if (!meet) return;
+    if (!meet || !draft || busy || !check || check.revision !== draft.revision) return;
+    setDecisionNotice(null);
     setBusy(true);
     let published: Version | null = null;
     await act(async () => {
-      published = await planning.publish(meet);
+      try {
+        published = await planning.publish(meet, check.revision);
+      } catch (error) {
+        throw await reviewConflict(error, meet, setDraft);
+      }
     });
     if (published) tell(`Version ${(published as Version).number} är publicerad.`, true);
     await readVersions(meet);
     setBusy(false);
   };
 
-  // Dubbelspårsfrågan (PLAN-35): Ja makes the section double track, Nej keeps it single.
-  const onDoubleTrack = async (question: DoubleTrackQuestion, double: boolean) => {
-    if (!meet) return;
+  // These choices all belong to a particular check. Never resubmit the
+  // request against a newer draft, even if the same question remains.
+  const decide = async (
+    area: DecisionNotice["area"],
+    save: (id: string, revision: number) => Promise<Draft | void>,
+    success: string,
+  ) => {
+    if (!admin || busy || !meet || !draft || draft.meet.id !== meet || draft.revision !== check?.revision) return;
     setBusy(true);
+    setOk(false);
+    setChangedOffer(null);
+    setDecisionNotice(null);
     let done = false;
     await act(async () => {
-      setDraft(await planning.doubleTrack(meet, question.section, { double, fingerprint: question.fingerprint }));
-      done = true;
+      try {
+        const updated = await save(meet, draft.revision);
+        if (updated) setDraft(updated);
+        done = true;
+      } catch (error) {
+        const reason = await reviewConflict(error, meet, setDraft);
+        if (reason instanceof Problem && (reason.status === 409 || reason.status === 412)) {
+          setDecisionNotice({ area, message: reason.message });
+        }
+        throw reason;
+      }
     });
-    if (done) tell(double ? "Sträckan är dubbelspårig i utkastet." : "Sträckan förblir enkelspårig. Frågan kommer tillbaka om tågen på den ändras.", true);
+    if (done) tell(success, true);
     await readVersions(meet);
     setBusy(false);
   };
 
-  // Rimlighetskontrollen (PLAN-36): Låt stå puts a deviation aside until its calls change.
-  const onLetStand = async (deviation: Deviation, stand: boolean) => {
-    if (!meet) return;
-    setBusy(true);
-    let done = false;
-    await act(async () => {
-      setDraft(await (stand ? planning.letStand(meet, deviation) : planning.takeBack(meet, deviation)));
-      done = true;
-    });
-    if (done) tell(stand ? "Avvikelsen står kvar. Den kommer tillbaka om tåget ändras där." : "Avvikelsen är tillbaka att granska.", true);
-    await readVersions(meet);
-    setBusy(false);
-  };
+  const onDoubleTrack = (question: DoubleTrackQuestion, double: boolean) => decide(
+    "control",
+    (id, revision) => planning.doubleTrack(id, question.section, { revision, double, fingerprint: question.fingerprint }),
+    double ? "Sträckan är dubbelspårig i utkastet." : "Sträckan förblir enkelspårig. Frågan kommer tillbaka om tågen på den ändras.",
+  );
+
+  const onLetStand = (deviation: Deviation, stand: boolean) => decide(
+    "deviations",
+    (id, revision) => stand ? planning.letStand(id, deviation, revision) : planning.takeBack(id, deviation, revision),
+    stand ? "Avvikelsen står kvar. Den kommer tillbaka om tåget ändras där." : "Avvikelsen är tillbaka att granska.",
+  );
+
+  const onAnswer = (proposal: string, take: boolean) => decide(
+    "proposals",
+    async (id, revision) => {
+      if (take) return planning.take(id, proposal, revision);
+      await planning.reject(id, proposal, revision);
+    },
+    take ? "Förslaget är med i utkastet till nästa version." : "Förslaget är avslaget.",
+  );
 
   // Dra tillbaka (PLAN-18): the version stays, but can no longer be run.
   const onWithdraw = async (number: number) => {
     if (!meet) return;
+    setDecisionNotice(null);
     setBusy(true);
     let done = false;
     await act(async () => {
@@ -302,17 +395,28 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     setBusy(false);
   };
 
-  // Förslag från Drift (PLAN-03): Ta med lays it on the draft; Avslå leaves it out.
-  const onAnswer = async (id: string, take: boolean) => {
-    if (!meet) return;
+  const onStation = async (proposal: StationProposal, take: boolean) => {
+    if (!admin || busy || !draft || !meet || proposal.meet !== meet ||
+        draft.meet.id !== meet || draft.revision !== check?.revision) return;
+    setDecisionNotice(null);
     setBusy(true);
     let done = false;
     await act(async () => {
-      if (take) setDraft(await planning.take(meet, id));
-      else await planning.reject(meet, id);
-      done = true;
+      try {
+        if (take) setDraft(await planning.takeStation(meet, proposal.id, draft.revision));
+        else await planning.rejectStation(meet, proposal.id, draft.revision);
+        done = true;
+        setChangedOffer(null);
+      } catch (error) {
+        throw await reviewConflict(error, meet, (fresh) => {
+          setDraft(fresh);
+          setChangedOffer(proposal.id);
+        });
+      }
     });
-    if (done) tell(take ? "Förslaget är med i utkastet till nästa version." : "Förslaget är avslaget.", true);
+    if (done) tell(take
+      ? "Stationen är kopplad i utkastet. Granska spåren i Data före publicering."
+      : "Stationsförslaget är avslaget.", true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -324,6 +428,21 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         {changed && <p className="kort varning" role="status">Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.</p>}
         {meet && !home && <p role="status">Kontrollerar träffens hem. Du kan läsa under tiden.</p>}
         {meet && home && !home.here && <p className="kort varning" role="status">Träffens hem är {home.hub_name}. Här kan du läsa. Gör ändringar och publicera där.</p>}
+        {draft && withCheck && (mismatch || checkFailed) && (
+          <section className="att-kolla" id="check-review" aria-label="Granska utkastet">
+            <p role="status">
+              {mismatch ? <><b>Utkastet har ändrats.</b> Du ser revision {draft.revision}. Trafikkontrollen gäller revision {check.revision}.</>
+                : <><b>Trafikkontrollen saknas.</b> Det gick inte att läsa in alla uppgifter för revision {draft.revision}.</>}
+              {route.page === "data" && admin && " Dina osparade ändringar ligger kvar när du hämtar utkastet."}
+            </p>
+            <button type="button" disabled={busy || changed} onClick={() => void review()}>Hämta utkast och kontroll</button>
+          </section>
+        )}
+        {updated && (
+          <p ref={reviewResult} id="check-reviewed" className="kort" tabIndex={-1} role="status">
+            Granska revision {reviewedRevision}. Trafikkontrollen gäller nu samma utkast.
+          </p>
+        )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
         {route.page === "traffar" && <TraffarPage admin={owner} person={person} idMeets={idMeets} meets={meets} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
         {route.page === "data" && (
@@ -334,7 +453,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             draft={draft}
             initialBlocks={asked.block ? asked.block.split(",") : undefined}
             initialSearch={asked.sok ?? undefined}
-            findings={check?.findings ?? []}
+            findings={findings}
             versions={versions}
             onDraft={(next) => {
               setDraft(next);
@@ -357,7 +476,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             onFail={fail}
           />
         )}
-        {route.page === "graf" && <GrafPage draft={draft} findings={check?.findings ?? []} />}
+        {route.page === "graf" && <GrafPage draft={draft} findings={findings} />}
         {route.page === "klockan" && (
           <KlockanPage
             admin={admin}
@@ -402,6 +521,10 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             busy={busy}
             onPublish={() => void onPublish()}
             proposals={proposals}
+            stations={stations}
+            changedOffer={changedOffer}
+            decisionNotice={decisionNotice}
+            onStation={(proposal, take) => void onStation(proposal, take)}
             onTake={(id) => void onAnswer(id, true)}
             onReject={(id) => void onAnswer(id, false)}
             onWithdraw={(number) => void onWithdraw(number)}

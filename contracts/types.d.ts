@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/station/1/places/{place}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stationTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/station/1/places/{place}/track-display": {
         parameters: {
             query?: never;
@@ -206,6 +222,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["startMeet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drift/1/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["takeOver"];
         delete?: never;
         options?: never;
         head?: never;
@@ -510,6 +542,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["coupleExit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drift/1/clients/track": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["coupleTrack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1268,6 +1316,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/provbanan/clients/track": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["coupleTrackPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/screen/session": {
         parameters: {
             query?: never;
@@ -1902,6 +1966,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["answerQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/planering/1/meets/{meet}/station-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stationProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/planering/1/meets/{meet}/station-proposals/{proposal}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["takeStationProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/planering/1/meets/{meet}/station-proposals/{proposal}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rejectStationProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5161,6 +5273,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.station-1.reply.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.station-1.reply.Weekday"][];
+            before: components["schemas"]["trainmeet.station-1.reply.CallPlan"];
+            after: components["schemas"]["trainmeet.station-1.reply.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CallHere
          * @description A call at this place, with what the client may do with it right now.
          */
@@ -5247,6 +5381,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.station-1.reply.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6042,6 +6201,11 @@ export interface components {
             /** Calls */
             calls?: components["schemas"]["trainmeet.station-1.reply.CallHere"][];
             /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.station-1.reply.CallCorrection"][];
+            /**
              * On The Way
              * @description På väg hit.
              */
@@ -6070,6 +6234,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.station-1.reply.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.station-1.reply.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.station-1.reply.TrackDisplay"];
             /**
@@ -6091,6 +6267,21 @@ export interface components {
              * @description Driftplatserna just den här klienten fjärrstyr.
              */
             controls?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.station-1.reply.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
         } & {
             [key: string]: unknown;
         };
@@ -6121,6 +6312,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.reply.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.station-1.reply.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.station-1.reply.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.station-1.reply.TrackShown": {
             /**
@@ -6172,6 +6399,12 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.station-1.reply.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+        /**
          * Snapshot
          * @description Everything a client needs for one place, replaced whole every time.
          */
@@ -6191,6 +6424,11 @@ export interface components {
             sections?: components["schemas"]["trainmeet.station-1.snapshot.SectionHere"][];
             /** Calls */
             calls?: components["schemas"]["trainmeet.station-1.snapshot.CallHere"][];
+            /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.station-1.snapshot.CallCorrection"][];
             /**
              * On The Way
              * @description På väg hit.
@@ -6220,6 +6458,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.station-1.snapshot.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.station-1.snapshot.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.station-1.snapshot.TrackDisplay"];
             /**
@@ -6276,6 +6526,28 @@ export interface components {
             /** Code */
             code: string;
             by: components["schemas"]["trainmeet.station-1.snapshot.RouteBy"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.station-1.snapshot.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.station-1.snapshot.Weekday"][];
+            before: components["schemas"]["trainmeet.station-1.snapshot.CallPlan"];
+            after: components["schemas"]["trainmeet.station-1.snapshot.CallPlan"];
         } & {
             [key: string]: unknown;
         };
@@ -6366,6 +6638,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.station-1.snapshot.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -7090,6 +7387,21 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.snapshot.Side": "left" | "right";
+        /** StationTrack */
+        "trainmeet.station-1.snapshot.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackDisplay
          * @description Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden
@@ -7117,6 +7429,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.snapshot.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.station-1.snapshot.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.station-1.snapshot.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.station-1.snapshot.TrackShown": {
             /**
@@ -7167,6 +7515,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.station-1.snapshot.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /** Event */
         "trainmeet.station-1.event": {
             /**
@@ -7315,6 +7669,25 @@ export interface components {
             section: string;
             /** Exit */
             exit: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.station-1.track-answer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -8948,6 +9321,12 @@ export interface components {
              * @default null
              */
             traffic_day: components["schemas"]["trainmeet.drift-1.start.Weekday"] | null;
+            /**
+             * Expected Run
+             * @description Körningen i Nu när valet gjordes (run_key). Tomt startar bara om inget körs. Gäller Hubben, inte den egna Provbanan (H82).
+             * @default null
+             */
+            expected_run: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -9504,6 +9883,18 @@ export interface components {
             /** Changes */
             changes?: components["schemas"]["trainmeet.drift-1.switch-preview.SwitchChange"][];
             /**
+             * Drop
+             * @description Valen Släpp som förhandsvisningen räknades med.
+             */
+            drop?: string[];
+            /**
+             * Cannot Keep
+             * @description Driftändringarna som inte kan behållas med dessa val och skälet för varje.
+             */
+            cannot_keep?: {
+                [key: string]: string;
+            };
+            /**
              * Waits For
              * @description Tåg som får ändringar i versionen och är ute eller har öppen klarering.
              */
@@ -9596,6 +9987,38 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CoupleTrack
+         * @description Trafikledningen kopplar ett spår åt en godkänd TKL i Klienter (TRAFIK-05).
+         */
+        "trainmeet.drift-1.couple-track": {
+            /** Client Id */
+            client_id: string;
+            /** Place */
+            place: string;
+            answer: components["schemas"]["trainmeet.drift-1.couple-track.TrackAnswer"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.drift-1.couple-track.TrackAnswer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** Client */
         "trainmeet.drift-1.client": {
             /** Client Id */
@@ -9654,6 +10077,11 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.drift-1.client.ExitQuestion"][];
+            /**
+             * Track Questions
+             * @description Spårnamn att svara på i Klienter (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.drift-1.client.TrackQuestion"][];
             /**
              * Wanted
              * @description Bara för TKL och appen: driftplatserna klienten vill köra eller är godkänd för, var och en med sitt svar (TRAFIK-35).
@@ -9765,6 +10193,57 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.client.Side": "left" | "right";
+        /** StationTrack */
+        "trainmeet.drift-1.client.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.drift-1.client.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.drift-1.client.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** DriftEvent */
         "trainmeet.drift-1.event": (({
             /**
@@ -9866,6 +10345,14 @@ export interface components {
             /** @constant */
             kind: "day.settings";
             data: components["schemas"]["trainmeet.drift-1.event.DaySettings"];
+        } | {
+            /** @constant */
+            kind: "station.proposed";
+            data: components["schemas"]["trainmeet.drift-1.event.StationProposed"];
+        } | {
+            /** @constant */
+            kind: "station.track_linked";
+            data: components["schemas"]["trainmeet.drift-1.event.StationTrackLinked"];
         } | {
             /** @constant */
             kind: "place.phone";
@@ -10113,7 +10600,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.drift-1.event.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.drift-1.event.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.proposed" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * Weekday
          * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
@@ -10271,6 +10758,419 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * Automat
+         * @description A station automat in the station's own interlocking (FR24). Switched on and off by whoever
+         *     controls the station: on the spot when manned, from the remote picture when remote-controlled
+         *     (FR25).
+         */
+        "trainmeet.drift-1.event.Automat": {
+            /**
+             * Code
+             * @description Koden vid stationsnamnet, till exempel A3, AU21 eller L01. Flera av samma slag skiljs åt med infartssignalens nummer (FR40).
+             */
+            code: string;
+            kind: components["schemas"]["trainmeet.drift-1.event.AutomatKind"];
+            /**
+             * Default
+             * @description Förvald: stationen kopplar in den själv efter 90 sekunder utan kontakt med den som fjärrstyr (FR29).
+             * @default false
+             */
+            default: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AutomatKind
+         * @description The station automats (FR24, FR39), as in interlockings 85 and 95.
+         * @enum {string}
+         */
+        "trainmeet.drift-1.event.AutomatKind": "a1" | "a2" | "a3" | "an" | "au" | "local_release";
+        /** BoxSide */
+        "trainmeet.drift-1.event.BoxSide": {
+            side: components["schemas"]["trainmeet.drift-1.event.Side"];
+            /**
+             * Label
+             * @description Det boxen visar för sidan, till exempel Väster.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Exit */
+        "trainmeet.drift-1.event.Exit": {
+            /**
+             * Id
+             * @description Utfartens fasta id. Kopplas till en sträcka per träff (H26).
+             */
+            id: string;
+            /** @description Vilken sida utfarten ligger på. */
+            side: components["schemas"]["trainmeet.drift-1.event.Side"];
+            /**
+             * Name
+             * @description Till exempel Mot Norrby.
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Tracks
+             * @description Stationsspåren som når utfarten, vid gränsen.
+             */
+            tracks?: string[];
+            /**
+             * Signals
+             * @description Signalerna vid gränsen, med sina namn.
+             */
+            signals?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.drift-1.event.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.drift-1.event.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.drift-1.event.LinePlaceKind": "junction" | "halt";
+        /**
+         * OverviewDrawing
+         * @description The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to
+         *     right, of the tracks, switches and main signals that are controlled centrally. Every signal
+         *     and switch sits on a horizontal line, as in the remote picture. Tracks no catalogue route
+         *     reaches are left out, and there are no switch numbers, dwarf signals or addresses. Each
+         *     catalogue route names the pieces and links it lays, in order, so that a locked route can be
+         *     drawn and the switches' lie seen. Studio makes it from the drawing.
+         */
+        "trainmeet.drift-1.event.OverviewDrawing": {
+            /**
+             * Columns
+             * @description Rutnätets bredd i kolumner.
+             */
+            columns: number;
+            /**
+             * Rows
+             * @description Rutnätets höjd i rader.
+             */
+            rows: number;
+            /** Tracks */
+            tracks?: components["schemas"]["trainmeet.drift-1.event.OverviewTrack"][];
+            /** Links */
+            links?: components["schemas"]["trainmeet.drift-1.event.OverviewLink"][];
+            /** Signals */
+            signals?: components["schemas"]["trainmeet.drift-1.event.OverviewSignal"][];
+            /** Exits */
+            exits?: components["schemas"]["trainmeet.drift-1.event.OverviewExit"][];
+            /**
+             * Routes
+             * @description Katalogvägens id → bitarna och strecken den lägger, i ordning.
+             */
+            routes?: {
+                [key: string]: string[];
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewExit
+         * @description Where a line end leaves the drawing.
+         */
+        "trainmeet.drift-1.event.OverviewExit": {
+            /**
+             * Exit
+             * @description Utfartens id i utsidan.
+             */
+            exit: string;
+            /** Row */
+            row: number;
+            /** Column */
+            column: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewLink
+         * @description A switch as a line between two rows (växeln som streck, FR31, FR36): from a point on one
+         *     row to a point on another. No number, no address.
+         */
+        "trainmeet.drift-1.event.OverviewLink": {
+            /**
+             * Id
+             * @description Streckets id i översikten. Aldrig växelns nummer.
+             */
+            id: string;
+            /** From Row */
+            from_row: number;
+            /** From Column */
+            from_column: number;
+            /** To Row */
+            to_row: number;
+            /** To Column */
+            to_column: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewSignal
+         * @description A main signal with its number, where it stands and which way it faces. The catalogue's
+         *     routes start and end at them (FR31). Dwarf signals are never in the overview (FR36).
+         */
+        "trainmeet.drift-1.event.OverviewSignal": {
+            /**
+             * Name
+             * @description Signalens nummer, som i tågvägarna.
+             */
+            name: string;
+            /** Row */
+            row: number;
+            /** Column */
+            column: number;
+            /** @description Åt vilket håll signalen visar. */
+            towards: components["schemas"]["trainmeet.drift-1.event.Side"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewTrack
+         * @description A horizontal piece of track in the overview, on one row of the grid.
+         */
+        "trainmeet.drift-1.event.OverviewTrack": {
+            /**
+             * Id
+             * @description Bitens id i översikten. Inte ett nummer eller en adress.
+             */
+            id: string;
+            /**
+             * Row
+             * @description Raden, uppifrån och från 0.
+             */
+            row: number;
+            /**
+             * Start
+             * @description Kolumnen där biten börjar, från vänster och från 0.
+             */
+            start: number;
+            /**
+             * End
+             * @description Kolumnen där biten slutar, till höger om start.
+             */
+            end: number;
+            /**
+             * Track
+             * @description Stationsspåret biten är, med spårets id i utsidan.
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Platform
+             * @description Biten har plattform.
+             * @default false
+             */
+            platform: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ReceiverKind
+         * @description Who may receive the station when it is handed over (FR3, TKL46, TKL47).
+         * @enum {string}
+         */
+        "trainmeet.drift-1.event.ReceiverKind": "neighbours" | "remote";
+        /**
+         * RemoteRoute
+         * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
+         *     train routes that may be requested from afar. Shunting routes never are. The catalogue only
+         *     says what may be asked for; the station's interlocking tries each request as if it had been
+         *     laid on the spot (FR12).
+         */
+        "trainmeet.drift-1.event.RemoteRoute": {
+            /**
+             * Id
+             * @description Tågvägens fasta id i stationen, till exempel 21-33.
+             */
+            id: string;
+            /**
+             * Start
+             * @description Start som i stationens egen tabell: en signal, ett spår eller A1.
+             */
+            start: string;
+            /**
+             * End
+             * @description Mål som i stationens egen tabell.
+             */
+            end: string;
+            /**
+             * Exit
+             * @description Linjeänden: utfartens id i utsidan.
+             */
+            exit: string;
+            /**
+             * Track
+             * @description Stationsspåret.
+             */
+            track: string;
+            /** @description in från linjen till spåret, out från spåret mot linjen. */
+            direction: components["schemas"]["trainmeet.drift-1.event.RouteDirection"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RouteDirection
+         * @enum {string}
+         */
+        "trainmeet.drift-1.event.RouteDirection": "in" | "out";
+        /**
+         * Side
+         * @description Which side of a place a section or exit leaves from, as the box shows it.
+         * @enum {string}
+         */
+        "trainmeet.drift-1.event.Side": "left" | "right";
+        /**
+         * StationOutside
+         * @description The outside of one station. Level 0 stations write tracks and exits as a list (TKL21).
+         */
+        "trainmeet.drift-1.event.StationOutside": {
+            /**
+             * Format
+             * @default trainmeet.station-outside/1
+             * @constant
+             */
+            format: "trainmeet.station-outside/1";
+            /**
+             * Station Id
+             * @description Stationens id, skapat i TKL Studio.
+             */
+            station_id: string;
+            /** Name */
+            name: string;
+            /** Tracks */
+            tracks: components["schemas"]["trainmeet.drift-1.event.StationTrack"][];
+            /** Exits */
+            exits: components["schemas"]["trainmeet.drift-1.event.Exit"][];
+            /** Sides */
+            sides?: components["schemas"]["trainmeet.drift-1.event.BoxSide"][];
+            /**
+             * Parts
+             * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
+             */
+            parts?: components["schemas"]["trainmeet.drift-1.event.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.drift-1.event.LinePlace"][];
+            /**
+             * Remote Routes
+             * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
+             */
+            remote_routes?: components["schemas"]["trainmeet.drift-1.event.RemoteRoute"][];
+            /**
+             * Automats
+             * @description Stationsautomaterna med sina koder (FR24, FR39).
+             */
+            automats?: components["schemas"]["trainmeet.drift-1.event.Automat"][];
+            /** @description En enkel ritning av det som styrs centralt, för fjärrbilden (FR31, FR48). */
+            overview?: components["schemas"]["trainmeet.drift-1.event.OverviewDrawing"] | null;
+            /**
+             * Remote Receivers
+             * @description Vilket slag som får ta emot stationen: grannar, fjärrställverk eller båda. Tomt: båda. Vilka grannarna är avgörs per träff (H26).
+             */
+            remote_receivers?: components["schemas"]["trainmeet.drift-1.event.ReceiverKind"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationPart
+         * @description A part of the station that is its own driftplats in Hubben (TKL101, PLAN-34).
+         */
+        "trainmeet.drift-1.event.StationPart": {
+            /**
+             * Id
+             * @description Delens fasta id i stationen, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Delens namn, som driftplatsen får i planen.
+             */
+            name: string;
+            /**
+             * Code
+             * @description Delens signatur som driftplats. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.drift-1.event.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationProposed
+         * @description Stationens utsida när trafikledningen godkände anslutningen (H28).
+         */
+        "trainmeet.drift-1.event.StationProposed": {
+            /** Place Name */
+            place_name: string;
+            /** Place Code */
+            place_code: string;
+            outside: components["schemas"]["trainmeet.drift-1.event.StationOutside"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationTrackLinked
+         * @description Den koppling som gäller i träffen. Namnet i planen är oförändrat.
+         */
+        "trainmeet.drift-1.event.StationTrackLinked": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Track Id */
+            track_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PhoneChanged
          * @description A place's game number changed during the meet (H30); the event names the place.
          */
@@ -10305,6 +11205,53 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.event.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.event.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.event.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.event.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.event.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * VersionSwitch
          * @description Drift goes over to another version of the meet (DRIFT-29). The driftändringar dropped
          *     and those the planner took into the version fall away; the rest stay on top.
@@ -10327,6 +11274,11 @@ export interface components {
              * @default false
              */
             small: boolean;
+            /**
+             * Corrections
+             * @description Tågbesöken före och efter en automatisk rättelse (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.event.CallCorrection"][];
         } & {
             [key: string]: unknown;
         };
@@ -10376,6 +11328,26 @@ export interface components {
             train: string;
             /** Days */
             days: components["schemas"]["trainmeet.drift-1.event.Weekday"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.event.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -10670,6 +11642,13 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /**
+             * Copied Number
+             * @description Numret på det kopierade tåget när extratåget skapades.
+             * @default null
+             */
+            copied_number: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.event.ChangeNames"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -11884,6 +12863,18 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
+            /**
              * Version
              * @description Versionen av träffpaketet som körs.
              * @default 1
@@ -11920,6 +12911,11 @@ export interface components {
              */
             switch: components["schemas"]["trainmeet.drift-1.now.SwitchWaiting"] | null;
             /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.now.CallCorrection"][];
+            /**
              * Locked
              * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
              * @default null
@@ -11937,6 +12933,12 @@ export interface components {
              * @default null
              */
             withdrawn_switch: number | null;
+            /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
             /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
@@ -11973,6 +12975,53 @@ export interface components {
              * @description Sträckorna som är belagda enligt detekteringen från stationer på nivå 3 (section.occupancy, DRIFT-16).
              */
             detected?: components["schemas"]["trainmeet.drift-1.now.DetectedSection"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.now.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.now.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.now.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.now.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.now.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -12026,6 +13075,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.now.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNow
          * @description A Drift change as Nu lists it, with what it waits for.
          */
@@ -12046,6 +13115,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.now.ChangeNames"] | null;
             /**
              * Made
              * @description Modelltiden när ändringen gjordes.
@@ -13050,6 +14122,53 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.archived-log.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.archived-log.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.archived-log.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.archived-log.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.archived-log.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** CallTime */
         "trainmeet.drift-1.archived-log.CallTime": {
             /** Call */
@@ -13100,6 +14219,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.archived-log.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNow
          * @description A Drift change as Nu lists it, with what it waits for.
          */
@@ -13120,6 +14259,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.archived-log.ChangeNames"] | null;
             /**
              * Made
              * @description Modelltiden när ändringen gjordes.
@@ -13524,7 +14666,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.drift-1.archived-log.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.drift-1.archived-log.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.proposed" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * ExternalClockNow
          * @description FastClock som träffens klocka (F12, IMPORT-35): Drift follows it, and Nu says so. Open
@@ -13834,6 +14976,18 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
+            /**
              * Version
              * @description Versionen av träffpaketet som körs.
              * @default 1
@@ -13870,6 +15024,11 @@ export interface components {
              */
             switch: components["schemas"]["trainmeet.drift-1.archived-log.SwitchWaiting"] | null;
             /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.archived-log.CallCorrection"][];
+            /**
              * Locked
              * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
              * @default null
@@ -13887,6 +15046,12 @@ export interface components {
              * @default null
              */
             withdrawn_switch: number | null;
+            /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
             /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
@@ -14718,6 +15883,11 @@ export interface components {
              */
             questions?: components["schemas"]["trainmeet.drift-1.preview-clients.ExitQuestion"][];
             /**
+             * Track Questions
+             * @description Spårnamn att svara på i Klienter (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.drift-1.preview-clients.TrackQuestion"][];
+            /**
              * Wanted
              * @description Bara för TKL och appen: driftplatserna klienten vill köra eller är godkänd för, var och en med sitt svar (TRAFIK-35).
              */
@@ -14823,6 +15993,57 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.preview-clients.Side": "left" | "right";
+        /** StationTrack */
+        "trainmeet.drift-1.preview-clients.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.drift-1.preview-clients.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.drift-1.preview-clients.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * DriverSettings
          * @description Vad förarna får se och göra i trafikspelet (LOK-20, LOK-21, LOK-39). Allt är av som
@@ -18091,6 +19312,53 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.screen-1.picture.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.screen-1.picture.Weekday"][];
+            before: components["schemas"]["trainmeet.screen-1.picture.CallPlan"];
+            after: components["schemas"]["trainmeet.screen-1.picture.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.screen-1.picture.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** CallTime */
         "trainmeet.screen-1.picture.CallTime": {
             /** Call */
@@ -18141,6 +19409,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.screen-1.picture.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNow
          * @description A Drift change as Nu lists it, with what it waits for.
          */
@@ -18161,6 +19449,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.screen-1.picture.ChangeNames"] | null;
             /**
              * Made
              * @description Modelltiden när ändringen gjordes.
@@ -18804,6 +20095,18 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
+            /**
              * Version
              * @description Versionen av träffpaketet som körs.
              * @default 1
@@ -18840,6 +20143,11 @@ export interface components {
              */
             switch: components["schemas"]["trainmeet.screen-1.picture.SwitchWaiting"] | null;
             /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.screen-1.picture.CallCorrection"][];
+            /**
              * Locked
              * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
              * @default null
@@ -18857,6 +20165,12 @@ export interface components {
              * @default null
              */
             withdrawn_switch: number | null;
+            /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
             /**
              * Withdrawn
              * @description Versionen som körs är tillbakadragen i Planering (H68).
@@ -21430,6 +22744,11 @@ export interface components {
             format: "trainmeet.planning/1";
             meet: components["schemas"]["trainmeet.planning-1.draft.Meet"];
             /**
+             * @description Trafikveckan i senaste underlaget, före planerarens val.
+             * @default null
+             */
+            imported_week: components["schemas"]["trainmeet.planning-1.draft.TrafficWeek"] | null;
+            /**
              * Revision
              * @description Räknas upp varje gång utkastet sparas (PLAN-38).
              * @default 0
@@ -21453,7 +22772,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.TrafficWeekChange"] | components["schemas"]["trainmeet.planning-1.draft.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -22108,6 +23427,18 @@ export interface components {
              * @default null
              */
             towards: components["schemas"]["trainmeet.planning-1.draft.Side"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DefaultTracksChange
+         * @description Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.
+         */
+        "trainmeet.planning-1.draft.DefaultTracksChange": {
+            /** Defaults At */
+            defaults_at: string;
+            /** Default Tracks */
+            default_tracks: components["schemas"]["trainmeet.planning-1.draft.DefaultTrack"][];
         } & {
             [key: string]: unknown;
         };
@@ -22958,6 +24289,19 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PlannedWeek
+         * @description The planner must review all three values together (F8).
+         */
+        "trainmeet.planning-1.draft.PlannedWeek": {
+            start_weekday: components["schemas"]["trainmeet.planning-1.draft.Weekday"];
+            /** Days */
+            days: number;
+            /** Runs Over Midnight */
+            runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Question
          * @description Asked only where a rule is missing or two equal sources disagree (import 3.6).
          */
@@ -23254,6 +24598,12 @@ export interface components {
              */
             level: number;
             /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
+            /**
              * Added
              * Format: date-time
              */
@@ -23399,6 +24749,12 @@ export interface components {
             id: string;
             /** Change */
             change: components["schemas"]["trainmeet.planning-1.draft.CancelTrain"] | components["schemas"]["trainmeet.planning-1.draft.ExtraTrain"] | components["schemas"]["trainmeet.planning-1.draft.ChangeTimes"] | components["schemas"]["trainmeet.planning-1.draft.ChangePlace"] | components["schemas"]["trainmeet.planning-1.draft.ChangeTrack"] | components["schemas"]["trainmeet.planning-1.draft.ChangeSectionTracks"] | components["schemas"]["trainmeet.planning-1.draft.ChangeDays"] | components["schemas"]["trainmeet.planning-1.draft.ChangeNumber"] | components["schemas"]["trainmeet.planning-1.draft.NoStop"] | components["schemas"]["trainmeet.planning-1.draft.TrainNote"];
+            /**
+             * Applied
+             * @description Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.
+             * @default true
+             */
+            applied: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -23425,6 +24781,15 @@ export interface components {
              * @default false
              */
             runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrafficWeekChange
+         * @description Förvalet för dag 1 i nästa publicerade version.
+         */
+        "trainmeet.planning-1.draft.TrafficWeekChange": {
+            traffic_week: components["schemas"]["trainmeet.planning-1.draft.PlannedWeek"];
         } & {
             [key: string]: unknown;
         };
@@ -23698,6 +25063,13 @@ export interface components {
             /** Versions */
             versions?: components["schemas"]["trainmeet.planning-1.meet-summary.Version"][];
             /**
+             * Start Days
+             * @description Trafikdag vid start per publicerat versionsnummer (F8).
+             */
+            start_days?: {
+                [key: string]: components["schemas"]["trainmeet.planning-1.meet-summary.Weekday"];
+            };
+            /**
              * Home
              * @description Molnhubben träffen följs från (SYNK-02): utkastet finns där, versionerna här.
              * @default null
@@ -23825,6 +25197,12 @@ export interface components {
              */
             observations: number;
             /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
+            /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
              * @default null
@@ -23848,11 +25226,11 @@ export interface components {
         "trainmeet.planning-1.changes": {
             /**
              * Revision
-             * @description Utkastets revision som ändringarna gjordes mot.
+             * @description Utkastets granskade revision.
              */
             revision: number;
             /** Changes */
-            changes: (components["schemas"]["trainmeet.planning-1.changes.ClockChange"] | components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
+            changes: (components["schemas"]["trainmeet.planning-1.changes.PlaceChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.SectionChange"] | components["schemas"]["trainmeet.planning-1.changes.CallChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainChange"] | components["schemas"]["trainmeet.planning-1.changes.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.changes.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.changes.StationChange"] | components["schemas"]["trainmeet.planning-1.changes.TrafficWeekChange"] | components["schemas"]["trainmeet.planning-1.changes.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.changes.YardChange"] | components["schemas"]["trainmeet.planning-1.changes.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.changes.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.changes.RemoteAreaChange"])[];
         } & {
             [key: string]: unknown;
         };
@@ -23909,38 +25287,6 @@ export interface components {
          */
         "trainmeet.planning-1.changes.ClearanceMode": "requested" | "direct";
         /**
-         * ClockChange
-         * @description En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).
-         *
-         *     add lägger in klockpaketet som bilaga. remove tar bort det och ställer tillbaka
-         *     analog om den stilen visades. style väljer analog eller custom:<id>.
-         */
-        "trainmeet.planning-1.changes.ClockChange": {
-            /**
-             * Clock
-             * @enum {string}
-             */
-            clock: "add" | "remove" | "style";
-            /**
-             * Face
-             * @default null
-             */
-            face: string | null;
-            /**
-             * @description Klockpaketet, sparat bredvid paketet med sin kontrollsumma.
-             * @default null
-             */
-            attachment: components["schemas"]["trainmeet.planning-1.changes.Attachment"] | null;
-            /**
-             * Style
-             * @description analog eller custom:<urtavlans id>.
-             * @default null
-             */
-            style: string | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /**
          * ConfirmChange
          * @description Bekräfta (IMPORT-04, PLAN-02): the planner approves what a source gave, as it is. An
          *     osäker or trolig fact becomes bekräftad, which counts as säker.
@@ -23951,6 +25297,39 @@ export interface components {
              * @description Faktumets ref, till exempel section:s-gdo-r.
              */
             confirm: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DefaultTrack
+         * @description Standard track per train type and direction at a place (B4).
+         */
+        "trainmeet.planning-1.changes.DefaultTrack": {
+            /** Track */
+            track: string;
+            /**
+             * Train Type
+             * @description Tomt betyder alla tågslag.
+             * @default null
+             */
+            train_type: string | null;
+            /**
+             * @description Tomt betyder båda riktningarna.
+             * @default null
+             */
+            towards: components["schemas"]["trainmeet.planning-1.changes.Side"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DefaultTracksChange
+         * @description Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.
+         */
+        "trainmeet.planning-1.changes.DefaultTracksChange": {
+            /** Defaults At */
+            defaults_at: string;
+            /** Default Tracks */
+            default_tracks: components["schemas"]["trainmeet.planning-1.changes.DefaultTrack"][];
         } & {
             [key: string]: unknown;
         };
@@ -24028,6 +25407,19 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PlannedWeek
+         * @description The planner must review all three values together (F8).
+         */
+        "trainmeet.planning-1.changes.PlannedWeek": {
+            start_weekday: components["schemas"]["trainmeet.planning-1.changes.Weekday"];
+            /** Days */
+            days: number;
+            /** Runs Over Midnight */
+            runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * RemoteAreaChange
          * @description Ett fjärrområde i utkastet (PLAN-04, PLAN-33, FR49): a name and a row of driftplatser that
          *     hangs together along the line. Each of them is planned as remote-controlled from the area;
@@ -24071,6 +25463,12 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * Side
+         * @description Which side of a place a section or exit leaves from, as the box shows it.
+         * @enum {string}
+         */
+        "trainmeet.planning-1.changes.Side": "left" | "right";
+        /**
          * StationChange
          * @description Koppla en station till driftplatsen i förväg (PLAN-05): its outside is pinned in the
          *     next version (PLAN-11). Empty station: koppla bort.
@@ -24091,6 +25489,15 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.planning-1.changes.TrackKind": "single" | "double";
+        /**
+         * TrafficWeekChange
+         * @description Förvalet för dag 1 i nästa publicerade version.
+         */
+        "trainmeet.planning-1.changes.TrafficWeekChange": {
+            traffic_week: components["schemas"]["trainmeet.planning-1.changes.PlannedWeek"];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrainChange
          * @description One field of a train in the draft (PLAN-01): its number or its note. Empty clears the
@@ -24149,6 +25556,16 @@ export interface components {
          * @description Vad en uppladdad fil innehåller, utan att något sparas.
          */
         "trainmeet.planning-1.clock-check": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Fingerprint
+             * @description Avtryck av träff, revision och klockfil. Skicka med vid godkännandet.
+             */
+            fingerprint: string;
             /** Packs */
             packs?: components["schemas"]["trainmeet.planning-1.clock-check.ClockPackSeen"][];
         } & {
@@ -24193,6 +25610,11 @@ export interface components {
         };
         /** ClockStamps */
         "trainmeet.planning-1.clock-stamps": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Faces */
             faces?: components["schemas"]["trainmeet.planning-1.clock-stamps.ClockStamp"][];
         } & {
@@ -24230,6 +25652,11 @@ export interface components {
          */
         "trainmeet.planning-1.clock-style": {
             /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
              * Style
              * @description analog eller custom:<urtavlans id>.
              */
@@ -24239,8 +25666,31 @@ export interface components {
         };
         /** ClockRemove */
         "trainmeet.planning-1.clock-remove": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Face */
             face: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SourceReview
+         * @description What was compared in Lägg till underlag (PLAN-37, PLAN-38).
+         */
+        "trainmeet.planning-1.source-review": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Fingerprint
+             * @description Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.
+             */
+            fingerprint: string;
         } & {
             [key: string]: unknown;
         };
@@ -24250,6 +25700,7 @@ export interface components {
          *     what changes in the draft. Laid in with Lägg in i utkastet.
          */
         "trainmeet.planning-1.import-preview": {
+            review: components["schemas"]["trainmeet.planning-1.import-preview.SourceReview"];
             source: components["schemas"]["trainmeet.planning-1.import-preview.Source"];
             report: components["schemas"]["trainmeet.planning-1.import-preview.ImportReport"];
             /**
@@ -24291,6 +25742,27 @@ export interface components {
              * @default 0
              */
             lengths: number;
+            /**
+             * @description Vald anläggning och dess låsta modulversioner före Lägg in.
+             * @default null
+             */
+            cad: components["schemas"]["trainmeet.planning-1.import-preview.AssemblyReview"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AssemblyReview
+         * @description The assembly actually received, in placement order. No owner, photos or history.
+         */
+        "trainmeet.planning-1.import-preview.AssemblyReview": {
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Scale */
+            scale: string;
+            /** Modules */
+            modules: components["schemas"]["trainmeet.planning-1.import-preview.PinnedModule"][];
         } & {
             [key: string]: unknown;
         };
@@ -24423,6 +25895,23 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PinnedModule
+         * @description What the planner can check before adding the whole assembly (PLAN-06, CAD-12).
+         */
+        "trainmeet.planning-1.import-preview.PinnedModule": {
+            /** Number */
+            number: string;
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @description Modulversionen som CAD:s anläggning använder.
+             */
+            version: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * PlaceKind
          * @description Platstyp (F2). Set from the plan; Drift may change manned/unmanned during the meet.
          * @enum {string}
@@ -24448,6 +25937,12 @@ export interface components {
              */
             level: number;
             /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
+            /**
              * Added
              * Format: date-time
              */
@@ -24461,10 +25956,33 @@ export interface components {
          */
         "trainmeet.planning-1.import-preview.SourceKind": "planning_json" | "station_lists" | "track_picture" | "graph_picture" | "station_outside" | "cad_assembly";
         /**
+         * SourceReview
+         * @description What was compared in Lägg till underlag (PLAN-37, PLAN-38).
+         */
+        "trainmeet.planning-1.import-preview.SourceReview": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Fingerprint
+             * @description Hubbens avtryck av förhandsvisningen på den här revisionen. Skickas tillbaka oförändrat vid Lägg in.
+             */
+            fingerprint: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Answer
          * @description The planner's answer to a question: one of its alternatives.
          */
         "trainmeet.planning-1.answer": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Question */
             question: string;
             /** Value */
@@ -24473,10 +25991,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ReviewedDraft
+         * @description A decision based on the draft the planner has seen (H81, PLAN-38).
+         */
+        "trainmeet.planning-1.reviewed-draft": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * DoubleTrackAnswer
          * @description Ja makes the section double track; Nej keeps it single for these trains.
          */
         "trainmeet.planning-1.double-track-answer": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Double */
             double: boolean;
             /** Fingerprint */
@@ -24486,9 +26022,14 @@ export interface components {
         };
         /**
          * LetStand
-         * @description Låt stå: the deviation as the planner saw it.
+         * @description Låt stå or Ta tillbaka: the deviation as the planner saw it.
          */
         "trainmeet.planning-1.let-stand": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
             /** Fingerprint */
             fingerprint: string;
         } & {
@@ -24500,6 +26041,11 @@ export interface components {
          *     the structural errors that stop publishing, and the double-track questions.
          */
         "trainmeet.planning-1.check": {
+            /**
+             * Revision
+             * @description Revisionen som trafikkontrollen gäller.
+             */
+            revision: number;
             /** Findings */
             findings?: components["schemas"]["trainmeet.planning-1.check.Finding"][];
             /**
@@ -24786,6 +26332,12 @@ export interface components {
              */
             observations: number;
             /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
+            /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
              * @default null
@@ -24821,6 +26373,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.planning-1.proposal.ChangeNames"] | null;
             /**
              * Made
              * Format: date-time
@@ -24882,6 +26437,26 @@ export interface components {
             train: string;
             /** Days */
             days: components["schemas"]["trainmeet.planning-1.proposal.Weekday"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.planning-1.proposal.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -25163,6 +26738,434 @@ export interface components {
          */
         "trainmeet.planning-1.proposal.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /**
+         * StationProposal
+         * @description En godkänd station som planeraren kan koppla i nästa version (PLAN-16).
+         */
+        "trainmeet.planning-1.station-proposal": {
+            /** Place Name */
+            place_name: string;
+            /** Place Code */
+            place_code: string;
+            outside: components["schemas"]["trainmeet.planning-1.station-proposal.StationOutside"];
+            /** Id */
+            id: string;
+            /** Meet */
+            meet: string;
+            /**
+             * Version
+             * @description Versionen som kördes när stationen godkändes.
+             */
+            version: number;
+            /** Place */
+            place: string;
+            /**
+             * Made
+             * Format: date-time
+             */
+            made: string;
+            /** @default waiting */
+            status: components["schemas"]["trainmeet.planning-1.station-proposal.ProposalStatus"];
+            /**
+             * Answered
+             * @default null
+             */
+            answered: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Automat
+         * @description A station automat in the station's own interlocking (FR24). Switched on and off by whoever
+         *     controls the station: on the spot when manned, from the remote picture when remote-controlled
+         *     (FR25).
+         */
+        "trainmeet.planning-1.station-proposal.Automat": {
+            /**
+             * Code
+             * @description Koden vid stationsnamnet, till exempel A3, AU21 eller L01. Flera av samma slag skiljs åt med infartssignalens nummer (FR40).
+             */
+            code: string;
+            kind: components["schemas"]["trainmeet.planning-1.station-proposal.AutomatKind"];
+            /**
+             * Default
+             * @description Förvald: stationen kopplar in den själv efter 90 sekunder utan kontakt med den som fjärrstyr (FR29).
+             * @default false
+             */
+            default: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AutomatKind
+         * @description The station automats (FR24, FR39), as in interlockings 85 and 95.
+         * @enum {string}
+         */
+        "trainmeet.planning-1.station-proposal.AutomatKind": "a1" | "a2" | "a3" | "an" | "au" | "local_release";
+        /** BoxSide */
+        "trainmeet.planning-1.station-proposal.BoxSide": {
+            side: components["schemas"]["trainmeet.planning-1.station-proposal.Side"];
+            /**
+             * Label
+             * @description Det boxen visar för sidan, till exempel Väster.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Exit */
+        "trainmeet.planning-1.station-proposal.Exit": {
+            /**
+             * Id
+             * @description Utfartens fasta id. Kopplas till en sträcka per träff (H26).
+             */
+            id: string;
+            /** @description Vilken sida utfarten ligger på. */
+            side: components["schemas"]["trainmeet.planning-1.station-proposal.Side"];
+            /**
+             * Name
+             * @description Till exempel Mot Norrby.
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Tracks
+             * @description Stationsspåren som når utfarten, vid gränsen.
+             */
+            tracks?: string[];
+            /**
+             * Signals
+             * @description Signalerna vid gränsen, med sina namn.
+             */
+            signals?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlace
+         * @description A junction or a halt near the station, published as its own driftplats (TKL78).
+         *
+         *     A junction is a linjeplats and a halt is a hållplats. The inside, which leg a route ends on,
+         *     stays in the station model.
+         */
+        "trainmeet.planning-1.station-proposal.LinePlace": {
+            /**
+             * Id
+             * @description Driftplatsens id, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Namnet, som driftplatsen får i planen.
+             */
+            name: string;
+            kind: components["schemas"]["trainmeet.planning-1.station-proposal.LinePlaceKind"];
+            /**
+             * Code
+             * @description Signaturen. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LinePlaceKind
+         * @description What a place on the line near the station is (TKL78).
+         * @enum {string}
+         */
+        "trainmeet.planning-1.station-proposal.LinePlaceKind": "junction" | "halt";
+        /**
+         * OverviewDrawing
+         * @description The outside's overview (FR31, FR48, TKL88): a simple drawing, in a grid read from left to
+         *     right, of the tracks, switches and main signals that are controlled centrally. Every signal
+         *     and switch sits on a horizontal line, as in the remote picture. Tracks no catalogue route
+         *     reaches are left out, and there are no switch numbers, dwarf signals or addresses. Each
+         *     catalogue route names the pieces and links it lays, in order, so that a locked route can be
+         *     drawn and the switches' lie seen. Studio makes it from the drawing.
+         */
+        "trainmeet.planning-1.station-proposal.OverviewDrawing": {
+            /**
+             * Columns
+             * @description Rutnätets bredd i kolumner.
+             */
+            columns: number;
+            /**
+             * Rows
+             * @description Rutnätets höjd i rader.
+             */
+            rows: number;
+            /** Tracks */
+            tracks?: components["schemas"]["trainmeet.planning-1.station-proposal.OverviewTrack"][];
+            /** Links */
+            links?: components["schemas"]["trainmeet.planning-1.station-proposal.OverviewLink"][];
+            /** Signals */
+            signals?: components["schemas"]["trainmeet.planning-1.station-proposal.OverviewSignal"][];
+            /** Exits */
+            exits?: components["schemas"]["trainmeet.planning-1.station-proposal.OverviewExit"][];
+            /**
+             * Routes
+             * @description Katalogvägens id → bitarna och strecken den lägger, i ordning.
+             */
+            routes?: {
+                [key: string]: string[];
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewExit
+         * @description Where a line end leaves the drawing.
+         */
+        "trainmeet.planning-1.station-proposal.OverviewExit": {
+            /**
+             * Exit
+             * @description Utfartens id i utsidan.
+             */
+            exit: string;
+            /** Row */
+            row: number;
+            /** Column */
+            column: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewLink
+         * @description A switch as a line between two rows (växeln som streck, FR31, FR36): from a point on one
+         *     row to a point on another. No number, no address.
+         */
+        "trainmeet.planning-1.station-proposal.OverviewLink": {
+            /**
+             * Id
+             * @description Streckets id i översikten. Aldrig växelns nummer.
+             */
+            id: string;
+            /** From Row */
+            from_row: number;
+            /** From Column */
+            from_column: number;
+            /** To Row */
+            to_row: number;
+            /** To Column */
+            to_column: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewSignal
+         * @description A main signal with its number, where it stands and which way it faces. The catalogue's
+         *     routes start and end at them (FR31). Dwarf signals are never in the overview (FR36).
+         */
+        "trainmeet.planning-1.station-proposal.OverviewSignal": {
+            /**
+             * Name
+             * @description Signalens nummer, som i tågvägarna.
+             */
+            name: string;
+            /** Row */
+            row: number;
+            /** Column */
+            column: number;
+            /** @description Åt vilket håll signalen visar. */
+            towards: components["schemas"]["trainmeet.planning-1.station-proposal.Side"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OverviewTrack
+         * @description A horizontal piece of track in the overview, on one row of the grid.
+         */
+        "trainmeet.planning-1.station-proposal.OverviewTrack": {
+            /**
+             * Id
+             * @description Bitens id i översikten. Inte ett nummer eller en adress.
+             */
+            id: string;
+            /**
+             * Row
+             * @description Raden, uppifrån och från 0.
+             */
+            row: number;
+            /**
+             * Start
+             * @description Kolumnen där biten börjar, från vänster och från 0.
+             */
+            start: number;
+            /**
+             * End
+             * @description Kolumnen där biten slutar, till höger om start.
+             */
+            end: number;
+            /**
+             * Track
+             * @description Stationsspåret biten är, med spårets id i utsidan.
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Platform
+             * @description Biten har plattform.
+             * @default false
+             */
+            platform: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ProposalStatus
+         * @description Planering's answer to a driftändring (4.4, PLAN-03).
+         * @enum {string}
+         */
+        "trainmeet.planning-1.station-proposal.ProposalStatus": "waiting" | "taken" | "rejected" | "withdrawn";
+        /**
+         * ReceiverKind
+         * @description Who may receive the station when it is handed over (FR3, TKL46, TKL47).
+         * @enum {string}
+         */
+        "trainmeet.planning-1.station-proposal.ReceiverKind": "neighbours" | "remote";
+        /**
+         * RemoteRoute
+         * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
+         *     train routes that may be requested from afar. Shunting routes never are. The catalogue only
+         *     says what may be asked for; the station's interlocking tries each request as if it had been
+         *     laid on the spot (FR12).
+         */
+        "trainmeet.planning-1.station-proposal.RemoteRoute": {
+            /**
+             * Id
+             * @description Tågvägens fasta id i stationen, till exempel 21-33.
+             */
+            id: string;
+            /**
+             * Start
+             * @description Start som i stationens egen tabell: en signal, ett spår eller A1.
+             */
+            start: string;
+            /**
+             * End
+             * @description Mål som i stationens egen tabell.
+             */
+            end: string;
+            /**
+             * Exit
+             * @description Linjeänden: utfartens id i utsidan.
+             */
+            exit: string;
+            /**
+             * Track
+             * @description Stationsspåret.
+             */
+            track: string;
+            /** @description in från linjen till spåret, out från spåret mot linjen. */
+            direction: components["schemas"]["trainmeet.planning-1.station-proposal.RouteDirection"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RouteDirection
+         * @enum {string}
+         */
+        "trainmeet.planning-1.station-proposal.RouteDirection": "in" | "out";
+        /**
+         * Side
+         * @description Which side of a place a section or exit leaves from, as the box shows it.
+         * @enum {string}
+         */
+        "trainmeet.planning-1.station-proposal.Side": "left" | "right";
+        /**
+         * StationOutside
+         * @description The outside of one station. Level 0 stations write tracks and exits as a list (TKL21).
+         */
+        "trainmeet.planning-1.station-proposal.StationOutside": {
+            /**
+             * Format
+             * @default trainmeet.station-outside/1
+             * @constant
+             */
+            format: "trainmeet.station-outside/1";
+            /**
+             * Station Id
+             * @description Stationens id, skapat i TKL Studio.
+             */
+            station_id: string;
+            /** Name */
+            name: string;
+            /** Tracks */
+            tracks: components["schemas"]["trainmeet.planning-1.station-proposal.StationTrack"][];
+            /** Exits */
+            exits: components["schemas"]["trainmeet.planning-1.station-proposal.Exit"][];
+            /** Sides */
+            sides?: components["schemas"]["trainmeet.planning-1.station-proposal.BoxSide"][];
+            /**
+             * Parts
+             * @description Delarna som är egna driftplatser i Hubben, de som bemannas för sig (TKL101, PLAN-34). Tomt för en station utan sådana delar.
+             */
+            parts?: components["schemas"]["trainmeet.planning-1.station-proposal.StationPart"][];
+            /**
+             * Line Places
+             * @description Förgreningar och hållplatser på linjen nära stationen, som stationens TKL styr. En förgrening är en linjeplats och en hållplats är en hållplats, var och en en egen driftplats (TKL78). Tomt för en station utan sådana.
+             */
+            line_places?: components["schemas"]["trainmeet.planning-1.station-proposal.LinePlace"][];
+            /**
+             * Remote Routes
+             * @description Fjärrkatalogen: de av stationens tågvägar som får begäras från fjärr (TKL46, FR10). Tomt: stationen kan inte fjärrstyras, som på nivå 0 (FR16).
+             */
+            remote_routes?: components["schemas"]["trainmeet.planning-1.station-proposal.RemoteRoute"][];
+            /**
+             * Automats
+             * @description Stationsautomaterna med sina koder (FR24, FR39).
+             */
+            automats?: components["schemas"]["trainmeet.planning-1.station-proposal.Automat"][];
+            /** @description En enkel ritning av det som styrs centralt, för fjärrbilden (FR31, FR48). */
+            overview?: components["schemas"]["trainmeet.planning-1.station-proposal.OverviewDrawing"] | null;
+            /**
+             * Remote Receivers
+             * @description Vilket slag som får ta emot stationen: grannar, fjärrställverk eller båda. Tomt: båda. Vilka grannarna är avgörs per träff (H26).
+             */
+            remote_receivers?: components["schemas"]["trainmeet.planning-1.station-proposal.ReceiverKind"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationPart
+         * @description A part of the station that is its own driftplats in Hubben (TKL101, PLAN-34).
+         */
+        "trainmeet.planning-1.station-proposal.StationPart": {
+            /**
+             * Id
+             * @description Delens fasta id i stationen, satt i TKL Studio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Delens namn, som driftplatsen får i planen.
+             */
+            name: string;
+            /**
+             * Code
+             * @description Delens signatur som driftplats. Tomt: namnet används, som när planen saknar en signatur.
+             * @default null
+             */
+            code: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.planning-1.station-proposal.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CadAssemblies
          * @description Anläggning från CAD in Lägg till underlag: the planner's assemblies in CAD, or why the way
          *     is grey (no CAD for this hub, or not logged in with TrainMeet ID).
@@ -25411,6 +27414,12 @@ export interface components {
              * @default 0
              */
             observations: number;
+            /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
             /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
@@ -25774,7 +27783,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.sync-1.run-events.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.sync-1.run-events.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.proposed" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * RunAck
          * @description Molnets kvittens: den sista händelse det har, och Planerings svar på förslagen (4.4).
@@ -25896,7 +27905,7 @@ export interface components {
          * EventKind
          * @enum {string}
          */
-        "trainmeet.sync-1.run-feed.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
+        "trainmeet.sync-1.run-feed.EventKind": "meet.started" | "leader.taken" | "clock.started" | "clock.stopped" | "clock.speed" | "clock.jump" | "clock.jump_undone" | "day.changed" | "day.settings" | "client.approved" | "client.revoked" | "client.assigned" | "clearance.requested" | "clearance.answered" | "clearance.cancelled" | "clearance.reminded" | "clearance.invalidated" | "train.departed" | "train.arrived" | "train.moved_here" | "train.track_changed" | "train.set_aside" | "train.positioned" | "train.crew_ready" | "line.available" | "line.acknowledged" | "section.occupancy" | "signal.exit" | "place.manned" | "place.left" | "place.taken_back" | "automation.set" | "station.proposed" | "station.track_linked" | "place.phone" | "transition.begun" | "transition.done" | "version.switched" | "version.waiting" | "version.called_off" | "change.made" | "change.applied" | "change.dropped" | "service.claimed" | "service.released" | "service.alarm_cleared" | "driver.checked_in" | "driver.message" | "driver.arrived" | "driver.settings" | "paper.created" | "paper.approved" | "paper.rejected" | "place.offered" | "place.offer_answered" | "place.remote" | "route.requested" | "route.answered" | "route.cancelled" | "route.released" | "route.state" | "local_release.requested" | "local_release.answered" | "local_release.ended" | "automat.set" | "part.requested" | "part.answered" | "part.ringing" | "part.ring_answered" | "ready.moved" | "ready.sent";
         /**
          * Home
          * @description Träffens hem (H35, SYNK-16): hubben där träffen planeras och versionerna publiceras. Den
@@ -25947,6 +27956,11 @@ export interface components {
             sources?: components["schemas"]["trainmeet.sync-1.home-bundle.SourceFile"][];
             /** Proposals */
             proposals?: components["schemas"]["trainmeet.sync-1.home-bundle.Proposal"][];
+            /**
+             * Station Proposals
+             * @description Stationsförslag och deras svar i träffens hem (H28, H35).
+             */
+            station_proposals?: components["schemas"]["trainmeet.sync-1.home-bundle.StationProposal"][];
             /** Originals */
             originals?: components["schemas"]["trainmeet.sync-1.home-bundle.SourceFile"][];
         } & {
@@ -26316,6 +28330,26 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.sync-1.home-bundle.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ChangeNumber
          * @description Byte av tågnummer: the same train, a new number.
          */
@@ -26572,6 +28606,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * DefaultTracksChange
+         * @description Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.
+         */
+        "trainmeet.sync-1.home-bundle.DefaultTracksChange": {
+            /** Defaults At */
+            defaults_at: string;
+            /** Default Tracks */
+            default_tracks: components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTrack"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Display */
         "trainmeet.sync-1.home-bundle.Display": {
             /**
@@ -26604,6 +28650,11 @@ export interface components {
             format: "trainmeet.planning/1";
             meet: components["schemas"]["trainmeet.sync-1.home-bundle.Meet"];
             /**
+             * @description Trafikveckan i senaste underlaget, före planerarens val.
+             * @default null
+             */
+            imported_week: components["schemas"]["trainmeet.sync-1.home-bundle.TrafficWeek"] | null;
+            /**
              * Revision
              * @description Räknas upp varje gång utkastet sparas (PLAN-38).
              * @default 0
@@ -26627,7 +28678,7 @@ export interface components {
              * Changes
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
-            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrafficWeekChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -27493,6 +29544,19 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PlannedWeek
+         * @description The planner must review all three values together (F8).
+         */
+        "trainmeet.sync-1.home-bundle.PlannedWeek": {
+            start_weekday: components["schemas"]["trainmeet.sync-1.home-bundle.Weekday"];
+            /** Days */
+            days: number;
+            /** Runs Over Midnight */
+            runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Proposal
          * @description Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next
          *     version. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the
@@ -27519,6 +29583,9 @@ export interface components {
              * @default null
              */
             train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.sync-1.home-bundle.ChangeNames"] | null;
             /**
              * Made
              * Format: date-time
@@ -27837,6 +29904,12 @@ export interface components {
              */
             level: number;
             /**
+             * Pages Read
+             * @description Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.
+             * @default null
+             */
+            pages_read: number | null;
+            /**
              * Added
              * Format: date-time
              */
@@ -27958,6 +30031,42 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * StationProposal
+         * @description En godkänd station som planeraren kan koppla i nästa version (PLAN-16).
+         */
+        "trainmeet.sync-1.home-bundle.StationProposal": {
+            /** Place Name */
+            place_name: string;
+            /** Place Code */
+            place_code: string;
+            outside: components["schemas"]["trainmeet.sync-1.home-bundle.StationOutside"];
+            /** Id */
+            id: string;
+            /** Meet */
+            meet: string;
+            /**
+             * Version
+             * @description Versionen som kördes när stationen godkändes.
+             */
+            version: number;
+            /** Place */
+            place: string;
+            /**
+             * Made
+             * Format: date-time
+             */
+            made: string;
+            /** @default waiting */
+            status: components["schemas"]["trainmeet.sync-1.home-bundle.ProposalStatus"];
+            /**
+             * Answered
+             * @default null
+             */
+            answered: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** StationTrack */
         "trainmeet.sync-1.home-bundle.StationTrack": {
             /**
@@ -27997,6 +30106,12 @@ export interface components {
             id: string;
             /** Change */
             change: components["schemas"]["trainmeet.sync-1.home-bundle.CancelTrain"] | components["schemas"]["trainmeet.sync-1.home-bundle.ExtraTrain"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeTimes"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangePlace"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeTrack"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeSectionTracks"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeDays"] | components["schemas"]["trainmeet.sync-1.home-bundle.ChangeNumber"] | components["schemas"]["trainmeet.sync-1.home-bundle.NoStop"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainNote"];
+            /**
+             * Applied
+             * @description Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.
+             * @default true
+             */
+            applied: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -28023,6 +30138,15 @@ export interface components {
              * @default false
              */
             runs_over_midnight: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrafficWeekChange
+         * @description Förvalet för dag 1 i nästa publicerade version.
+         */
+        "trainmeet.sync-1.home-bundle.TrafficWeekChange": {
+            traffic_week: components["schemas"]["trainmeet.sync-1.home-bundle.PlannedWeek"];
         } & {
             [key: string]: unknown;
         };
@@ -28256,6 +30380,12 @@ export interface components {
              */
             observations: number;
             /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
+            /**
              * Withdrawn
              * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
              * @default null
@@ -28309,6 +30439,8 @@ export interface components {
             push: components["schemas"]["trainmeet.sync-1.relay-call.PushToken"] | null;
             /** @default null */
             exit: components["schemas"]["trainmeet.sync-1.relay-call.ExitAnswer"] | null;
+            /** @default null */
+            track_link: components["schemas"]["trainmeet.sync-1.relay-call.TrackAnswer"] | null;
             /** @default null */
             track_display: components["schemas"]["trainmeet.sync-1.relay-call.TrackDisplayChange"] | null;
             /**
@@ -28735,7 +30867,7 @@ export interface components {
          * RelayKind
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-call.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_display" | "overview";
+        "trainmeet.sync-1.relay-call.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
         /**
          * RemoteRoute
          * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
@@ -28891,6 +31023,25 @@ export interface components {
              * @description Det som står på skärmen, till exempel Spår 1a.
              */
             label: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.sync-1.relay-call.TrackAnswer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -29394,6 +31545,8 @@ export interface components {
             /** @default null */
             exit: components["schemas"]["trainmeet.sync-1.relay-calls.ExitAnswer"] | null;
             /** @default null */
+            track_link: components["schemas"]["trainmeet.sync-1.relay-calls.TrackAnswer"] | null;
+            /** @default null */
             track_display: components["schemas"]["trainmeet.sync-1.relay-calls.TrackDisplayChange"] | null;
             /**
              * Places
@@ -29407,7 +31560,7 @@ export interface components {
          * RelayKind
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-calls.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_display" | "overview";
+        "trainmeet.sync-1.relay-calls.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
         /**
          * RemoteRoute
          * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
@@ -29567,6 +31720,25 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.sync-1.relay-calls.TrackAnswer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TrackDisplayChange
          * @description PUT /api/station/1/places/{place}/track-display med nyckeln. Every current track exactly
          *     once, in the new order; without tracks the meet's own order comes back (Återställ). A
@@ -29715,6 +31887,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.sync-1.relay-answer.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.sync-1.relay-answer.Weekday"][];
+            before: components["schemas"]["trainmeet.sync-1.relay-answer.CallPlan"];
+            after: components["schemas"]["trainmeet.sync-1.relay-answer.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CallHere
          * @description A call at this place, with what the client may do with it right now.
          */
@@ -29801,6 +31995,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.sync-1.relay-answer.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -31048,6 +33267,11 @@ export interface components {
             /** Calls */
             calls?: components["schemas"]["trainmeet.sync-1.relay-answer.CallHere"][];
             /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.sync-1.relay-answer.CallCorrection"][];
+            /**
              * On The Way
              * @description På väg hit.
              */
@@ -31076,6 +33300,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.sync-1.relay-answer.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.sync-1.relay-answer.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.sync-1.relay-answer.TrackDisplay"];
             /**
@@ -31220,6 +33456,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.sync-1.relay-answer.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.sync-1.relay-answer.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.sync-1.relay-answer.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.sync-1.relay-answer.TrackShown": {
             /**
@@ -31293,6 +33565,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.sync-1.relay-answer.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /**
          * Push
          * @description En notis till en telefon. Pi:n har ingen nyckel till Apple, så den skickar sina notiser
@@ -32277,6 +34555,32 @@ export interface operations {
             };
         };
     };
+    stationTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.station-1.track-answer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.station-1.snapshot"];
+                };
+            };
+        };
+    };
     stationTrackDisplay: {
         parameters: {
             query?: never;
@@ -32445,6 +34749,47 @@ export interface operations {
         };
         responses: {
             /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.drift-1.event"];
+                };
+            };
+            /** @description Körningen är ändrad. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ogiltig startbegäran. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    takeOver: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.take-over"];
+            };
+        };
+        responses: {
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -32453,12 +34798,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftClock: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32477,12 +34832,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     newDay: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32501,12 +34866,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     daySettings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32525,12 +34900,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.day"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftPhones: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32545,12 +34930,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.phone"][];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     changePhone: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32569,12 +34964,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.phone"][];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     makeChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32593,12 +34998,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     dropChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path: {
                 change_id: string;
             };
@@ -32614,13 +35029,23 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
     forceChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path: {
                 change_id: string;
             };
@@ -32636,6 +35061,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -32663,7 +35095,10 @@ export interface operations {
     };
     switchPreview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description En gång för varje driftändring som ska släppas vid bytet. */
+                drop?: string[];
+            };
             header?: never;
             path: {
                 version: string;
@@ -32705,6 +35140,13 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
             };
+            /** @description Bytet gick inte att utföra. Granska läget och valen på nytt. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     forceSwitch: {
@@ -32728,6 +35170,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Bytet gick inte att utföra. Granska läget och valen på nytt. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -32758,7 +35207,10 @@ export interface operations {
     unlockDrift: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32772,6 +35224,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.event"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -32901,6 +35360,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.drift-1.couple-exit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.drift-1.client"];
+                };
+            };
+        };
+    };
+    coupleTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.couple-track"];
             };
         };
         responses: {
@@ -33064,7 +35547,10 @@ export interface operations {
     driftAutomation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33079,12 +35565,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.automation"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftAutomationSettings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33103,12 +35599,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.automation"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     driftAutomationPlace: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33126,6 +35632,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.drift-1.automation"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -34056,6 +36569,30 @@ export interface operations {
             };
         };
     };
+    coupleTrackPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.drift-1.couple-track"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.drift-1.preview-clients"];
+                };
+            };
+        };
+    };
     screenLogin: {
         parameters: {
             query?: never;
@@ -34543,7 +37080,10 @@ export interface operations {
     tellurian: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -34558,12 +37098,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.hub-1.tellurian"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setTellurian: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -34582,6 +37132,13 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.hub-1.tellurian"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tellurianLog: {
@@ -34590,7 +37147,10 @@ export interface operations {
                 place?: string;
                 train?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -34605,12 +37165,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.drift-1.tellurian-log"][];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     clockSource: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -34625,12 +37195,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.hub-1.clock-source"];
                 };
             };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     setClockSource: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Körningsmarkör från Nu (run_key). Valfri för äldre klienter. */
+                "X-TrainMeet-Run"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -34648,6 +37228,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.hub-1.clock-source"];
                 };
+            };
+            /** @description Körningen har ändrats. Läs Nu och välj på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -35105,6 +37692,96 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
             };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stationProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.station-proposal"][];
+                };
+            };
+        };
+    };
+    takeStationProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.draft"];
+                };
+            };
+        };
+    };
+    rejectStationProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.station-proposal"];
+                };
+            };
         };
     };
     planningProposals: {
@@ -35139,7 +37816,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -35162,7 +37843,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -35283,7 +37968,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.let-stand"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -35327,16 +38016,34 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+            };
+        };
         responses: {
             /** @description OK */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.version"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -35444,7 +38151,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.source-review"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -35552,7 +38263,10 @@ export interface operations {
     };
     instructionsPdf: {
         parameters: {
-            query?: never;
+            query: {
+                name?: string;
+                revision: number;
+            };
             header?: never;
             path: {
                 meet: string;
@@ -35573,6 +38287,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -35627,6 +38355,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Träffens hem har ändrats. Läs in träffen igen. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Utkastet har ändrats. Granska tjänsten igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -35706,6 +38448,8 @@ export interface operations {
         parameters: {
             query: {
                 name?: string;
+                revision: number;
+                fingerprint: string;
                 rights: boolean;
                 approved: string[];
             };
@@ -35729,6 +38473,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -35756,6 +38514,20 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
             };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     chooseClockStyle: {
@@ -35781,6 +38553,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.planning-1.draft"];
                 };
+            };
+            /** @description Utkastet är ändrat. Läs in det för ny granskning. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revisionen saknas eller begäran är ogiltig. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

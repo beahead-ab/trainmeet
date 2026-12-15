@@ -28,6 +28,7 @@
 // PROV_BILDER är en mapp för skärmbilderna; PROV_UNDERLAG en PNG som den låtsade CAD:en ger som
 // den uträtade ritningen.
 import { chromium } from "playwright-core";
+import { reviewOneByOne, reviewThroughLast } from "./granska-ett.mjs";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -75,6 +76,7 @@ function cadImages() {
 }
 const IMAGES = cadImages();
 const imagesOf = () => (graph === AFTER ? IMAGES.lists[1] : IMAGES.lists[0]);
+const photoFile = (image) => join(IMAGES.dir, `${image.module}-${image.version}-${image.job}.jpg`);
 let imagesFetched = 0;
 let graph = BEFORE;
 const stationUses = [];
@@ -87,10 +89,10 @@ function check(condition, message) {
 }
 
 let shot = 0;
-async function screenshot(page, name) {
+async function screenshot(page, name, fullPage = true) {
   if (!SHOTS) return;
   shot += 1;
-  await page.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage: true });
+  await page.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage });
 }
 
 // --- The pretend TrainMeet ID: the public client tkl, its code for tokens, and the keys -------
@@ -190,13 +192,17 @@ const pretend = createServer(async (req, res) => {
     }
     if (path.startsWith(`${where}/images/`)) {
       const [module, version] = path.slice(`${where}/images/`.length).split("/");
-      const file = join(IMAGES.dir, `${module}-${version}.jpg`);
-      if (!/^[0-9a-f-]{36}$/.test(module ?? "") || !/^\d+$/.test(version ?? "") || !existsSync(file)) {
+      const image = imagesOf().images.find(i => i.module === module && String(i.version) === version);
+      if (!image || !existsSync(photoFile(image))) {
         reply(res, 404, { code: "not_found", message: "Finns inte." });
         return;
       }
+      if (url.searchParams.get("bild") !== image.job) {
+        reply(res, 409, { code: "changed", message: "Fotot har ändrats." });
+        return;
+      }
       imagesFetched += 1;
-      reply(res, 200, readFileSync(file), "image/jpeg");
+      reply(res, 200, readFileSync(photoFile(image)), "image/jpeg");
       return;
     }
     if (path === "/api/cad/1/studio") reply(res, 200, { sources: [graph.source] });
@@ -278,10 +284,52 @@ async function openFromCad(page) {
   return panel;
 }
 
+/** #779. Both screens have the old drawing. Only the first proposal may
+ * replace it. A new review must not keep the old comparison or PDF. */
+async function competingProposals(page, panel, source) {
+  const other = await page.context().newPage();
+  const url = TKL + "/api/tkl/1/studio/rita";
+  const version = async () => (await (await page.request.get(url)).json()).revision;
+  const propose = { name: "Gör förslaget i Rita", exact: true };
+  try {
+    await other.goto(TKL + "/studio/rita");
+    const way = other.getByRole("navigation", { name: "Väg in" });
+    await way.getByRole("button", { name: source, exact: true }).click();
+    const earlier = other.getByRole("region", { name: source, exact: true });
+    await earlier.getByRole("button", { ...propose, disabled: false }).waitFor();
+    const before = await version();
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route("**/forslag", async route => { await gate; await route.continue(); }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest("**/forslag"), panel.getByRole("button", propose).click()]);
+      check(await panel.getByRole("button", { name: "Tillbaka till Rita" }).isDisabled(), source + " kunde lämnas medan förslaget sparades.");
+      check(await page.getByRole("navigation", { name: "Väg in" }).locator("button:enabled").count() === 0, "Väg in kunde bytas under sparningen.");
+    } finally {
+      release();
+    }
+    await page.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });
+    const accepted = await version();
+    check(!!before && accepted !== before, source + " saknar ny version.");
+    const [response] = await Promise.all([
+      other.waitForResponse(r => r.url().endsWith("/forslag") && r.request().method() === "POST"),
+      earlier.getByRole("button", propose).click(),
+    ]);
+    check(response.status() === 412 && response.request().headers()["x-trainmeet-drawing"] === before, source + " passerade den nya ritningen.");
+    await other.getByRole("alert").filter({ hasText: "Här är det nya underlaget" }).waitFor();
+    await other.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });
+    check(await version() === accepted && !await earlier.count(), source + " ändrade det nya förslaget.");
+    check(!await other.locator(".rita-underlag").count() && !await other.getByRole("region", { name: "Skillnaden mot CAD" }).count(), "Ett äldre underlag ligger kvar.");
+    console.log(source + " stoppade ett äldre förslag och visade den nya ritningen.");
+  } finally {
+    await other.close();
+  }
+}
+
 async function franCad(page) {
   let panel = await openFromCad(page);
   await screenshot(page, "fran-cad-listan");
-  await panel.getByRole("button", { name: "Gör förslaget i Rita" }).click();
+  await competingProposals(page, panel, "Från CAD");
   // Rita: CAD's track graph yellow, the engine's panel, and Använd ritningen waiting for the yes.
   await page.getByText("Förslaget ur TrainMeet CAD är gult").waitFor();
   await page.getByRole("region", { name: "Skillnaden mot CAD" }).getByText("Förslaget ur TrainMeet CAD").waitFor();
@@ -289,6 +337,7 @@ async function franCad(page) {
   check(await page.getByRole("button", { name: "Använd ritningen" }).isDisabled(), "Förslaget ur CAD kunde användas utan ägarens ja.");
   check(stationUses.length === 0, "CAD fick veta stationen före ägarens ja.");
   await screenshot(page, "fran-cad-forslag-gult");
+  await reviewThroughLast(page, TKL);
   await page.getByRole("button", { name: /Bekräfta förslaget \(\d+\)/ }).click();
   await page.waitForFunction(() => document.querySelectorAll("svg.rita-rutnat .antagen").length === 0);
   await page.waitForFunction(() => {
@@ -312,6 +361,39 @@ async function franCad(page) {
   await diff.getByText("M-003 Linje bortom · spår 1").waitFor();
   await page.getByRole("button", { name: /Bekräfta förslaget \(3\)/ }).waitFor();
   await screenshot(page, "fran-cad-skillnad");
+  await sameModuleNewPhoto(page);
+}
+
+/** #781. The browser may have cached the original. Check the URL picked
+ * by Foto and also ask the server for the actual bytes without that cache. */
+async function sameModuleNewPhoto(page) {
+  const [first, next] = IMAGES.lists.map(list => list.images[0]);
+  check(first.module === next.module && first.version === next.version && first.job !== next.job,
+    "Provet behöver två foton av samma modulversion.");
+  check(!readFileSync(photoFile(first)).equals(readFileSync(photoFile(next))), "De två fotona ska skilja sig.");
+  const url = i => `/api/tkl/1/matbilden/${i.module}/${i.version}?bild=${i.job}`;
+  const show = await page.context().newPage();
+  const checkPicture = async (active, other, label) => {
+    await show.goto(TKL + "/");
+    await show.getByRole("group", { name: "Skal" }).getByRole("button", { name: "Foto", exact: true }).click();
+    const displayed = show.locator(`svg.skal-foto g[data-matbild="${active.module}:${active.version}"] image`);
+    await displayed.waitFor({ state: "attached" });
+    check(await displayed.getAttribute("href") === url(active), "Foto har fel bildadress " + label);
+    const actual = await show.request.get(TKL + url(active));
+    check(actual.ok() && (await actual.body()).equals(readFileSync(photoFile(active))), "Fel bildfil " + label);
+    check((await show.request.get(TKL + url(other))).status() === 404, "Fel bild-id gav en fil " + label);
+    await screenshot(show, "foto-" + label);
+  };
+  try {
+    await checkPicture(first, next, "med-utkast");
+    await page.getByRole("button", { name: "Bekräfta förslaget (3)" }).click();
+    await page.getByRole("button", { name: "Använd ritningen", disabled: false }).click();
+    await page.getByText("Används i Ställverket").waitFor();
+    await checkPicture(next, first, "efter-anvand");
+  } finally {
+    await show.close();
+  }
+  console.log("Två foton av samma modulversion. Foto visade det nya först efter Använd ritningen. Båda JPEG-filerna stämde.");
 }
 
 // --- Mätbilden under i Foto (#89 del d4) -------------------------------------------------------
@@ -365,35 +447,59 @@ async function main() {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   await new Promise((resolve) => pretend.listen(PORT, "0.0.0.0", resolve));
   const browser = await chromium.launch({ executablePath: CHROME || undefined, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "sv-SE" });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "sv-SE" });
+  const page = await context.newPage();
   try {
     await firstStart(page);
     // Without a login with ID the way in is grey, with the reason; Rita still works.
-    await page.goto(`${TKL}/studio/rita`);
+    // A saved link can outlive the session. Keep drawing available.
+    await page.goto(`${TKL}/studio/rita/cad`);
     const way = page.getByRole("navigation", { name: "Väg in" }).getByRole("button", { name: "Ladda upp ritning" });
     await way.waitFor();
     check(await way.isDisabled(), "Ladda upp ritning är öppen utan inloggning med TrainMeet ID.");
     await page.getByText("kräver inloggning med TrainMeet ID").first().waitFor();
+    await page.locator('nav.rita-vagar button[aria-pressed=true]').filter({ hasText: /^Rita$/ }).waitFor();
+    await page.waitForURL(TKL + "/studio/rita");
     await screenshot(page, "gra-utan-inloggning");
     // Logga in med TrainMeet ID under Inställningar: through the pretend ID and back.
     await page.goto(`${TKL}/installningar`);
     await page.getByText("TrainMeet ID och molnet", { exact: true }).click();
     await page.locator("#id-login").click();
     await page.waitForURL((url) => url.toString().startsWith(TKL), { timeout: 20000 });
-    await page.goto(`${TKL}/studio/rita`);
+    // Directly from Utsidan (#796). Opening a source must never apply a proposal.
+    await page.goto(`${TKL}/studio?skarm=2`);
+    const from = (name) => page.getByRole("button", { name, exact: true, disabled: false });
+    await from("Hämta från CAD").waitFor();
+    await screenshot(page, "utsidan-med-cad");
+    await from("Hämta från CAD").press("Enter");
+    await page.getByRole("region", { name: "Från CAD" }).waitFor();
+    check(new URL(page.url()).pathname === "/studio/rita/cad", "Fel väg från Utsidan till CAD.");
+    await from("Tillbaka till Rita").press("Enter");
+    await page.waitForURL(TKL + "/studio/rita?skarm=2");
+    await page.reload();
+    await page.locator('nav.rita-vagar button[aria-pressed=true]').filter({ hasText: /^Rita$/ }).waitFor();
+    await page.goBack();
+    await page.waitForURL(TKL + "/studio?skarm=2");
+    await from("Välj fil för att ladda upp ritning").waitFor();
+    await from("Välj fil för att ladda upp ritning").press("Enter");
     await way.waitFor();
-    await page.waitForFunction(() => {
-      const button = [...document.querySelectorAll("nav.rita-vagar button")].find((b) => b.textContent === "Ladda upp ritning");
-      return button && !button.disabled;
-    });
-    await way.click();
+    check(new URL(page.url()).pathname === "/studio/rita/ritning" && await way.getAttribute("aria-pressed") === "true",
+      "Utsidan öppnade inte ritningens filval.");
     const panel = page.getByRole("region", { name: "Ladda upp ritning" });
     await panel.waitFor();
     const file = DRAWING ? DRAWING : { name: "Exempelby signalplan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% syntetisk\n") };
     await panel.getByLabel("Välj ritning").setInputFiles(file);
     await panel.getByText("Pris: Gratis").waitFor();
     await screenshot(page, "pris");
-    await panel.getByRole("button", { name: "Läs ritningen" }).click();
+    // Keep the selected file across a temporary outage. Recheck before reading.
+    const read = panel.getByRole("button", { name: "Läs ritningen" });
+    await context.setOffline(true);
+    await page.locator("p.ladda-gra").filter({ hasText: "Rita går alltid" }).waitFor();
+    check(await read.isDisabled(), "Avläsningen var öppen utan nät.");
+    await context.setOffline(false);
+    await panel.getByRole("button", { name: "Läs ritningen", disabled: false }).waitFor();
+    check(await panel.getByText("Pris: Gratis").isVisible(), "Filen försvann vid avbrottet.");
+    await read.click();
     await panel.getByText("Frågor om ritningen · teckenförklaringen först").waitFor();
     const questions = await panel.locator("ol.ladda-fragor > li strong").allTextContents();
     check(questions[0] === "Vad är de orange linjerna?" && questions[1] === "Vad betyder ▲ i den här ritningen?", `Frågorna: ${questions.join(" | ")}`);
@@ -404,7 +510,8 @@ async function main() {
       const button = [...document.querySelectorAll(".ladda-upp button")].find((b) => b.textContent === "Gör förslaget i Rita");
       return button && !button.disabled;
     });
-    await panel.getByRole("button", { name: "Gör förslaget i Rita" }).click();
+    await competingProposals(page, panel, "Ladda upp ritning");
+    await page.waitForURL(TKL + "/studio/rita?skarm=2");
     // Rita: the proposal yellow, the engine's panel, and Använd ritningen waiting for the yes.
     await page.getByText("Förslaget ur ritningen är gult").waitFor();
     await page.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });
@@ -413,6 +520,7 @@ async function main() {
     check(await page.getByRole("button", { name: "Använd ritningen" }).isDisabled(), "Förslaget kunde användas utan ägarens ja.");
     await page.getByText("inte bekräftade").first().waitFor();
     await screenshot(page, "forslaget-gult");
+    await reviewOneByOne(page, TKL, screenshot);
     await confirm.click();
     await page.waitForFunction(() => document.querySelectorAll("svg.rita-rutnat .antagen").length === 0);
     await page.waitForFunction(() => {

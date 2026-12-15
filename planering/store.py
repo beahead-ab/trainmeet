@@ -13,21 +13,22 @@ import re
 import secrets
 import sqlite3
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 from typing import Final
 
-from contracts.common import Id, Language
-from contracts.drift import DriftChange, ProposalStatus
+from contracts.common import Id, Language, canonical_json, checksum
+from contracts.drift import ChangeNames, DriftChange, ProposalStatus, StationProposed
 from contracts.meet import (
     About,
     Attachment,
     AttachmentKind,
     Clock,
     CoupledStation,
+    DefaultTrack,
     Meet,
     MeetPackage,
     Place,
@@ -48,8 +49,12 @@ from contracts.planning import (
     Change,
     Check,
     ClockChange,
+    ClockRemove,
     ClockStamp,
+    ClockStamps,
+    ClockStyleChoice,
     ConfirmChange,
+    DefaultTracksChange,
     DoubleTrackAnswer,
     Draft,
     DutyVehicleChange,
@@ -70,9 +75,12 @@ from contracts.planning import (
     SectionTracksChange,
     Source,
     SourceKind,
+    SourceReview,
     StationChange,
+    StationProposal,
     StationVersion,
     TakenChange,
+    TrafficWeekChange,
     TrainChange,
     TrainDaysChange,
     YardChange,
@@ -80,9 +88,11 @@ from contracts.planning import (
 from contracts.reasons import TEXT_SV
 from contracts.station_outside import StationOutside
 from core import changes as driftchanges
-from core.clock_pack import MAX_FACES
+from core.clock_pack import MAX_FACES, ClockPack, style_id
+from core.clock_pack import MEDIA as CLOCK_MEDIA
 from core.sqlite import connect, prepare, reading
-from planering import assembly, compare
+from core.station_tracks import station_track
+from planering import assembly, compare, sides
 from planering.check import review
 from planering.sanity import deviations
 
@@ -123,6 +133,11 @@ CREATE TABLE IF NOT EXISTS proposal (
     id TEXT NOT NULL, made REAL NOT NULL, body TEXT NOT NULL,
     PRIMARY KEY (meet_id, id)
 );
+CREATE TABLE IF NOT EXISTS station_proposal (
+    meet_id TEXT NOT NULL REFERENCES meet(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, made REAL NOT NULL, body TEXT NOT NULL,
+    PRIMARY KEY (meet_id, id)
+);
 CREATE TABLE IF NOT EXISTS attachment_file (
     sha256 TEXT PRIMARY KEY, media_type TEXT NOT NULL, body BLOB NOT NULL, kept REAL NOT NULL
 );
@@ -149,6 +164,10 @@ class PlanningError(Exception):
 
 
 class UnknownMeet(PlanningError):
+    status = 404
+
+
+class UnknownClockFace(PlanningError):
     status = 404
 
 
@@ -305,7 +324,7 @@ class Planning:
 
     def export(
         self, meet_id: str
-    ) -> tuple[datetime, Draft, list[tuple[str, bytes]], list[Proposal]]:
+    ) -> tuple[datetime, Draft, list[tuple[str, bytes]], list[Proposal], list[StationProposal]]:
         """Everything the meet's home takes along: when it was made, the draft, the sources as
         they came and the proposals from Drift."""
         with self._reading() as db:
@@ -325,7 +344,8 @@ class Planning:
                     "SELECT body FROM proposal WHERE meet_id=? ORDER BY made", (meet_id,)
                 )
             ]
-        return datetime.fromtimestamp(row[0], UTC), draft, files, proposals
+            stations = self._station_proposals(db, meet_id)
+        return datetime.fromtimestamp(row[0], UTC), draft, files, proposals, stations
 
     def adopt(
         self,
@@ -333,12 +353,19 @@ class Planning:
         draft: Draft,
         files: list[tuple[str, bytes]],
         proposals: list[Proposal],
+        stations: list[StationProposal],
     ) -> Draft:
         """The meet as the hub it comes from had it: it takes the place of what was here."""
         meet_id = draft.meet.id
         with self._transaction() as db:
             # Updated in place: in a file from step 4 the versions still point at the meet.
-            for table in ("source_file", "proposal", "pending"):
+            for table in (
+                "source_file",
+                "proposal",
+                "station_proposal",
+                "pending",
+                "pending_assembly",
+            ):
                 db.execute(f"DELETE FROM {table} WHERE meet_id=?", (meet_id,))
             db.execute(
                 "INSERT INTO meet VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET"
@@ -352,6 +379,10 @@ class Planning:
             db.executemany(
                 "INSERT INTO proposal VALUES (?, ?, ?, ?)",
                 ((meet_id, p.id, p.made.timestamp(), p.model_dump_json()) for p in proposals),
+            )
+            db.executemany(
+                "INSERT INTO station_proposal VALUES (?, ?, ?, ?)",
+                ((meet_id, p.id, p.made.timestamp(), p.model_dump_json()) for p in stations),
             )
             # CAD's assembly is also the package's attachment (CAD-12): kept by its checksum.
             bodies = dict(files)
@@ -375,6 +406,7 @@ class Planning:
         found = review(draft)
         odd = deviations(draft.package, draft.let_stand) if draft.package else []
         return Check(
+            revision=draft.revision,
             findings=found.findings,
             blocking=found.blocking,
             double_track=found.double_track,
@@ -419,11 +451,17 @@ class Planning:
         body: bytes,
         result: ImportResult,
         pages: Mapping[str, tuple[str, str]] | None = None,
+        *,
+        revision: int,
+        guard: Callable[[], None] | None = None,
     ) -> ImportPreview:
         """Lägg till underlag, first step: what the source would change. Nothing changes in the
         draft; the source waits until it is laid in (one per meet, the newest)."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
             if pages:
                 db.executemany(
                     "INSERT OR IGNORE INTO transcript_page VALUES (?, ?, ?, ?, ?)",
@@ -432,17 +470,25 @@ class Planning:
                         for page, (basis, work) in pages.items()
                     ),
                 )
-            db.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
-                (meet_id, source.model_dump_json(), body, result.model_dump_json()),
-            )
-            return compare.preview(draft, _laid_in(draft, source, result), source, result)
+            review = _stage(db, draft, source, body, result)
+            return compare.preview(draft, _laid_in(draft, source, result), source, result, review)
 
-    def stage_station(self, meet_id: str, source: Source, body: bytes) -> None:
+    def stage_station(
+        self,
+        meet_id: str,
+        source: Source,
+        body: bytes,
+        *,
+        revision: int,
+        guard: Callable[[], None] | None = None,
+    ) -> SourceReview:
         """Stationens utsida (IMPORT-10) waits to be laid in, as other sources do. It is coupled
         to a place of the plan, so the plan comes first."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
             if draft.package is None:
                 raise PlanningError(
                     "Lägg till planeringsfilen eller stationslistorna först. Stationen kopplas "
@@ -450,18 +496,25 @@ class Planning:
                 )
             report = ImportReport(source=source.id, level=draft.report.level if draft.report else 4)
             result = ImportResult(package=draft.package, report=report)
-            db.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
-                (meet_id, source.model_dump_json(), body, result.model_dump_json()),
-            )
+            return _stage(db, draft, source, body, result)
 
     def stage_assembly(
-        self, meet_id: str, source: Source, body: bytes, layout: AssemblyLayout
+        self,
+        meet_id: str,
+        source: Source,
+        body: bytes,
+        layout: AssemblyLayout,
+        *,
+        revision: int,
+        guard: Callable[[], None] | None = None,
     ) -> ImportPreview:
         """CAD:s anläggning (CAD-11, K4) waits to be laid in, as other sources do: what it would
         give the plan's places and sections. It is matched to the plan, so the plan comes first."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
             if draft.package is None:
                 raise PlanningError(
                     "Lägg till planeringsfilen eller stationslistorna först. Anläggningen ger "
@@ -487,38 +540,45 @@ class Planning:
             level = max([s.level for s in draft.sources] or [source.level])
             report = ImportReport(source=source.id, level=level, notes=notes)
             result = ImportResult(package=draft.package, report=report)
-            db.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)",
-                (meet_id, source.model_dump_json(), body, result.model_dump_json()),
-            )
-            db.execute(
-                "INSERT OR REPLACE INTO pending_assembly VALUES (?, ?)",
-                (meet_id, layout.model_dump_json()),
-            )
-            preview = compare.preview(draft, fresh, source, result)
+            review = _stage(db, draft, source, body, result, layout)
+            preview = compare.preview(draft, fresh, source, result, review)
             return preview.model_copy(update={"lengths": 0 if same else given})
 
-    def apply(self, meet_id: str, source_id: str) -> Draft:
-        """Lägg in i utkastet: the waiting source comes into the draft."""
+    def apply(
+        self,
+        meet_id: str,
+        source_id: str,
+        review: SourceReview,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
+        """Lägg in i utkastet only if the comparison is still current (PLAN-38)."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
+            draft = self._draft(db, meet_id)
+            # A different tab may already have applied this preview. Even
+            # with no pending row the planner needs to see the new draft.
+            _reviewed(draft, review.revision)
             row = db.execute(
-                "SELECT source, body, result FROM pending WHERE meet_id=?", (meet_id,)
+                "SELECT p.source, p.body, p.result, a.layout FROM pending p "
+                "LEFT JOIN pending_assembly a ON a.meet_id=p.meet_id WHERE p.meet_id=?",
+                (meet_id,),
             ).fetchone()
-            if row is None or Source.model_validate_json(row[0]).id != source_id:
-                self._draft(db, meet_id)
+            if row is None:
+                raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
+            source = Source.model_validate_json(row[0])
+            expected = _source_review(meet_id, draft.revision, row[0], row[2], row[3] or "")
+            if source.id != source_id or review.fingerprint != expected.fingerprint:
                 raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
             db.execute("DELETE FROM pending WHERE meet_id=?", (meet_id,))
-            source = Source.model_validate_json(row[0])
             if source.kind == SourceKind.STATION_OUTSIDE:
                 return self._add_station(db, meet_id, source, bytes(row[1]))
             if source.kind == SourceKind.CAD_ASSEMBLY:
-                found = db.execute(
-                    "SELECT layout FROM pending_assembly WHERE meet_id=?", (meet_id,)
-                ).fetchone()
                 db.execute("DELETE FROM pending_assembly WHERE meet_id=?", (meet_id,))
-                if found is None:
+                if row[3] is None:
                     raise PlanningError("Anläggningen väntar inte längre. Lägg till den igen.")
-                layout = AssemblyLayout.model_validate_json(found[0])
+                layout = AssemblyLayout.model_validate_json(row[3])
                 return self._add_assembly(db, meet_id, source, bytes(row[1]), layout)
             result = ImportResult.model_validate_json(row[2])
             # Only applying a reviewed preview makes an explicit new transcription
@@ -537,6 +597,16 @@ class Planning:
         nothing (IMPORT-31); a new one for the same station gets the next number, and a place
         coupled to the station follows it into the next version."""
         draft = self._draft(db, meet_id)
+        updated = self._with_station(db, draft, source, body)
+        if updated is draft:
+            return draft
+        answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
+        return self._save(db, _replay(updated, answers))
+
+    @staticmethod
+    def _with_station(db: sqlite3.Connection, draft: Draft, source: Source, body: bytes) -> Draft:
+        """Share source handling with H28. Save the outside and its coupling in one revision."""
+        meet_id = draft.meet.id
         outside = StationOutside.model_validate_json(body)
         before = next(
             (s for s in draft.stations if s.outside.station_id == outside.station_id), None
@@ -555,11 +625,9 @@ class Planning:
         )
         stations = [s for s in draft.stations if s.outside.station_id != outside.station_id]
         sources = [s for s in draft.sources if before is None or s.id != before.source]
-        updated = draft.model_copy(
+        return draft.model_copy(
             update={"stations": [*stations, kept], "sources": [*sources, source]}
         )
-        answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
-        return self._save(db, _replay(updated, answers))
 
     def _add_assembly(
         self,
@@ -612,59 +680,108 @@ class Planning:
         )
         return self._save(db, _laid_in(draft, source, result))
 
-    def change(self, meet_id: str, *changes: Change, revision: int | None = None) -> Draft:
+    def change(
+        self,
+        meet_id: str,
+        *changes: Change,
+        revision: int | None = None,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """The planner's changes, kept in order; the last change per field counts. Made against
         a revision that is no longer the draft's, they are refused (PLAN-38)."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
             if revision is not None and revision != draft.revision:
                 raise StaleDraft(
                     "Någon annan har sparat utkastet under tiden. Det nya utkastet visas, med "
                     "dina ändringar ovanpå. Titta igenom dem och spara igen."
                 )
-            if draft.package is None:
-                raise PlanningError("Lägg till underlag först.")
-            known = _things(draft.package)
-            known["confirm"] = {fact.ref for fact in draft.facts}
-            kept = list(draft.changes)
-            for change in changes:
-                kind, target = _target(change)
-                if isinstance(change, ClockChange):
-                    _check_clock(change)
-                elif isinstance(change, RemoteAreaChange):
-                    _check_area(draft.package, change)
-                elif isinstance(change, YardChange):
-                    _check_destinations(draft.package, change)
-                elif target not in known[kind]:
-                    raise PlanningError("Det finns inte i utkastet.")
-                _check_value(draft.package, change)
-                pool = {s.outside.station_id for s in draft.stations}
-                if isinstance(change, StationChange) and change.station not in {None, *pool}:
-                    raise PlanningError("Stationen finns inte bland underlagen.")
-                if isinstance(change, StationChange) and any(
-                    p.id == change.place and p.part_of for p in draft.package.places
-                ):
-                    raise PlanningError(
-                        "Driftplatsen är en del av en station och följer stationens koppling. "
-                        "Koppla stationen till sin egen driftplats."
-                    )
-                kept = [c for c in kept if _target(c) != (kind, target)] + [change]
-            answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
-            draft = _replay(draft.model_copy(update={"changes": kept}), answers)
-            assert draft.package is not None
-            faces = [a for a in draft.package.attachments if a.kind == AttachmentKind.CLOCK_FACE]
-            if len(faces) > MAX_FACES:
-                raise PlanningError("Träffen har redan 20 urtavlor. Ta bort några först.")
-            touched = {_train_of(draft.package, c) for c in changes} - {None}
-            for train in draft.package.trains:
-                if train.id in touched and not driftchanges.in_order(train.calls):
-                    raise PlanningError(f"Tiderna för tåg {train.number} kommer inte i ordning.")
-            return self._save(db, draft)
+            return self._change(db, draft, changes)
 
-    def let_stand(self, meet_id: str, deviation: Id, given: LetStand) -> Draft:
-        """Låt stå (PLAN-36): the deviation is put aside until the calls it is about change."""
+    def set_instructions(
+        self, meet_id: str, revision: int, name: str, data: bytes, guard: Callable[[], None]
+    ) -> Draft:
+        """Save the attachment and the change together. A late upload leaves neither behind."""
         with self._transaction() as db:
+            guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            pdf = Attachment(
+                id="instruktioner",
+                kind=AttachmentKind.INSTRUCTIONS,
+                filename=name,
+                media_type=PDF,
+                size=len(data),
+                sha256=_keep_file(db, data, PDF),
+            )
+            return self._change(db, draft, (InstructionsChange(instructions="pdf", pdf=pdf),))
+
+    def _change(self, db: sqlite3.Connection, draft: Draft, changes: tuple[Change, ...]) -> Draft:
+        if draft.package is None:
+            raise PlanningError("Lägg till underlag först.")
+        known = _things(draft.package)
+        known["confirm"] = {fact.ref for fact in draft.facts}
+        kept = list(draft.changes)
+        for change in changes:
+            kind, target = _target(change)
+            if isinstance(change, ClockChange):
+                _check_clock(change)
+            elif isinstance(change, RemoteAreaChange):
+                _check_area(draft.package, change)
+            elif isinstance(change, DefaultTracksChange):
+                _check_defaults(draft.package, change)
+            elif isinstance(change, YardChange):
+                _check_destinations(draft.package, change)
+            elif target not in known[kind]:
+                raise PlanningError("Det finns inte i utkastet.")
+            _check_value(draft.package, change)
+            pool = {s.outside.station_id for s in draft.stations}
+            if isinstance(change, StationChange) and change.station not in {None, *pool}:
+                raise PlanningError("Stationen finns inte bland underlagen.")
+            if isinstance(change, StationChange) and any(
+                p.id == change.place and p.part_of for p in draft.package.places
+            ):
+                raise PlanningError(
+                    "Driftplatsen är en del av en station och följer stationens koppling. "
+                    "Koppla stationen till sin egen driftplats."
+                )
+            kept = [c for c in kept if _target(c) != (kind, target)] + [change]
+        answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
+        draft = _replay(draft.model_copy(update={"changes": kept}), answers)
+        assert draft.package is not None
+        faces = [a for a in draft.package.attachments if a.kind == AttachmentKind.CLOCK_FACE]
+        if len(faces) > MAX_FACES:
+            raise PlanningError("Träffen har redan 20 urtavlor. Ta bort några först.")
+        touched = {_train_of(draft.package, c) for c in changes} - {None}
+        for train in draft.package.trains:
+            if train.id in touched and not driftchanges.in_order(train.calls):
+                raise PlanningError(f"Tiderna för tåg {train.number} kommer inte i ordning.")
+        return self._save(db, draft)
+
+    @contextmanager
+    def _decision(
+        self, meet_id: str, revision: int, guard: Callable[[], None] | None
+    ) -> Iterator[tuple[sqlite3.Connection, Draft]]:
+        """Validate the reviewed draft and its home under the same lock as the write."""
+        with self._transaction() as db:
+            if guard is not None:
+                guard()
+            draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            yield db, draft
+
+    def let_stand(
+        self,
+        meet_id: str,
+        deviation: Id,
+        given: LetStand,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
+        """Låt stå (PLAN-36): the deviation is put aside until the calls it is about change."""
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
             found = next(
                 (d for d in deviations(draft.package, {}) if d.id == deviation)
                 if draft.package
@@ -678,37 +795,57 @@ class Planning:
             kept = {**draft.let_stand, deviation: given.fingerprint}
             return self._save(db, draft.model_copy(update={"let_stand": kept}))
 
-    def take_back(self, meet_id: str, deviation: Id) -> Draft:
+    def take_back(
+        self,
+        meet_id: str,
+        deviation: Id,
+        given: LetStand,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Ta tillbaka a Låt stå."""
-        with self._transaction() as db:
-            draft = self._draft(db, meet_id)
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
             if deviation not in draft.let_stand:
                 raise PlanningError("Avvikelsen står inte som lämnad.")
+            if draft.let_stand[deviation] != given.fingerprint:
+                raise PlanningError("Tåget har ändrats sedan avvikelsen visades. Titta igen.")
             kept = {k: v for k, v in draft.let_stand.items() if k != deviation}
             return self._save(db, draft.model_copy(update={"let_stand": kept}))
 
-    def double_track(self, meet_id: str, section: Id, answer: DoubleTrackAnswer) -> Draft:
+    def double_track(
+        self,
+        meet_id: str,
+        section: Id,
+        answer: DoubleTrackAnswer,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Dubbelspårsfrågan (PLAN-35): Ja makes the section double track, as the planner's
         change; Nej is kept with the fingerprint of the trains on it."""
-        asked = next(
-            (q for q in review(self.draft(meet_id)).double_track if q.section == section), None
-        )
+        # Keep the potentially long traffic check outside the writer. Compare
+        # its revision again under the lock before either answer is saved.
+        seen = self.draft(meet_id)
+        _reviewed(seen, answer.revision)
+        asked = next((q for q in review(seen).double_track if q.section == section), None)
         if asked is None:
             raise PlanningError("Frågan ställs inte längre.")
         if asked.fingerprint != answer.fingerprint:
             raise PlanningError("Tågen på sträckan har ändrats sedan frågan ställdes. Titta igen.")
-        if answer.double:
-            return self.change(
-                meet_id, SectionTracksChange(section=section, tracks=TrackKind.DOUBLE)
-            )
-        with self._transaction() as db:
-            draft = self._draft(db, meet_id)
+        with self._decision(meet_id, answer.revision, guard) as (db, draft):
+            if answer.double:
+                change = SectionTracksChange(section=section, tracks=TrackKind.DOUBLE)
+                return self._change(db, draft, (change,))
             declined = {**draft.double_track_declined, section: answer.fingerprint}
             return self._save(db, draft.model_copy(update={"double_track_declined": declined}))
 
-    def answer(self, meet_id: str, answer: Answer) -> Draft:
+    def answer(
+        self, meet_id: str, answer: Answer, *, guard: Callable[[], None] | None = None
+    ) -> Draft:
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             draft = self._draft(db, meet_id)
+            _reviewed(draft, answer.revision)
             question = next((q for q in draft.questions if q.id == answer.question), None)
             if question is None:
                 raise PlanningError("Frågan finns inte.")
@@ -718,11 +855,20 @@ class Planning:
             answers[question.id] = answer.value
             return self._save(db, _replay(draft, answers))
 
-    def freeze(self, meet_id: str) -> MeetPackage:
+    def reviewed_changes(self, meet_id: str, revision: int) -> list[str]:
+        """Check the frozen revision again with the shared file write-locked by Synk (H81).
+        Record exactly which changes were in this draft, even if the home moves later (H4)."""
+        draft = self.draft(meet_id)
+        _reviewed(draft, revision)
+        return [item.id for item in draft.taken if item.applied]
+
+    def freeze(self, meet_id: str, *, revision: int | None = None) -> MeetPackage:
         """The draft as the next version, with the traffic check's findings in it. Synk keeps
         it and gives it its number (SYNK-08)."""
         with self._reading() as db:
             draft = self._draft(db, meet_id)
+        if revision is not None:
+            _reviewed(draft, revision)
         if draft.package is None:
             raise PlanningError("Lägg till underlag innan du publicerar.")
         found = review(draft)
@@ -736,6 +882,121 @@ class Planning:
 
     # --- Förslag från Drift (4.4, PLAN-03) ------------------------------------------------------
 
+    def propose_station(
+        self, meet_id: str, version: int, place: str, made: datetime, given: StationProposed
+    ) -> None:
+        """H28. A redelivery, also after a later answer, never reopens the question."""
+        outside = given.outside.for_plan()
+        key = checksum(
+            {"version": version, "place": place, "outside": outside.model_dump(mode="json")}
+        )
+        proposal = StationProposal(
+            id=f"station-{key[:32]}",
+            meet=meet_id,
+            version=version,
+            place=place,
+            place_code=given.place_code,
+            place_name=given.place_name,
+            made=made,
+            outside=outside,
+        )
+        with self._transaction() as db:
+            if db.execute("SELECT 1 FROM meet WHERE id=?", (meet_id,)).fetchone():
+                db.execute(
+                    "INSERT OR IGNORE INTO station_proposal VALUES (?, ?, ?, ?)",
+                    (meet_id, proposal.id, made.timestamp(), proposal.model_dump_json()),
+                )
+
+    def station_proposals(self, meet_id: str) -> list[StationProposal]:
+        with self._reading() as db:
+            self._draft(db, meet_id)
+            return self._station_proposals(db, meet_id)
+
+    @staticmethod
+    def _station_proposals(db: sqlite3.Connection, meet_id: str) -> list[StationProposal]:
+        return [
+            StationProposal.model_validate_json(body)
+            for (body,) in db.execute(
+                "SELECT body FROM station_proposal WHERE meet_id=? ORDER BY made DESC, id",
+                (meet_id,),
+            )
+        ]
+
+    def answer_station(
+        self,
+        meet_id: str,
+        proposal_id: str,
+        revision: int,
+        *,
+        take: bool,
+        guard: Callable[[], None],
+    ) -> Draft | StationProposal:
+        """Review and apply against the same draft under one write lock (H28, H81)."""
+        with self._transaction() as db:
+            guard()
+            draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            row = db.execute(
+                "SELECT body FROM station_proposal WHERE meet_id=? AND id=?",
+                (meet_id, proposal_id),
+            ).fetchone()
+            if row is None:
+                raise UnknownProposal("Stationsförslaget finns inte.")
+            proposal = StationProposal.model_validate_json(row[0])
+            if proposal.status != ProposalStatus.WAITING:
+                raise PlanningError("Förslaget är redan besvarat.")
+            if take:
+                draft = self._take_station(db, draft, proposal)
+            status = ProposalStatus.TAKEN if take else ProposalStatus.REJECTED
+            answer = proposal.model_copy(update={"status": status, "answered": datetime.now(UTC)})
+            db.execute(
+                "UPDATE station_proposal SET body=? WHERE meet_id=? AND id=?",
+                (answer.model_dump_json(), meet_id, proposal_id),
+            )
+            return draft if take else answer
+
+    def _take_station(
+        self, db: sqlite3.Connection, draft: Draft, proposal: StationProposal
+    ) -> Draft:
+        outside = proposal.outside
+        station_id = outside.station_id
+        places = draft.package.places if draft.package else []
+        place = next((p for p in places if p.id == proposal.place), None)
+        if (
+            place is None
+            or place.part_of is not None
+            or place.kind == PlaceKind.HALT
+            or (place.name, place.code) != (proposal.place_name, proposal.place_code)
+        ):
+            raise PlanningError("Driftplatsen har ändrats eller saknas. Kontrollera den i Data.")
+        if place.station is not None and place.station.station_id != station_id:
+            raise PlanningError("En annan station är redan kopplad till driftplatsen. Se Data.")
+        if any(s.outside.station_id == station_id and s.outside != outside for s in draft.stations):
+            raise PlanningError("Utkastet har en annan utsida för stationen. Granska den i Data.")
+        if any(
+            p.id != place.id
+            and p.part_of is None
+            and p.station
+            and p.station.station_id == station_id
+            for p in places
+        ):
+            raise PlanningError("Stationen är redan kopplad till en annan driftplats. Se Data.")
+        body = canonical_json(outside.model_dump(mode="json"))
+        digest = hashlib.sha256(body).hexdigest()
+        source = Source(
+            id=f"u-{digest[:12]}",
+            kind=SourceKind.STATION_OUTSIDE,
+            filename=f"{slug(outside.name)}.station.json",
+            size=len(body),
+            sha256=digest,
+            level=draft.report.level if draft.report else 4,
+            added=datetime.now(UTC),
+        )
+        updated = self._with_station(db, draft, source, body)
+        if place.station is not None and updated is draft:
+            return draft
+        return self._change(db, updated, (StationChange(place=place.id, station=station_id),))
+
     def propose(
         self,
         meet_id: str,
@@ -743,6 +1004,9 @@ class Planning:
         change_id: str,
         change: DriftChange,
         train_number: str | None,
+        *,
+        copied_number: str | None = None,
+        names: ChangeNames | None = None,
     ) -> None:
         """A driftändring becomes a proposal for the next version. A meet Planering does not
         have, such as Provbanan, has none; the same change twice is one proposal."""
@@ -756,6 +1020,8 @@ class Planning:
                 version=version,
                 change=change,
                 train_number=train_number,
+                copied_number=copied_number,
+                names=names,
                 made=now,
             )
             db.execute(
@@ -790,14 +1056,20 @@ class Planning:
             if proposal is not None and proposal.status == ProposalStatus.WAITING:
                 self._answer(db, proposal, ProposalStatus.WITHDRAWN)
 
-    def take(self, meet_id: str, change_id: str) -> Draft:
+    def take(
+        self,
+        meet_id: str,
+        change_id: str,
+        revision: int,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
         """Ta med: the change is laid on the draft, and stays there when the sources are read
         again. It is made the same way as in Drift (core/changes.py)."""
-        with self._transaction() as db:
+        with self._decision(meet_id, revision, guard) as (db, draft):
             proposal = self._proposal(db, meet_id, change_id)
             if proposal.status != ProposalStatus.WAITING:
                 raise PlanningError("Förslaget är redan besvarat.")
-            draft = self._draft(db, meet_id)
             if draft.package is None:
                 raise PlanningError("Lägg till underlag först.")
             try:
@@ -816,9 +1088,16 @@ class Planning:
             self._answer(db, proposal, ProposalStatus.TAKEN)
             return saved
 
-    def reject(self, meet_id: str, change_id: str) -> Proposal:
+    def reject(
+        self,
+        meet_id: str,
+        change_id: str,
+        revision: int,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Proposal:
         """Avslå: the next version is made without it. Drift sees the answer."""
-        with self._transaction() as db:
+        with self._decision(meet_id, revision, guard) as (db, _):
             proposal = self._proposal(db, meet_id, change_id)
             if proposal.status != ProposalStatus.WAITING:
                 raise PlanningError("Förslaget är redan besvarat.")
@@ -851,13 +1130,8 @@ class Planning:
     def keep_file(self, body: bytes, media_type: str) -> str:
         """A file the package carries beside it, such as the general instructions as PDF
         (PLAN-40), kept by its checksum. The same file twice is kept once."""
-        digest = hashlib.sha256(body).hexdigest()
         with self._transaction() as db:
-            db.execute(
-                "INSERT OR IGNORE INTO attachment_file VALUES (?, ?, ?, ?)",
-                (digest, media_type, body, datetime.now(UTC).timestamp()),
-            )
-        return digest
+            return _keep_file(db, body, media_type)
 
     # Originals never go into the public attachment store. A checksum alone cannot
     # address a document. Keep older editions for published versions and linked hubs.
@@ -880,11 +1154,17 @@ class Planning:
                 (meet, duty, hashlib.sha256(data).hexdigest(), data),
             )
 
-    def set_original(self, meet_id: str, duty_id: str, revision: int, data: bytes | None) -> Draft:
-        with self._transaction() as db:
-            draft = self._draft(db, meet_id)
-            if draft.revision != revision:
-                raise StaleDraft("Utkastet har ändrats. Välj tjänst och kontrollera filen igen.")
+    def set_original(
+        self,
+        meet_id: str,
+        duty_id: str,
+        revision: int,
+        data: bytes | None,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
+        """The duty, its original and the home must still belong to the same review."""
+        with self._decision(meet_id, revision, guard) as (db, draft):
             package = draft.package
             if package is None or sum(d.id == duty_id for d in package.duties) != 1:
                 raise UnknownMeet("Tjänsten finns inte i utkastet.")
@@ -902,56 +1182,87 @@ class Planning:
             changed = package.model_copy(update={"duties": duties})
             return self._save(db, draft.model_copy(update={"package": changed}))
 
-    def remember_clock(
-        self, meet_id: str, face: str, name: str, filename: str, actor: str, warnings: list[str]
-    ) -> None:
-        """Intyget om rätten att använda tavlan: vem och när, utan personens namn."""
-        stamp = ClockStamp(
-            id=face,
-            name=name,
-            filename=filename,
-            at=datetime.now(UTC),
-            by=actor,
-            warnings=warnings,
-        )
-        with self._transaction() as db:
-            self._draft(db, meet_id)
+    def add_clock_faces(
+        self,
+        meet_id: str,
+        revision: int,
+        chosen: list[tuple[bytes, ClockPack]],
+        *,
+        single: bool,
+        filename: str,
+        actor: str,
+        guard: Callable[[], None],
+    ) -> Draft:
+        """F13. File, confirmation and selection are part of the same draft change."""
+        with self._decision(meet_id, revision, guard) as (db, draft):
+            changes = []
+            at = datetime.now(UTC).isoformat()
+            for body, pack in chosen:
+                use_name = single and filename.lower().endswith(".tmclock")
+                face = Attachment(
+                    id=pack.id,
+                    kind=AttachmentKind.CLOCK_FACE,
+                    filename=filename if use_name else f"{pack.id}.tmclock",
+                    media_type=CLOCK_MEDIA,
+                    size=len(body),
+                    sha256=_keep_file(db, body, CLOCK_MEDIA),
+                )
+                changes.append(ClockChange(clock="add", face=pack.id, attachment=face))
+                db.execute(
+                    "INSERT OR REPLACE INTO clock_right VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (meet_id, pack.id, pack.name, filename, actor, at, json.dumps(pack.warnings)),
+                )
+            # _change also checks the total face limit. Any error rolls back all three writes.
+            return self._change(db, draft, tuple(changes))
+
+    def clock_choice(
+        self,
+        meet_id: str,
+        given: ClockRemove | ClockStyleChoice,
+        guard: Callable[[], None],
+    ) -> Draft:
+        """A face with the same id may have been replaced by another planner."""
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
+            if draft.package is None:
+                raise PlanningError("Lägg till underlag först.")
+            face = given.face if isinstance(given, ClockRemove) else style_id(given.style)
+            if face is not None and not any(
+                a.id == face and a.kind == AttachmentKind.CLOCK_FACE
+                for a in draft.package.attachments
+            ):
+                raise UnknownClockFace("Urtavlan finns inte.")
+            if isinstance(given, ClockStyleChoice):
+                return self._change(db, draft, (ClockChange(clock="style", style=given.style),))
+            changes = [ClockChange(clock="remove", face=given.face)]
+            if f"custom:{given.face}" in draft.package.clock.styles:
+                changes.append(ClockChange(clock="style", style="analog"))
             db.execute(
-                "INSERT OR REPLACE INTO clock_right VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    meet_id,
-                    face,
-                    stamp.name,
-                    stamp.filename,
-                    stamp.by,
-                    stamp.at.isoformat(),
-                    json.dumps(stamp.warnings),
-                ),
+                "DELETE FROM clock_right WHERE meet_id=? AND face_id=?", (meet_id, given.face)
             )
+            return self._change(db, draft, tuple(changes))
 
-    def forget_clock(self, meet_id: str, face: str) -> None:
-        with self._transaction() as db:
-            db.execute("DELETE FROM clock_right WHERE meet_id=? AND face_id=?", (meet_id, face))
-
-    def clock_stamps(self, meet_id: str) -> list[ClockStamp]:
+    def clock_stamps(self, meet_id: str) -> ClockStamps:
         with self._reading() as db:
-            self._draft(db, meet_id)
+            revision = self._draft(db, meet_id).revision
             rows = db.execute(
                 "SELECT face_id, name, filename, actor, at, warnings FROM clock_right "
                 "WHERE meet_id=? ORDER BY face_id",
                 (meet_id,),
             ).fetchall()
-        return [
-            ClockStamp(
-                id=row[0],
-                name=row[1],
-                filename=row[2],
-                by=row[3],
-                at=datetime.fromisoformat(row[4]),
-                warnings=json.loads(row[5]),
-            )
-            for row in rows
-        ]
+        return ClockStamps(
+            revision=revision,
+            faces=[
+                ClockStamp(
+                    id=row[0],
+                    name=row[1],
+                    filename=row[2],
+                    by=row[3],
+                    at=datetime.fromisoformat(row[4]),
+                    warnings=json.loads(row[5]),
+                )
+                for row in rows
+            ],
+        )
 
     def file(self, digest: str) -> tuple[str, bytes] | None:
         """The file with the checksum, as kept: its media type and its bytes."""
@@ -981,6 +1292,50 @@ class Planning:
         return saved
 
 
+def _source_review(meet: str, revision: int, source: str, result: str, layout: str) -> SourceReview:
+    """Bind the comparison to this meet and the exact records waiting in SQLite.
+    A file's id alone can be reused by a new read. JSON contains no literal NULs.
+    This is an equality check, not an access credential.
+    """
+    digest = hashlib.sha256()
+    for part in (meet, str(revision), source, result, layout):
+        digest.update(part.encode())
+        digest.update(b"\0")
+    return SourceReview(revision=revision, fingerprint=digest.hexdigest())
+
+
+def _stage(
+    db: sqlite3.Connection,
+    draft: Draft,
+    source: Source,
+    body: bytes,
+    result: ImportResult,
+    layout: AssemblyLayout | None = None,
+) -> SourceReview:
+    meet = draft.meet.id
+    raw, parsed = source.model_dump_json(), result.model_dump_json()
+    drawing = layout.model_dump_json() if layout else ""
+    db.execute("INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?)", (meet, raw, body, parsed))
+    db.execute("DELETE FROM pending_assembly WHERE meet_id=?", (meet,))
+    if drawing:
+        db.execute("INSERT INTO pending_assembly VALUES (?, ?)", (meet, drawing))
+    return _source_review(meet, draft.revision, raw, parsed, drawing)
+
+
+def _reviewed(draft: Draft, revision: int) -> None:
+    if revision != draft.revision:
+        raise StaleDraft("Utkastet har ändrats. Granska det nya underlaget och välj igen.")
+
+
+def _keep_file(db: sqlite3.Connection, body: bytes, media_type: str) -> str:
+    digest = hashlib.sha256(body).hexdigest()
+    db.execute(
+        "INSERT OR IGNORE INTO attachment_file VALUES (?, ?, ?, ?)",
+        (digest, media_type, body, datetime.now(UTC).timestamp()),
+    )
+    return digest
+
+
 def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
@@ -999,12 +1354,16 @@ def _summary(draft: Draft) -> str:
 
 def _target(change: Change) -> tuple[str, Id]:
     """Which field of which thing a change sets."""
+    if isinstance(change, TrafficWeekChange):
+        return "meet", "traffic_week"
     if isinstance(change, ClockChange):
         if change.clock == "style":
             return "clock-style", "style"
         return "clock", change.face or ""
     if isinstance(change, PlaceChange):
         return "place", change.place
+    if isinstance(change, DefaultTracksChange):
+        return "default_tracks", change.defaults_at
     if isinstance(change, YardChange):
         return "destinations", json.dumps([change.place, change.track])
     if isinstance(change, DutyVehicleChange):
@@ -1052,6 +1411,7 @@ def _things(package: MeetPackage) -> dict[str, set[Id]]:
     calls = {c.id for t in package.trains for c in t.calls}
     trains = {t.id for t in package.trains}
     kinds: dict[str, set[Id]] = {
+        "meet": {"traffic_week"},
         "place": places,
         "station": places,
         "tracks": sections,
@@ -1111,6 +1471,24 @@ def _apply_clock(
         styles.append("digital")
     clock = package.clock.model_copy(update={"styles": styles, "faces": list(faces)})
     return others + list(faces.values()), clock
+
+
+def _check_defaults(package: MeetPackage, change: DefaultTracksChange) -> None:
+    place = next((p for p in package.places if p.id == change.defaults_at), None)
+    if place is None:
+        raise PlanningError("Driftplatsen finns inte i utkastet.")
+    tracks = {t.name for t in place.tracks}
+    types = {t.train_type for t in package.trains}
+    seen = set()
+    for rule in change.default_tracks:
+        if rule.track not in tracks:
+            raise PlanningError(f"Spåret {rule.track} finns inte på {place.name}.")
+        if rule.train_type is not None and rule.train_type not in types:
+            raise PlanningError(f"Tågslaget {rule.train_type} finns inte i planen.")
+        key = (rule.track, rule.train_type, rule.towards)
+        if key in seen:
+            raise PlanningError("Välj samma standardspår bara en gång per tågslag och riktning.")
+        seen.add(key)
 
 
 def _check_destinations(package: MeetPackage, change: YardChange) -> None:
@@ -1209,6 +1587,42 @@ def _train_of(package: MeetPackage, change: Change) -> Id | None:
     return None
 
 
+def _carry_defaults(draft: Draft, package: MeetPackage) -> tuple[list[Change], list[str]]:
+    """Keep the order on reimport. Retire a lost target even if its id later returns."""
+    before = {p.id: p for p in draft.package.places} if draft.package else {}
+    after = {p.id: p for p in package.places}
+    types = {t.train_type for t in package.trains}
+    kept: list[Change] = []
+    lost: list[str] = []
+    for change in draft.changes:
+        if not isinstance(change, DefaultTracksChange):
+            kept.append(change)
+            continue
+        old = before.get(change.defaults_at)
+        place = after.get(change.defaults_at)
+        label = old.name[:100] if old else change.defaults_at
+        if not place or not old or old.code != place.code:
+            lost.append(f"Standardspår i {label} utgår. Platsen saknas eller har ny signatur.")
+            continue
+        tracks = {t.name for t in place.tracks}
+        rules: list[DefaultTrack] = []
+        for rule in change.default_tracks:
+            if rule.track not in tracks:
+                lost.append(
+                    f"Standardspår {rule.track[:100]} i {label} följer inte med. Spåret saknas."
+                )
+            elif rule.train_type is not None and rule.train_type not in types:
+                lost.append(
+                    f"Standardspår {rule.track[:100]} i {label} följer inte med. "
+                    f"Tågslaget {rule.train_type[:100]} saknas."
+                )
+            else:
+                rules.append(rule)
+        if rules or not change.default_tracks:
+            kept.append(change.model_copy(update={"default_tracks": rules}))
+    return kept, lost
+
+
 def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
     """The draft with the source in it, the meet's own name and dates kept, and the planner's
     changes and answers on top."""
@@ -1234,20 +1648,19 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
     answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
     # Once the leg is gone, never reattach its address to a later reuse of those IDs.
     parts = _duty_parts(result.package)
+    kept, lost = _carry_defaults(draft, result.package)
+    report = result.report.model_copy(update={"left_out": [*result.report.left_out, *lost]})
     fresh = Draft(
         meet=meet,
+        imported_week=meet.traffic_week,
         revision=draft.revision,
         package=result.package.model_copy(update={"meet": meet}),
         facts=result.facts,
         rulebook=result.rulebook,
         sources=[s for s in draft.sources if s.kind != source.kind] + [source],
         questions=result.questions,
-        report=result.report,
-        changes=[
-            c
-            for c in draft.changes
-            if not isinstance(c, DutyVehicleChange) or _target(c)[1] in parts
-        ],
+        report=report,
+        changes=[c for c in kept if not isinstance(c, DutyVehicleChange) or _target(c)[1] in parts],
         taken=draft.taken,
         double_track_declined=draft.double_track_declined,
         let_stand=draft.let_stand,
@@ -1298,12 +1711,16 @@ def _lay_taken(draft: Draft) -> Draft:
     package = draft.package
     if package is None:
         return draft
+    reviewed: list[TakenChange] = []
     for taken in draft.taken:
         try:
             package = driftchanges.apply(package, taken.change, taken.id)
         except driftchanges.ChangeError:
-            continue
-    return draft.model_copy(update={"package": package})
+            applied = False
+        else:
+            applied = True
+        reviewed.append(taken.model_copy(update={"applied": applied}))
+    return draft.model_copy(update={"package": package, "taken": reviewed})
 
 
 def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
@@ -1351,6 +1768,8 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         facts.update({fact.ref: fact for fact in laid.facts})
     about = dict(package.about)
     attachments = list(package.attachments)
+    meet = draft.meet
+    imported_week = draft.imported_week
     for change in draft.changes:
         if isinstance(change, InstructionsChange):
             # De allmänna instruktionerna (PLAN-40): the text in about, the PDF as attachment.
@@ -1370,7 +1789,20 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
                     update={"certainty": Certainty.CONFIRMED, "origins": [*kept, *planner]}
                 )
             continue
-        if isinstance(change, CallChange) and change.call in owner:
+        if isinstance(change, TrafficWeekChange):
+            # Older drafts have no separate copy of the week read from the file.
+            imported_week = imported_week or meet.traffic_week
+            selected = change.traffic_week
+            week = imported_week.model_copy(
+                update={
+                    "start_weekday": selected.start_weekday,
+                    "days": selected.days,
+                    "runs_over_midnight": selected.runs_over_midnight,
+                }
+            )
+            meet = meet.model_copy(update={"traffic_week": week})
+            ref = "meet.traffic_week"
+        elif isinstance(change, CallChange) and change.call in owner:
             train = trains[owner[change.call]]
             trains[train.id] = train.model_copy(
                 update={
@@ -1403,6 +1835,10 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
             legs[index] = legs[index].model_copy(update={change.vehicle_field: change.value})
             duties[duty.id] = duty.model_copy(update={"legs": legs})
             ref = f"duty:{duty.id}.leg{index + 1}.{change.vehicle_field}"
+        elif isinstance(change, DefaultTracksChange) and change.defaults_at in places:
+            place = places[change.defaults_at]
+            places[place.id] = place.model_copy(update={"default_tracks": change.default_tracks})
+            ref = f"place:{place.id}.default_tracks"
         elif isinstance(change, YardChange) and change.place in places:
             place = places[change.place]
             if not any(track.name == change.track for track in place.tracks):
@@ -1460,6 +1896,7 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         places[place_id] = place.model_copy(
             update={"station": link.model_copy(update={"track_map": track_map})}
         )
+    sides.connect(package, places, sections)
     areas = _remote_areas(package, places, list(draft.changes))
     facts = {ref: fact for ref, fact in facts.items() if not ref.startswith("remote_area:")}
     for area in areas:
@@ -1492,8 +1929,11 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
     attachments, clock = _apply_clock(package, attachments, list(draft.changes))
     return draft.model_copy(
         update={
+            "meet": meet,
+            "imported_week": imported_week,
             "package": package.model_copy(
                 update={
+                    "meet": meet,
                     "places": list(places.values()),
                     "sections": list(sections.values()),
                     "trains": list(trains.values()),
@@ -1636,14 +2076,9 @@ def _station_tracks(
     found: dict[str, str] = {}
     asked: list[Question] = []
     for name in named:
-        key = name.casefold().removeprefix("spår ").strip()
-        match = [
-            t.id
-            for t in outside.tracks
-            if key in (t.id.casefold(), t.label.casefold().removeprefix("spår ").strip())
-        ]
-        if len(match) == 1:
-            found[name] = match[0]
+        match = station_track(name, outside)
+        if match is not None:
+            found[name] = match
             continue
         question_id = _question_id(f"station-track:{place.id}:", name)
         answer = answers.get(question_id)

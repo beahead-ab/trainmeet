@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { Problem } from "@trainmeet/hubben";
-import { planning, type Changes, type Draft, type Finding, type Version } from "./api";
+import { callDays } from "@trainmeet/hubben";
+import { planning, reviewConflict, type Changes, type Draft, type Finding, type Version } from "./api";
 import {
   CERTAINTY,
   CONTENT,
@@ -8,6 +8,7 @@ import {
   KINDS,
   MODES,
   SHOWN,
+  SOURCE_KINDS,
   TRACKS,
   byStation,
   callKind,
@@ -15,9 +16,11 @@ import {
   partOf,
   plural,
   areaPlaces,
+  mappedExit,
   remoteFrom,
   reportSummary,
   sourceKind,
+  sourceType,
   trainName,
   type Call,
   type Duty,
@@ -34,6 +37,10 @@ import {
   type Turn,
 } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
+import { Kolumnfilter, matchesColumns, type ColumnValues } from "./Kolumnfilter";
+import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
+import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
+import { sectionLabel } from "./karta";
 import { levelText, number, when } from "./text";
 import { Underlag } from "./Underlag";
 
@@ -45,7 +52,7 @@ import { Underlag } from "./Underlag";
 // changes on top (PLAN-38). One also answers the import's questions and adds a source (Lägg
 // till underlag). Everyone may look (S1).
 
-export type Edit = { kind: VehicleField | "place" | "station" | "destinations" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean };
+export type Edit = { kind: VehicleField | "traffic_week" | "place" | "station" | "destinations" | "default_tracks" | "tracks" | "section" | "arrival" | "departure" | "track" | "number" | "note" | "days"; id: string; before: string | null; after: string | null; missing?: boolean; placeCode?: string };
 
 type Leg = NonNullable<Duty["legs"]>[number];
 const vehicleFields = ["locomotive", "dcc_address", "consist"] as const;
@@ -98,6 +105,10 @@ export function clockValue(text: string): string {
 
 type Column<Row> = { name: string; cls?: string; text: (row: Row) => string; cell?: (row: Row) => ReactNode };
 
+const sourceSize = ({ size }: Source) => size < 1024 ? `${number(size)} byte` : `${number(Math.round(size / 1024))} kB`;
+
+type DetailRow = [label: string, value: ReactNode, className?: string];
+
 type Block<Row> = {
   key: string;
   label: string;
@@ -111,14 +122,16 @@ type Block<Row> = {
   places: (row: Row) => string[];
   columns: Column<Row>[];
   title: (row: Row) => string;
-  detail: (row: Row) => [string, ReactNode][];
+  detail: (row: Row) => DetailRow[];
+  /** Searchable facts in the detail panel that need no extra columns in the grid (S5, T7). */
+  more?: (row: Row) => [string, string][];
 };
 
 type AnyBlock = Block<unknown>;
 const block = <Row,>(given: Block<Row>) => given as unknown as AnyBlock;
 
-type Filters = { search: string; place: string; source: string; certainty: string };
-const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "" };
+type Filters = { search: string; place: string; source: string; certainty: string; columns: Record<string, ColumnValues> };
+const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "", columns: {} };
 
 /** The value a field shows: the latest unsaved change, or what the draft has. */
 export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, original: string | null): string | null {
@@ -133,7 +146,14 @@ export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, orig
  * call's time or track, a train's number, note or days. */
 export function changesOf(pending: Edit[]): AnyChange[] {
   const addresses = latestAddresses(pending);
-  return pending.filter(edit => edit.kind !== "dcc_address" || addresses.get(edit.id) === edit).map((change): AnyChange => {
+  const week = pending.filter(e => e.kind === "traffic_week").at(-1);
+  const defaults = new Map(pending.filter(e => e.kind === "default_tracks").map(e => [e.id, e]));
+  return pending.filter(edit => {
+    if (edit.kind === "traffic_week") return edit === week;
+    if (edit.kind === "dcc_address") return addresses.get(edit.id) === edit;
+    if (edit.kind === "default_tracks") return defaults.get(edit.id) === edit;
+    return true;
+  }).map((change): AnyChange => {
     switch (change.kind) {
       case "locomotive":
       case "dcc_address":
@@ -146,6 +166,10 @@ export function changesOf(pending: Edit[]): AnyChange[] {
         return { place: change.id, phone: change.after };
       case "station":
         return { place: change.id, station: change.after };
+      case "traffic_week":
+        return { traffic_week: weekFrom(change.after) };
+      case "default_tracks":
+        return { defaults_at: change.id, default_tracks: defaultsFrom(change.after) };
       case "destinations": {
         const split = change.id.indexOf("/");
         return { place: change.id.slice(0, split), track: change.id.slice(split + 1), destinations: goalsOf(change.after) };
@@ -177,25 +201,139 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
   const calls = new Set(pkg?.trains?.flatMap((t) => t.calls.map((c) => c.id)));
   const legs = uniqueLegs(pkg);
   const targets = {
+    traffic_week: new Set(pkg ? [draft.meet.id] : []),
     locomotive: legs, dcc_address: legs, consist: legs,
     destinations: new Set(pkg?.places.flatMap(p => (p.tracks ?? []).map(t => trackKey(p.id, t.name)))),
-    place: places, station: places, tracks: sections, section: sections,
+    place: places, station: places, default_tracks: places, tracks: sections, section: sections,
     arrival: calls, departure: calls, track: calls, number: trains, note: trains, days: trains,
   };
+  const types = new Set(pkg ? trainTypes(pkg) : []);
   return (edits) => edits.map(edit => {
+    if (edit.kind === "default_tracks") {
+      const place = pkg?.places.find(p => p.id === edit.id);
+      const invalid = defaultsFrom(edit.after).some(r =>
+        !place?.tracks?.some(t => t.name === r.track) || (r.train_type && !types.has(r.train_type)));
+      if (!place || place.code !== edit.placeCode || invalid) return { ...edit, missing: true };
+    }
     const lostGoal = edit.kind === "destinations" && goalsOf(edit.after).some(id => !places.has(id));
     return !lostGoal && targets[edit.kind].has(edit.id) ? edit : { ...edit, missing: true };
   });
 }
 
 const editLabels: Record<Edit["kind"], string> = {
+  traffic_week: "Trafikvecka",
   locomotive: "Dragfordon", dcc_address: "DCC-adress", consist: "Vagnsätt",
-  destinations: "Rangeringsmål",
+  destinations: "Rangeringsmål", default_tracks: "Standardspår",
   place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
   arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
 };
 
+type CurrentField = { label: string; value: string | null };
+type Review = { first: Edit; last: Edit; current: CurrentField };
+
+const fieldKey = (edit: Edit) => edit.kind + ":" + edit.id;
+
+// Compare with the saved value, before the grid overlays local edits. Fields on
+// different kinds of row can share an id (two fields on a call always do).
+function currentField(pkg: Package, { kind, id }: Edit): CurrentField | undefined {
+  const placeName = (key: string) => pkg.places.find(p => p.id === key)?.name ?? key;
+  switch (kind) {
+    case "place":
+    case "station": {
+      const place = pkg.places.find(p => p.id === id);
+      if (place) return { label: place.name, value: (kind === "place" ? place.phone : place.station?.station_id) ?? null };
+      break;
+    }
+    case "traffic_week":
+      return { label: pkg.meet.name, value: weekText(pkg.meet.traffic_week) };
+    case "default_tracks": {
+      const place = pkg.places.find(p => p.id === id);
+      if (place) return { label: place.name, value: defaultsText(place.default_tracks) };
+      break;
+    }
+    case "destinations": {
+      const place = pkg.places.find(p => p.id === id.split("/", 1)[0]);
+      const track = place?.tracks?.find(t => trackKey(place.id, t.name) === id);
+      if (place && track) return { label: `${place.name} · spår ${track.name}`, value: (track.destinations ?? []).join(",") };
+      break;
+    }
+    case "tracks":
+    case "section": {
+      const section = pkg.sections?.find(s => s.id === id);
+      if (section) return {
+        label: placeName(section.place_a) + "–" + placeName(section.place_b),
+        value: kind === "tracks" ? section.tracks : section.clearance_mode ?? null,
+      };
+      break;
+    }
+    case "number":
+    case "days":
+    case "note": {
+      const train = pkg.trains?.find(t => t.id === id);
+      if (train) return { label: trainName(train), value: kind === "days" ? train.days.join(",") : train[kind] ?? null };
+      break;
+    }
+    case "arrival":
+    case "departure":
+    case "track":
+      for (const train of pkg.trains ?? []) {
+        const call = train.calls.find(c => c.id === id);
+        if (call) return { label: trainName(train) + " · " + placeName(call.place), value: call[kind] ?? null };
+      }
+      break;
+    case "locomotive":
+    case "dcc_address":
+    case "consist":
+      for (const duty of pkg.duties ?? []) {
+        const index = duty.legs?.findIndex(leg => legKey(duty, leg) === id) ?? -1;
+        const leg = duty.legs?.[index];
+        if (leg) return { label: `${duty.name || duty.id} · del ${index + 1}`, value: leg[kind] ?? null };
+      }
+      break;
+  }
+}
+
+// The first edit remembers what was on screen. Later edits have the previous
+// local value as their 'before'. Compare the two ends of the undo chain only.
+export function changedFields(draft: Draft, pending: Edit[]): Review[] {
+  if (!draft.package) return [];
+  const fields = new Map<string, { first: Edit; last: Edit }>();
+  for (const edit of pending) {
+    if (edit.missing) continue;
+    const key = fieldKey(edit);
+    const changes = fields.get(key);
+    if (changes) changes.last = edit;
+    else fields.set(key, { first: edit, last: edit });
+  }
+  const reviews: Review[] = [];
+  for (const { first, last } of fields.values()) {
+    const current = currentField(draft.package, first);
+    if (current && current.value !== first.before && current.value !== last.after) {
+      reviews.push({ first, last, current });
+    }
+  }
+  return reviews;
+}
+
+function describeValue(draft: Draft, { kind, id }: Edit, value: string | null): string {
+  if (kind === "section") return value ? MODES[value] ?? value : `${MODES[draft.meet.clearance_mode]} (träffens)`;
+  if (!value) return "Tomt";
+  if (kind === "traffic_week") return describeWeek(weekFrom(value));
+  if (kind === "default_tracks") return describeDefaults(value);
+  if (kind === "tracks") return TRACKS[value] ?? value;
+  if (kind === "days") return days(value.split(","));
+  if (kind === "destinations") return goalsOf(value).map(id => draft.package?.places.find(p => p.id === id)?.name ?? id).join(", ");
+  if (kind === "station") {
+    const pinned = draft.package?.places.find(place => place.id === id)?.station;
+    const station = pinned?.station_id === value ? pinned : draft.stations?.find(s => s.outside.station_id === value);
+    return station ? `${station.outside.name} · version ${station.version}` : value;
+  }
+  return value;
+}
+
 type Context = {
+  facts: Facts;
+  showVisits: (source: string) => void;
   draft: Draft;
   pkg: Package;
   admin: boolean;
@@ -205,6 +343,29 @@ type Context = {
   selectedRef: string | null;
   edit: (change: Edit) => void;
 };
+
+// One Tab stop per table, including tables with hundreds of train visits.
+// Leave the keys of a field, link or button inside a row alone.
+function rowKey(event: React.KeyboardEvent<HTMLTableSectionElement>) {
+  const row = event.target;
+  if (!(row instanceof HTMLTableRowElement) || event.altKey || event.ctrlKey || event.metaKey) return;
+  const rows = event.currentTarget.rows;
+  let index = row.sectionRowIndex;
+  switch (event.key) {
+    case "ArrowUp": index--; break;
+    case "ArrowDown": index++; break;
+    case "Home": index = 0; break;
+    case "End": index = rows.length - 1; break;
+    case "Enter":
+    case " ":
+      event.preventDefault();
+      if (!event.repeat) row.click();
+      return;
+    default: return;
+  }
+  event.preventDefault();
+  rows[index]?.focus();
+}
 
 function makeBlocks(context: Context): AnyBlock[] {
   const { draft, pkg, admin, meet, findings, pending, selectedRef, edit } = context;
@@ -224,8 +385,28 @@ function makeBlocks(context: Context): AnyBlock[] {
       track: value("track", call.id, call.track ?? null),
     })),
   }));
-  const placeName = (id: string) => places.find((place) => place.id === id)?.name ?? id;
+  const byId = new Map(places.map(place => [place.id, place]));
+  const placeName = (id: string) => byId.get(id)?.name ?? id;
+  const namedPlace = (id?: string) => {
+    const place = id && byId.get(id);
+    return place ? [place.code, place.name].filter(Boolean).join(" · ") : "–";
+  };
   type TrackRow = { place: Place; track: NonNullable<Place["tracks"]>[number] };
+  const types = trainTypes(pkg);
+  const standard = (place: Place): DetailRow[] => {
+    const before = value("default_tracks", place.id, defaultsText(place.default_tracks));
+    const rules = defaultsFrom(before);
+    if (!rules.length && (!admin || !place.tracks?.length)) return [];
+    return [["Standardspår", (
+      <StandardTracks
+        key={JSON.stringify([place.id, place.code, place.tracks?.map(t => t.name), types])}
+        place={place} types={types} rules={rules}
+        change={admin ? next => edit({
+          kind: "default_tracks", id: place.id, placeCode: place.code, before, after: defaultsText(next),
+        }) : undefined}
+      />
+    ), "standard"]];
+  };
   const destinations = ({place, track}: TrackRow) =>
     goalsOf(value("destinations", trackKey(place.id, track.name), (track.destinations ?? []).join(",")));
   const goalNames = (row: TrackRow) => destinations(row).map(placeName).join(", ") || "–";
@@ -329,7 +510,22 @@ function makeBlocks(context: Context): AnyBlock[] {
   const stations = draft.stations ?? [];
   const stationName = (id: string | null) => (id ? (stations.find((s) => s.outside.station_id === id)?.outside.name ?? id) : null);
   // A published coupling can pin an older outside than the latest imported one.
-  const stationDetails = (place: Place): [string, ReactNode][] => {
+  // Follow the same section number in Data and Bana (PLAN-31). Switching
+  // stations locally must not lend the old exit map to the new station.
+  const stationIsChanging = (place: Place) => {
+    const owner = place.part_of ?? place.id;
+    const saved = place.station?.station_id ?? null;
+    return value("station", owner, saved) !== saved;
+  };
+  const sectionExits = (section: Section) =>
+    [section.place_a, section.place_b].flatMap(id => {
+      const place = places.find(p => p.id === id);
+      if (!place || stationIsChanging(place)) return [];
+      const exit = mappedExit(place.station, section);
+      return exit ? [place.name + " · " + (exit.name || exit.id)] : [];
+    }).join(" · ") || "–";
+  const stationDetails = (place: Place): DetailRow[] => {
+    if (place.part_of && stationIsChanging(place)) return [["Kopplad", "Stationens koppling ändras när du sparar"]];
     const pinned = place.station;
     const id = value("station", place.id, pinned?.station_id ?? null);
     if (!id) return pinned ? [["Kopplad", "Kopplas loss när du sparar"]] : [];
@@ -341,20 +537,23 @@ function makeBlocks(context: Context): AnyBlock[] {
     const exits = outside.exits.map(exit => {
       const connected = Object.entries(current?.exit_map ?? {})
         .filter(([, mapped]) => mapped === exit.id)
-        .map(([section]) => section);
-      return <div key={exit.id}>{exit.name ?? exit.id} · {side(exit.side)}{connected.length ? " → " + connected.join(", ") : ""}</div>;
+        .map(([id]) => sections.find(section => section.id === id))
+        .filter((section): section is Section => !!section)
+        .map(section => sectionLabel(section) || placeName(section.place_a) + "–" + placeName(section.place_b));
+      return <div key={exit.id}>{exit.name ?? exit.id} · {side(exit.side)}{connected.length ? <> <span className="kopplad-stracka">→ {connected.join(", ")}</span></> : null}</div>;
     });
     const sides = (outside.sides ?? []).map(item => side(item.side) + " " + item.label);
     return [
-      ["Stationens utsida", outside.name + " · v" + station.version + (current ? "" : " · osparat val")],
-      ["Stationsspår", outside.tracks.map(track => track.label).join(" · ")],
-      ["Utfarter", exits],
-      ["Sidor", sides.join(" · ") || "–"],
+      ["Stationens utsida", outside.name + " · v" + station.version + (current ? "" : " · osparat val"), "utsida forst"],
+      ["Stationsspår", outside.tracks.map(track => <span key={track.id} className="sparnamn">{track.label}</span>), "utsida"],
+      ["Utfarter", exits, "utsida"],
+      ["Sidor", sides.join(" · ") || "–", "utsida sist"],
     ];
   };
   const stationCell = (place: Place) => {
     const shown = value("station", place.id, place.station?.station_id ?? null);
     // A part follows its station's coupling (PLAN-34): it is coupled with the station, not here.
+    if (place.part_of && stationIsChanging(place)) return <span>Koppling ändras</span>;
     if (place.part_of) return <span>{`${stationName(place.station?.station_id ?? null) ?? "–"} · del`}</span>;
     const pinned = shown && place.station?.station_id === shown ? place.station : null;
     if (!admin || !stations.length || selectedRef !== `place:${place.id}`) return shown ? <span>{pinned?.outside.name ?? stationName(shown)}</span> : <span className="svag">–</span>;
@@ -463,11 +662,31 @@ function makeBlocks(context: Context): AnyBlock[] {
   };
 
   const calls = trains.flatMap((train) => train.calls.map((call, index) => ({ train, call, index })));
+  const visits = new Map<string, number>();
+  for (const { call } of calls) visits.set(call.place, (visits.get(call.place) ?? 0) + 1);
   type CallRow = { train: Train; call: Call; index: number };
-  const offset = (call: Call | undefined) => (call?.arrival ?? "–") + (call?.day_offset ? " +1" : "");
-  const questions = (draft.questions ?? []).filter((question) => question.answer === null);
+  const offsets = new Map(trains.flatMap(train => [...callDays(train)]));
+  type TimeField = "arrival" | "departure";
+  const timeText = (call: Call | undefined, field: TimeField, empty = "") => {
+    const time = call?.[field];
+    if (!time) return empty;
+    const day = offsets.get(call)?.[field];
+    return day ? `${time} +${day}` : time;
+  };
+  const timeCell = ({ call, train }: CallRow, field: TimeField) => {
+    const ref = `call:${call.id}`;
+    if (!open(ref)) return timeText(call, field);
+    const day = offsets.get(call)?.[field];
+    const label = `${editLabels[field]}, tåg ${trainName(train)} i ${placeName(call.place)}`;
+    const input = textCell(field, call.id, ref, call[field] ?? null, day ? `${label}, dygn +${day}` : label, true);
+    return day ? <span className="tid-dygn">{input} +{day}</span> : input;
+  };
+  // Keep the selected question visible when another planner's answer arrives (H81).
+  const questions = (draft.questions ?? []).filter(question =>
+    question.answer === null || selectedRef === `finding:${question.id}`
+  );
   type CheckRow = { id: string; severity: string; message: string; refs: string[]; question?: Question };
-  const SEVERITY: Record<string, string> = { conflict: "Konflikt", observation: "Iakttagelse", question: "Fråga" };
+  const SEVERITY: Record<string, string> = { conflict: "Konflikt", observation: "Iakttagelse", question: "Fråga", answered: "Besvarad" };
 
   return [
     block<Train>({
@@ -483,9 +702,9 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Bolag", text: (train) => train.operator ?? "–" },
         { name: "Dagar", text: (train) => days(train.days), cell: daysCell },
         { name: "Från", text: (train) => placeName(train.calls[0]?.place ?? "") },
-        { name: "Avg", text: (train) => train.calls[0]?.departure ?? "–" },
+        { name: "Avg", text: (train) => timeText(train.calls[0], "departure", "–") },
         { name: "Till", text: (train) => placeName(train.calls.at(-1)?.place ?? "") },
-        { name: "Ank", text: (train) => offset(train.calls.at(-1)) },
+        { name: "Ank", text: (train) => timeText(train.calls.at(-1), "arrival", "–") },
         { name: "Besök", cls: "tal", text: (train) => String(train.calls.length) },
         { name: "Anmärkning", text: (train) => train.note ?? "", cell: (train) => (open(`train:${train.id}`) ? textCell("note", train.id, `train:${train.id}`, train.note ?? null, `Anmärkning, tåg ${trainName(train)}`) : <span className="liten">{train.note ?? ""}</span>) },
       ],
@@ -516,16 +735,8 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Tåg", text: (row) => trainName(row.train), cell: (row) => <b>{trainName(row.train)}</b> },
         { name: "Driftplats", text: (row) => placeName(row.call.place) },
         { name: "Spår", text: (row) => row.call.track ?? "–", cell: trackCell },
-        {
-          name: "Ank",
-          text: (row) => (row.call.arrival ?? "") + (row.call.arrival && row.call.day_offset ? " +1" : ""),
-          cell: (row) => (open(`call:${row.call.id}`) ? textCell("arrival", row.call.id, `call:${row.call.id}`, row.call.arrival ?? null, `Ankomst, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`, true) : (row.call.arrival ?? "") + (row.call.arrival && row.call.day_offset ? " +1" : "")),
-        },
-        {
-          name: "Avg",
-          text: (row) => row.call.departure ?? "",
-          cell: (row) => textCell("departure", row.call.id, `call:${row.call.id}`, row.call.departure ?? null, `Avgång, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`, true),
-        },
+        { name: "Ank", text: row => timeText(row.call, "arrival"), cell: row => timeCell(row, "arrival") },
+        { name: "Avg", text: row => timeText(row.call, "departure"), cell: row => timeCell(row, "departure") },
         { name: "Sort", text: (row) => callKind(row.train, row.call, row.index) },
         { name: "Anmärkning", text: (row) => row.call.note ?? "", cell: (row) => <span className="liten">{row.call.note ?? ""}</span> },
       ],
@@ -533,10 +744,17 @@ function makeBlocks(context: Context): AnyBlock[] {
       detail: (row) => [
         ["Tåg", trainName(row.train)],
         ["Spår", row.call.track ?? "–"],
-        ["Ankomst", row.call.arrival ?? "–"],
-        ["Avgång", row.call.departure ?? "–"],
+        ["Ankomst", timeText(row.call, "arrival", "–")],
+        ["Avgång", timeText(row.call, "departure", "–")],
         ["Sort", callKind(row.train, row.call, row.index)],
         ["Anmärkning", row.call.note ?? "–"],
+      ],
+      // Use neighbouring visits, even if this train returns to the same place.
+      more: ({ train, call, index }) => [
+        ["Trafikdagar", days(train.days) || "–"],
+        ["Från", namedPlace(train.calls[index - 1]?.place)],
+        ["Till", namedPlace(train.calls[index + 1]?.place)],
+        ["Sorttid", timeText(call, call.arrival ? "arrival" : "departure", "–")],
       ],
     }),
     block<Place>({
@@ -569,7 +787,7 @@ function makeBlocks(context: Context): AnyBlock[] {
             </span>
           ),
         },
-        { name: "Telefon", text: (place) => value("place", place.id, place.phone ?? null) ?? "–", cell: phoneCell },
+        { name: "Telefon", cls: "telefon", text: (place) => value("place", place.id, place.phone ?? null) ?? "–", cell: phoneCell },
         { name: "Kopplad", text: (place) => stationName(value("station", place.id, place.station?.station_id ?? null)) ?? "–", cell: stationCell },
         { name: "Spår", cls: "tal", text: (place) => String((place.tracks ?? []).length) },
       ],
@@ -577,7 +795,13 @@ function makeBlocks(context: Context): AnyBlock[] {
       detail: (place) => [
         ["Platstyp", (KINDS[place.kind] ?? place.kind) + (remoteFrom(pkg, place, placeName) ? `, från ${remoteFrom(pkg, place, placeName)}` : "")],
         ...(place.part_of ? ([["Del av", `${placeName(place.part_of)}, egen driftplats som bemannas för sig`]] as [string, ReactNode][]) : []),
-        ["Telefon", value("place", place.id, place.phone ?? null) ?? "–"],
+        [
+          "Telefon",
+          <>
+            <strong>{value("place", place.id, place.phone ?? null) ?? "–"}</strong>
+            <span className="liten block">Träffens leknummer. Under körningen kan trafikledaren ändra det i Inställningar.</span>
+          </>,
+        ],
         [
           "Spår",
           (place.tracks ?? [])
@@ -585,8 +809,14 @@ function makeBlocks(context: Context): AnyBlock[] {
             .join(" ") || "–",
         ],
         ...stationDetails(place),
+        ...standard(place),
         ["Instruktioner", Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
       ],
+      more: place => {
+        const fields: [string, string][] = [["Tågbesök", number(visits.get(place.id) ?? 0)]];
+        if (place.aliases?.length) fields.push(["Alias", place.aliases.join(", ")]);
+        return fields;
+      },
     }),
     block<TrackRow>({
       key: "tracks",
@@ -603,6 +833,7 @@ function makeBlocks(context: Context): AnyBlock[] {
         { name: "Ordning", cls: "tal", text: (row) => String((row.track.sort_order ?? 0) + 1) },
         { name: "Rangeringsmål", text: goalNames },
       ],
+      more: ({ place }) => place.part_of ? [["Del av", namedPlace(place.part_of)]] : [],
       title: (row) => `${row.place.name} · spår ${row.track.name}`,
       detail: (row) => [
         ["Driftplats", row.place.name],
@@ -619,6 +850,7 @@ function makeBlocks(context: Context): AnyBlock[] {
       ref: (section) => `section:${section.id}`,
       places: (section) => [section.place_a, section.place_b, ...(section.parts ?? []).map((part) => part.to_place)],
       columns: [
+        { name: "Sträcka", cls: "kod stracka", text: section => sectionLabel(section) || "–" },
         { name: "Från", text: (section) => placeName(section.place_a) },
         { name: "Till", text: (section) => placeName(section.place_b) },
         { name: "Delsträckor", text: via },
@@ -631,9 +863,12 @@ function makeBlocks(context: Context): AnyBlock[] {
           },
           cell: modeCell,
         },
+        { name: "Utfarter", cls: "utfarter", text: sectionExits },
       ],
-      title: (section) => `${placeName(section.place_a)} – ${placeName(section.place_b)}`,
+      more: section => [["Från", namedPlace(section.place_a)], ["Till", namedPlace(section.place_b)]],
+      title: (section) => [sectionLabel(section), placeName(section.place_a) + " – " + placeName(section.place_b)].filter(Boolean).join(" · "),
       detail: (section) => [
+        ["Utfarter", sectionExits(section)],
         ["Spår", TRACKS[value("tracks", section.id, section.tracks) ?? section.tracks] ?? "–"],
         [
           "Delsträckor",
@@ -766,17 +1001,52 @@ function makeBlocks(context: Context): AnyBlock[] {
       ref: (source) => `source:${source.id}`,
       places: () => [],
       columns: [
-        { name: "Fil", text: (source) => source.filename, cell: (source) => (admin ? <a href={planning.sourceFile(meet, source.id)}>{source.filename}</a> : source.filename) },
-        { name: "Slag", text: () => "JSON", cell: () => <span className="kalla">JSON</span> },
+        { name: "Fil", cls: "kallfil", text: (source) => source.filename, cell: (source) => (admin ? <a href={planning.sourceFile(meet, source.id)}>{source.filename}</a> : source.filename) },
+        {
+          name: "Slag",
+          text: ({ kind }) => {
+            const { tag, name } = sourceType(kind);
+            return `${tag} ${name}`;
+          },
+          cell: ({ kind }) => {
+            const { tag, name } = sourceType(kind);
+            return <span className={kind === "station_outside" ? "kalla station" : "kalla"} title={name}>{tag}</span>;
+          },
+        },
         { name: "Nivå", text: (source) => levelText(source.level), cell: (source) => <span className="niva">{levelText(source.level)}</span> },
-        { name: "Storlek", cls: "tal", text: (source) => `${number(Math.round(source.size / 1024))} kB` },
+        { name: "Storlek", cls: "tal", text: sourceSize },
         { name: "Läst", text: (source) => when(source.added) },
       ],
       title: (source) => source.filename,
-      detail: () => {
+      detail: (source) => {
+        // Match the same visits as the source filter, once per call even when
+        // the file occurs in several fields. A report can belong to another file.
+        const count = calls.filter(({ call }) => context.facts.sources(`call:${call.id}`).has(source.id)).length;
+        const checks = source.kind === "station_lists" && draft.sources?.some(s => s.kind === "planning_json")
+          ? draft.report?.verdicts ?? [] : [];
+        const agreed = checks.reduce((total, check) => total + check.agreeing, 0);
+        const rows = checks.reduce((total, check) => total + check.rows, 0);
+        const file: DetailRow[] = [
+          ["Slag", sourceType(source.kind).name],
+          ["Nivå", levelText(source.level)],
+          ["Storlek", sourceSize(source)],
+          ["Läst", when(source.added)],
+          ["Läge", checks.length ? "Jämförd med planeringsfilen" : "Inlagd i utkastet"],
+        ];
+        if (source.pages_read != null) {
+          const pdf = source.filename.toLowerCase().endsWith(".zip");
+          file.push([pdf ? "Lästa PDF-sidor" : "Lästa sidor", number(source.pages_read)]);
+        }
+        if (checks.length) file.push(["Jämförelse", `${number(agreed)} av ${number(rows)} rader stämmer.`]);
+        file.push(["Tågbesök", count ?
+          <button type="button" className="lank" onClick={() => context.showVisits(source.id)}>
+            Visa {number(count)} tågbesök
+          </button> : "Inga med filen som källa"]);
+        // A check against an existing plan can leave that plan's report in the draft.
         const report = draft.report;
-        if (!report) return [];
+        if (!report?.source || report.source !== source.id) return [...file, ["Rapport", "Ingen egen importrapport för den här filen."]];
         return [
+          ...file,
           ["Gav", reportSummary(report)],
           [
             "Reglerna",
@@ -809,7 +1079,7 @@ function makeBlocks(context: Context): AnyBlock[] {
       text: "trafikkontrollens fynd; de stoppar inte publiceringen",
       rows: [
         ...findings.map((finding) => ({ id: finding.id, severity: finding.severity, message: finding.message, refs: finding.refs ?? [] })),
-        ...questions.map((question) => ({ id: question.id, severity: "question", message: question.message, refs: [], question })),
+        ...questions.map((question) => ({ id: question.id, severity: question.answer === null ? "question" : "answered", message: question.message, refs: [], question })),
       ],
       ref: (row) => `finding:${row.id}`,
       places: (row) => row.refs,
@@ -831,7 +1101,7 @@ export type DataProps = {
   admin: boolean;
   meet: string;
   draft: Draft | null;
-  findings: Finding[];
+  findings: Finding[] | null;
   versions: Version[] | null;
   /** For tests: the blocks shown from the start. */
   initialBlocks?: string[];
@@ -842,7 +1112,7 @@ export type DataProps = {
   onFail?: (error: unknown) => void;
 };
 
-export function DataPage({ admin, onPending, meet, draft, findings, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
+export function DataPage({ admin, onPending, meet, draft, findings: result, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -850,10 +1120,59 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
+  const [reviewRevision, setReviewRevision] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const findings = result ?? [];
+  const waiting = result === null;
+  // A fresh draft may also arrive when the planner retries the traffic
+  // check. Keep edits, including ones entered while the request was in flight.
+  useLayoutEffect(() => {
+    if (!draft) return;
+    const mark = markMissing(draft);
+    setPending(list => list.length ? mark(list) : list);
+    setUndone(list => list.length ? mark(list) : list);
+  }, [draft]);
+
+  const reviews = useMemo(() => draft && admin ? changedFields(draft, pending) : [], [draft, pending, admin]);
+  const reviewKey = reviews.length ? JSON.stringify([draft?.revision, ...reviews.map(r => fieldKey(r.first))]) : "";
+  useLayoutEffect(() => {
+    if (!reviewKey) return;
+    const heading = document.getElementById("changed-heading");
+    heading?.focus({ preventScroll: true });
+    document.querySelector("#changed-fields fieldset")?.scrollIntoView({ block: "center" });
+  }, [reviewKey]);
+
+  const chooseValue = ({ first, current }: Review, mine: boolean) => {
+    if (saving) return;
+    if (mine) {
+      // Keep undo history. The next save must still match this revision.
+      setPending(list => list.map(edit => edit === first ? { ...edit, before: current.value } : edit));
+    } else {
+      const other = (edit: Edit) => fieldKey(edit) !== fieldKey(first);
+      setPending(list => list.filter(other));
+      setUndone(list => list.filter(other));
+    }
+    if (reviews.length === 1) {
+      requestAnimationFrame(() => {
+        const next = document.querySelector<HTMLElement>("#data #save:enabled") ?? document.getElementById("row-count");
+        next?.focus();
+      });
+    }
+  };
+
+  // The refreshed draft can be rendered later than the failed request.
+  // Wait for the notice to be in the actual page before returning focus.
+  const compareAgain = reviewRevision !== null && reviewRevision === draft?.revision && admin;
+  useLayoutEffect(() => {
+    if (!compareAgain) return;
+    document.querySelector<HTMLElement>("#add-source, #add-first")?.focus({ preventScroll: true });
+    document.getElementById("source-review")?.scrollIntoView({ block: "center" });
+  }, [compareAgain, reviewRevision]);
 
   // A change of home must not silently unmount an unsaved grid.
   const dirty = pending.length > 0;
+  const pendingFields = new Set(pending.map(fieldKey)).size;
   useLayoutEffect(() => {
     onPending?.(dirty);
     return () => onPending?.(false);
@@ -867,7 +1186,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     return () => window.removeEventListener("beforeunload", ask);
   }, [pending.length]);
 
-  const facts = useMemo(() => new Facts(draft?.facts ?? []), [draft]);
+  const facts = useMemo(() => new Facts(draft?.facts ?? [], draft?.package), [draft]);
   const edit = (change: Edit) => {
     if (change.before === change.after) return;
     setPending((list) => [...list, change]);
@@ -896,7 +1215,26 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     setSelected(null);
     onTell?.("Underlaget är inlagt i utkastet.", true);
   };
-  const drawerNode = admin && drawer ? <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail} /> : null;
+  const showLatest = (fresh: Draft) => onDraft?.(fresh);
+  const sourceNotice = compareAgain && (
+    <p id="source-review" className="att-kolla">
+      <b>Utkastet har ändrats.</b> Granska revision {draft.revision} här i Data.
+      Kontrollera vilka underlag som redan finns innan du väljer igen.
+    </p>
+  );
+  const chooseSource = () => {
+    setReviewRevision(null);
+    setDrawer(true);
+  };
+  const drawerNode = admin && drawer ? (
+    <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail}
+      onReview={(fresh) => {
+        showLatest(fresh);
+        setDrawer(false);
+        setSelected(null);
+        setReviewRevision(fresh.revision);
+      }} />
+  ) : null;
 
   const missing = pending.filter((change) => change.missing);
   const invalidAddress = [...latestAddresses(pending).values()].some(edit => !edit.missing && badAddress(edit.after));
@@ -906,7 +1244,9 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
       <p>Kontrollera ändringarna nedan. Ta bort dem eller använd Ångra innan du sparar. Övriga ändringar finns kvar.</p>
       <ul>
         {missing.map((edit, index) => (
-          <li key={index}>{editLabels[edit.kind]} · {edit.id} · {edit.before ?? "–"} → {edit.after ?? "–"}</li>
+          <li key={index}>{editLabels[edit.kind]} · {edit.placeCode ?? edit.id} · {edit.kind === "default_tracks"
+            ? describeDefaults(edit.after)
+            : <>{edit.before ?? "–"} → {edit.after ?? "–"}</>}</li>
         ))}
       </ul>
       <button type="button" onClick={() => setPending((list) => list.filter((edit) => !edit.missing))}>
@@ -922,10 +1262,11 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
         <section className="kort data-kort" id="empty" aria-labelledby="empty-rubrik">
           {missingNotice}
           <h2 id="empty-rubrik">Inget underlag än</h2>
+          {sourceNotice}
           <p className="liten">Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.</p>
           {admin && (
             <div className="rad">
-              <button id="add-first" type="button" className="sekundar" onClick={() => setDrawer(true)}>
+              <button id="add-first" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
                 + Lägg till underlag
               </button>
             </div>
@@ -936,22 +1277,42 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     );
   }
 
-  const blocks = makeBlocks({ draft, pkg, admin, meet, findings, pending, selectedRef: selection?.subKey === undefined ? selection?.ref ?? null : null, edit });
+  const showVisits = (source: string) => {
+    setChosen(new Set(["calls"]));
+    setFilters({ ...NO_FILTERS, source });
+    setOpened(new Set());
+    setSelected(null);
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>('[aria-labelledby="block-calls"] tbody tr[tabindex="0"]');
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: "center" });
+    });
+  };
+  const blocks = makeBlocks({ facts, showVisits, draft, pkg, admin, meet, findings, pending, selectedRef: selection?.subKey === undefined ? selection?.ref ?? null : null, edit });
   // A save or refresh replaces the draft. Resolve the selection against the new rows.
   const selectedBlock = blocks.find((item) => item.key === selection?.block);
   const selectedRow = selectedBlock?.rows.find((row) =>
     selectedBlock.ref(row) === selection?.ref && selectedBlock.subKey?.(row) === selection?.subKey
   );
-  const selected = selection && selectedRow !== undefined ? { ...selection, row: selectedRow } : null;
   const search = filters.search.trim().toLowerCase();
   const matches = (shown: AnyBlock, row: unknown) => {
     const ref = shown.ref(row);
     if (filters.place && !shown.places(row).includes(filters.place)) return false;
-    if (filters.source && !facts.sources(ref).has(filters.source)) return false;
+    if (filters.source) {
+      const fromSource = shown.key === "sources" ? ref === `source:${filters.source}` : facts.sources(ref).has(filters.source);
+      if (!fromSource) return false;
+    }
     if (filters.certainty && !facts.certainties(ref).has(filters.certainty)) return false;
-    if (search && !shown.columns.map((column) => column.text(row)).join(" ").toLowerCase().includes(search)) return false;
+    const fields = filters.columns[shown.key];
+    if (fields && !matchesColumns(shown, row, fields, facts, draft.sources)) return false;
+    if (search && !shown.columns.map(column => column.text(row)).join(" ").toLowerCase().includes(search)
+      && !shown.more?.(row).some(([, text]) => text.toLowerCase().includes(search))) return false;
     return true;
   };
+  const selected = selection && selectedRow !== undefined &&
+    selectedBlock && ((selectedBlock.key !== "sources" && !filters.columns[selectedBlock.key]) ||
+      (chosen.has(selectedBlock.key) && matches(selectedBlock, selectedRow)))
+    ? { ...selection, row: selectedRow } : null;
   const findingsFor = (ref: string) => {
     const id = ref.split(":")[1] ?? "";
     return findings.filter((finding) => (finding.refs ?? []).includes(id));
@@ -961,6 +1322,15 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
     setFilters({ ...filters, ...change });
     setOpened(new Set());
   };
+  const filterBlock = (key: string, values: ColumnValues) => {
+    const columns = { ...filters.columns };
+    if (Object.keys(values).length) columns[key] = values;
+    else delete columns[key];
+    setFilters({ ...filters, columns });
+    const next = new Set(opened);
+    next.delete(key);
+    setOpened(next);
+  };
   let total = 0;
   const tables = blocks
     .filter((item) => chosen.has(item.key))
@@ -968,43 +1338,45 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
       const rows = item.rows.filter((row) => matches(item, row));
       total += rows.length;
       const limit = opened.has(item.key) ? rows.length : SHOWN;
-      return { item, rows, limit };
+      const active = selected?.block === item.key ? rows.indexOf(selected.row) : -1;
+      return { item, rows, limit, entry: active >= 0 && active < limit ? active : 0 };
     });
 
+  const review = async (error: unknown) => {
+    const problem = await reviewConflict(error, meet, showLatest);
+    onFail?.(problem);
+  };
+
+  const week = shownValue(pending, "traffic_week", draft.meet.id, weekText(draft.meet.traffic_week));
+  const canSave = !!pending.length && !missing.length && !reviews.length && !saving && !invalidAddress;
   const save = async () => {
-    if (missing.length || saving || invalidAddress) return;
+    if (!canSave) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
       onDraft?.(next);
-      onTell?.(pending.length === 1 ? "Ändringen är sparad." : `${number(pending.length)} ändringar är sparade.`, true);
+      onTell?.(pendingFields === 1 ? "Ändringen är sparad." : `${number(pendingFields)} ändringar är sparade.`, true);
       // Undo and redo are paused, but new edits can be appended during the request.
       setPending((current) => current.slice(pending.length));
       setUndone([]);
     } catch (error) {
-      // PLAN-38: someone else saved in between. The new draft is shown, the changes stay on top.
-      if (error instanceof Problem && error.status === 412) {
-        try {
-          const fresh = await planning.draft(meet);
-          const mark = markMissing(fresh);
-          setPending(mark);
-          setUndone(mark);
-          onDraft?.(fresh);
-        } catch {
-          // The message below says what happened; the draft is read again on the next visit.
-        }
-      }
-      onFail?.(error);
+      await review(error);
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const answer = async (question: string, value: string) => {
+    if (saving || !admin || !draft || !onDraft) return;
+    setSaving(true);
     try {
-      onDraft?.(await planning.answer(meet, { question, value }));
+      onDraft(await planning.answer(meet, { revision: draft.revision ?? 0, question, value }));
+      setSelected(current => current?.ref === `finding:${question}` ? null : current);
       onTell?.("Svaret är sparat i regelboken.", true);
     } catch (error) {
-      onFail?.(error);
+      await review(error);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1031,7 +1403,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
                   {item.key === "check" ? (
                     <>
                       {`${item.label} `}
-                      <b>{number(count)}</b>
+                      <b>{waiting ? "…" : number(count)}</b>
                     </>
                   ) : (
                     <>
@@ -1044,11 +1416,12 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
             })}
           </div>
           {admin && (
-            <button id="add-source" type="button" className="sekundar" onClick={() => setDrawer(true)}>
+            <button id="add-source" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
               + Lägg till underlag
             </button>
           )}
         </div>
+        {sourceNotice}
         <div className="filterrad">
           <input id="search" type="search" placeholder="Sök i all data" aria-label="Sök i all data" value={filters.search} onChange={(event) => setFilter({ search: event.target.value })} />
           <select id="filter-place" aria-label="Driftplats" value={filters.place} onChange={(event) => setFilter({ place: event.target.value })}>
@@ -1079,8 +1452,8 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
             Rensa
           </button>
           <span className="fyll" />
-          <span id="row-count" className="liten">
-            {plural(total, "rad", "rader") + (pending.length ? ` · ${plural(pending.length, "osparad ändring", "osparade ändringar")}` : "")}
+          <span id="row-count" tabIndex={-1} className="liten">
+            {plural(total, "rad", "rader") + (pending.length ? ` · ${plural(pendingFields, "osparad ändring", "osparade ändringar")}` : "")}
           </span>
           {admin && (
             <>
@@ -1116,7 +1489,7 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
               >
                 ↷
               </button>
-              <button id="save" type="button" className="primar" disabled={!pending.length || saving || !!missing.length || invalidAddress} onClick={() => void save()}>
+              <button id="save" type="button" className="primar" disabled={!canSave} onClick={() => void save()}>
                 Spara
               </button>
             </>
@@ -1124,14 +1497,44 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
         </div>
         {invalidAddress && <p role="alert" className="att-kolla">Skriv DCC-adressen med en till åtta siffror eller lämna fältet tomt.</p>}
         {missingNotice}
+        {reviews.length > 0 && (
+          <section id="changed-fields" className="att-kolla" aria-labelledby="changed-heading">
+            <h2 id="changed-heading" tabIndex={-1}>Samma fält har ändrats</h2>
+            <p>Granska revision {draft.revision}. Välj ett värde för varje fält innan du sparar.</p>
+            {reviews.map(review => {
+              const { first, last, current } = review;
+              return (
+                <fieldset key={fieldKey(first)}>
+                  <legend>{editLabels[first.kind]} · {current.label}</legend>
+                  <div>
+                    <p>Sparat i utkastet</p>
+                    <strong>{describeValue(draft, first, current.value)}</strong>
+                    <button type="button" disabled={saving} onClick={() => chooseValue(review, false)}>Behåll sparat</button>
+                  </div>
+                  <div>
+                    <p>Min ändring</p>
+                    <strong>{describeValue(draft, first, last.after)}</strong>
+                    <button type="button" disabled={saving} onClick={() => chooseValue(review, true)}>Använd mitt värde</button>
+                  </div>
+                </fieldset>
+              );
+            })}
+          </section>
+        )}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">
-            {tables.map(({ item, rows, limit }) => (
+            <p id="grid-keys" className="osynlig">Gå mellan rader med pil upp och pil ned. Välj en rad med Enter.</p>
+            {tables.map(({ item, rows, limit, entry }) => (
               <section key={item.key} className="block" aria-labelledby={`block-${item.key}`}>
-                <h2 id={`block-${item.key}`} className="blockrubrik">
-                  {item.label}
-                  <span className="liten">{` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
-                </h2>
+                <Kolumnfilter table={item} fields={filters.columns[item.key] ?? {}} facts={facts}
+                  sources={draft.sources} onChange={values => filterBlock(item.key, values)}>
+                  <h2 id={`block-${item.key}`} className="blockrubrik">
+                    {item.label}
+                    <span className="liten">{item.key === "check" && waiting
+                      ? " · Trafikkontroll saknas för den här revisionen."
+                      : ` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
+                  </h2>
+                </Kolumnfilter>
                 <div className="rulla">
                   <table className="tabell">
                     <thead>
@@ -1145,14 +1548,23 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
                         <th>Säkerhet</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody onKeyDown={rowKey}>
                       {rows.length ? (
-                        rows.slice(0, limit).map((row) => {
+                        rows.slice(0, limit).map((row, position) => {
                           const ref = item.ref(row);
                           const marked = findingsFor(ref).length > 0;
                           const sureness = facts.certainty(ref);
+                          const current = selected?.block === item.key && selected.row === row;
                           return (
-                            <tr key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`} className={[selected?.block === item.key && selected.row === row ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined} onClick={() => setSelected({ block: item.key, ref, subKey: item.subKey?.(row) })}>
+                            <tr
+                              key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`}
+                              className={[current ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined}
+                              tabIndex={position === entry ? 0 : -1}
+                              aria-current={current || undefined}
+                              aria-describedby="grid-keys"
+                              aria-keyshortcuts="ArrowUp ArrowDown Enter Space"
+                              onClick={() => setSelected({ block: item.key, ref, subKey: item.subKey?.(row) })}
+                            >
                               {item.columns.map((column, index) => (
                                 <td key={index} className={column.cls}>
                                   {column.cell ? column.cell(row) : column.text(row)}
@@ -1168,7 +1580,8 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
                       ) : (
                         <tr>
                           <td colSpan={item.columns.length + 2} className="tom">
-                            {item.rows.length ? "Inget som passar filtret." : "Inget här än."}
+                            {item.key === "check" && waiting && !item.rows.length ? "Inga kontrollresultat att visa än."
+                              : item.rows.length ? "Inget som passar filtret." : "Inget här än."}
                           </td>
                         </tr>
                       )}
@@ -1186,20 +1599,33 @@ export function DataPage({ admin, onPending, meet, draft, findings, versions, in
           {selected && (
             <Detail
               admin={admin}
+              saving={saving}
               block={selectedBlock}
               selected={selected}
               facts={facts}
               draft={draft}
               findings={findingsFor(selected.ref)}
-              onClose={() => setSelected(null)}
+              onClose={() => {
+                setSelected(null);
+                document.querySelector<HTMLElement>("#tables tr.vald-rad")?.focus();
+              }}
               onAnswer={(question, value) => void answer(question, value)}
             />
           )}
         </div>
         <p className="forklaring">
-          <span className="kalla">JSON</span> Tellurians plan <span className="kalla andrad">PLAN</span> ändrat i Planering <span className="kalla regel">REGEL</span> regelboken
+          {Object.entries(SOURCE_KINDS).map(([kind, { tag, name }]) => (
+            <span key={kind}><span className={kind === "station_outside" ? "kalla station" : "kalla"}>{tag}</span> {name}</span>
+          ))}
+          <span><span className="kalla andrad">PLAN</span> Ändrat i Planering</span>
+          <span><span className="kalla regel">REGEL</span> Regelboken</span>
         </p>
       </section>
+      <Trafikvecka draft={draft} value={weekFrom(week)} saving={saving}
+        pending={pending.some(e => e.kind === "traffic_week") ? pendingFields : 0}
+        onChange={admin ? next => edit({ kind: "traffic_week", id: draft.meet.id, before: week, after: weekText(next) }) : undefined}
+        onSave={admin && canSave ? () => void save() : undefined}
+      />
       {admin && <Fjarromraden meet={meet} draft={draft} pkg={pkg} onDraft={onDraft} onTell={onTell} onFail={onFail} />}
       {drawerNode}
     </>
@@ -1225,6 +1651,7 @@ function Badges({ facts, ref_, sources }: { facts: Facts; ref_: string; sources:
 
 function Detail({
   admin,
+  saving,
   block: shown,
   selected,
   facts,
@@ -1234,6 +1661,7 @@ function Detail({
   onAnswer,
 }: {
   admin: boolean;
+  saving: boolean;
   block: AnyBlock | undefined;
   selected: { ref: string; row: unknown };
   facts: Facts;
@@ -1244,9 +1672,14 @@ function Detail({
 }) {
   if (!shown) return null;
   const fact = facts.byRef.get(selected.ref);
-  // The questions about the chosen row, and the question itself when it is the row (Kontroll).
-  const asked = (draft.questions ?? []).filter((question) => (question.refs ?? []).includes(selected.ref) || selected.ref === `finding:${question.id}`);
   const from = facts.of(selected.ref);
+  // A station track question refers to the place's station field. It still belongs in the
+  // place's detail after another planner has answered it and it has left Kontroll (H81).
+  const refs = new Set([selected.ref]);
+  if (shown.key === "places") for (const field of from) refs.add(field.ref);
+  const asked = (draft.questions ?? []).filter(question =>
+    selected.ref === `finding:${question.id}` || question.refs?.some(ref => refs.has(ref))
+  );
   return (
     <aside id="detail" className="vald" aria-label={shown.chosen}>
       <header>
@@ -1258,8 +1691,8 @@ function Detail({
       </header>
       <h2>{shown.title(selected.row)}</h2>
       <dl>
-        {shown.detail(selected.row).map(([name, value]) => (
-          <div key={name} className="par">
+        {[...shown.detail(selected.row), ...(shown.more?.(selected.row) ?? [])].map(([name, value, css]) => (
+          <div key={name} className={css ? "par " + css : "par"}>
             <dt>{name}</dt>
             <dd>{value}</dd>
           </div>
@@ -1278,7 +1711,7 @@ function Detail({
           <div className="svar">
             {(question.alternatives ?? []).map((alternative) =>
               admin ? (
-                <button key={alternative.value} type="button" aria-pressed={question.answer === alternative.value} onClick={() => onAnswer(question.id, alternative.value)}>
+                <button key={alternative.value} type="button" disabled={saving} aria-pressed={question.answer === alternative.value} onClick={() => onAnswer(question.id, alternative.value)}>
                   {alternative.label}
                 </button>
               ) : question.answer === alternative.value ? (
@@ -1295,7 +1728,8 @@ function Detail({
             {from.flatMap((item) =>
               item.origins.map((origin, index) => {
                 const [label, kind] = sourceKind(origin, draft.sources);
-                const field = item.ref === selected.ref ? "" : ` (${item.ref.slice(selected.ref.length + 1)})`;
+                const name = item.ref.slice(selected.ref.length + 1);
+                const field = !name ? "" : ` (${name === "default_tracks" ? "standardspår" : name})`;
                 return (
                   <li key={`${item.ref}-${index}`}>
                     <span className={`kalla ${kind}`.trim()}>{label}</span>

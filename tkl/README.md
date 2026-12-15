@@ -20,13 +20,24 @@ TKL i molnet (`TKL_MODE=cloud` med `TKL_ID_ISSUER` och `TKL_KONTO=on`) har inget
 
 - **Inloggningen** kommer i stället för första start och PIN: en inloggning för allt (TKLMOLN-10). *Lås* låser som förut, och man låser upp genom att logga in igen.
 - **Dina stationer** visar kontots stationspaket i Synk, med version och när det sparades. *Öppna* läser in den senaste versionen, utsidan och insidan, som webbläsarens arbetskopia. *Ny station* sparar version 1 i Synk direkt.
-- **Spara i molnet**, i raden överst, sparar arbetskopian som nästa version. Har någon sparat en nyare version sedan, på en annan dator eller i en annan flik, nekas sparningen, och man väljer *Läs in den nya* eller *Spara ändå ovanpå* (H71, TKLMOLN-09). Samma station kan alltså vara öppen på två ställen.
+- **Spara i molnet** sparar den station som är i bruk. Ett utkast i Rita eller Dela stationen ligger bara i arbetskopian. Granska utkastet och använd det i Studio för att få med det i nästa sparning. Kontoraden visar vilka utkast som finns kvar, även när det som är i bruk har sparats.
+- Om någon har sparat en nyare version från en annan dator eller flik får du välja *Läs in den nya* eller *Spara ändå ovanpå* (H71, TKLMOLN-09). Har du utkast får du också en fråga innan du lämnar arbetskopian.
+- TKL skickar med den granskade arbetskopians revision i `X-TrainMeet-Copy` (#804). Den gäller även utkasten. Om ett annat fönster har ändrat något får du granska igen (412). Om en sparning redan nått Synk när du bytt station visar *Dina stationer* vilken version som sparades. Den öppna stationen behåller sitt versionsnummer.
+- I **lokal TKL** under *Inställningar* och *TrainMeet ID och molnet* sparar du den senaste versionen du gjort av utsidan, med stationens insida från samma version. Om någon hunnit spara i molnet ligger ditt tidigare versionsnummer kvar, också efter omladdning. Bara *Spara ovanpå* väljer den nyare version du ser som grund. Har du hunnit byta konto eller göra en ny lokal version får du först granska uppgifterna igen (#805, #808).
 - **Anslutning** visar träffarna i kontots klubbar enligt rollerna i ID (#78 del b) och Provbanan. En träff som molnhubben kör ansluts direkt; en träff som en Pi leder ansluts genom molnhubbens relä, `/relay/{hubb}/api/station/1`, som Pi:n svarar på genom den förbindelse den redan har öppen (TKLMOLN-03, TKLMOLN-06). TKL i molnet når bara sina egna hubbar och deras reläer.
 - **PROV**: en provkörning i Provbanan är skild från den riktiga träffen i hubben, och TKL märker den PROV i sidhuvudet och i Ställverket (TKLMOLN-11).
 
-TKL:s egen fil (`tkl.sqlite3`) håller i molnet bara det som behövs medan någon arbetar: inloggningen per webbläsare (personens id och namn och ID:s token, aldrig adressen), sessionerna, arbetskopian som en cache av en version i Synk med de ändringar som inte är sparade än och versionen den bygger på, och TKL:s driftdata för arbetskopian (ställverkets läge, anslutningen till träffen med nyckeln, de senaste ögonblicksbilderna, decken och Provas resultat). Arbetskopian försvinner vid utloggning, när en annan person loggar in i samma webbläsare, när en annan station öppnas och efter en månad utan användning. Inget som ägaren behöver finns bara där.
+TKL:s egen fil (`tkl.sqlite3`) håller i molnet bara det som behövs medan någon arbetar: inloggningen per webbläsare (personens id och namn och ID:s token, aldrig adressen), sessionerna, arbetskopian som en cache av en version i Synk med de ändringar som inte är sparade än och versionen den bygger på, och TKL:s driftdata för arbetskopian (ställverkets läge, anslutningen till träffen med nyckeln, de senaste ögonblicksbilderna, decken och Provas resultat). Arbetskopian försvinner vid utloggning, när en annan person loggar in i samma webbläsare, när en annan station öppnas och efter en månad utan användning. Använd och spara ändringar som ska finnas kvar innan du lämnar arbetskopian.
 
 LocoNet, nivå 3, finns bara i en lokal TKL (TKLMOLN-08). En lokal TKL har kvar sin egen station, PIN och *Spara i molnet* under Inställningar, och kan köra samtidigt (TKLMOLN-04). Utan `TKL_ID_ISSUER`, eller utan `TKL_KONTO=on`, har TKL i molnet en station per webbläsare, som före #88. Testmiljön slår på `TKL_KONTO` när TrainMeet ID kan skicka sina koder där, alltså när mejlnyckeln finns på servern, samtidigt som Catalog och CAD slutar med provinloggningen. Utan mejlnyckeln står den av, så att ingen blir utelåst.
+
+## En ändring i taget i Koppla in
+
+Lär in en växel eller en signal på den adress du tänker använda. Om någon ändrar stationen innan du svarar behöver du prova kopplingen på nytt. En äldre fråga kan aldrig bekräfta den nya adressen. Ett utkast i Rita måste du först granska där. Ett påbörjat arbete i Dela stationen finns kvar efter en adressändring.
+
+Webbappen skickar den granskade stationsmodellen med adressändringar, inlärning, svar och nivåbyten. En äldre modell ger 412 och sidan hämtar det nya underlaget. Vid ett utkast i Rita svarar TKL med 409. Äldre klienter utan `X-TrainMeet-Model` får kontrollen vid lagring och vid svar på inlärningsfrågor. Ladda om sidan för kontroll även mellan Ändra och Spara.
+
+I [webbläsarprovet](../apps/tkl/e2e/koppla-in.mjs) får växel 1 först adress 51 och sedan 57. Ett äldre svar får inte göra 57 grön. Provet körs med Rita på en lokal TKL med låtsas-LocoNet.
 
 ## Ladda upp ritning
 
@@ -41,6 +52,16 @@ PROV_TKL=http://127.0.0.1:8096 PROV_LATSAS=8097 CHROME_PATH=/usr/bin/google-chro
 
 med TKL startad med `TKL_ID_ISSUER=http://127.0.0.1:8097/realms/trainmeet`, `TKL_PUBLIC_URL=http://127.0.0.1:8096` och `TKL_CAD=http://127.0.0.1:8097`.
 
+## En spårplan från JMRI
+
+Välj *Studio › Rita › JMRI* (TKL41, STUDIO-15). TKL läser en XML-fil från Layout Editor eller en zip med en sådan fil. Storleksgränsen är 16 MB både före och efter uppackning. En lokal TKL kan läsa den utan CAD, internet och TrainMeet ID. TKL i molnet tar emot filen på den inloggade stationen. Båda läser den i minnet. De sparar bara det förslag du väljer att göra.
+
+Välj panel och kontrollera spåren, utfarterna och vad TKL har lämnat utanför. En panel med okända anslutningar behöver rättas i JMRI. Om en signaltyp är okänd visar TKL var signalen behöver läggas in i Rita. TKL använder panelens lägen för att lägga ut spåren på rutnätet. De anger inga avstånd i millimeter. Kontrollera särskilt riktningarna, vilka växlar som ska läggas för hand och om några växlar ska följas åt på samma spak. Du väljer själv om du vill använda förslaget till spakar.
+
+*Gör förslaget i Rita* sparar ett gult utkast. Ett befintligt utkast ersätts bara efter ett uttryckligt val. Om någon hunnit ändra underlaget måste du granska det nya. Bekräfta varje uppgift för sig eller använd *Bekräfta förslaget* för alla återstående. *Använd ritningen* ändrar stationen. TKL räknar själv fram vägarna. Skript och styrlogik från JMRI körs aldrig. Utrustningen kopplas in separat.
+
+Kör `pytest tkl/tests/test_studio_jmri.py tkl/tests/test_app_jmri.py` för fil- och stationsproven. Med miljövariabeln `TKL_JMRI_FIL` satt till sökvägen till `Trakvista.xml.zip` i specifikationens referensmaterial jämförs även signaler, vägar och växellägen. Webbläsarprovet ingår i `apps/tkl/e2e/rita.mjs`.
+
 ## Från CAD
 
 Den tredje vägen in (STUDIO-01, STUDIO-03, #89 del d2) går till samma TrainMeet CAD på samma sätt. *Från CAD* listar personens anläggningar och egna godkända moduler, och *Gör förslaget i Rita* gör Ritas utkast av spårgrafen CAD skickar (tkl/studio/fran_cad.py): spåren med sin verkliga form, så att stationen får skalet Foto, växlarna, ett spår vid en fri gavel som linjeutfart och ett som slutar i en modul som stoppbock, allt gult tills ägaren bekräftar det. CAD skapar aldrig en station (CAD-15): när ägaren använder ritningen säger TKL till CAD vilken station som använder anläggningen, och CAD visar den under *Används i*.
@@ -52,6 +73,8 @@ Den tredje vägen in (STUDIO-01, STUDIO-03, #89 del d2) går till samma TrainMee
 För en station från CAD hämtar *Gör förslaget* och *Läs in igen* också modulernas mätbilder ur CAD (#89 del d4, CAD-13, CAD-33): fotot uträtat ovanifrån, JPEG med 1 bildpunkt per mm, och var modulen ligger i anläggningen. Bara bilder vars modulversion eller foto har ändrats hämtas igen. TKL har dem kvar med stationen (`tkl/matbilder.py`), högst 4 MB per bild och 32 MB per station, så att Foto visar dem på en träff utan internet. De följer aldrig med i stationspaketet till molnet; i TKL i molnet läses stationen in igen efter att den öppnats.
 
 I Ställverket har Foto knappen *Mätbilden under*, av från början. Den gäller stationen på alla skärmar och skickar inga order. På: bilderna ligger under spåren, var och en klippt efter sin modul, och rälsen ritas i skalans spårvidd ovanpå fotots. Utan foton är knappen grå och säger varför; en modul utan foto ritas som vektorer. Webbläsarprovet ovan slår på den med syntetiska mätbilder som CAD:s egen kod gör (`python -m cad.matbild_example`).
+
+När ett nytt foto av samma modulversion följer med ett nytt utkast visar Foto den tidigare mätbilden tills ägaren väljer *Använd ritningen*. Slängs utkastet ligger den tidigare bilden kvar. Vid första start med en äldre databas behåller TKL mätbilderna som finns sparade. Om ett foto redan skrivits över visas modulen som vektorer. Läs in anläggningen igen från CAD för att hämta aktuella bilder.
 
 ## Stream Deck över USB
 

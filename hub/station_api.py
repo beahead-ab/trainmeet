@@ -21,13 +21,14 @@ from secrets import token_hex
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from contracts import station
 from contracts.common import Id
 from contracts.reasons import TEXT_SV, Reason
 from contracts.sync import RELAY_WAIT, RelayAnswer, RelayCall, RelayKind
+from drift.engine import Refused
+from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
     KeyHash,
@@ -75,6 +76,8 @@ FAILURES = (
     KeyError,
     ExitAnswered,
     UnknownExit,
+    Refused,
+    TrackConflict,
     TrackDisplayConflict,
     TracksChanged,
     NotPreview,
@@ -100,7 +103,9 @@ def _failure(error: Exception) -> tuple[int, str]:
         return 409, "Någon annan har ändrat spårvisningen sedan du läste den. Läs om."
     if isinstance(error, TracksChanged):
         return 409, "Stationens spår har ändrats. Läs om."
-    if isinstance(error, ExitAnswered):
+    if isinstance(error, Refused):
+        return 409, TEXT_SV[error.reason]
+    if isinstance(error, (ExitAnswered, TrackConflict)):
         return 409, str(error)
     if isinstance(error, UnknownExit):
         return 404, "Utfarten eller sträckan finns inte här."
@@ -155,12 +160,15 @@ def router(
         return reply.model_copy(update={"relay": relay()}).model_dump(mode="json")
 
     @routes.get("/places/{place}")
-    def place_snapshot(
+    async def place_snapshot(
         place: PlaceId, response: Response, authorization: Authorization = None
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
+        key = _key(authorization)
         try:
-            return store.place_snapshot(_key(authorization), place).model_dump(mode="json")
+            return await store.picture(
+                lambda: store.place_snapshot(key, place).model_dump(mode="json")
+            )
         except failures as error:
             _error(error)
 
@@ -197,6 +205,20 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         try:
             return store.station_exit(_key(authorization), place, answer).model_dump(mode="json")
+        except failures as error:
+            _error(error)
+
+    @routes.post("/places/{place}/tracks")
+    def tracks(
+        place: PlaceId,
+        answer: station.TrackAnswer,
+        response: Response,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """Which of the station's tracks a name in the plan refers to (H27, TRAFIK-05)."""
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return store.station_track(_key(authorization), place, answer).model_dump(mode="json")
         except failures as error:
             _error(error)
 
@@ -239,7 +261,7 @@ def router(
         """A hint that the place changed, never the change itself: fetch the snapshot."""
         key = _key(authorization)
         try:
-            first = await run_in_threadpool(store.place_revision, key, place)
+            first = await store.picture(lambda: store.place_revision(key, place))
         except failures as error:
             _error(error)
 
@@ -257,7 +279,7 @@ def router(
                 if await request.is_disconnected():
                     return
                 try:
-                    current = await run_in_threadpool(store.place_revision, key, place)
+                    current = await store.picture(lambda: store.place_revision(key, place))
                 except failures:
                     yield "event: gone\ndata: {}\n\n"
                     return
@@ -310,6 +332,12 @@ def relayed(store: AnyRun, call: RelayCall, relay: Callable[[], str | None]) -> 
             return answer(200, reply=store.station_command(key, call.command))
         if call.kind == RelayKind.EXIT and call.place is not None and call.exit is not None:
             return answer(200, snapshot=store.station_exit(key, call.place, call.exit))
+        if (
+            call.kind == RelayKind.TRACK_LINK
+            and call.place is not None
+            and call.track_link is not None
+        ):
+            return answer(200, snapshot=store.station_track(key, call.place, call.track_link))
         if (
             call.kind == RelayKind.TRACK_DISPLAY
             and call.place is not None
@@ -410,6 +438,21 @@ def relay_router(relay: Relay) -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         hashed = key_hash(_key(authorization))
         asked = await ask(hub_id, RelayKind.EXIT, key_hash=hashed, place=place, exit=exit_answer)
+        return given(asked.snapshot)
+
+    @routes.post("/places/{place}/tracks")
+    async def tracks(
+        hub_id: HubId,
+        place: PlaceId,
+        track_answer: station.TrackAnswer,
+        response: Response,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        hashed = key_hash(_key(authorization))
+        asked = await ask(
+            hub_id, RelayKind.TRACK_LINK, key_hash=hashed, place=place, track_link=track_answer
+        )
         return given(asked.snapshot)
 
     @routes.put("/places/{place}/track-display")

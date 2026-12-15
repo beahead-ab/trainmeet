@@ -1,16 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CallHere, Outside, Snapshot } from "./api";
+import { full, type CallHere, type Outside, type Snapshot } from "./api";
 import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
 import { Linjer } from "./Linjer";
 import { readSounds, saveSounds, soundKey } from "./ljud";
-import { blocks, clockAt, driverSaid, revisionOf, trains } from "./niva0";
+import { blocks, clockAt, driverSaid, revisionOf, trackChoices, trackLabel, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
 import { text } from "./texter";
-import { FROM_MODEL, problems, Studio, withTrack } from "./Studio";
+import { EarlierList, FROM_MODEL, problems, Studio, withTrack } from "./Studio";
+import { anyrailHref } from "./LaggTillPlan";
 
 // Åsen in Provbanan, as the hub's snapshot has it: Norrby to the west, Mellanå to the east.
 const call = (given: Partial<CallHere> & Pick<CallHere, "call" | "train_number">): CallHere => ({
@@ -93,6 +94,29 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(seen.coming.map((c) => [c.train.train_number, c.from, c.exit, c.call?.call])).toEqual([["102", "Mellanå", "o", "t102-asn"]]);
     expect(seen.atStation.map((a) => [a.call.train_number, a.to])).toEqual([["101", "Mellanå"]]);
     expect(seen.next.map((n) => [n.time, n.kind, n.call.train_number, n.other])).toEqual([["06:43", "Ank", "4501", "Norrby"]]);
+  });
+
+  it("sends the plan's names and shows the station's names too (H27)", () => {
+    const named = { ...outside, tracks: [{ id: "v", label: "Västra" }, { id: "o", label: "Östra" }] };
+    const snapshot = { ...base, track_map: { "1": "v", "2": "o" } };
+    expect(trackChoices(snapshot, named)).toEqual(["1", "2"]);
+    const html = renderToStaticMarkup(
+      <Stallverket view={{ snapshot, stale: false, heard: null, message: null }} outside={named} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(html).toContain("Spår 1 (Västra)");
+    expect(html).toContain("Spår 2 (Östra)");
+    expect(html).toContain("planerat spår 2 (Östra)");
+    expect(trackLabel({ ...base, track_map: { "1": "1" } }, outside, "1")).toBe("1");
+    expect(trackChoices(base, named)).toEqual(["v", "o"]); // earlier hub
+  });
+
+  it("keeps an unanswered plan track away from the track changer (H27)", () => {
+    const question = { station_id: "asen", place: "asn", track: "2", reference: "ref", alternatives: outside.tracks, suggested: null, missing_track: null };
+    const snapshot = { ...base, track_questions: [question] };
+    expect(trackChoices(snapshot, outside)).toEqual([]);
+    expect(trackChoices({ ...snapshot, track_map: { L: "2" } }, outside)).toEqual(["L"]);
+    expect(trackChoices({ ...snapshot, track_map: { L: "gone" } }, outside)).toEqual([]);
+    expect(trackChoices(snapshot, null)).toEqual([]);
   });
 
   it("draws Ankommit, the track and the clearance view (TKLAPP 02)", () => {
@@ -290,7 +314,28 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   };
   const studio = { draft: derived, versions: [], changed: true };
   const draw = (stationModel: boolean) =>
-    renderToStaticMarkup(<Studio studio={{ ...studio, station_model: stationModel }} onSave={async () => undefined} onVersion={async () => undefined} />);
+    renderToStaticMarkup(<Studio navigate={() => {}} initial={{ ...studio, station_model: stationModel, revision: "start" }} />);
+
+  it("does not offer to save on an older server without the revision", () => {
+    const html = renderToStaticMarkup(<Studio initial={{ ...studio, station_model: false, revision: null }} />);
+    expect(html).toContain("Uppdatera TKL");
+    expect(html).toMatch(/<fieldset[^>]*disabled/);
+  });
+
+  it("compares the old tracks and exits by id and never claims a failed read is a removal", () => {
+    const next: Outside = {
+      ...derived,
+      tracks: [{ id: "2", label: "Spår 2" }, { id: "1", label: "Lastkajen" }],
+      exits: [{ ...derived.exits[1]!, side: "left" }, { ...derived.exits[0]!, id: "A" }],
+    };
+    const html = renderToStaticMarkup(<EarlierList copy={derived} shown={next} />);
+    expect(html).toContain("1 · Spår 1</span><strong>Nu · Lastkajen");
+    expect(html).not.toContain("Nu · Spår 2");
+    expect(html).toContain("Nu · Väster · Öst 1 mot Mellanå");
+    expect(html).toContain("Saknas på stationen");
+    expect(html).toContain("A · Saknas i min lista");
+    expect(renderToStaticMarkup(<EarlierList copy={derived} />)).not.toContain("Saknas");
+  });
 
   it("shows the outside derived from the model, read-only, with the line saying where it comes from", () => {
     const html = draw(true);
@@ -309,13 +354,35 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   it("is an editable list again without the model", () => {
     const html = draw(false);
     expect(html).not.toContain(FROM_MODEL);
-    expect(html).toContain("Åsen på nivå 0 – bara klarering");
+    expect(html).toContain("Åsen på nivå 0");
+    expect(html).toContain("Bara klarering");
     expect(html).toContain('aria-label="Spår 1, id"');
     expect(html).toContain('aria-label="Utfart 1, id"');
     expect(html).toContain('value="Vast-1"');
     expect(html).toContain('value="Väst 1"');
     expect(html).toContain(">+ Lägg till spår<");
     expect(html).toContain(">Spara på datorn<");
+  });
+
+  it("shows the four levels and the ways to add a plan only with the editable list", () => {
+    const list = draw(false);
+    expect(list).toContain('aria-label="Stationens nivåer"');
+    expect(list).toContain('aria-current="step"><span>0</span>');
+    for (const text of ["Klarering", "Spårplan", "Signaler och spårledningar", "Kopplad till LocoNet",
+      "Rita en spårplan", "Ladda upp ritning", "Hämta från CAD", "AnyRail, via CAD"]) {
+      expect(list).toContain(text);
+    }
+    expect(list).toMatch(/disabled="" aria-label="Hämta från CAD"/);
+    expect(list).not.toContain('href="https://');
+    expect(draw(true)).not.toContain("Lägg till spårplan");
+  });
+
+  it("links to the matching public CAD site only", () => {
+    expect(anyrailHref("test.tkl.trainmeet.app")).toBe("https://test.cad.trainmeet.app/moduler/ny/anyrail");
+    expect(anyrailHref("tkl.trainmeet.se")).toBe("https://cad.trainmeet.se/moduler/ny/anyrail");
+    for (const host of ["localhost", "tkl.local", "test.tkl.trainmeet.app.local", "pi.trainmeet.se"]) {
+      expect(anyrailHref(host)).toBeNull();
+    }
   });
 
   it("keeps the exits' tracks in step when a track is renamed or removed", () => {
@@ -332,16 +399,16 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
 
 describe("TrainMeet ID och molnet (TKL18, SYNK-30, H71)", () => {
   it("offers the login with ID, and then Spara i molnet with what is where", () => {
-    const out = renderToStaticMarkup(<Molnet initial={{ available: true, person: null, cloud: "https://moln.example.test", saved: null, local: 2, bound: false, changed: false }} />);
+    const out = renderToStaticMarkup(<Molnet initial={{ available: true, person: null, cloud: "https://moln.example.test", saved: null, local: 2, revision: null, bound: false, changed: false }} />);
     expect(out).toContain('id="id-login" class="knapp primar" href="/api/tkl/1/id/login">Logga in med TrainMeet ID<');
-    const inside = renderToStaticMarkup(<Molnet initial={{ available: true, person: "Tomas Ek", cloud: "https://moln.example.test", saved: 1, local: 2, bound: false, changed: false }} />);
+    const inside = renderToStaticMarkup(<Molnet initial={{ available: true, person: "Tomas Ek", cloud: "https://moln.example.test", saved: 1, local: 2, revision: "val-1", bound: false, changed: false }} />);
     expect(inside).toContain("Inloggad som <b>Tomas Ek</b>.");
-    expect(inside).toContain("Utsidan på datorn: version 2. I molnet: version 1.");
+    expect(inside).toContain("Utsidan på datorn har version 2. Den här datorn sparade senast version 1 i molnet.");
     expect(inside).toContain('id="spara-i-molnet"');
   });
 
   it("says when this TKL has no login with ID", () => {
-    const html = renderToStaticMarkup(<Molnet initial={{ available: false, person: null, cloud: null, saved: null, local: null, bound: false, changed: false }} />);
+    const html = renderToStaticMarkup(<Molnet initial={{ available: false, person: null, cloud: null, saved: null, local: null, revision: null, bound: false, changed: false }} />);
     expect(html).toContain("Den här TKL har ingen inloggning med TrainMeet ID.");
   });
 });
@@ -378,4 +445,30 @@ describe("the line summary on a station panel", () => {
     expect(html).toContain("Linjen belagd");
     expect(html).not.toContain("102");
   });
+});
+
+it("reports only this station's automatic plan corrections, once per version", () => {
+  const before = { arrival: "06:43", departure: "06:45", day_offset: 0, track: "1" };
+  const after = { ...before, arrival: "06:53", departure: "06:55", track: "2" };
+  const correction: NonNullable<Snapshot["corrections"]>[number] = {
+    train: "t4501", train_number: "4501", call: "t4501-asn",
+    place: "asn", place_name: "Åsen", days: ["mon"], before, after,
+  };
+  const next = full({
+    ...base, context: { ...base.context, version: 3 }, place_revision: 20,
+    calls: base.calls.map(c => c.call !== correction.call ? c : { ...c, ...after, planned_track: "2" }),
+    corrections: [correction, { ...correction, call: "t4501-nby", place: "nby", place_name: "Norrby" }],
+  });
+  const text = happenings(base, next).map(row => row.text);
+  expect(text).toEqual(["Plan v3 · tåg 4501 · ankomst 06:43 till 06:53, avgång 06:45 till 06:55, spår 1 till 2"]);
+  expect(happenings(next, next)).toEqual([]);
+  expect(happenings(null, next)).toEqual([]);
+  // The actual assigned track can still change independently of the corrected plan.
+  const assigned = full({ ...next, calls: next.calls.map(c => c.call !== correction.call ? c : { ...c, track: "4" }) });
+  expect(happenings(base, assigned).map(h => h.text)).toContain("4501 till spår 4");
+  const onlyTime = { ...next, calls: base.calls, corrections: [{ ...correction, after: { ...before, departure: "06:49" } }] };
+  expect(happenings(base, onlyTime).map(h => h.text)).toEqual(["Plan v3 · tåg 4501 · avgång 06:45 till 06:49"]);
+  for (const context of [{ meet_id: "annan" }, { game_day: 2 }, { epoch: 5 }]) {
+    expect(happenings(base, { ...onlyTime, context: { ...next.context, ...context } })).toEqual([]);
+  }
 });

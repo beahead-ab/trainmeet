@@ -42,6 +42,20 @@
   "additionalProperties": true,
   "description": "Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.",
   "properties": {
+    "instance": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Arbetskopian som listan gäller.",
+      "title": "Instance"
+    },
     "stations": {
       "items": {
         "$ref": "#/$defs/TklCloudStation"

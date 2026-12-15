@@ -51,6 +51,7 @@ Transport (Claude, draft): HTTP with JSON under /api/station/1/ and an event str
     POST /api/station/1/commands           Command         -> Reply (always with the snapshot)
     GET  /api/station/1/places/{place}/events   Event stream (text/event-stream)
     POST /api/station/1/places/{place}/exits    ExitAnswer -> Snapshot: which exit (H26)
+    POST /api/station/1/places/{place}/tracks   TrackAnswer -> Snapshot: which station track (H27)
     PUT  /api/station/1/places/{place}/track-display  TrackDisplayChange -> Snapshot (BOXIOS-16)
     PUT  /api/station/1/push               PushToken: the phone's address for push (F20)
     DELETE /api/station/1/push             no more push to this client
@@ -70,10 +71,10 @@ from typing import Annotated, Final, Literal
 
 from pydantic import Field, model_validator
 
-from contracts.common import Contract, Id, Side, Text, TimeOfDay
+from contracts.common import Contract, Id, Side, Text, TimeOfDay, Weekday
 from contracts.meet import ClearanceMode, TrackKind
 from contracts.reasons import Reason
-from contracts.station_outside import StationOutside
+from contracts.station_outside import StationOutside, StationTrack
 
 PROTOCOL: Final = "trainmeet.station/1"
 
@@ -708,6 +709,28 @@ class ArrivalState(StrEnum):
     ARRIVED = "arrived"
 
 
+class CallPlan(Contract):
+    """Planned times and track, before any Drift changes are applied (F5)."""
+
+    arrival: TimeOfDay | None = None
+    departure: TimeOfDay | None = None
+    day_offset: int = Field(ge=0, le=7)
+    track: Text | None = None
+
+
+class CallCorrection(Contract):
+    """One changed visit in a version taken automatically, identified even on a return."""
+
+    call: Id
+    train: Id
+    train_number: Text
+    place: Id
+    place_name: Text
+    days: list[Weekday] = Field(min_length=1)
+    before: CallPlan
+    after: CallPlan
+
+
 class CallHere(Contract):
     """A call at this place, with what the client may do with it right now."""
 
@@ -806,6 +829,29 @@ class ExitAnswer(Contract):
 
     section: Id
     exit: Id
+
+
+class TrackQuestion(Contract):
+    """Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27)."""
+
+    station_id: Id
+    place: Id
+    track: Text = Field(description="Spårets namn i planen.")
+    reference: Id = Field(description="Binder svaret till träffen, platsen och de visade valen.")
+    alternatives: list[StationTrack] = Field(min_length=1)
+    suggested: Id | None = Field(default=None, description="Tidigare svar som behöver bekräftas.")
+    missing_track: Id | None = Field(
+        default=None, description="Redan kopplat spår som saknas i den anslutna stationens version."
+    )
+
+
+class TrackAnswer(Contract):
+    """Första giltiga svaret gäller i träffen (TRAFIK-05)."""
+
+    station_id: Id
+    track: Text
+    reference: Id
+    track_id: Id = Field(description="Spårets fasta id i stationens utsida.")
 
 
 class TrackShown(Contract):
@@ -1017,6 +1063,10 @@ class Snapshot(Contract):
     place_revision: int = Field(ge=0)
     sections: list[SectionHere] = Field(default_factory=list)
     calls: list[CallHere] = Field(default_factory=list)
+    corrections: list[CallCorrection] = Field(
+        default_factory=list,
+        description="Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+    )
     on_the_way: list[TrainOnSection] = Field(default_factory=list, description="På väg hit.")
     have_left: list[TrainOnSection] = Field(default_factory=list, description="Har lämnat.")
     clearances: list[Clearance] = Field(default_factory=list)
@@ -1029,6 +1079,12 @@ class Snapshot(Contract):
     )
     questions: list[ExitQuestion] = Field(
         default_factory=list, description="Hubbens frågor om stationens utfarter (H26)."
+    )
+    track_map: dict[Text, Id] = Field(
+        default_factory=dict, description="Planens spårnamn till spår-id i den kopplade stationen."
+    )
+    track_questions: list[TrackQuestion] = Field(
+        default_factory=list, description="Spårnamn som stationens TKL kan koppla (H27)."
     )
     track_display: TrackDisplay = Field(
         default_factory=lambda: TrackDisplay(revision=0),

@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { handlers, KopplaInView, type Handlers } from "./KopplaIn.tsx";
+import { Kopplingsplan } from "./Kopplingsplan";
+import { plan } from "./provby";
 import { addressText, changeOf, connectAsk, counts, editOf, learnLabel, where, type Calls, type KopplaIn, type KopplaObject, type Listen, type Port } from "./kopplain";
 
 // Studio › Koppla in (#85) on the made-up Provby, as TKL's server sends it: switches 1 and 2 at
@@ -33,6 +35,7 @@ const objects: KopplaObject[] = [
 ];
 
 const quiet: KopplaIn = {
+  model_revision: "aktuellt",
   loconet: { available: true, reason: null, connected: false, type: null, port: null, channel: null, label: null, error: null, since: null },
   level: 2,
   level_3: { on: false, possible: false, reason: "Rätta det som står nedan först.", problems: ["Växel 2 saknar återrapport: välj från kortet, två givare, ingen eller manuell."] },
@@ -94,7 +97,7 @@ const nothing: Handlers = {
   onDisconnect: () => undefined,
   onDiscover: () => undefined,
   onModule: () => undefined,
-  onChange: () => undefined,
+  onChange: () => true,
   onLearn: () => undefined,
   onAnswer: () => undefined,
   onLevel: () => undefined,
@@ -104,6 +107,73 @@ const nothing: Handlers = {
 };
 
 const render = (view: KopplaIn, listen: Listen | null = null) => renderToStaticMarkup(<KopplaInView view={view} ports={ports} listen={listen} {...nothing} />);
+
+describe("Koppla in på stationens egen plan", () => {
+  const complete = {
+    ...plan,
+    model_revision: quiet.model_revision,
+    circuits: { "Spår 1": ["a", "b"], "Spår 2": ["c"] },
+  };
+  const show = (view: KopplaIn, drawing = complete) =>
+    renderToStaticMarkup(<KopplaInView plan={drawing} view={view} ports={ports} listen={null} {...nothing} />);
+
+  it("uses one keyboard action per circuit and the real switch, signal and unconnected pieces", () => {
+    const html = show(quiet);
+    expect(html.match(/aria-label="Spår 1, Grön · bekräftad på banan"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-label="Spår 1, [^>]+data-lage="green"><g data-piece="a">.*?<g data-piece="b">/);
+    expect(html).toMatch(/aria-label="Spår 2, [^>]+data-lage="grey"><g data-piece="c">/);
+    expect(html).toContain('aria-label="Växel 1, Grön · bekräftad på banan"');
+    expect(html).toContain('aria-label="Signal In, Grå · ej kopplad"');
+    expect(html).not.toContain('aria-label="Signal S2,');
+    expect(html).toContain('class="utan-objekt"');
+    expect(html).toContain('data-lage="without"');
+  });
+
+  it("keeps all objects available without a drawing and hides a stale diagram", () => {
+    const stale = show(quiet, { ...complete, model_revision: "äldre" });
+    expect(stale).not.toContain('aria-label="Stationens spårplan"');
+    expect(stale).toContain("Väntar på stationens spårplan");
+    const missing = show(quiet, { ...complete, panel: null });
+    expect(missing).toContain("Spårplanen kan inte visas");
+    expect(missing).toContain('aria-label="Välj växel"');
+    const failed = renderToStaticMarkup(<KopplaInView view={quiet} ports={ports} listen={null} planError="Nätet svarar inte" {...nothing} />);
+    expect(failed).toContain("Läs in igen");
+    expect(failed).not.toContain("Väntar på stationens spårplan");
+    expect(show({ ...quiet, objects: [] })).toContain("Det finns inga växlar");
+    expect(render({ ...quiet, model_revision: null, objects: [] })).toContain("ingen stationsmodell");
+  });
+
+  it("limits the colour key and the keyboard stops to the selected kind", () => {
+    const html = renderToStaticMarkup(<Kopplingsplan view={quiet} plan={complete} filter="switch" chosen={{ switch: "1" }}
+      onFilter={() => undefined} onPick={() => undefined} />);
+    expect(html).toMatch(/aria-label="Växel 1, [^>]+aria-pressed="true"/);
+    expect(html).not.toContain('aria-label="Signal In,');
+    expect(html).not.toContain('aria-label="Spår 1,');
+    expect(html).toMatch(/data-lage="grey">ej kopplad <strong>0/);
+    expect(html).toMatch(/data-lage="green">bekräftad på banan <strong>1/);
+  });
+
+  it("marks the actual proposal and only offers other objects TKL allows", () => {
+    const html = show(asking);
+    expect(html).toMatch(/aria-label="Spår 2, [^>]+data-fraga="true"/);
+    expect(html).toContain(">Givare 4<");
+    const unassigned = show({ ...asking, question: { ...asking.question!, object: null, choices: ["Spår 2"] } });
+    expect(unassigned).not.toContain('data-fraga="true"');
+    expect(unassigned).not.toContain(">Ja</button>");
+    expect(unassigned).toContain(">Nej</button>");
+    expect(unassigned).toMatch(/role="button"[^>]+aria-label="Spår 2,/);
+  });
+
+  it("shows the level 3 rule while connected and distinguishes a play bus from a physical interface", () => {
+    const level = { ...connected, level: 3, level_3: { on: true, possible: true, reason: null } };
+    expect(show(level)).toContain("På nivå 3 körs bara gröna objekt");
+    expect(show(level)).toContain('class="tm-chip gul"');
+    const usb = { ...level.loconet, type: "locobuffer" as const, label: "LocoNet ansluten via LocoBuffer USB" };
+    expect(show({ ...level, loconet: usb })).toContain('class="tm-chip gron"');
+    expect(show({ ...level, loconet: { ...usb, label: "Lokal provbuss mellan ställverken." } })).toContain('class="tm-chip gul"');
+    expect(show(connected)).not.toContain("På nivå 3 körs bara gröna objekt");
+  });
+});
 
 /** Calls that answer with the next view and remember what was asked. */
 function pretend(next: KopplaIn) {
@@ -135,6 +205,7 @@ function pretend(next: KopplaIn) {
     (work) => void work().then((v) => views.push(v)),
     (m) => failed.push(m),
     () => undefined,
+    next.model_revision,
   );
   return { asked, views, failed, done };
 }
@@ -262,7 +333,7 @@ describe("Koppla in", () => {
     done.onAnswer(4, "yes", null);
     done.onAnswer(4, "yes", "Vx1");
     await Promise.resolve();
-    expect(asked).toEqual(['answer(4, "yes", null)', 'answer(4, "yes", "Vx1")']);
+    expect(asked).toEqual(['answer(4, "yes", null, "aktuellt")', 'answer(4, "yes", "Vx1", "aktuellt")']);
     const after = render(views[0] as KopplaIn);
     expect(after).toContain("Spår 2 är grön: givare 4.");
     expect(after).not.toContain("alertdialog");
@@ -277,7 +348,7 @@ describe("Koppla in", () => {
     done.onLearn("signal", "In");
     done.onLearn("track_circuit", "Spår 2");
     done.onWagon("Spår 2", true);
-    expect(asked).toEqual(['learn("switch", "2")', 'learn("signal", "In")', 'learn("track_circuit", "Spår 2")', 'wagon("Spår 2", true)']);
+    expect(asked).toEqual(['learn("switch", "2", "aktuellt")', 'learn("signal", "In", "aktuellt")', 'learn("track_circuit", "Spår 2", "aktuellt")', 'wagon("Spår 2", true)']);
   });
 
   it("changes an address, the polarity, the feedback or Utan adress, and turns level 3 on", () => {
@@ -288,12 +359,12 @@ describe("Koppla in", () => {
     });
     expect(changeOf(yellow, { ...edit, address: "x" })).toEqual({ error: "Adressen är ett heltal 1–4096." });
     const { asked, failed, done } = pretend(connected);
-    done.onChange(yellow, { ...editOf(yellow), without: true });
+    done.onChange(yellow, { ...editOf(yellow, "när ägaren öppnade raden"), without: true });
     done.onChange(yellow, { ...edit, address: "0" });
     done.onLevel(3);
-    expect(asked[0]).toBe('change({"kind":"switch","name":"2","address":2,"without":true,"reversed":false,"feedback":null,"straight":null,"diverging":null,"drop_delay":null})');
+    expect(asked[0]).toBe('change({"kind":"switch","name":"2","address":2,"without":true,"reversed":false,"feedback":null,"straight":null,"diverging":null,"drop_delay":null}, "när ägaren öppnade raden")');
     expect(failed).toEqual(["Adressen är ett heltal 1–4096."]);
-    expect(asked[1]).toBe("level(3)");
+    expect(asked[1]).toBe('level(3, "aktuellt")');
     const html = render(quiet);
     expect(html).toContain("Växel 2 saknar återrapport");
     expect(html).toMatch(/<button type="button" class="primar" disabled="">Slå på nivå 3<\/button>/);

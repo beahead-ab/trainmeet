@@ -18,9 +18,10 @@ from fastapi.testclient import TestClient
 from contracts import drift, planning, sync
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
 from hub.tests.test_forarna import OTHER_PDF, PDF
-from hub.tests.test_planering import API, DRIFT, MEET, PIN, upload
+from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft, revision, upload
 from planering.store import Planning
 from synk.follower import Call, Follower, check_address
 from synk.link import LinkError
@@ -63,9 +64,15 @@ def cloud(tmp_path: Path) -> TestClient:
         json={"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "last_date": "2026-11-01"},
     )
     assert created.status_code == 201
-    source = upload(client).json()["source"]["id"]
-    assert client.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
-    assert client.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    preview = upload(client).json()
+    source = preview["source"]["id"]
+    assert (
+        client.post(
+            f"{API}/meets/{MEET}/sources/{source}/apply", json=preview["review"]
+        ).status_code
+        == 200
+    )
+    assert publish_draft(client).status_code == 201
     return client
 
 
@@ -149,7 +156,7 @@ def test_a_new_version_and_a_withdrawal_follow(cloud: TestClient, tmp_path: Path
         },
     )
     assert changed.status_code == 200, changed.text
-    assert cloud.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(cloud).status_code == 201
     assert follow(pi)
     assert [v["number"] for v in pi.get(f"{API}/meets/{MEET}/versions").json()] == [1, 2]
     assert cloud.post(f"{API}/meets/{MEET}/versions/1/withdraw").status_code == 200
@@ -202,10 +209,13 @@ def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path:
 
     assert send(cloud, pack()).status_code == 200
     assert (
-        cloud.post(f"{API}/meets/{MEET}/clock-style", json={"style": "custom:mitt-ur"}).status_code
+        cloud.post(
+            f"{API}/meets/{MEET}/clock-style",
+            json={"revision": revision(cloud), "style": "custom:mitt-ur"},
+        ).status_code
         == 200
     )
-    assert cloud.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(cloud).status_code == 201
     pi = pi_for(cloud, tmp_path)
     assert link(pi, cloud).status_code == 200
     version = pi.get(f"{API}/meets/{MEET}/versions/2").json()
@@ -236,9 +246,13 @@ def test_the_pi_links_while_synk_uses_the_shared_file(cloud: TestClient, tmp_pat
     used in it, for the version's attachment, and only then turned the file to write-ahead
     logging, which SQLite refuses at once while another connection writes. Now every store's
     file is ready before any thread runs. Three Pis link, each while its file is in use."""
-    sent = cloud.post(f"{API}/meets/{MEET}/instructions.pdf?name=Allmänt.pdf", content=PDF)
+    sent = cloud.post(
+        f"{API}/meets/{MEET}/instructions.pdf",
+        params={"revision": revision(cloud), "name": "Allmänt.pdf"},
+        content=PDF,
+    )
     assert sent.status_code == 200, sent.text
-    assert cloud.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(cloud).status_code == 201
     for n in range(3):
         app = create_app(
             BuildInfo(version="0.1.0"),
@@ -344,7 +358,7 @@ def test_the_cloud_follows_the_pis_run_live(
     ack = follower(pi).push()
     assert ack == count(pi) > 1
     # Byt träff in the cloud follows the run the Pi leads; it starts no run of its own.
-    assert cloud.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(cloud, meet=MEET).status_code == 201
     up = drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
     down = drift.Now.model_validate(pi.get(DRIFT + "/now").json())
     assert (up.clock.time, up.legs, up.version) == (down.clock.time, down.legs, down.version)
@@ -372,7 +386,13 @@ def test_a_driftandring_on_the_pi_is_a_proposal_in_the_cloud(
     follower(pi).push()
     [proposal] = cloud.get(f"{API}/meets/{MEET}/proposals").json()
     assert proposal["status"] == "waiting"
-    assert cloud.post(f"{API}/meets/{MEET}/proposals/{proposal['id']}/take").status_code == 200
+    assert (
+        cloud.post(
+            f"{API}/meets/{MEET}/proposals/{proposal['id']}/take",
+            json={"revision": revision(cloud)},
+        ).status_code
+        == 200
+    )
     follower(pi).push()
     [change] = drift.Now.model_validate(pi.get(DRIFT + "/now").json()).changes
     assert change.proposal == drift.ProposalStatus.TAKEN
@@ -411,16 +431,14 @@ def test_original_follows_the_published_duty_and_the_home(
     duty = draft["package"]["duties"][0]["id"]
     path = f"{meet}/duties/{duty}/original.pdf"
     assert cloud.post(path, params={"revision": draft["revision"]}, content=PDF).status_code == 200
-    assert cloud.post(meet + "/versions").status_code == 201
+    assert publish_draft(cloud, meet).status_code == 201
     pi = pi_for(cloud, tmp_path)
     assert link(pi, cloud).status_code == 200
     private = f"{SYNC}/meets/{MEET}/versions/2/originals/{duty}"
     assert TestClient(cloud.app).get(private).status_code in (401, 426)
 
     def drive(hub: TestClient, version: int, expected: bytes) -> None:
-        assert (
-            hub.post(DRIFT + "/start", json={"meet": MEET, "version": version}).status_code == 201
-        )
+        assert start_meet(hub, meet=MEET, version=version).status_code == 201
         driver = phone(hub.app, hub, "Anna")
         route = DRIFT + "/drivers"
         marker = driver.post(route + "/claim", json={"kind": "duty", "id": duty}).headers[
@@ -437,7 +455,7 @@ def test_original_follows_the_published_duty_and_the_home(
     assert other.get(path).content == PDF
     revision = other.get(meet).json()["revision"]
     assert other.post(path, params={"revision": revision}, content=OTHER_PDF).status_code == 200
-    assert other.post(meet + "/versions").status_code == 201
+    assert publish_draft(other, meet).status_code == 201
     follow(other)
     # The published file must have travelled up before the draft is returned.
     drive(cloud, 3, OTHER_PDF)
@@ -459,7 +477,7 @@ def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Pa
     down = planning.Draft.model_validate(pi.get(f"{API}/meets/{MEET}").json())
     up = planning.Draft.model_validate(cloud.get(f"{API}/meets/{MEET}").json())
     assert down.package == up.package and down.sources == up.sources
-    refused = cloud.post(f"{API}/meets/{MEET}/versions")
+    refused = publish_draft(cloud)
     assert refused.status_code == 409 and "Träffens hem är Pi:n hemma" in refused.json()["detail"]
     home = sync.Home.model_validate(cloud.get(f"{SYNC}/meets/{MEET}/home").json())
     assert (home.hub_name, home.here, home.generation) == ("Pi:n hemma", False, 1)
@@ -474,7 +492,7 @@ def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Pa
         },
     )
     assert changed.status_code == 200, changed.text
-    assert pi.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(pi).status_code == 201
     follow(pi)
     up_versions = cloud.get(f"{API}/meets/{MEET}/versions").json()
     down_versions = pi.get(f"{API}/meets/{MEET}/versions").json()
@@ -487,7 +505,9 @@ def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Pa
     after = planning.Draft.model_validate(cloud.get(f"{API}/meets/{MEET}").json())
     assert after.package is not None
     assert next(p.phone for p in after.package.places if p.id == place) == "555"
-    assert pi.post(f"{API}/meets/{MEET}/versions").status_code == 409, "the Pi only looks now"
+    assert pi.post(f"{API}/meets/{MEET}/versions", json={"revision": 0}).status_code == 409, (
+        "the Pi only looks now"
+    )
     [summary] = [s for s in pi.get(API + "/meets").json() if s["meet"]["id"] == MEET]
     assert summary["home"] == "Molnet"
     changed = cloud.post(
@@ -498,7 +518,7 @@ def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Pa
         },
     )
     assert changed.status_code == 200
-    assert cloud.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(cloud).status_code == 201
     follow(pi)
     assert [v["number"] for v in pi.get(f"{API}/meets/{MEET}/versions").json()] == [1, 2, 3]
 
@@ -596,8 +616,8 @@ def test_the_cloud_takes_the_home_back_from_a_silent_pi(cloud: TestClient, tmp_p
     follow(pi)
     [seen] = pi.get("/api/hub/cloud").json()
     assert seen["home_here"] is False
-    assert pi.post(f"{API}/meets/{MEET}/versions").status_code == 409
-    assert cloud.post(f"{API}/meets/{MEET}/versions").status_code in (201, 409)
+    assert pi.post(f"{API}/meets/{MEET}/versions", json={"revision": 0}).status_code == 409
+    assert publish_draft(cloud).status_code in (201, 409)
 
 
 def test_while_the_pi_is_home_its_driftandringar_are_proposals_there(
@@ -627,7 +647,7 @@ def test_ta_over_i_molnet_and_the_pi_follows_when_it_comes_back(
     pi = started(pi_for(cloud, tmp_path), cloud)
     assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).status_code == 200
     follower(pi).push()
-    assert cloud.post(DRIFT + "/start", json={"meet": MEET, "version": 1}).status_code == 201
+    assert start_meet(cloud, meet=MEET).status_code == 201
     wrong = cloud.post(DRIFT + "/takeover", json={"confirm": "Fel träff"})
     assert wrong.status_code == 422 and "Värnamo Moduldagar" in wrong.json()["detail"]
     taken = drift.DriftEvent.model_validate(

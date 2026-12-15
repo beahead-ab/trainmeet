@@ -68,7 +68,12 @@ jobs:
       # what a file reads once and caches (CAD's photos, the reference stations) is read once.
       # Every test makes its own databases, ports and folders, so the processes share nothing.
       - name: Testerna
-        run: uv run pytest -n 4 --dist loadfile --durations=15
+        id: pythonprov
+        run: uv run pytest -n 4 --dist loadfile --durations=15 --junitxml="$RUNNER_TEMP/pytest.xml"
+
+      - name: Visa vilka Pythonprov som föll
+        if: failure() && steps.pythonprov.outcome == 'failure'
+        run: python3 -m deploy.provfel "$RUNNER_TEMP/pytest.xml"
 
       - name: Kontraktens TypeScript-typer
         run: |
@@ -271,17 +276,104 @@ jobs:
           if-no-files-found: ignore
 
       - name: Data vid ångra, fördröjt svar och ändrat utkast
-        timeout-minutes: 2
+        timeout-minutes: 3
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
         run: |
+          node apps/planering/e2e/utkast.mjs
           node apps/planering/e2e/data.mjs
           node apps/planering/e2e/import.mjs
           node apps/planering/e2e/bana.mjs
           docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
           node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
+          node apps/planering/e2e/trafikkontroll.mjs
+          node apps/planering/e2e/samma-falt.mjs
           node apps/hubben/e2e/byt-traff.mjs
+          node apps/hubben/e2e/flikar.mjs
+          node apps/hubben/e2e/en-start.mjs
+          node apps/trafikledning/e2e/loggkorningsbyte.mjs
+
+      - name: Standardspår i Data från två planerare till publicerad version
+        timeout-minutes: 2
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/standard.mjs
+
+      - name: Trafikvecka från Data till vald version i Drift
+        timeout-minutes: 2
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/trafikvecka.mjs
+
+      - name: Inställningar och Nu vid omstart av samma version
+        timeout-minutes: 2
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+        run: node apps/trafikledning/e2e/korning.mjs
+
+      - name: Från publicerad plan till ankomst i två webbboxar
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/trafikledning/e2e/resa.mjs
+
+      - name: Alla tio driftändringarna i Nu och förslagen i Planering
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+        run: node apps/trafikledning/e2e/resa.mjs --andringar
+
+      - name: Granska sidorna i tjänstens original efter en annan planerares ändring
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/original.mjs
+
+      - name: Granska förslag och trafikfrågor efter en annan planerares ändring
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/versionersvar.mjs
+
+      - name: Egna urtavlor med två planerare och nytt intyg
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/urtavlor.mjs
+
+      - name: Från ansluten station till nästa planversion
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node apps/planering/e2e/stationsforslag.mjs
 
       - name: Bilder av Data
         if: always()
@@ -310,11 +402,14 @@ jobs:
           curl -fsS -c pi.txt -H "$JSON" -d '{"name":"Pi:n","pin":"482915"}' http://localhost:8091/api/hub/setup >/dev/null
           MOLN=http://localhost:8090/api/planering/1/meets
           curl -fsS -b moln.txt -H "$JSON" -d '{"name":"Värnamo","first_date":"2026-10-30","last_date":"2026-11-01"}' "$MOLN" >/dev/null
-          SRC=$(curl -fsS -b moln.txt -H 'Content-Type: application/octet-stream' \
-            --data-binary @integrationer/tests/fixtures/varnamo.json.gz "$MOLN/varnamo/sources?name=varnamo.json.gz" |
-            python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])')
-          curl -fsS -b moln.txt -H "$JSON" -d '{}' "$MOLN/varnamo/sources/$SRC/apply" >/dev/null
-          curl -fsS -b moln.txt -H "$JSON" -d '{}' "$MOLN/varnamo/versions" >/dev/null
+          SEEN=$(curl -fsS -b moln.txt -H 'Content-Type: application/octet-stream' \
+            --data-binary @integrationer/tests/fixtures/varnamo.json.gz "$MOLN/varnamo/sources?name=varnamo.json.gz")
+          SRC=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])' <<<"$SEEN")
+          REVIEW=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["review"]))' <<<"$SEEN")
+          curl -fsS -b moln.txt -H "$JSON" -d "$REVIEW" "$MOLN/varnamo/sources/$SRC/apply" >/dev/null
+          REV=$(curl -fsS -b moln.txt "$MOLN/varnamo" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+          curl -fsS -b moln.txt -H "$JSON" -d "{\"revision\":$REV}" "$MOLN/varnamo/versions" >/dev/null
           CODE=$(curl -fsS -b moln.txt -H "$JSON" -d '{}' http://localhost:8090/api/sync/1/meets/varnamo/code |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])')
           curl -fsS -b pi.txt -H "$JSON" -d "{\"address\":\"http://moln:8080\",\"code\":\"$CODE\"}" \
@@ -354,6 +449,9 @@ jobs:
       # modulerna i versionen, byte för byte, utan att fråga CAD. Hubbens PIN ser vägen grå.
       - name: Anläggning från CAD i importen, och Pi:n får modulerna med versionen (#89 del d3)
         timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8092
         run: |
           docker run -d --name latsas --network synk -p 127.0.0.1:8098:8098 trainmeet-hub:prov \
             python -m hub.prov_cad --port 8098 --issuer http://127.0.0.1:8098/realms/trainmeet
@@ -381,16 +479,21 @@ jobs:
           curl -fsS -b planerare.txt -H "$JSON" \
             -d "{\"name\":\"Provträffen\",\"id_meet\":\"$MEET_ID\",\"first_date\":\"2026-10-30\",\"last_date\":\"2026-11-01\"}" \
             "$MOLN" >/dev/null
-          SRC=$(curl -fsS -b planerare.txt -H 'Content-Type: application/octet-stream' \
-            --data-binary @integrationer/tests/fixtures/varnamo.json.gz "$MOLN/provtraffen/sources?name=varnamo.json.gz" |
-            python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])')
-          curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/sources/$SRC/apply" >/dev/null
+          SEEN=$(curl -fsS -b planerare.txt -H 'Content-Type: application/octet-stream' \
+            --data-binary @integrationer/tests/fixtures/varnamo.json.gz "$MOLN/provtraffen/sources?name=varnamo.json.gz")
+          SRC=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])' <<<"$SEEN")
+          REVIEW=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["review"]))' <<<"$SEEN")
+          curl -fsS -b planerare.txt -H "$JSON" -d "$REVIEW" "$MOLN/provtraffen/sources/$SRC/apply" >/dev/null
           curl -fsS -b planerare.txt "$MOLN/provtraffen/cad" | grep -q '"available":true'
           curl -fsS -b pin-cad.txt "$MOLN/provtraffen/cad" | grep -q '"available":false'
-          CAD=$(curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/cad/$ANL" |
-            python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])')
-          curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/sources/$CAD/apply" | grep -q '"cad_assembly"'
-          curl -fsS -b pin-cad.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/versions" >/dev/null
+          node apps/planering/e2e/moduler.mjs
+          SEEN=$(curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/cad/$ANL")
+          CAD=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])' <<<"$SEEN")
+          REVIEW=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["review"]))' <<<"$SEEN")
+          curl -fsS -b planerare.txt -H "$JSON" -d "$REVIEW" "$MOLN/provtraffen/sources/$CAD/apply" | grep -q '"cad_assembly"'
+          REV=$(curl -fsS -b pin-cad.txt "$MOLN/provtraffen" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+          curl -fsS -b pin-cad.txt -H "$JSON" -d "{\"revision\":$REV}" "$MOLN/provtraffen/versions" >/dev/null
           CODE=$(curl -fsS -b pin-cad.txt -H "$JSON" -d '{}' http://127.0.0.1:8092/api/sync/1/meets/provtraffen/code |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])')
           curl -fsS -b pi-cad.txt -H "$JSON" -d "{\"address\":\"http://moln-cad:8080\",\"code\":\"$CODE\"}" \
@@ -486,9 +589,12 @@ jobs:
             sleep 1
           done
           npm ci --no-audit --no-fund
-          node apps/tkl/e2e/ljud.mjs
-          node apps/tkl/e2e/uppdatering.mjs
-          node apps/tkl/e2e/stallverk.mjs
+          for prov in ljud uppdatering provsvar stallverk; do
+            if ! node "apps/tkl/e2e/$prov.mjs"; then
+              echo "::error file=apps/tkl/e2e/$prov.mjs::TKL misslyckades i webbläsarprovet $prov."
+              exit 1
+            fi
+          done
 
       # Fjärrstyrning (#36): tre TKL ur bilden mot samma hubb med Provbanan: stationen Åsen med
       # Gårdsjös modell, ett fjärrställverk och en granne. Stationen lämnar över, svarar på
@@ -1433,6 +1539,7 @@ jobs:
             exit 1
           fi
           PROV_BILDER="$PROV/webblasare" node apps/cad/e2e/modulfiler.mjs
+          node apps/cad/e2e/tvafonster.mjs
 
       - name: Webbläsarprovets skärmbilder
         if: always()

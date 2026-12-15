@@ -694,6 +694,67 @@
       "title": "ChangeDays",
       "type": "object"
     },
+    "ChangeNames": {
+      "additionalProperties": true,
+      "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 1001,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+          "title": "Section"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Origin"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Destination"
+        }
+      },
+      "title": "ChangeNames",
+      "type": "object"
+    },
     "ChangeNumber": {
       "additionalProperties": true,
       "description": "Byte av tågnummer: the same train, a new number.",
@@ -1157,6 +1218,30 @@
       "title": "DefaultTrack",
       "type": "object"
     },
+    "DefaultTracksChange": {
+      "additionalProperties": true,
+      "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+      "properties": {
+        "defaults_at": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Defaults At",
+          "type": "string"
+        },
+        "default_tracks": {
+          "items": {
+            "$ref": "#/$defs/DefaultTrack"
+          },
+          "title": "Default Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "defaults_at",
+        "default_tracks"
+      ],
+      "title": "DefaultTracksChange",
+      "type": "object"
+    },
     "Display": {
       "additionalProperties": true,
       "properties": {
@@ -1202,6 +1287,18 @@
         },
         "meet": {
           "$ref": "#/$defs/Meet"
+        },
+        "imported_week": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrafficWeek"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trafikveckan i senaste underlaget, före planerarens val."
         },
         "revision": {
           "default": 0,
@@ -1287,6 +1384,12 @@
               },
               {
                 "$ref": "#/$defs/StationChange"
+              },
+              {
+                "$ref": "#/$defs/TrafficWeekChange"
+              },
+              {
+                "$ref": "#/$defs/DefaultTracksChange"
               },
               {
                 "$ref": "#/$defs/YardChange"
@@ -2998,6 +3101,32 @@
       "title": "PlanTrack",
       "type": "object"
     },
+    "PlannedWeek": {
+      "additionalProperties": true,
+      "description": "The planner must review all three values together (F8).",
+      "properties": {
+        "start_weekday": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "days": {
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs_over_midnight": {
+          "title": "Runs Over Midnight",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start_weekday",
+        "days",
+        "runs_over_midnight"
+      ],
+      "title": "PlannedWeek",
+      "type": "object"
+    },
     "Proposal": {
       "additionalProperties": true,
       "description": "Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next\nversion. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the\nanswer.",
@@ -3083,6 +3212,29 @@
           "default": null,
           "description": "Tågets nummer då.",
           "title": "Train Number"
+        },
+        "copied_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Copied Number"
+        },
+        "names": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeNames"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "made": {
           "format": "date-time",
@@ -3664,6 +3816,20 @@
           "title": "Level",
           "type": "integer"
         },
+        "pages_read": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+          "title": "Pages Read"
+        },
         "added": {
           "format": "date-time",
           "title": "Added",
@@ -3892,6 +4058,82 @@
       "title": "StationPart",
       "type": "object"
     },
+    "StationProposal": {
+      "additionalProperties": true,
+      "description": "En godkänd station som planeraren kan koppla i nästa version (PLAN-16).",
+      "properties": {
+        "place_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "place_code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Code",
+          "type": "string"
+        },
+        "outside": {
+          "$ref": "#/$defs/StationOutside"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "meet": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Meet",
+          "type": "string"
+        },
+        "version": {
+          "description": "Versionen som kördes när stationen godkändes.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "made": {
+          "format": "date-time",
+          "title": "Made",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ProposalStatus",
+          "default": "waiting"
+        },
+        "answered": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answered"
+        }
+      },
+      "required": [
+        "place_name",
+        "place_code",
+        "outside",
+        "id",
+        "meet",
+        "version",
+        "place",
+        "made"
+      ],
+      "title": "StationProposal",
+      "type": "object"
+    },
     "StationTrack": {
       "additionalProperties": true,
       "properties": {
@@ -4000,6 +4242,12 @@
             }
           ],
           "title": "Change"
+        },
+        "applied": {
+          "default": true,
+          "description": "Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.",
+          "title": "Applied",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4040,6 +4288,20 @@
         }
       },
       "title": "TrafficWeek",
+      "type": "object"
+    },
+    "TrafficWeekChange": {
+      "additionalProperties": true,
+      "description": "Förvalet för dag 1 i nästa publicerade version.",
+      "properties": {
+        "traffic_week": {
+          "$ref": "#/$defs/PlannedWeek"
+        }
+      },
+      "required": [
+        "traffic_week"
+      ],
+      "title": "TrafficWeekChange",
       "type": "object"
     },
     "Train": {
@@ -4439,6 +4701,14 @@
         "$ref": "#/$defs/Proposal"
       },
       "title": "Proposals",
+      "type": "array"
+    },
+    "station_proposals": {
+      "description": "Stationsförslag och deras svar i träffens hem (H28, H35).",
+      "items": {
+        "$ref": "#/$defs/StationProposal"
+      },
+      "title": "Station Proposals",
       "type": "array"
     },
     "originals": {

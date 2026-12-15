@@ -27,11 +27,10 @@ from fastapi.concurrency import run_in_threadpool
 
 from contracts import driver as drivers
 from contracts import planning
-from contracts.meet import Attachment, AttachmentKind, MapPoint, Meet, MeetPackage
+from contracts.meet import AttachmentKind, MapPoint, Meet
 from contracts.station_outside import StationOutside
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
-from core.clock_pack import MAX_FACES, ClockPackError, split_packs, style_id
-from core.clock_pack import MEDIA as CLOCK_MEDIA
+from core.clock_pack import ClockPackError, split_packs, style_id
 from hub.cad_access import NO_CAD, CadReach
 from hub.hubben import Authorization, SessionCookie, service_of, session_of
 from hub.id_roles import PLANS, publishes, roles_of, withdraws
@@ -91,12 +90,12 @@ def router(
     may = rights if rights is not None else Rights(login)
     readings = PaperReadings(login, tokens, may.roles)
 
-    def at_home(request: Request) -> None:
+    def at_home(request: Request) -> Callable[[], None]:
         """Träffens hem (H35, SYNK-16): a meet is changed only where its home is. Elsewhere it
         is looked at, and its versions come from the home."""
         meet = request.path_params.get("meet")
         if request.method != "POST" or not meet:
-            return
+            return lambda: None
         hub_id, hub_name = me()
         home = homes.home(meet, hub_id, hub_name)
         if not home.here:
@@ -104,7 +103,16 @@ def router(
                 409, f"Träffens hem är {home.hub_name}. Planera där, eller ta hem träffen hit."
             )
 
-    routes = APIRouter(prefix="/api/planering/1", dependencies=[Depends(at_home)])
+        def still_here() -> None:
+            # H81: only read inside the shared write transaction. me() can itself write.
+            current = homes.home(meet, hub_id, hub_name)
+            if not current.here or current.generation != home.generation:
+                raise HTTPException(409, "Träffens hem har ändrats. Läs in träffen igen.")
+
+        return still_here
+
+    home_check = Depends(at_home)
+    routes = APIRouter(prefix="/api/planering/1", dependencies=[home_check])
 
     def id_meet_of(meet: str) -> UUID | None:
         try:
@@ -143,6 +151,7 @@ def router(
             summary.model_copy(
                 update={
                     "versions": published.get(summary.meet.id, []),
+                    "start_days": kept.start_days(published.get(summary.meet.id, [])),
                     "home": away.get(summary.meet.id),
                     **rights(summary.meet),
                 }
@@ -156,7 +165,14 @@ def router(
             if cloud.meet in mine or not found:
                 continue
             meet = kept.package(cloud.meet, found[-1].number).meet
-            followed.append(planning.MeetSummary(meet=meet, versions=found, home=cloud.cloud_name))
+            followed.append(
+                planning.MeetSummary(
+                    meet=meet,
+                    versions=found,
+                    start_days=kept.start_days(found),
+                    home=cloud.cloud_name,
+                )
+            )
         return [summary.model_dump(mode="json") for summary in [*followed, *planned]]
 
     @routes.post("/meets", status_code=201)
@@ -221,6 +237,7 @@ def router(
         meet: str,
         request: Request,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         name: str = Query(min_length=1, max_length=300),
         transcribe: Literal["lists", "picture", "graph"] | None = Query(default=None),
         quote_for: Literal["lists", "picture", "graph"] | None = Query(default=None),
@@ -247,11 +264,16 @@ def router(
         data = b"".join(chunks)
         if not data:
             raise HTTPException(422, "Filen är tom.")
-        if scanned.needs_ai(data, filename(name)):
+        # Even the text-layer check can wait for the PDF reader. Keep the
+        # event loop free for Drift while that worker reads the file (DRIFT-20).
+        needs_ai = await run_in_threadpool(scanned.needs_ai, data, filename(name))
+        await run_in_threadpool(still_here)
+        if needs_ai:
             token = session_of(session, authorization)
             try:
                 asked = await run_in_threadpool(
                     _scanned,
+                    still_here,
                     meet,
                     filename(name),
                     data,
@@ -268,6 +290,7 @@ def router(
                 await run_in_threadpool(planner, meet, session, authorization)
                 asked = await run_in_threadpool(
                     _scanned,
+                    still_here,
                     meet,
                     filename(name),
                     data,
@@ -283,9 +306,9 @@ def router(
                 response.status_code = 202
                 return asked.model_dump(mode="json")
             return asked
-        return await run_in_threadpool(_read, meet, filename(name), data)
+        return await run_in_threadpool(_read, still_here, meet, filename(name), data)
 
-    def _read(meet: str, name: str, data: bytes) -> dict[str, Any]:
+    def _read(still_here: Callable[[], None], meet: str, name: str, data: bytes) -> dict[str, Any]:
         lower = name.casefold()
         lists = station_lists.is_lists(name)
         drawn = lower.endswith(".pdf")
@@ -306,11 +329,11 @@ def router(
             _fail(error)
         digest = hashlib.sha256(data).hexdigest()
         if _is_outside(data):
-            return _station(meet, name, data, current, digest)
+            return _station(still_here, meet, name, data, current, digest)
         if drawn and track_picture.is_picture(data):
-            return _picture(meet, name, data, current, digest)
+            return _picture(still_here, meet, name, data, current, digest)
         if lists or drawn:
-            return _lists(meet, name, data, current, digest)
+            return _lists(still_here, meet, name, data, current, digest)
         source = planning.Source(
             id=f"u-{digest[:12]}",
             kind=planning.SourceKind.PLANNING_JSON,
@@ -330,12 +353,19 @@ def router(
         try:
             if added is not None and (found := _stored_lists(meet, added)) is not None:
                 result = station_lists.judged_anew(found, result)
-            return store.preview(meet, source, data, result).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, revision=current.revision, guard=still_here
+            ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
     def _station(
-        meet: str, name: str, data: bytes, current: planning.Draft, digest: str
+        still_here: Callable[[], None],
+        meet: str,
+        name: str,
+        data: bytes,
+        current: planning.Draft,
+        digest: str,
     ) -> dict[str, Any]:
         """Stationens utsida från TKL (IMPORT-10): its tracks and exits, to couple to a place
         in Data. The plan's track names that differ become questions (IMPORT-18)."""
@@ -353,7 +383,9 @@ def router(
             added=datetime.now(UTC),
         )
         try:
-            store.stage_station(meet, source, data)
+            review = store.stage_station(
+                meet, source, data, revision=current.revision, guard=still_here
+            )
         except PlanningError as error:
             _fail(error)
         before = next(
@@ -374,9 +406,9 @@ def router(
                 f"{len(outside.exits)} utfarter. {told}"
             ],
         )
-        return planning.ImportPreview(source=source, report=report, first=False).model_dump(
-            mode="json"
-        )
+        return planning.ImportPreview(
+            source=source, report=report, first=False, review=review
+        ).model_dump(mode="json")
 
     def _stored_lists(meet: str, source: planning.Source) -> station_lists.Lists | None:
         """Lists already among the sources, read again from the file as it came: with code, or
@@ -428,6 +460,7 @@ def router(
             return None, None
 
     def _scanned(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -652,7 +685,7 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except (track_picture.PictureError, station_lists.ListError) as error:
                 raise HTTPException(422, str(error)) from error
-            return _picture(meet, name, data, current, digest, picture, links)
+            return _picture(still_here, meet, name, data, current, digest, picture, links)
         if transcribe == "graph":
             try:
                 found_lines = [
@@ -662,14 +695,16 @@ def router(
                 raise HTTPException(502, f"Avskriften stannade: {error}") from None
             except graph_picture.GraphError as error:
                 raise HTTPException(422, str(error)) from error
-            return _graph(meet, name, data, current, digest, found_lines, links)
+            return _graph(
+                still_here, meet, name, data, current, digest, found_lines, len(pages), links
+            )
         try:
             found = scanned.lists(name, pages, transcript)
         except ai.AiError as error:
             raise HTTPException(502, f"Avskriften stannade: {error}") from None
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
-        return _lists(meet, name, data, current, digest, found, links)
+        return _lists(still_here, meet, name, data, current, digest, found, links)
 
     def _trainmeet_ai(
         meet: str, token: str | None, pages: int
@@ -707,6 +742,7 @@ def router(
         return "u-" + hashlib.sha256(key).hexdigest()[:24]
 
     def _lists(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -732,6 +768,7 @@ def router(
         )
         try:
             found = given or station_lists.read(data, name)
+            source = source.model_copy(update={"pages_read": found.pages_read})
             if planned and current.package is not None:
                 result = station_lists.judge(found, plan=current.package, source=source)
             else:
@@ -749,7 +786,9 @@ def router(
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         try:
-            return store.preview(meet, source, data, result, links).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, links, revision=current.revision, guard=still_here
+            ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -776,6 +815,7 @@ def router(
             return None, None
 
     def _picture(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
@@ -798,6 +838,7 @@ def router(
         )
         try:
             picture = given or track_picture.read(data)
+            source = source.model_copy(update={"pages_read": picture.pages_read})
         except track_picture.PictureError as error:
             raise HTTPException(422, str(error)) from error
         kinds = {s.kind: s for s in current.sources}
@@ -830,19 +871,23 @@ def router(
                 raise HTTPException(
                     422, "Lägg till stationslistorna först. Banbilden bygger vidare på dem."
                 )
-            return store.preview(meet, source, data, result, links).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, links, revision=current.revision, guard=still_here
+            ).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:
             _fail(error)
 
     def _graph(
+        still_here: Callable[[], None],
         meet: str,
         name: str,
         data: bytes,
         current: planning.Draft,
         digest: str,
         lines: list[graph_picture.Line],
+        pages_read: int,
         links: dict[str, tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Grafen (4c2, level 3): with the station lists and no planning file, the draft is
@@ -856,6 +901,7 @@ def router(
             sha256=digest,
             level=graph_picture.LEVEL,
             added=datetime.now(UTC),
+            pages_read=pages_read,
         )
         kinds = {s.kind: s for s in current.sources}
         try:
@@ -887,7 +933,9 @@ def router(
                 raise HTTPException(
                     422, "Lägg till stationslistorna först. Grafen bygger vidare på dem."
                 )
-            return store.preview(meet, source, data, result, links).model_dump(mode="json")
+            return store.preview(
+                meet, source, data, result, links, revision=current.revision, guard=still_here
+            ).model_dump(mode="json")
         except station_lists.ListError as error:
             raise HTTPException(422, str(error)) from error
         except PlanningError as error:
@@ -939,6 +987,7 @@ def router(
         meet: str,
         assembly: UUID,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -953,6 +1002,10 @@ def router(
         access = cad.token(token)
         if access is None:
             raise HTTPException(401, "Inloggningen med TrainMeet ID har gått ut. Logga in igen.")
+        try:
+            revision = store.draft(meet).revision
+        except PlanningError as error:
+            _fail(error)
         try:
             data = cad.client.assembly(access, assembly)
             given = cad_assembly.parse(data)
@@ -974,8 +1027,11 @@ def router(
             added=datetime.now(UTC),
         )
         try:
-            layout = cad_assembly.read(data, source.id)
-            return store.stage_assembly(meet, source, data, layout).model_dump(mode="json")
+            layout, selection = cad_assembly.review(given, source.id)
+            preview = store.stage_assembly(
+                meet, source, data, layout, revision=revision, guard=still_here
+            )
+            return preview.model_copy(update={"cad": selection}).model_dump(mode="json")
         except cad_assembly.AssemblyError as error:
             raise HTTPException(422, str(error)) from None
         except PlanningError as error:
@@ -985,7 +1041,9 @@ def router(
     def apply(
         meet: str,
         source: str,
+        review: planning.SourceReview,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -993,7 +1051,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.apply(meet, source).model_dump(mode="json")
+            return store.apply(meet, source, review, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1028,6 +1086,7 @@ def router(
         duty: str,
         request: Request,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         revision: int = Query(ge=0),
         remove: bool = False,
         session: SessionCookie = None,
@@ -1049,7 +1108,9 @@ def router(
         def keep() -> dict[str, Any]:
             planner(meet, session, authorization)
             try:
-                saved = store.set_original(meet, duty, revision, None if remove else bytes(data))
+                saved = store.set_original(
+                    meet, duty, revision, None if remove else bytes(data), guard=still_here
+                )
                 return saved.model_dump(mode="json")
             except PlanningError as error:
                 _fail(error)
@@ -1088,6 +1149,8 @@ def router(
         meet: str,
         request: Request,
         response: Response,
+        revision: int = Query(ge=0),
+        still_here: Callable[[], None] = home_check,
         name: str = Query(default="instruktioner.pdf", min_length=1, max_length=300),
         session: SessionCookie = None,
         authorization: Authorization = None,
@@ -1110,18 +1173,10 @@ def router(
             raise HTTPException(415, "Instruktionerna läggs in som en PDF.")
 
         def keep() -> dict[str, Any]:
-            digest = store.keep_file(data, "application/pdf")
-            pdf = Attachment(
-                id="instruktioner",
-                kind=AttachmentKind.INSTRUCTIONS,
-                filename=filename(name),
-                media_type="application/pdf",
-                size=len(data),
-                sha256=digest,
-            )
-            change = planning.InstructionsChange(instructions="pdf", pdf=pdf)
+            planner(meet, session, authorization)
             try:
-                return store.change(meet, change).model_dump(mode="json")
+                saved = store.set_instructions(meet, revision, filename(name), data, still_here)
+                return saved.model_dump(mode="json")
             except PlanningError as error:
                 _fail(error)
 
@@ -1150,20 +1205,20 @@ def router(
             chunks.append(chunk)
         return b"".join(chunks)
 
-    def clock_package(meet: str) -> MeetPackage:
-        try:
-            package = store.draft(meet).package
-        except PlanningError as error:
-            _fail(error)
-        if package is None:
-            raise HTTPException(409, "Lägg till underlag först.")
-        return package
+    def clock_fingerprint(meet: str, revision: int, name: str, data: bytes) -> str:
+        # A newer file can have the same face ids, even within a bundle.
+        header = json.dumps([meet, revision, filename(name)]).encode()
+        digest = hashlib.sha256(header)
+        digest.update(data)
+        return digest.hexdigest()
 
     @routes.post("/meets/{meet}/clock-faces/check")
     async def check_clock_faces(
         meet: str,
         request: Request,
         response: Response,
+        name: str = Query(default="klocka.tmclock", min_length=1, max_length=300),
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1176,7 +1231,14 @@ def router(
             found = await run_in_threadpool(split_packs, data)
         except ClockPackError as error:
             raise HTTPException(400, str(error)) from error
-        package = await run_in_threadpool(clock_package, meet)
+        await run_in_threadpool(still_here)
+        try:
+            draft = await run_in_threadpool(store.draft, meet)
+        except PlanningError as error:
+            _fail(error)
+        package = draft.package
+        if package is None:
+            raise HTTPException(409, "Lägg till underlag först.")
         current = {
             a.id: a.sha256 for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE
         }
@@ -1198,13 +1260,19 @@ def router(
             )
             for _body, pack in found
         ]
-        return planning.ClockCheck(packs=packs).model_dump(mode="json")
+        fingerprint = await run_in_threadpool(clock_fingerprint, meet, draft.revision, name, data)
+        return planning.ClockCheck(
+            revision=draft.revision, fingerprint=fingerprint, packs=packs
+        ).model_dump(mode="json")
 
     @routes.post("/meets/{meet}/clock-faces")
     async def upload_clock_faces(
         meet: str,
         request: Request,
         response: Response,
+        revision: Annotated[int | None, Query(ge=0)] = None,
+        fingerprint: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
+        still_here: Callable[[], None] = home_check,
         name: str = Query(default="klocka.tmclock", min_length=1, max_length=300),
         rights: Annotated[bool, Query()] = False,
         approved: Annotated[list[str] | None, Query()] = None,
@@ -1215,7 +1283,11 @@ def router(
         rätten att använda den intygas och loggas."""
         response.headers["Cache-Control"] = "no-store"
         await run_in_threadpool(planner, meet, session, authorization)
+        if revision is None or fingerprint is None:
+            raise HTTPException(422, "Granska klockfilen igen innan du godkänner urtavlorna.")
         data = await clock_bytes(request)
+        if fingerprint != await run_in_threadpool(clock_fingerprint, meet, revision, name, data):
+            raise HTTPException(409, "Klockfilen stämmer inte med granskningen. Välj filen igen.")
         try:
             found = await run_in_threadpool(split_packs, data)
         except ClockPackError as error:
@@ -1228,40 +1300,23 @@ def router(
         if missing:
             raise HTTPException(400, f"Klockan {', '.join(missing)} finns inte i filen.")
         chosen = [(body, pack) for body, pack in found if pack.id in wanted]
-        package = await run_in_threadpool(clock_package, meet)
-        present = {a.id for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE}
-        if len(present | {pack.id for _body, pack in chosen}) > MAX_FACES:
-            raise HTTPException(409, "Träffen har redan 20 urtavlor. Ta bort några först.")
         who = actor(session, authorization)
         sent_name = filename(name)
 
         def keep() -> dict[str, Any]:
-            changes = []
-            for body, pack in chosen:
-                digest = store.keep_file(body, CLOCK_MEDIA)
-                face_name = sent_name if len(found) == 1 else f"{pack.id}.tmclock"
-                if not face_name.lower().endswith(".tmclock"):
-                    face_name = f"{pack.id}.tmclock"
-                changes.append(
-                    planning.ClockChange(
-                        clock="add",
-                        face=pack.id,
-                        attachment=Attachment(
-                            id=pack.id,
-                            kind=AttachmentKind.CLOCK_FACE,
-                            filename=face_name,
-                            media_type=CLOCK_MEDIA,
-                            size=len(body),
-                            sha256=digest,
-                        ),
-                    )
-                )
             try:
-                saved = store.change(meet, *changes)
+                saved = store.add_clock_faces(
+                    meet,
+                    revision,
+                    chosen,
+                    single=len(found) == 1,
+                    filename=sent_name,
+                    actor=who,
+                    guard=still_here,
+                )
             except PlanningError as error:
                 _fail(error)
             for _body, pack in chosen:
-                store.remember_clock(meet, pack.id, pack.name, sent_name, who, list(pack.warnings))
                 LOGGER.info(
                     "clock_face.uploaded meet=%s face=%s rights_confirmed=true file=%s",
                     meet,
@@ -1280,30 +1335,23 @@ def router(
             stamps = store.clock_stamps(meet)
         except PlanningError as error:
             _fail(error)
-        return planning.ClockStamps(faces=stamps).model_dump(mode="json")
+        return stamps.model_dump(mode="json")
 
     @routes.post("/meets/{meet}/clock-faces/remove")
     def remove_clock_face(
         meet: str,
         given: planning.ClockRemove,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
-        package = clock_package(meet)
-        faces = {a.id for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE}
-        if given.face not in faces:
-            raise HTTPException(404, "Urtavlan finns inte.")
-        changes = [planning.ClockChange(clock="remove", face=given.face)]
-        if f"custom:{given.face}" in package.clock.styles:
-            changes.append(planning.ClockChange(clock="style", style="analog"))
         try:
-            saved = store.change(meet, *changes)
+            saved = store.clock_choice(meet, given, still_here)
         except PlanningError as error:
             _fail(error)
-        store.forget_clock(meet, given.face)
         LOGGER.info("clock_face.deleted meet=%s face=%s", meet, given.face)
         return saved.model_dump(mode="json")
 
@@ -1312,6 +1360,7 @@ def router(
         meet: str,
         given: planning.ClockStyleChoice,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1321,13 +1370,8 @@ def router(
         face = style_id(given.style)
         if given.style != "analog" and face is None:
             raise HTTPException(400, "Klockans stil ska vara analog eller en egen urtavla.")
-        if face is not None:
-            package = clock_package(meet)
-            faces = {a.id for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE}
-            if face not in faces:
-                raise HTTPException(404, "Urtavlan finns inte.")
         try:
-            saved = store.change(meet, planning.ClockChange(clock="style", style=given.style))
+            saved = store.clock_choice(meet, given, still_here)
         except PlanningError as error:
             _fail(error)
         return saved.model_dump(mode="json")
@@ -1471,6 +1515,7 @@ def router(
         meet: str,
         given: planning.Changes,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1480,9 +1525,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.change(meet, *given.changes, revision=given.revision).model_dump(
-                mode="json"
-            )
+            return store.change(
+                meet, *given.changes, revision=given.revision, guard=still_here
+            ).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1491,13 +1536,14 @@ def router(
         meet: str,
         given: planning.Answer,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.answer(meet, given).model_dump(mode="json")
+            return store.answer(meet, given, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1571,6 +1617,7 @@ def router(
         section: str,
         given: planning.DoubleTrackAnswer,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1578,7 +1625,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.double_track(meet, section, given).model_dump(mode="json")
+            return store.double_track(meet, section, given, guard=still_here).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 
@@ -1588,6 +1637,7 @@ def router(
         deviation: str,
         given: planning.LetStand,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1595,7 +1645,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.let_stand(meet, deviation, given).model_dump(mode="json")
+            return store.let_stand(meet, deviation, given, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1603,7 +1653,9 @@ def router(
     def take_back(
         meet: str,
         deviation: str,
+        given: planning.LetStand,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1611,7 +1663,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.take_back(meet, deviation).model_dump(mode="json")
+            return store.take_back(meet, deviation, given, guard=still_here).model_dump(mode="json")
         except PlanningError as error:
             _fail(error)
 
@@ -1629,21 +1681,76 @@ def router(
     @routes.post("/meets/{meet}/versions", status_code=201)
     def publish(
         meet: str,
+        given: planning.ReviewedDraft,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        may.require_publisher(session_of(session, authorization), id_meet_of(meet))
+        token = session_of(session, authorization)
+        may.require_publisher(token, id_meet_of(meet))
+
+        def reviewed() -> list[str]:
+            still_here()
+            return store.reviewed_changes(meet, given.revision)
+
         try:
-            package = store.freeze(meet)
-            version = kept.publish(meet, package.model_dump_json().encode())
+            package = store.freeze(meet, revision=given.revision)
+            may.require_publisher(token, package.meet.id_meet)
+            version = kept.publish(meet, package.model_dump_json().encode(), review=reviewed)
         except (PlanningError, SyncError) as error:
             _fail(error)
         published(meet)  # a hub that follows the meet gets it at once (SYNK-10)
         return version.model_dump(mode="json")
 
     # Förslag från Drift (4.4, PLAN-03): Ta med or Avslå.
+
+    @routes.get("/meets/{meet}/station-proposals")
+    def station_proposals(meet: str, response: Response) -> list[dict[str, Any]]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return [item.model_dump(mode="json") for item in store.station_proposals(meet)]
+        except PlanningError as error:
+            _fail(error)
+
+    @routes.post("/meets/{meet}/station-proposals/{proposal}/take")
+    def take_station(
+        meet: str,
+        proposal: str,
+        given: planning.ReviewedDraft,
+        response: Response,
+        still_here: Callable[[], None] = home_check,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            return store.answer_station(
+                meet, proposal, given.revision, take=True, guard=still_here
+            ).model_dump(mode="json")
+        except PlanningError as error:
+            _fail(error)
+
+    @routes.post("/meets/{meet}/station-proposals/{proposal}/reject")
+    def reject_station(
+        meet: str,
+        proposal: str,
+        given: planning.ReviewedDraft,
+        response: Response,
+        still_here: Callable[[], None] = home_check,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            return store.answer_station(
+                meet, proposal, given.revision, take=False, guard=still_here
+            ).model_dump(mode="json")
+        except PlanningError as error:
+            _fail(error)
 
     @routes.get("/meets/{meet}/proposals")
     def proposals(meet: str, response: Response) -> list[dict[str, Any]]:
@@ -1657,7 +1764,9 @@ def router(
     def take(
         meet: str,
         proposal: str,
+        given: planning.ReviewedDraft,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1665,7 +1774,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.take(meet, proposal).model_dump(mode="json")
+            return store.take(meet, proposal, given.revision, guard=still_here).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 
@@ -1673,7 +1784,9 @@ def router(
     def reject(
         meet: str,
         proposal: str,
+        given: planning.ReviewedDraft,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1681,7 +1794,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         planner(meet, session, authorization)
         try:
-            return store.reject(meet, proposal).model_dump(mode="json")
+            return store.reject(meet, proposal, given.revision, guard=still_here).model_dump(
+                mode="json"
+            )
         except PlanningError as error:
             _fail(error)
 

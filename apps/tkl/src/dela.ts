@@ -3,7 +3,7 @@
 // routes out from the track plan and checks it (tkl/studio/dela.py). Here the owner's clicks and
 // choices change the parts, which the page then saves as a draft. Nothing here names a station
 // (RS13).
-import type { BorderSwitch, Dela, DelaCheck, DelaFound, PartSide, RouteOut, StationPart, SwitchStreet } from "./api";
+import { Problem, type BorderSwitch, type Dela, type DelaCheck, type DelaFound, type PartSide, type RouteOut, type StationPart, type SwitchStreet, type TrackPlan } from "./api";
 import { toggleName, toggleSection, type Sections } from "./omrade";
 
 /** What a click on the panel does: the area, the part's own switches, the border switches, the
@@ -172,54 +172,100 @@ export function markOf(check: DelaCheck): Marked {
 /** The parts as JSON: whether two drafts are the same. */
 export const sameParts = (a: StationPart[], b: StationPart[]) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The draft as Rita keeps its drawing: every change saved a moment later, the answer counting
- * only when nothing newer was sent, and everything sent before Använd. */
+/** A different model may have been used between the two GETs. Never let a click
+ * on the old panel select an area on the new station. */
+export async function readParts(plan: () => Promise<TrackPlan | null>, parts: () => Promise<Dela>) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [drawing, view] = await Promise.all([plan(), parts()]);
+    if (!view.model_revision || view.model_revision === drawing?.model_revision) return { drawing, view };
+  }
+  throw new Problem("Stationen har ändrats. Hämta spårplanen och delarna igen.", 412);
+}
+
+/** Debounce local edits and send one at a time. Answer order in the browser
+ * alone does not stop a late PUT overwriting the newer draft on the station. */
 export class DraftSaver {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: StationPart[] | null = null;
-  private sent = 0;
+  private writing: Promise<boolean> | null = null;
+  private revision: Dela["revision"] = null;
+  private blocked = false;
 
   constructor(
-    private readonly send: (parts: StationPart[]) => Promise<Dela>,
+    private readonly send: (parts: StationPart[], revision: Dela["revision"]) => Promise<Dela>,
     private readonly shown: (view: Dela) => void,
-    private readonly failed: (message: string) => void,
+    private readonly failed: (message: string | null) => void,
     private readonly saving: (on: boolean) => void,
     private readonly delay = 400,
+    private readonly conflict?: () => void,
   ) {}
 
-  /** A change: saved after the delay, unless another comes first. */
-  later(parts: StationPart[]): void {
-    this.pending = parts;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.now(parts), this.delay);
+  /** Only a fresh view can release a conflict. Pending edits belonged to the old one. */
+  reviewed(view: Dela): void {
+    this.revision = view.revision;
+    this.blocked = false;
   }
 
-  async now(parts: StationPart[]): Promise<void> {
-    const number = ++this.sent;
-    this.pending = null;
+  later(parts: StationPart[]): void {
+    if (this.blocked) return;
+    this.pending = parts;
+    if (this.writing) return;
+    this.failed(null);
     this.saving(true);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.flush(), this.delay);
+  }
+
+  /** Wait for all edits, including those made while a PUT was in flight. */
+  async flush(): Promise<boolean> {
+    if (this.blocked) return false;
+    if (this.writing) return this.writing;
+    if (!this.pending) return true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.failed(null);
+    this.saving(true);
+    this.writing = this.saveLatest();
     try {
-      const answer = await this.send(parts);
-      if (number === this.sent) this.shown(answer);
-    } catch (error) {
-      if (number === this.sent) this.failed(error instanceof Error ? error.message : "Delarna sparades inte.");
+      return await this.writing;
     } finally {
-      if (number === this.sent) this.saving(false);
+      this.writing = null;
+      this.saving(false);
     }
   }
 
-  /** What is waiting is sent now: before Använd. */
-  async flush(): Promise<void> {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    if (this.pending) await this.now(this.pending);
+  private async saveLatest(): Promise<boolean> {
+    while (this.pending) {
+      const parts = this.pending;
+      this.pending = null;
+      try {
+        const answer = await this.send(parts, this.revision);
+        this.revision = answer.revision;
+        if (!this.pending) this.shown(answer);
+      } catch (error) {
+        if (error instanceof Problem && error.status === 412) {
+          this.blocked = true;
+          this.pending = null;
+          this.conflict?.();
+          return false;
+        }
+        if (this.pending) continue;
+        this.pending = parts;
+        this.failed(error instanceof Error ? error.message : "TKL svarar inte.");
+        return false;
+      }
+    }
+    return true;
   }
 
-  /** Släng utkastet: nothing waiting is sent, and no answer on the way counts. */
-  drop(): void {
+  /** A delete must not race a write that can recreate the draft. */
+  drop(): boolean {
+    if (this.writing) return false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.pending = null;
-    this.sent++;
+    this.failed(null);
+    this.saving(false);
+    return true;
   }
 }

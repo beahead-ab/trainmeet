@@ -1,0 +1,259 @@
+/* Studio › Rita. The overview keeps the same grid at every scale. */
+.studio-steg .rita {
+  --rita-red: #ff887c;
+  --rita-yellow: #ffca60;
+  --rita-green: #7de395;
+  --rita-rail: #bdc5cc;
+  --rita-height: clamp(280px, 42dvh, 570px);
+  min-width: 0;
+  padding: clamp(16px, 1.45vw, 30px) clamp(18px, 1.7vw, 36px);
+  overflow-wrap: anywhere;
+}
+.rita :is(input, select, button) { max-width: 100%; }
+.rita :is(input:not([type="checkbox"]), select) {
+  background: var(--tm-bg);
+  color: var(--tm-text);
+  border-color: #687485;
+}
+.rita button:not(.lank, .primar, .fara, .gul-knapp, [aria-pressed="true"]) { background: var(--tm-panel-2); }
+.rita button.primar { color: var(--tm-on-blue); background: var(--tm-blue); }
+.rita button.lank { color: var(--tm-blue-text); }
+.rita button.fara { background: #441c1a; color: #ffb6ad; }
+.rita .liten { font-size: 15px; }
+.rita-import { margin: 0; padding: 0; min-width: 0; border: 0; }
+.rita .jmri { padding: clamp(14px, 2vw, 24px); overflow-wrap: anywhere; }
+.jmri h2 { margin: 0; font-size: 19px; }
+.jmri p { margin: 10px 0; max-width: 76ch; }
+.jmri :is(input, select, button) { scroll-margin-block: 84px; }
+.jmri-val, .jmri-resultat dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 18px;
+}
+.jmri-val label { min-width: 0; }
+.jmri-val select, .jmri-fil { min-width: 0; width: 100%; margin-top: 6px; }
+.jmri-val select { display: block; }
+.jmri-fil { position: relative; display: flex; gap: 12px; align-items: center; }
+.jmri-fil span:first-of-type {
+  flex: none;
+  padding: 8px 12px;
+  background: var(--tm-panel-2);
+  border: 1px solid #687485;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.jmri-fil input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.jmri-fil:focus-within span:first-of-type { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
+.jmri :is(.jmri-resultat dl > div, .jmri-spakar) {
+  background: var(--tm-panel-2);
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.jmri-resultat dt { font-size: 15px; color: var(--tm-mute); }
+.jmri-resultat dd { margin: 4px 0 0; font: 600 22px var(--tm-mono); }
+.jmri-spakar { margin-block: 16px; }
+.jmri-spakar label { display: flex; align-items: flex-start; gap: 10px; }
+.jmri-spakar input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; margin: 0; }
+.rita .overrad { font-size: 13px; }
+.rita .rita-rubrik {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 18px;
+  margin-bottom: 16px;
+}
+.rita-rubrik h1 { font-size: 28px; margin: 3px 0 5px; line-height: 1.25; }
+.rita-rubrik p { margin: 0; color: var(--tm-mute); }
+.rita-fler-kallor { display: none; }
+.rita-kallor { grid-row: 1; grid-column: 2; align-self: start; max-width: 40vw; }
+.rita-kallor .rita-vagar { justify-content: flex-end; gap: 2px; margin: 0; }
+.rita-kallor .ladda-gra { text-align: right; margin: 4px 0; font-size: 13px; }
+.rita-rubrik .rita-vagar button { padding: 5px 9px; font-size: 14px; min-height: 34px; }
+.rita-vagar a.oppna-cad { font-size: 14px; color: var(--tm-blue-text); padding: 6px; }
+.rita-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  padding: 4px;
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+}
+.rita-rubrik > div:first-child { grid-row: 1 / 3; align-self: center; }
+.rita .rita-form button { border: none; font-size: 15px; padding: 5px 14px; }
+.rita-form button[aria-pressed="true"] { background: #2e3640; color: white; font-weight: 600; }
+.rita :is(.rita-vagar, .rita-verktyg, .rita-val, .rita-historik) button[aria-pressed="true"] {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  border-color: var(--tm-blue);
+}
+.rita-rad, .rita-historik, .rita-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.rita-rad { justify-content: space-between; margin-block: 14px; }
+.rita-rad .rita-verktyg { gap: 4px; min-width: 0; flex: 1 1 45rem; }
+.rita-rad .rita-verktyg button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 8px 12px;
+  min-width: min(76px, 100%);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.rita-historik { margin-left: auto; gap: 6px; }
+.rita-historik select { width: auto; border-radius: 22px; padding-left: 12px; }
+.rita-yta {
+  border-radius: 18px;
+  border: 1px solid var(--tm-line);
+  overflow: hidden;
+  background: var(--tm-bg);
+}
+.rita-ram, .rita-panel {
+  min-height: var(--rita-height);
+  max-height: 65dvh;
+  overflow: auto;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rita-panel > div { margin-inline: auto; }
+.rita-panel .panel-ram { margin: 0; background: transparent; }
+.rita-panel svg.panel { max-height: none; }
+.rita-panel svg.panel .botten { fill: var(--tm-bg); }
+.rita-ram:focus-within, .rita .rita-panel:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: -3px; }
+.rita-ram[data-pan="true"] { cursor: grab; }
+.rita-ram[data-pan="true"]:active { cursor: grabbing; }
+.rita-ram[data-pan="true"] svg.rita-rutnat { touch-action: auto; pointer-events: none; }
+.rita .rita-ram svg:focus-visible { outline: none; }
+.rita-yta > :is(p, .fel, .rita-panel-fel) { padding: 18px; }
+.rita-legend {
+  background: var(--tm-panel);
+  border-top: 1px solid var(--tm-line);
+  padding: 12px 20px;
+  gap: 8px 20px;
+  min-height: 50px;
+  font-size: 15px;
+}
+.rita-rutinfo { color: var(--tm-mute); margin-left: auto; }
+.rita-punkt::before, .rita-markering::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 9px;
+  background: var(--rita-red);
+}
+.rita-markering::before { border: 2px solid var(--tm-blue); background: transparent; }
+.rita-punkt[data-status="ok"]::before { background: var(--rita-green); }
+.rita-punkt[data-status="vantar"]::before { background: var(--tm-mute); }
+.rita-resultat, .rita-listor {
+  display: grid;
+  gap: clamp(10px, 1.25vw, 24px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: clamp(12px, 1.2vw, 24px);
+}
+.rita :is(.ruta, .kolumn) {
+  padding: clamp(14px, 1.24vw, 24px);
+  min-width: 0;
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: 17px;
+}
+.rita :is(.ruta, .kolumn) h2 { margin: 0 0 12px; font-size: 18px; }
+.rita :is(.ruta, .kolumn) h3 { font-size: 15px; }
+.rita .rita-antal h2 { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.rita-antal h2 .liten { color: var(--tm-mute); font-weight: 400; }
+.rita-antal dl { margin: 0; }
+.rita-antal dl div { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding-block: 14px; }
+.rita-antal dl div + div { border-top: 1px solid var(--tm-line); }
+.rita-antal dt { color: #c4cbd3; flex-basis: 48%; }
+.rita-antal dd { margin: 0; font-family: var(--tm-mono); }
+.rita-listor > [aria-label="Vägar"] { grid-column: span 2; }
+.rita-listor > [aria-label="Vägar"]:only-child { grid-column: 1 / -1; }
+.rita-status { padding: 8px 0; }
+.rita .rita-granskning { flex-wrap: wrap; max-width: 100%; }
+.rita button.gul-knapp { color: #281c08; border-color: var(--rita-yellow); background: var(--rita-yellow); }
+.rita-granska { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.rita-granska select { width: 15em; }
+.rita :is(.rita-granska, .rita-inspektor .gul-rad) :is(select, button) { scroll-margin-block: 86px; }
+.rita .rita-inspektor .gul-rad { overflow-wrap: anywhere; }
+.rita-tips { margin: 8px 0 20px; color: var(--tm-mute); }
+.rita-tips summary { width: fit-content; color: var(--tm-blue-text); cursor: pointer; }
+.rita .rita-felantal { color: var(--rita-red); font-family: var(--tm-mono); margin-left: 6px; }
+.rita .rita-inspektor button + button { margin-block: 4px; }
+.rita .rita-inspektor .rad { flex-wrap: wrap; }
+.rita .rad > * { min-width: 0; }
+.rita .gul-rad { background: #3a2a12; color: #ffe294; }
+.rita .problem li, .rita .problem button.lank { color: var(--rita-red); }
+.rita .ok { color: var(--rita-green); }
+@media (max-width: 1500px) {
+  .rita-rad .rita-verktyg button { min-width: min(64px, 100%); padding-inline: 8px; font-size: 13px; }
+  .rita .rita-rubrik { margin-bottom: 8px; }
+  .rita-rad { margin-block: 10px; }
+  .rita .liten { font-size: 14px; }
+  .rita-legend { padding-block: 8px; min-height: 42px; }
+}
+@media (max-width: 1150px) {
+  .rita .rita-rubrik { grid-template-columns: 1fr auto; }
+  .rita-rubrik > div:first-child { grid-row: 1; }
+  .rita-kallor { grid-row: 2; grid-column: 1 / -1; max-width: 100%; }
+  .rita-kallor .rita-vagar { justify-content: flex-start; }
+  .rita-kallor .ladda-gra { text-align: left; }
+  .rita-form { grid-row: 1; }
+}
+@media (max-width: 900px) {
+  .rita-resultat, .rita-listor { grid-template-columns: minmax(0, 1fr); }
+  .rita-listor > [aria-label="Vägar"] { grid-column: 1; }
+  .studio-steg .rita { --rita-height: 215px; padding: 14px 10px calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) {
+  .studio-steg:has(.rita) .studio-flikar { padding: 5px 6px; gap: 2px; }
+  .studio-steg:has(.rita) .studio-flikar button { font-size: 13px; padding: 6px 4px; }
+  .rita .rita-rubrik { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .rita .rita-fler-kallor { display: inline-flex; min-height: 36px; align-self: center; }
+  .rita-kallor[data-open="false"] { display: none; }
+  .rita-rubrik .rita-form { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
+  .rita .rita-kallor { grid-row: 3; }
+  .rita-rubrik > div:first-child { align-self: stretch; }
+  .rita-rubrik > div:first-child p { display: none; }
+  .rita-rubrik h1 { font-size: 24px; }
+  .rita-rubrik .rita-vagar button { padding: 5px 6px; font-size: 13px; }
+  .rita .rita-kallor .ladda-gra { font-size: 13px; }
+  .rita .rita-rad { align-items: stretch; }
+  .rita-rad .rita-verktyg { gap: 2px; flex-basis: 100%; }
+  .rita-rad .rita-verktyg button { min-width: 0; padding: 4px 3px; font-size: 13px; gap: 1px; }
+  .rita-rad .rita-verktyg span { max-width: 13ch; }
+  .rita-rad .rita-verktyg svg { width: 19px; height: 19px; }
+  .rita-historik { margin-left: 0; }
+  .rita-historik :is(button, select) { font-size: 14px; padding: 7px; }
+  .rita-form button { font-size: 14px; min-height: 34px; padding: 5px 9px; }
+  .rita-legend { padding: 10px; font-size: 14px; }
+  .rita-rutinfo { margin-left: 0; }
+  .studio-steg .rita { --rita-height: 128px; padding-top: 8px; }
+  .rita-rubrik h1 { margin-block: 0; }
+  .rita-ram svg.rita-rutnat { min-height: 1px; }
+}
+.rita-markor {
+  stroke: var(--tm-focus);
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  scroll-margin: 24px;
+}
+.rita-plats { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; }

@@ -1,5 +1,6 @@
+import { TrackQuestions } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Problem, provbanan, type Client, type Command, type Preview, type PreviewCase, type PreviewClients, type PreviewLeg } from "./api";
+import { Problem, provbanan, type Client, type Command, type CoupleTrack, type Preview, type PreviewCase, type PreviewClients, type PreviewLeg } from "./api";
 import { LANGUAGES, SIDES } from "./drift";
 import { ExitQuestions } from "./Klienter";
 import { Select } from "./ui";
@@ -315,6 +316,7 @@ type PreviewAction =
   | { action: "assign"; client: Client; place: string; side: Client["side"]; language: string }
   | { action: "approve"; client: Client; place: string }
   | { action: "revoke"; client: Client }
+  | { action: "track"; client: Client; place: string; answer: CoupleTrack["answer"] }
   | { action: "exit"; client: Client; section: string; exit: string };
 
 async function act(change: PreviewAction, setClients: (clients: PreviewClients) => void, setNotice: (text: string) => void) {
@@ -324,6 +326,7 @@ async function act(change: PreviewAction, setClients: (clients: PreviewClients) 
     if (change.action === "assign") setClients(await provbanan.assign({ client_id: id, places: [change.place], side: change.side, language: change.language as never }));
     if (change.action === "approve") setClients(await provbanan.approve({ client_id: id, places: [change.place] }));
     if (change.action === "revoke") setClients(await provbanan.revoke({ client_id: id }));
+    if (change.action === "track") setClients(await provbanan.coupleTrack({ client_id: id, place: change.place, answer: change.answer }));
     if (change.action === "exit") setClients(await provbanan.coupleExit({ client_id: id, section: change.section, exit: change.exit }));
   } catch (error) {
     if (error instanceof Problem) setNotice(error.message);
@@ -379,6 +382,11 @@ function PreviewClient({ client, state, onChange }: { client: Client; state: Pre
           </>
         )}
       </div>
+      <TrackQuestions
+        questions={client.track_questions}
+        placeName={(place) => state.places[place] ?? place}
+        onAnswer={(place, answer) => onChange({ action: "track", client, place, answer })}
+      />
       <ExitQuestions client={client} onAnswer={(section, exit) => onChange({ action: "exit", client, section, exit })} />
     </li>
   );

@@ -30,6 +30,74 @@ Orden står i [ORDLISTA.md](ORDLISTA.md).
 - **Strukturfel stoppar publicering.** Ett paket där något pekar på något som inte finns går inte att läsa in. Trafikkontrollens konflikter och iakttagelser står i `findings` och stoppar inte.
 - **Ändras ett kontrakt ändras alla som använder det i samma PR.**
 
+## Beteckningar vid en driftändring (TRAFIK-02, TRAFIK-03, TRAFIK-20)
+
+Vid `change.made` hämtar Hubben berörda namn ur det paket som gäller innan ändringen görs. Fältet `names` finns vid behov. Där står namnet på en driftplats i `place`, sträckans signaturer i `section` eller extratågets ändpunkter i `origin` och `destination`. Vid en kopia anger `copied_number` det kopierade tågets nummer. Nu och förslaget i Planering får samma uppgifter. Beslut, kopplingar och kommandon använder fortfarande id.
+
+En äldre händelse kan sakna fälten. Ett senare paket kan ha andra platser på samma id. Logg får bara slå upp en äldre plats i ett paket för samma träff och version. Ett saknat historiskt tågnummer ska inte ersättas med dagens nummer. Planering skriver aldrig ut det nya utkastets namn eller nummer som om de hörde till ett äldre förslag.
+
+## Lägg in efter granskning av underlag (PLAN-37, PLAN-38)
+
+En förhandsvisning i Planering innehåller `review` med utkastets revision och ett avtryck av just den läsningen. Det gäller även stationens utsida, en avskrift och en anläggning från CAD. Skicka hela `review` som JSON i POST till `/api/planering/1/meets/{meet}/sources/{source}/apply`. Avtrycket ersätter ingen behörighetskontroll.
+
+Om utkastet ändras under läsningen eller före Lägg in får klienten HTTP 412. Visa det nya utkastet och låt planeraren granska på nytt. Även om filens id stämmer kan en annan läsning ha ersatt förhandsvisningen. När utkastet är oförändrat ger saknat eller ersatt underlag HTTP 409. Vid ändrat utkast gäller HTTP 412 även om en annan planerare redan har lagt in filen. Läs inte om en fil och beställ inte en ny avskrift automatiskt. Äldre klienter som utelämnar `review` får HTTP 422 och behöver uppdateras.
+
+## Anläggningens moduler (K3, CAD9, PLAN-06, CAD-12)
+
+I `trainmeet.cad-assembly/1` ska varje placering ha en modul med samma id och version. Varje modul förekommer en gång och har anläggningens skala. Ordningen på modulerna kan variera. Hubben kontrollerar detta innan den sparar jämförelsen.
+
+För en anläggning visar `ImportPreview.cad` namnet, revisionen, skalan och modulernas nummer, namn och version i placeringsordning. Inga ägaruppgifter, foton eller historik ingår. En äldre Hubb kan sakna fältet. Det är fortfarande hela anläggningen som väljs i Data. Granskningen gäller samma fil som läggs till och följer med vid publicering.
+
+## Stationens utsida som förslag (H28, PLAN-16)
+
+När trafikledningen godkänner en TKL på stationens egen driftplats kan Hubben spara `station.proposed`. Driftplatsen måste sakna förkopplad station. En väntande eller nekad förfrågan, ett fjärrställverk eller enbart en del av stationen ger inget sådant förslag. Händelsen innehåller driftplatsens namn och signatur samt stationens utsida. Kopiera aldrig anslutningsbegäran, privata klientfält, nycklar eller stationens insida.
+
+Händelsen går med övriga händelser till träffens hem. En försenad leverans eller ny anslutning med samma utsida på samma plats i samma version ska ge ett enda förslag. Beslutet ligger kvar vid omleverans. Det här är ingen driftändring i `included_changes`. När träffens hem flyttar följer förslagen med sina svar i `station_proposals` i hemflytten (H35). Ett äldre underlag kan sakna den listan.
+
+Hämta förslagen med `GET /api/planering/1/meets/{meet}/station-proposals`. I träffens hem kan en planerare skicka den granskade utkastrevisionen till `POST` på samma sökväg följd av `/{proposal}/take` eller `/{proposal}/reject`. Vid HTTP 412 hämtas utkastet på nytt och planeraren behöver göra ett nytt val. En annan befintlig koppling eller avvikande utsida för samma station kräver granskning i Data.
+
+Vid Ta med sparas underlaget och kopplingen tillsammans. Frågor om spårnamn besvaras som vid annan import. Avslå lämnar utkastet orört. Varken valet eller en senare publicering ändrar den körande versionen.
+
+## Egna urtavlor i Klockan (F13, PLAN-38)
+
+Skicka filen till `POST .../clock-faces/check` med filnamnet i `name`. Svaret innehåller utkastets `revision`, ett `fingerprint` för träffen, revisionen, filnamnet och filens innehåll samt de urtavlor som kan väljas. Visa varje tavla för godkännande. När planeraren har valt och intygat rätten att visa tavlorna skickar klienten samma fil och namn till `POST .../clock-faces` med `revision`, `fingerprint`, `rights=true` och en `approved` per vald tavla i frågesträngen. Hubben sparar tavlor och intyg i samma transaktion. Visa bara intyg från `GET .../clock-faces` för samma revision som utkastet.
+
+Skicka med utkastets `revision` i JSON även vid stilval och borttagning. Använd Klockans egna anrop för alla tre val. Ett ändrat utkast ger 412, en utbytt fil 409. Läs in underlaget igen och be om ett nytt val. Återanvänd aldrig ett tidigare intyg för en ny förhandsvisning.
+
+## Granska utkastet i Planering (H81, PLAN-38)
+
+När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.
+
+På sidan Versioner gäller detta också för Ta med och Avslå på `proposals/{proposal}/take` och `reject`. Skicka revisionen i JSON som vid publicering. Dubbelspårsfrågan, Låt stå och Ta tillbaka använder revisionen för den visade trafikkontrollen och dess `fingerprint` för den enskilda frågan eller avvikelsen. Dubbelspårsfrågan har dessutom fältet `double`. Ett svar utan revision ger HTTP 422. Ett förslag som redan besvarats eller släppts ger HTTP 409 när revisionen är aktuell.
+
+Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för ett nytt val. Upprepa aldrig den gamla åtgärden automatiskt med ett nytt nummer. Äldre klienter som utelämnar revisionen på dessa tre vägar får HTTP 422 och behöver uppdateras. Tidigare frysta versioner och deras bilagor är oförändrade.
+
+## Original för en tjänst (PLAN-40)
+
+Vid byte eller borttagning på `POST .../duties/{duty}/original.pdf` måste både utkastets revision och träffens hem stämma när Hubben sparar. Om hemmet har flyttats under överföringen får klienten 409, även om hemmet har hunnit tillbaka. Vid 412 ska klienten läsa in det ändrade utkastet. Välj tjänsten och granska sidorna igen innan ett nytt försök. Häftet med alla tjänster stannar i webbläsaren.
+
+## Driftändringar som ingår i en version (H4, H66, F5)
+
+När Planering publicerar ett granskat utkast fryser Synk listan `included_changes` i versionsuppgifterna. Där finns bara id för de driftändringar som ingår i utkastet. Om ett nytt underlag saknar exempelvis tåget sparas det tidigare beslutet med `applied` satt till `false`. Ändringen räknas då inte med vid publiceringen. Träffpaketets innehåll och kontrollsumma beräknas som tidigare.
+
+Vid både automatiskt och manuellt byte utgår Drift från den valda versionens lista, även på en följande Hubb. En tom lista betyder att ingen driftändring ska tas bort automatiskt. Om listan saknas på en äldre version används de daterade svar som finns lokalt. Enbart svaret Ta med i synken säger inget om vilken version som innehåller ändringen.
+
+Vid förhandsvisningen av ett versionsbyte kan klienten skicka frågeparametern `drop` en gång för varje ändring som valts för Släpp. Svaret återger urvalet i `drop` och skälet per ändring som inte kan behållas i `cannot_keep`. Vänta på en kontroll av det aktuella urvalet före byte, även när valet gäller ett tåg som är ute.
+
+Hubben kontrollerar valen igen vid bytet. Om Behåll är omöjligt krävs ett nytt val, även vid Tvinga igenom. Ett direkt försök får HTTP 409. Ett redan väntande byte avbryts om en senare driftändring inte kan följa med. Nu anger då den avbrutna versionen i `incompatible_switch`. En liten rättelse som skulle tappa en ändring får vänta på trafikledningen.
+
+## Tågnummer vid en driftändring (#524)
+
+Vid `change.made` gäller `train_number` det berörda tågets nummer vid ändringen. Ett extratåg har sitt eget nummer i `change.number`. Har det kopierats från ett annat tåg kan `copied_number` dessutom ange förlagans nummer vid kopieringen. Tågfiltret i Logg och arkivet söker på det berörda tågets nummer. En kopia hittas alltså på sitt eget nummer, även om förlagan senare byter nummer eller försvinner.
+
+Fälten för historiska nummer är frivilliga. Saknas en sådan uppgift i en äldre logg ska läsaren inte fylla i numret ur dagens plan.
+
+## En start från samma körning (H82, TRAFIK-29)
+
+Läs `GET /api/drift/1/now` före valet. Skicka den visade körningens `run_key` som `expected_run` i `POST /api/drift/1/start`, även vid byte till en annan träff. Värdet motsvarar `X-TrainMeet-Run` i Anslut och Logg. `run_started` är den verkliga starttiden. Märkningen ger ingen behörighet. En klockändring påverkar inte märkningen.
+
+Om Nu svarade 404 och ingen körning finns kan fältet vara tomt eller utelämnas. Publicering av en ny version i Planering startar ingen körning. Vid 412 eller uteblivet svar ska klienten läsa Nu, visa vad som körs och låta trafikledaren välja på nytt. Skicka aldrig automatiskt om valet med den nya märkningen. Äldre klienter utan märkning kan bara starta när inget körs. Den egna Provbanan i webbläsaren är fristående.
+
 ## Provbanan
 
 Exemplet är den påhittade provbanan för steg 2. Den har fyra driftplatser i rad (Norrby, Åsen, Mellanå, Sjövik) med var sitt leknummer och hållplatsen Lövhult på dubbelspåret mellan Åsen och Mellanå. Mellanå–Sjövik har direktklarering. Tio tåg går en måndag, fem åt varje håll. Åsens station är kopplad i förväg med sin utsida.

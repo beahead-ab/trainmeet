@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from contracts import station
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 from hub.tests.test_tmbox_web import started
 
 API = "/api/station/1"
@@ -188,7 +189,7 @@ def test_klienter_answers_and_the_next_meet_remembers(made: Any, meet: TestClien
     assert answered.status_code == 200, answered.text
     assert answered.json()["questions"] == []
     # Byt träff: a new run of the meet. The TKL connects again and is approved again (B14).
-    assert meet.post("/api/drift/1/start", json={"version": 1}).status_code == 201
+    assert start_meet(meet).status_code == 201
     again = connect(near).json()["client_id"]
     listed = meet.post(
         "/api/drift/1/clients/approve", json={"client_id": again, "places": ["mla"]}

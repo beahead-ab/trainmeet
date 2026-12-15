@@ -1,15 +1,16 @@
 // Studio › Rita (#85 del a): draw the station on the grid, or redraw the panel of the one the
-// station has (STUDIO-02, STUDIO-30). Six tools put the objects on the grid as the drawing
+// station has (STUDIO-02, STUDIO-30). The tools put the objects on the grid as the drawing
 // template does: rutnät och 45°, en etikett per block, riktningen sitter i symbolen. Every change
 // is saved on the computer as a draft; TKL computes the rest of the model from it, checks it
 // (problems and notes, each clickable to its object) and derives the routes, which light up on
 // the drawing as in Spårplan (STUDIO-16). Använd ritningen makes the draft the station's model:
 // the outside is derived from it, and Ställverket runs it. Undo and redo hold for the session.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { api, Problem, type CadDiff, type Finding, type Position, type Rita as RitaView, type Route, type SignalType, type SwitchControl, type SwitchType, type TrackCircuit, type Upload } from "./api";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { api, Problem, type CadDiff, type Finding, type Position, type Rita as RitaView, type Route, type SignalType, type SwitchControl, type SwitchType, type TrackCircuit } from "./api";
 import { DiffView, FranCad } from "./FranCad";
+import { Jmri } from "./Jmri";
 import { LaddaUpp } from "./LaddaUpp.tsx";
-import { wayIn } from "./laddaupp";
+import { AnyRailLink, useEntry } from "./LaggTillPlan";
 import {
   addDrag,
   addTrack,
@@ -40,7 +41,7 @@ import {
   placeLineExit,
   placeSignal,
   placeSwitch,
-  proposed,
+  proposals,
   redo,
   refOf,
   removeAt,
@@ -77,6 +78,9 @@ import {
   type Side,
 } from "./rita";
 import { RoutesView } from "./Sparplan.tsx";
+import { DrawingPanel, ToolSymbol, Zoom } from "./Ritpanel";
+import { moveCursor, objectLabel, objectsAt, selectedNode } from "./ritmarkor";
+import "./rita.css";
 import { SIGNAL_NAMES } from "./sparplan";
 
 export type Tool = "select" | "track" | "switch" | "derailer" | "signal" | "boundary" | "buffer" | "exit" | "junction" | "halt";
@@ -120,20 +124,27 @@ const CONTROLS: [SwitchControl, string][] = [
   ["not_laid", "Läggs inte från ställverket"],
 ];
 const STATES: Record<string, string> = { new: "Ny ritning", draft: "Utkast, sparat på datorn", in_use: "Används i Ställverket" };
-const LATER = ["AnyRail"];
 const SAVE_AFTER_MS = 400;
 /** Screen pixels for the smaller side of a cell: the drawing keeps one scale and scrolls. */
-const CELL_ON_SCREEN = 30;
+const CELL_ON_SCREEN = 24;
 
 type Drag =
   | { kind: "track"; from: Cell; to: Cell }
   | { kind: "node"; node: string; to: Cell; moved: boolean }
   | { kind: "bend"; piece: string; from: Cell; to: Cell; moved: boolean };
 
-export function Rita({ onChanged }: { onChanged: () => void }) {
+export function Rita({ onChanged, start = "rita", onLeaveSource }: {
+  onChanged: () => void; start?: Way; onLeaveSource: () => void;
+}) {
   const [view, setView] = useState<RitaView | null>(null);
   const [state, setState] = useState<Editor | null>(null);
   const [tool, setTool] = useState<Tool>("select");
+  const [panel, setPanel] = useState(false);
+  const [showSources, setShowSources] = useState(false);
+  const [zoom, setZoom] = useState(0);
+  const [pan, setPan] = useState(false);
+  const sheet = useRef<HTMLElement>(null);
+  const reveal = useRef(false);
   const [switchType, setSwitchType_] = useState<SwitchType>("ordinary");
   const [side, setSide] = useState<Side>("se");
   const [signalType, setSignalType] = useState<SignalType>("hsi");
@@ -146,30 +157,100 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const revision = useRef<RitaView["revision"]>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const reviewLatest = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const writing = useRef(false);
   const pending = useRef<FullDrawing | null>(null);
-  const [way, setWay] = useState<Way>("rita");
+  const [way, setWay] = useState<Way>(start);
+  // The shortcut belongs to this visit. After leaving the source, Reload must
+  // return to the drawing and Back must still lead to Utsidan (#801).
+  useEffect(() => {
+    if (start !== "rita" && way !== start) onLeaveSource();
+  }, [onLeaveSource, start, way]);
+  const [opening, setOpening] = useState(start !== "rita");
   const [cadDiff, setCadDiff] = useState<CadDiff | null>(null);
-  const [upload, setUpload] = useState<Upload | null>(null);
+  const [resolved, setResolved] = useState<string[]>([]);
+  const entry = useEntry();
   const [underlay, setUnderlay] = useState<string | null>(null);
-  const online = typeof navigator === "undefined" || navigator.onLine !== false;
 
   const load = useCallback((found: RitaView) => {
+    revision.current = found.revision;
     setView(found);
     setState(editor(full(found.drawing)));
+    setTool("select");
+    setPanel(false);
+    setShowSources(false);
+    setZoom(0);
+    setPan(false);
+    setResolved([]);
     setSelected([]);
     setRoute(null);
   }, []);
 
-  useEffect(() => {
-    api.rita().then(load).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+  const showLatest = useCallback((found: RitaView, stopped = false) => {
+    reviewLatest.current = true;
+    load(found);
+    setUnderlay(null);
+    setCadDiff(null);
+    setProblems([]);
+    const reason = stopped ? "TKL stoppade ditt försök eftersom ritningen har ändrats." : "Ritningen har ändrats.";
+    setMessage(`${reason} Här är det nya underlaget. Granska det innan du fortsätter.`);
   }, [load]);
 
   useEffect(() => {
-    // Ladda upp ritning: open or grey, with the reason (CAD6).
-    api.upload().then(setUpload, () => setUpload(null));
-  }, []);
+    if (reviewLatest.current && notice.current) {
+      reviewLatest.current = false;
+      notice.current.focus({ preventScroll: true });
+      // Leave the top navigation fully visible when the notice fits above the bottom bar.
+      if (window.scrollY + notice.current.getBoundingClientRect().bottom < window.innerHeight - 80) {
+        window.scrollTo(0, 0);
+      } else {
+        notice.current.scrollIntoView({ block: "center" });
+      }
+    }
+  }, [message, view]);
+
+  // No queued edit, old undo step or confirmation may follow the new drawing.
+  const refreshConflict = useCallback(async () => {
+    pending.current = null;
+    if (timer.current) clearTimeout(timer.current);
+    setSaveError(null);
+    setWay("rita");
+    setView(null);
+    setState(null);
+    setNeedsRefresh(false);
+    setMessage("Ritningen har ändrats. Hämtar det nya underlaget …");
+    try {
+      showLatest(await api.rita(), true);
+    } catch {
+      setNeedsRefresh(true);
+      setMessage("Ritningen har ändrats. Ändringen stoppades. Hämta den senaste ritningen innan du fortsätter.");
+    }
+  }, [showLatest]);
+
+  useEffect(() => {
+    let active = true;
+    api.rita().then(found => {
+      if (active) load(found);
+    }).catch((error: unknown) => {
+      if (active) setMessage(error instanceof Error ? error.message : "TKL svarar inte.");
+    });
+    return () => { active = false; };
+  }, [load]);
+
+  useEffect(() => {
+    // A link from Utsidan must still let the owner draw if the login or
+    // connectivity changed since the choice.
+    if (!opening || !view || (!entry.open && !entry.reason)) return;
+    setOpening(false);
+    if (!entry.open) {
+      setWay("rita");
+      setShowSources(true);
+    }
+  }, [entry.open, entry.reason, view, opening]);
 
   // One writer for this editor. A slow PUT must reach the station before any newer
   // drawing. Edits made while waiting replace the queued snapshot, never the active one.
@@ -183,9 +264,14 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
         const drawing = pending.current;
         pending.current = null;
         try {
-          const answer = await api.saveDrawing(toDrawing(drawing));
+          const answer = await api.saveDrawing(toDrawing(drawing), revision.current);
+          revision.current = answer.revision;
           if (!pending.current) setView(answer);
         } catch (error) {
+          if (error instanceof Problem && error.status === 412) {
+            await refreshConflict();
+            break;
+          }
           if (pending.current) continue;
           pending.current = drawing;
           setSaveError(error instanceof Error ? error.message : "TKL svarar inte.");
@@ -196,7 +282,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
       writing.current = false;
       setSaving(false);
     }
-  }, []);
+  }, [refreshConflict]);
 
   const later = (drawing: FullDrawing) => {
     pending.current = drawing;
@@ -209,9 +295,21 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
 
   const locked = busy || way !== "rita";
 
-  const commit = (next: Editor) => {
+  // Follow an Att göra link even when only a small part of the drawing fits.
+  // Ordinary clicks in the drawing must never shift the grid during a drag.
+  useEffect(() => {
+    if (!reveal.current) return;
+    reveal.current = false;
+    const mark = sheet.current?.querySelector(".vald .ring") ?? sheet.current?.querySelector(".vald");
+    mark?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [selected]);
+
+  const commit = (next: Editor, clearSelection = false) => {
     if (locked || !state || next === state) return;
     setState(next);
+    if (clearSelection) setSelected([]);
+    setRoute(null);
+    setResolved([]);
     later(next.drawing);
   };
 
@@ -229,18 +327,52 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     }
   };
 
+  // The actual proposal is a write. Keep all ways in closed to new edits until
+  // it returns, including the time spent fetching a delayed CAD response.
+  const propose = async (make: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await make();
+      setWay("rita");
+      setProblems([]);
+    } catch (error) {
+      if (error instanceof Problem && error.status === 412) await refreshConflict();
+      else throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const use = async () => {
     setBusy(true);
     setMessage("");
     setProblems([]);
     try {
-      const answer = await api.useDrawing();
-      setView(answer);
+      const answer = await api.useDrawing(revision.current, view?.review ? {
+        revision: view.review, resolved: missing.filter((item) => resolved.includes(item)),
+      } : undefined);
       onChanged();
+      if (answer.state !== "in_use") {
+        showLatest(answer);
+        return;
+      }
+      revision.current = answer.revision;
+      setView(answer);
+      setState(old => old && { ...old, drawing: full(answer.drawing) });
+      setResolved([]);
+      setCadDiff(null);
       setMessage("Ritningen är stationens modell. Ställverket kör den, och utsidan räknas fram ur den.");
     } catch (error) {
+      if (error instanceof Problem && error.status === 412) {
+        await refreshConflict();
+        return;
+      }
       setMessage(error instanceof Error ? error.message : "Det gick inte.");
       setProblems(error instanceof Problem ? error.problems : []);
+      if (error instanceof Problem && (error.status === 409 || error.status === 422)) {
+        const latest = await api.rita().catch(() => null);
+        if (latest && (latest.review !== view?.review || latest.revision !== revision.current)) showLatest(latest);
+      }
     } finally {
       setBusy(false);
     }
@@ -249,14 +381,21 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const forget = async () => {
     setBusy(true);
     try {
-      const original = await api.forgetDrawing();
+      const original = await api.forgetDrawing(revision.current);
       pending.current = null;
       setSaveError(null);
+      if (original.state === "draft") {
+        showLatest(original);
+        return;
+      }
       load(original);
       setCadDiff(null);
+      setUnderlay(null);
+      setProblems([]);
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      if (error instanceof Problem && error.status === 412) await refreshConflict();
+      else setMessage(error instanceof Error ? error.message : "Det gick inte.");
     } finally {
       setBusy(false);
     }
@@ -264,95 +403,132 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (locked || !state || (event.target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName))) return;
+      if (panel || locked || !state || (event.target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName))) return;
       const mod = event.ctrlKey || event.metaKey;
       if (mod && event.key.toLowerCase() === "z") {
         event.preventDefault();
-        commit(event.shiftKey ? redo(state) : undo(state));
+        commit(event.shiftKey ? redo(state) : undo(state), true);
       } else if (mod && event.key.toLowerCase() === "y") {
         event.preventDefault();
-        commit(redo(state));
-      } else if ((event.key === "Delete" || event.key === "Backspace") && selected[0]) {
+        commit(redo(state), true);
+      } else if (!pan && (event.key === "Delete" || event.key === "Backspace") && selected[0]) {
         event.preventDefault();
         act((d) => removeAt(d, selected[0]!), () => []);
-      } else if (event.key === "Escape") setSelected([]);
+      } else if (event.key === "Escape") {
+        setPan(false);
+        setSelected([]);
+      }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
 
-  if (!state || !view) return <p className="tom">{message || "Hämtar ritningen …"}</p>;
+  if (!state || !view) return (
+    <div className="tom">
+      <p role={needsRefresh ? "alert" : "status"}>{message || "Hämtar ritningen …"}</p>
+      {needsRefresh && <button type="button" autoFocus onClick={() => void refreshConflict()}>Hämta senaste ritningen</button>}
+    </div>
+  );
   const drawing = state.drawing;
-  const findings = view.findings ?? [];
+  const missing = view.drawing.missing ?? [];
+  const findings = [...(view.findings ?? []), ...missing
+    .filter((item) => !view.review || !resolved.includes(item))
+    .map((item) => ({ problem: true, target: null, text: `${item} saknar koppling. Ta ställning till den i Saknade kopplingar.` }))];
   const blocking = findings.filter((f) => f.problem).length;
   const circuits = view.model.track_circuits ?? [];
   const tip = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
-  const entry = wayIn(upload, online);
+  const sourcesOpen = showSources || way !== "rita";
   const cad = cadWay(entry);
-  const unconfirmed = proposed(drawing.model);
-  const pick = (ref: Ref | null) => setSelected(ref ? [ref] : []);
+  const remaining = proposals(drawing.model);
+  const unconfirmed = remaining.length;
+  const pick = (ref: Ref | null) => {
+    setPanel(false);
+    setPan(false);
+    setTool("select");
+    setSelected(ref ? [ref] : []);
+  };
+  const labels = selected.map(objectLabel).join(", ");
+  const current = !saving && saveError === null;
+  const showPanel = (next: boolean) => {
+    if (panel === next) return;
+    setZoom(0);
+    setPan(false);
+    setPanel(next);
+  };
   return (
     <div className="rita">
-      <div className="sidrubrik">
-        <h1>Rita</h1>
-        <p className="liten">
-          Rita stationen på rutnätet med spår, växel, spårspärr, signal, spårledningsgräns, stoppbock och linjeutfart. På linjen nära stationen sätter du också en förgrening eller en hållplats, som stationens TKL styr. Allt annat räknas fram: spårledningarna mellan blockstrecken, vägarna och panelen. Har stationen redan en modell ritar du om dess panel här.
-        </p>
-      </div>
-      <WaysIn way={way} entry={entry} cad={cad} blocked={busy || saving || saveError !== null} onWay={setWay} />
-      {way === "cad" && cad.open ? (
-        <FranCad
+      <header className="rita-rubrik">
+        <div>
+          <span className="overrad">Studio · Steg 1 av 3</span>
+          <h1>Rita</h1>
+          <p>Rita objekten. Motorn räknar fram spårledningar och vägar och lägger ut panelen.</p>
+        </div>
+        <button type="button" className="rita-fler-kallor" aria-controls="rita-kallor" aria-expanded={sourcesOpen}
+          disabled={way !== "rita"} onClick={() => setShowSources(!showSources)}>
+          {sourcesOpen ? "Dölj val" : "Importera"}
+        </button>
+        <div id="rita-kallor" className="rita-kallor" data-open={sourcesOpen}>
+          <WaysIn way={way} entry={entry} cad={cad} blocked={busy || saving || saveError !== null} onWay={setWay} />
+        </div>
+        <div className="rita-form" role="group" aria-label="Visning" inert={locked}>
+          <button type="button" aria-pressed={!panel} onClick={() => showPanel(false)}>Ritningen</button>
+          <button type="button" aria-pressed={panel} onClick={() => showPanel(true)}>Panelen</button>
+        </div>
+      </header>
+      {/* Keep the file and review open during a brief outage. Never enable
+          the form again until TKL has checked access to CAD. */}
+      {way === "jmri" ? (
+        <Jmri
+          draft={view.state === "draft"}
           onClose={() => setWay("rita")}
-          onProposal={(made) => {
-            load(made.rita);
-            setWay("rita");
+          onProposal={(file, key, group) => propose(async () => {
+            if (!view.revision) throw new Error("Uppdatera TKL och läs in ritningen igen.");
+            const result = await api.jmriProposal(file, key, group, view.revision);
+            load(result);
             setUnderlay(null);
-            setCadDiff(made.diff);
-            setMessage("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
-          }}
+            setCadDiff(null);
+            reviewLatest.current = true;
+            setMessage("Granska det gula förslaget från JMRI. Kontrollera särskilt signalernas riktning och vilka växlar som följs åt innan du bekräftar.");
+          })}
         />
+      ) : way !== "rita" && !opening ? (
+        <fieldset className="rita-import" disabled={!entry.open}>
+          {way === "cad" ? (
+            <FranCad
+              onClose={() => setWay("rita")}
+              onProposal={(source) => propose(async () => {
+                const made = await api.fromCadProposal(source.kind, source.id, view.revision);
+                load(made.rita);
+                setUnderlay(null);
+                setCadDiff(made.diff);
+                setMessage("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
+              })}
+            />
+          ) : (
+            <LaddaUpp
+              onClose={() => setWay("rita")}
+              onProposal={(job, picture) => propose(async () => {
+                load(await api.proposal(job, view.revision));
+                setUnderlay(picture);
+                setCadDiff(null);
+                setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
+              })}
+            />
+          )}
+        </fieldset>
       ) : null}
       {cadDiff && way === "rita" ? <DiffView diff={cadDiff} onClose={() => setCadDiff(null)} /> : null}
-      {way === "upload" && entry.open ? (
-        <LaddaUpp
-          onClose={() => setWay("rita")}
-          onProposal={(found, picture) => {
-            load(found);
-            setWay("rita");
-            setUnderlay(picture);
-            setCadDiff(null);
-            setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
-          }}
+      {missing.length > 0 && way === "rita" ? (
+        <MissingLinks
+          missing={missing}
+          resolved={resolved}
+          disabled={locked || saving || saveError !== null || !view.review}
+          onChange={setResolved}
         />
       ) : null}
-      <div inert={locked} className="rad rita-status">
-        <span role="status" className={`chip ${!saving && saveError === null && view.state === "in_use" ? "gron" : ""}`}>
-          {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
-        </span>
-        {saveError !== null ? <button type="button" onClick={() => void save()}>Spara igen</button> : null}
-        <span className="liten">{drawing.proposal ? "Motorns förslag: rita om det, så sparas det som stationens spårplan." : ""}</span>
-        <span className="tm-fyll" />
-        {unconfirmed ? (
-          <button type="button" className="gul-knapp" onClick={() => commit(changed(state, confirmAll(drawing)))}>
-            Bekräfta förslaget ({unconfirmed})
-          </button>
-        ) : null}
-        <button type="button" disabled={!state.past.length} onClick={() => commit(undo(state))}>
-          Ångra
-        </button>
-        <button type="button" disabled={!state.future.length} onClick={() => commit(redo(state))}>
-          Gör om
-        </button>
-        <button type="button" className="lank" disabled={busy || saving || (view.state !== "draft" && saveError === null)} onClick={() => void forget()}>
-          Släng utkastet
-        </button>
-        <button type="button" className="primar" disabled={busy || saving || saveError !== null || view.state !== "draft" || blocking > 0} onClick={() => void use()}>
-          Använd ritningen
-        </button>
-      </div>
       {saveError !== null ? <p className="fel" role="alert">Ritningen sparades inte. {saveError} Spara igen innan du lämnar sidan.</p> : null}
       {message ? (
-        <div className={problems.length ? "fel" : "notis"} role="alert">
+        <div className={problems.length ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
           <p>{message}</p>
           {problems.length ? (
             <ul>
@@ -363,150 +539,237 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
           ) : null}
         </div>
       ) : null}
-      <div inert={locked} className="rita-verktyg" role="toolbar" aria-label="Verktyg">
-        {TOOLS.map((t) => (
-          <button key={t.tool} type="button" aria-pressed={tool === t.tool} onClick={() => setTool(t.tool)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div inert={locked} className="rad rita-val">
-        {tool === "switch" ? (
-          <>
-            <label className="rad">
-              Typ
-              <select aria-label="Växeltyp" value={switchType} onChange={(e) => setSwitchType_(e.target.value as SwitchType)}>
-                {SWITCH_TYPES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="liten">Avvikande ben</span>
-            {SIDE_LABELS.map(([value, label]) => (
-              <button key={value} type="button" aria-label={`Avvikande ${label}`} aria-pressed={side === value} onClick={() => setSide(value)}>
-                {label}
+      <div inert={locked} className="rita-rad">
+        {panel ? <strong>Förhandsvisning · inga vägar läggs</strong> : (
+          <div className="rita-verktyg" role="toolbar" aria-label="Verktyg">
+            {TOOLS.map(t => (
+              <button key={t.tool} type="button" title={t.hint} aria-pressed={!pan && tool === t.tool} onClick={() => { setPan(false); setTool(t.tool); }}>
+                <ToolSymbol tool={t.tool} />
+                {t.tool === "boundary" ? <span>Spårlednings<wbr />gräns</span> : t.label}
               </button>
             ))}
-          </>
-        ) : null}
-        {tool === "signal" ? (
-          <>
-            <label className="rad">
-              Typ
-              <select aria-label="Signaltyp" value={signalType} onChange={(e) => setSignalType(e.target.value as SignalType)}>
-                {SIGNAL_TYPES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {signalType === "hsi" ? (
+          </div>
+        )}
+        <div className="rita-historik">
+          {!panel && (
+            <>
+              <button type="button" disabled={!state.past.length} onClick={() => commit(undo(state), true)}>Ångra</button>
+              <button type="button" disabled={!state.future.length} onClick={() => commit(redo(state), true)}>Gör om</button>
+            </>
+          )}
+          <Zoom value={zoom} onChange={size => { setZoom(size); if (!size) setPan(false); }} />
+          {!panel && zoom > 0 && (
+            <button type="button" aria-pressed={pan} onClick={() => setPan(!pan)}>Flytta vy</button>
+          )}
+        </div>
+      </div>
+      {!panel && !pan && ["switch", "signal", "halt"].includes(tool) ? (
+        <div inert={locked} className="rad rita-val">
+          {tool === "switch" ? (
+            <>
               <label className="rad">
-                Lyktor
-                <select aria-label="Lyktor" value={lamps} onChange={(e) => setLamps(Number(e.target.value))}>
-                  {[2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>
-                      Hsi {n}
+                Typ
+                <select aria-label="Växeltyp" value={switchType} onChange={(e) => setSwitchType_(e.target.value as SwitchType)}>
+                  {SWITCH_TYPES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
                     </option>
                   ))}
                 </select>
               </label>
-            ) : null}
-            <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
-              → österut
-            </button>
-            <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
-              ← västerut
-            </button>
-          </>
-        ) : null}
-        {tool === "halt" ? (
-          <>
-            <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
-              → österut
-            </button>
-            <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
-              ← västerut
-            </button>
-          </>
-        ) : null}
-        <span className="liten">{tip}</span>
-      </div>
-      <div inert={locked} className="rita-yta">
-        <Canvas
-          drawing={drawing}
-          circuits={circuits}
-          selected={selected}
-          route={route}
-          tool={tool}
-          onPick={(refs, add) => setSelected(add ? [...selected.filter((r) => !refs.some((x) => x.kind === r.kind && x.id === r.id)), ...refs] : refs)}
-          onTool={(at) => {
-            if (tool === "switch") act((d) => placeSwitch(d, at, switchType, side), (d) => switchAt(d.model, at));
-            else if (tool === "derailer") {
-              let number = "";
-              act(
-                (d) => {
-                  const made = placeDerailer(d, at);
-                  number = made.number;
-                  return made.drawing;
-                },
-                () => [{ kind: "derailer", id: number }],
-              );
-            } else if (tool === "boundary") act((d) => placeBoundary(d, at));
-            else if (tool === "buffer") act((d) => placeBufferStop(d, at));
-            else if (tool === "exit") {
-              let id = "";
-              act(
-                (d) => {
-                  const made = placeLineExit(d, at);
-                  id = made.id;
-                  return made.drawing;
-                },
-                () => [{ kind: "exit", id }],
-              );
-            } else if (tool === "signal") {
-              let name = "";
-              act(
-                (d) => {
-                  const made = placeSignal(d, at, signalType, facing, signalType === "hsi" ? lamps : null);
-                  name = made.name;
-                  return made.drawing;
-                },
-                () => [{ kind: "signal", id: name }],
-              );
-            } else if (tool === "junction") {
-              let id = "";
-              act(
-                (d) => {
-                  const made = placeJunction(d, at);
-                  id = made.id;
-                  return made.drawing;
-                },
-                () => [{ kind: "line_place", id }],
-              );
-            } else if (tool === "halt") {
-              let id = "";
-              act(
-                (d) => {
-                  const made = placeHalt(d, at, facing);
-                  id = made.id;
-                  return made.drawing;
-                },
-                () => [{ kind: "line_place", id }],
-              );
-            }
-          }}
-          onDraw={(from, to) => act((d) => addTrack(d, from, to))}
-          onMove={(node, to) => act((d) => moveNode(d, node, to))}
-          onBend={(piece, from, to) => act((d) => bendTrack(d, piece, from, to))}
-        />
-        <aside className="rita-sida">
+              <span className="liten">Avvikande ben</span>
+              {SIDE_LABELS.map(([value, label]) => (
+                <button key={value} type="button" aria-label={`Avvikande ${label}`} aria-pressed={side === value} onClick={() => setSide(value)}>
+                  {label}
+                </button>
+              ))}
+            </>
+          ) : null}
+          {tool === "signal" ? (
+            <>
+              <label className="rad">
+                Typ
+                <select aria-label="Signaltyp" value={signalType} onChange={(e) => setSignalType(e.target.value as SignalType)}>
+                  {SIGNAL_TYPES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {signalType === "hsi" ? (
+                <label className="rad">
+                  Lyktor
+                  <select aria-label="Lyktor" value={lamps} onChange={(e) => setLamps(Number(e.target.value))}>
+                    {[2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        Hsi {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
+                → österut
+              </button>
+              <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
+                ← västerut
+              </button>
+            </>
+          ) : null}
+          {tool === "halt" ? (
+            <>
+              <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
+                → österut
+              </button>
+              <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
+                ← västerut
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      <section ref={sheet} inert={locked} className="rita-yta" aria-label={panel ? "Panelen" : "Ritningen"}>
+        {panel ? <DrawingPanel drawing={drawing} route={route} zoom={zoom} /> : (
+          <Canvas
+            drawing={drawing}
+            zoom={zoom}
+            pan={pan}
+            circuits={circuits}
+            selected={selected}
+            route={route}
+            tool={tool}
+            onPick={(refs, add) => setSelected(add ? [...selected.filter(r => r.kind === "switch" && !refs.some(x => x.id === r.id)), ...refs] : refs)}
+            onTool={(at) => {
+              if (tool === "switch") act((d) => placeSwitch(d, at, switchType, side), (d) => switchAt(d.model, at));
+              else if (tool === "derailer") {
+                let number = "";
+                act(
+                  (d) => {
+                    const made = placeDerailer(d, at);
+                    number = made.number;
+                    return made.drawing;
+                  },
+                  () => [{ kind: "derailer", id: number }],
+                );
+              } else if (tool === "boundary") act((d) => placeBoundary(d, at));
+              else if (tool === "buffer") act((d) => placeBufferStop(d, at));
+              else if (tool === "exit") {
+                let id = "";
+                act(
+                  (d) => {
+                    const made = placeLineExit(d, at);
+                    id = made.id;
+                    return made.drawing;
+                  },
+                  () => [{ kind: "exit", id }],
+                );
+              } else if (tool === "signal") {
+                let name = "";
+                act(
+                  (d) => {
+                    const made = placeSignal(d, at, signalType, facing, signalType === "hsi" ? lamps : null);
+                    name = made.name;
+                    return made.drawing;
+                  },
+                  () => [{ kind: "signal", id: name }],
+                );
+              } else if (tool === "junction") {
+                let id = "";
+                act(
+                  (d) => {
+                    const made = placeJunction(d, at);
+                    id = made.id;
+                    return made.drawing;
+                  },
+                  () => [{ kind: "line_place", id }],
+                );
+              } else if (tool === "halt") {
+                let id = "";
+                act(
+                  (d) => {
+                    const made = placeHalt(d, at, facing);
+                    id = made.id;
+                    return made.drawing;
+                  },
+                  () => [{ kind: "line_place", id }],
+                );
+              }
+            }}
+            onDraw={(from, to) => act((d) => addTrack(d, from, to))}
+            onMove={(node, to) => act((d) => moveNode(d, node, to))}
+            onBend={(piece, from, to) => act((d) => bendTrack(d, piece, from, to))}
+          />
+        )}
+        <div className="rita-legend">
+          <span className="rita-punkt" data-status={current ? (blocking ? "problem" : "ok") : "vantar"}>Att göra{current ? ` · ${blocking}` : ""}</span>
+          {selected.length && !panel ? <span className="rita-markering">Markerat · {labels}</span> : null}
+          {route && <button type="button" className="lank" onClick={() => setRoute(null)}>Släck vald väg</button>}
+          <span className="rita-rutinfo">{panel ? "Ställverkets panel" : `Rutnät ${drawing.model.panel.grid.dx} × ${drawing.model.panel.grid.dy} px · 45°`}</span>
+        </div>
+      </section>
+      <div className="rita-resultat" inert={locked}>
+        {!panel ? (
           <Inspector drawing={drawing} circuits={circuits} selected={selected} act={act} pick={pick} />
-          <LeversView drawing={drawing} selected={selected} act={act} pick={pick} />
-        </aside>
+        ) : (
+          <section className="ruta">
+            <h2>Panelen</h2>
+            <p className="liten">Du ser ritningen som den är nu. Stationen fortsätter att använda sin tidigare modell.</p>
+            <button type="button" onClick={() => showPanel(false)}>Till ritningen</button>
+          </section>
+        )}
+        {current ? (
+          <FindingsView findings={findings} onPick={ref => { reveal.current = true; pick(ref); }} />
+        ) : (
+          <section className="ruta"><h2>Kontroller</h2><p>Väntar på att ritningen sparas.</p></section>
+        )}
+        <section className="ruta rita-antal">
+          <h2>Räknas fram <span className="liten">ur ritningen</span></h2>
+          {current ? (
+            <dl>
+              <div><dt>Tågvägar</dt><dd>{view.routes.train ?? 0}</dd></div>
+              <div><dt>Växlingsvägar</dt><dd>{view.routes.shunting ?? 0}</dd></div>
+              {view.lever_count != null && <div><dt>Spakar</dt><dd>{view.lever_count}</dd></div>}
+            </dl>
+          ) : <p>Väntar på ritningen.</p>}
+        </section>
+      </div>
+      <div inert={locked} className="rad rita-status">
+        <span role="status" tabIndex={-1} className={`chip ${!saving && saveError === null && view.state === "in_use" ? "gron" : ""}`}>
+          {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
+        </span>
+        {saveError !== null ? <button type="button" onClick={() => void save()}>Spara igen</button> : null}
+        {drawing.proposal ? <span className="liten">Rita om motorns förslag för att spara det som stationens spårplan.</span> : null}
+        <span className="tm-fyll" />
+        {unconfirmed ? (
+          <div className="rad rita-granskning">
+            <ReviewOne items={remaining} pick={pick} />
+            <button type="button" className="gul-knapp" onClick={() => commit(changed(state, confirmAll(drawing)))}>
+              Bekräfta förslaget ({unconfirmed})
+            </button>
+          </div>
+        ) : null}
+        <button type="button" className="lank" disabled={busy || saving || (view.state !== "draft" && saveError === null)} onClick={() => void forget()}>
+          Släng utkastet
+        </button>
+        <button type="button" className="primar" disabled={busy || saving || saveError !== null || view.state !== "draft" || blocking > 0} onClick={() => void use()}>
+          Använd ritningen
+        </button>
+      </div>
+      {!panel ? (
+        <details className="rita-tips">
+          <summary>Så använder du {TOOLS.find(t => t.tool === tool)?.label} och tangentbordet</summary>
+          <p>{tip} Förstora och välj Flytta vy för att dra ritningen utan att ändra den.</p>
+          <p id="rita-tangenter">
+            Gå till rutnätet med Tab. Flytta med piltangenterna och använd verktyget med Enter.
+            För ett spår, tryck Enter i början och slutet. I Markera går Page Down och Page Up mellan växlar.
+            Välj fler med Skift och Enter. Escape avbryter och avmarkerar.
+          </p>
+        </details>
+      ) : null}
+      <div className="rita-listor" inert={locked}>
+        {!panel ? <LeversView drawing={drawing} selected={selected} act={act} pick={pick} /> : null}
+        {current && <RoutesView routes={view.route_list ?? []} counts={view.routes} chosen={route} onChoose={setRoute} />}
       </div>
       {underlay ? (
         <figure className="ladda-underlag rita-underlag">
@@ -519,15 +782,36 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
           </figcaption>
         </figure>
       ) : null}
-      <div className="kolumner sparplan-kolumner">
-        <FindingsView findings={findings} onPick={(ref) => pick(ref)} />
-        <RoutesView routes={view.route_list ?? []} counts={view.routes} chosen={route} onChoose={setRoute} />
-      </div>
     </div>
   );
 }
 
-export type Way = "rita" | "upload" | "cad";
+/** TKL94. A yellow suggestion can be confirmed in bulk. A lost connection cannot. */
+export function MissingLinks({ missing, resolved, disabled, onChange }: {
+  missing: string[];
+  resolved: string[];
+  disabled: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <fieldset className="ruta rita-saknas" disabled={disabled}>
+      <legend>Saknade kopplingar</legend>
+      <p>Spår har försvunnit ur CAD. Rita in det som ska vara kvar och granska sedan varje rad. Släng utkastet om du vill behålla den tidigare ritningen.</p>
+      {missing.map((item) => (
+        <label key={item}>
+          <input
+            type="checkbox"
+            checked={resolved.includes(item)}
+            onChange={(event) => onChange(event.target.checked ? [...resolved, item] : resolved.filter((r) => r !== item))}
+          />
+          <span><strong>{item}</strong> · Jag har ersatt kopplingen eller godtar att den tas bort.</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export type Way = "rita" | "upload" | "cad" | "jmri";
 type Entry = { open: boolean; reason: string | null };
 
 /** Från CAD is open where Ladda upp ritning is: the same TrainMeet CAD and the same login. */
@@ -541,7 +825,7 @@ export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay
   return (
     <>
       <nav className="rita-vagar" aria-label="Väg in">
-        <button type="button" aria-pressed={way === "rita"} onClick={() => onWay("rita")}>
+        <button type="button" aria-pressed={way === "rita"} disabled={blocked && way !== "rita"} onClick={() => onWay("rita")}>
           Rita
         </button>
         <button type="button" aria-pressed={way === "upload"} disabled={blocked || !entry.open} title={entry.reason ?? undefined} onClick={() => onWay("upload")}>
@@ -550,12 +834,10 @@ export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay
         <button type="button" aria-pressed={way === "cad"} disabled={blocked || !cad.open} title={cad.reason ?? undefined} onClick={() => onWay("cad")}>
           Från CAD
         </button>
-        {LATER.map((later) => (
-          <button key={later} type="button" disabled>
-            {later}
-            <span className="kommer"> · kommer</span>
-          </button>
-        ))}
+        <AnyRailLink available={entry.open} />
+        <button type="button" aria-pressed={way === "jmri"} disabled={blocked} onClick={() => onWay("jmri")}>
+          JMRI
+        </button>
       </nav>
       {!entry.open && entry.reason ? <p className="liten ladda-gra">{entry.reason}</p> : null}
     </>
@@ -592,7 +874,7 @@ export function FindingsView({ findings, onPick }: { findings: Finding[]; onPick
   };
   return (
     <section className="kolumn" aria-label="Kontroller">
-      <h2>Kontroller</h2>
+      <h2>Att göra <span className={problems.length ? "rita-felantal" : "ok"}>{problems.length}</span></h2>
       {problems.length ? (
         <>
           <h3>Problem · ritningen kan inte användas än</h3>
@@ -619,6 +901,8 @@ type CanvasProps = {
   selected: Ref[];
   route: Route | null;
   tool: Tool;
+  zoom?: number;
+  pan?: boolean;
   onPick?: (refs: Ref[], add: boolean) => void;
   onTool?: (at: Cell) => void;
   onDraw?: (from: Cell, to: Cell) => void;
@@ -632,11 +916,11 @@ const refFrom = (text: string | null | undefined): Ref | null => {
   return at > 0 ? (refOf({ kind: text.slice(0, at), id: text.slice(at + 1) }) as Ref | null) : null;
 };
 
-/** The drawing in SVG on the grid, in the template's way: black track on paper, the switch's
+/** The drawing in SVG on the grid, in the template's way: the switch's
  * number by its knot, the signal's lamp beside the track pointing the way it applies, a short
  * stroke for a boundary, a thick bar for a buffer stop, the exit's name in a box, one label per
  * track circuit, and a red dot where a track ends in the air (RS7). */
-export function Canvas({ drawing, circuits, selected, route, tool, onPick, onTool, onDraw, onMove, onBend }: CanvasProps) {
+export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan = false, onPick, onTool, onDraw, onMove, onBend }: CanvasProps) {
   const model = drawing.model;
   const { dx, dy } = model.panel.grid;
   const u = Math.min(dx, dy);
@@ -645,6 +929,50 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
   const loose = useMemo(() => new Set(looseEnds(model)), [model]);
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [cursor, setCursor] = useState<Cell | null>(null);
+  const [anchor, setAnchor] = useState<Cell | null>(null);
+  const pointer = useRef<SVGCircleElement>(null);
+  const grid = useId();
+  const hereId = useId();
+  const objects = cursor ? objectsAt(model, g, cursor) : [];
+  useEffect(() => {
+    if (cursor && svg.current === document.activeElement) {
+      pointer.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [cursor, zoom]);
+  useEffect(() => { setAnchor(null); setDrag(null); }, [tool, drawing, pan]);
+  const keyDown = (event: ReactKeyboardEvent<SVGSVGElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      setAnchor(null);
+      setDrag(null);
+      return;
+    }
+    const at: Cell = cursor ?? [0, 0];
+    const moved = moveCursor(model, g, box, at, event.key);
+    if (moved) {
+      event.preventDefault();
+      setCursor(moved);
+      return;
+    }
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const point = snapPoint(g, at);
+    if (tool === "track") {
+      if (!anchor) setAnchor(point);
+      else {
+        const to = snapStraight(anchor, point);
+        onDraw?.(anchor, to);
+        setCursor(to);
+        setAnchor(null);
+      }
+    } else if (tool === "select") {
+      const current = objects.findIndex(r => selected.some(item => item.kind === r.kind && item.id === r.id));
+      const picked = objects[current + 1] ?? objects[0];
+      onPick?.(picked ? [picked] : [], event.shiftKey && picked?.kind === "switch");
+    } else onTool?.(point);
+  };
   const lit = new Set(route?.pieces ?? []);
   const chosen = { nodes: new Set<string>(), pieces: new Set<string>() };
   for (const ref of selected) {
@@ -664,6 +992,8 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
   const down = (event: ReactPointerEvent<SVGSVGElement>) => {
     const at = cellOf(event);
     if (!at || event.button !== 0) return;
+    setCursor(null);
+    setAnchor(null);
     const ref = refFrom((event.target as Element).closest?.("[data-ref]")?.getAttribute("data-ref"));
     if (tool === "track") {
       const from = snapPoint(g, at);
@@ -671,9 +1001,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
     } else if (tool === "select") {
       if (ref?.kind === "node" && model.panel.nodes[ref.id]) setDrag({ kind: "node", node: ref.id, to: g.cells.get(ref.id)!, moved: false });
       else if (ref?.kind === "piece") setDrag({ kind: "bend", piece: ref.id, from: snapPoint(g, at), to: snapped(at), moved: false });
-      const sw = ref?.kind === "node" ? model.switches.find((s) => s.node === ref.id) : undefined;
-      const line = ref?.kind === "node" ? model.line_exits.find((e) => e.node === ref.id) : undefined;
-      const picked: Ref | null = sw ? { kind: "switch", id: sw.number } : line ? { kind: "exit", id: line.id } : ref;
+      const picked = ref?.kind === "node" ? selectedNode(model, ref.id) : ref;
       onPick?.(picked ? [picked] : [], event.shiftKey && picked?.kind === "switch");
     } else {
       onTool?.(snapPoint(g, at));
@@ -699,33 +1027,58 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
   const px = (c: Cell): [number, number] => [c[0] * dx, c[1] * dy];
   const line = (cells: Cell[]) => cells.map((c) => px(c).map((v) => Math.round(v * 100) / 100).join(",")).join(" ");
   const routeColour = route?.kind === "shunting" ? "vaxling" : "tagvag";
-  const dots = [];
-  for (let x = Math.ceil(box.x); x <= box.x + box.width; x++) for (let y = Math.ceil(box.y); y <= box.y + box.height; y++) dots.push(<circle key={`${x},${y}`} cx={x * dx} cy={y * dy} r={u * 0.05} />);
   return (
-    <div className="rita-ram">
+    <div
+      className="rita-ram"
+      data-pan={pan}
+      role={pan ? "region" : undefined}
+      aria-label={pan ? "Flytta vyn med piltangenterna eller dra" : undefined}
+      tabIndex={pan ? 0 : undefined}
+      onPointerDown={event => {
+        if (pan && event.pointerType === "mouse" && event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={event => {
+        if (pan && event.pointerType === "mouse" && event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.scrollBy(-event.movementX, -event.movementY);
+        }
+      }}
+    >
       <svg
         ref={svg}
         className={`rita-rutnat verktyg-${tool}`}
         viewBox={`${box.x * dx} ${box.y * dy} ${box.width * dx} ${box.height * dy}`}
         data-dx={dx}
         data-dy={dy}
-        role="application"
+        role={pan ? "img" : "application"}
         aria-label="Ritningen på rutnätet"
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        width={box.width * dx * (CELL_ON_SCREEN / u)}
-        height={box.height * dy * (CELL_ON_SCREEN / u)}
-        style={{ fontSize: 0.42 * u }}
+        aria-describedby={pan ? undefined : `rita-tangenter ${hereId}`}
+        tabIndex={pan ? undefined : 0}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) setCursor([0, 0]);
+        }}
+        onKeyDown={pan ? undefined : keyDown}
+        onBlur={() => { setAnchor(null); setCursor(null); }}
+        onPointerCancel={() => setDrag(null)}
+        onPointerDown={pan ? undefined : down}
+        onPointerMove={pan ? undefined : move}
+        onPointerUp={pan ? undefined : up}
+        width={zoom ? box.width * dx * (CELL_ON_SCREEN / u) * zoom / 100 : "100%"}
+        height={zoom ? box.height * dy * (CELL_ON_SCREEN / u) * zoom / 100 : undefined}
+        style={{ fontSize: 0.5 * u }}
       >
         <rect x={box.x * dx} y={box.y * dy} width={box.width * dx} height={box.height * dy} className="papper" />
-        <g className="prickar">{dots}</g>
+        <defs>
+          <pattern id={grid} width={dx} height={dy} patternUnits="userSpaceOnUse" x={-dx / 2} y={-dy / 2}>
+            <circle cx={dx / 2} cy={dy / 2} r={u * 0.05} fill="#3f4955" />
+          </pattern>
+        </defs>
+        <rect x={box.x * dx} y={box.y * dy} width={box.width * dx} height={box.height * dy} fill={`url(#${grid})`} />
         {model.panel.turntable ? <circle className="skiva" cx={px(g.cells.get(model.panel.turntable.node) ?? [0, 0])[0]} cy={px(g.cells.get(model.panel.turntable.node) ?? [0, 0])[1]} r={model.panel.turntable.radius} strokeWidth={0.08 * u} /> : null}
         <g className="spar">
           {[...g.paths].map(([piece, path]) => (
             <g key={piece} data-ref={`piece:${piece}`} className={`${chosen.pieces.has(piece) ? "vald" : ""}${assumed(model.pieces.find((p) => p.id === piece)?.origin) ? " antagen" : ""}`}>
               <polyline className="traff" points={line(path)} strokeWidth={0.7 * u} />
-              <polyline className="linje" data-piece={piece} points={line(path)} strokeWidth={0.12 * u} />
+              <polyline className="linje" data-piece={piece} points={line(path)} strokeWidth={0.15 * u} />
             </g>
           ))}
         </g>
@@ -746,7 +1099,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
           const sw = model.switches.find((s) => s.node === node.id);
           const derailer = model.derailers.find((x) => x.node === node.id);
           const exit = model.line_exits.find((e) => e.node === node.id);
-          const yellow = assumed(sw?.origin);
+          const yellow = assumed(sw?.origin) || assumed(exit?.origin);
           return (
             <g key={node.id} data-ref={`node:${node.id}`} data-node={node.id} className={`nod ${node.type}${chosen.nodes.has(node.id) ? " vald" : ""}${yellow ? " antagen" : ""}`}>
               {node.type === "block_boundary" ? <line className="streck" x1={x - across[0] * 0.3 * u} y1={y - across[1] * 0.3 * u} x2={x + across[0] * 0.3 * u} y2={y + across[1] * 0.3 * u} strokeWidth={0.08 * u} /> : null}
@@ -761,14 +1114,12 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
                 </g>
               ) : null}
               {node.type === "buffer_stop" ? <line className="stoppbock" x1={x - across[0] * 0.35 * u} y1={y - across[1] * 0.35 * u} x2={x + across[0] * 0.35 * u} y2={y + across[1] * 0.35 * u} strokeWidth={0.2 * u} /> : null}
-              {exit ? (
-                <g className="utfart" data-ref={`exit:${exit.id}`}>
-                  <rect x={x - dir[0] * 1.6 * u - 0.75 * u} y={y - dir[1] * 1.6 * u - 0.35 * u} width={1.5 * u} height={0.7 * u} rx={0.35 * u} />
-                  <text x={x - dir[0] * 1.6 * u} y={y - dir[1] * 1.6 * u + 0.15 * u} textAnchor="middle">
-                    {exit.id}
-                  </text>
-                </g>
-              ) : null}
+              {exit && (
+                <ExitMark
+                  exit={exit} x={x} y={y} dir={dir} u={u}
+                  bounds={[box.x * dx, box.y * dy, (box.x + box.width) * dx, (box.y + box.height) * dy]}
+                />
+              )}
               {model.line_places
                 .filter((p) => (p.kind === "halt" && p.node === node.id) || (p.kind === "junction" && sw?.number === p.switch))
                 .map((place) => {
@@ -785,7 +1136,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
                   );
                 })}
               {sw ? (
-                <text className="vaxelnummer" data-ref={`node:${node.id}`} x={x} y={y + (sw.diverging && (g.paths.get(sw.diverging)?.some((p) => p[1] < c[1]) ?? false) ? 0.85 * u : -0.45 * u)} textAnchor="middle">
+                <text className="vaxelnummer" data-ref={`node:${node.id}`} x={x} y={y + (sw.diverging && (g.paths.get(sw.diverging)?.some((p) => p[1] < c[1]) ?? false) ? 0.94 * u : -0.59 * u)} textAnchor="middle">
                   {sw.number}
                 </text>
               ) : null}
@@ -797,7 +1148,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
               ) : chosen.nodes.has(node.id) ? (
                 <circle className="knut" cx={x} cy={y} r={0.12 * u} />
               ) : null}
-              {chosen.nodes.has(node.id) ? <circle className="ring" cx={x} cy={y} r={0.38 * u} strokeWidth={0.06 * u} /> : null}
+              {chosen.nodes.has(node.id) ? <circle className="ring" cx={x} cy={y} r={0.47 * u} strokeWidth={0.09 * u} /> : null}
             </g>
           );
         })}
@@ -814,11 +1165,11 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
           const [a, b] = [path[0]!, path[path.length - 1]!];
           const [x, y] = px([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
           const text = circuit.name;
-          const w = (0.3 * text.length + 0.5) * u;
+          const w = (0.32 * text.length + 0.5) * u;
           return (
             <g key={circuit.name} className="blocketikett" data-ref={`circuit:${circuit.name}`}>
-              <rect x={x - w / 2} y={y - 0.32 * u} width={w} height={0.64 * u} rx={0.12 * u} />
-              <text x={x} y={y + 0.15 * u} textAnchor="middle">
+              <rect x={x - w / 2} y={y - 0.37 * u} width={w} height={0.74 * u} rx={0.12 * u} />
+              <text x={x} y={y + 0.18 * u} textAnchor="middle">
                 {text}
               </text>
             </g>
@@ -830,9 +1181,10 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
           if (!path) return null;
           const [a, b] = [path[0]!, path[path.length - 1]!];
           const [x, y] = px([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+          const width = Math.max(0.9, 0.32 * track.id.length + 0.4) * u;
           return (
             <g key={track.id} className="sparbeteckning" data-ref={`piece:${middle}`}>
-              <rect x={x - 0.4 * u} y={y - 1.35 * u} width={0.8 * u} height={0.7 * u} rx={0.1 * u} />
+              <rect x={x - width / 2} y={y - 1.4 * u} width={width} height={0.8 * u} rx={0.1 * u} />
               <text x={x} y={y - 0.83 * u} textAnchor="middle">
                 {track.id}
               </text>
@@ -841,7 +1193,13 @@ export function Canvas({ drawing, circuits, selected, route, tool, onPick, onToo
         })}
         {drag?.kind === "track" ? <polyline className="forslag" points={line([drag.from, drag.to])} strokeWidth={0.12 * u} /> : null}
         {drag && drag.kind !== "track" && drag.moved ? <circle className="forslag-punkt" cx={drag.to[0] * dx} cy={drag.to[1] * dy} r={0.25 * u} /> : null}
+        {anchor && cursor ? <polyline className="forslag" points={line([anchor, snapStraight(anchor, cursor)])} strokeWidth={0.12 * u} /> : null}
+        {cursor && <circle ref={pointer} className="rita-markor" cx={cursor[0] * dx} cy={cursor[1] * dy} r={u * 0.5} />}
       </svg>
+      <span className="rita-plats" id={hereId} role="status">
+        {cursor ? `Kolumn ${cursor[0]}, rad ${cursor[1]}. ${objects.map(objectLabel).join(", ")}` : ""}
+        {anchor ? " Välj spårets andra ände." : ""}
+      </span>
     </div>
   );
 }
@@ -855,6 +1213,33 @@ function direction(model: FullModel, g: Geometry, piece: string | undefined, nod
   const vy = (b[1] - a[1]) * model.panel.grid.dy;
   const size = Math.hypot(vx, vy) || 1;
   return [vx / size, vy / size];
+}
+
+/** Free-text exits may be longer than a grid cell. Keep the name by its
+ * track, with the full text available in the inspector and on hover. */
+function ExitMark({ exit, x, y, dir, u, bounds }: {
+  exit: FullModel["line_exits"][number];
+  x: number;
+  y: number;
+  dir: [number, number];
+  u: number;
+  bounds: [number, number, number, number];
+}) {
+  const [left, top, right, bottom] = bounds;
+  const label = exit.neighbour ? `${exit.id} · ${exit.neighbour}` : exit.id;
+  const letters = Array.from(label);
+  const text = letters.length > 15 ? letters.slice(0, 14).join("") + "…" : label;
+  const width = Math.max(1.5, 0.28 * Math.min(letters.length, 15) + 0.5) * u;
+  const cx = Math.max(left + width / 2, Math.min(right - width / 2, x - dir[0] * (width / 2 + 0.85 * u)));
+  const cy = Math.max(top + 0.45 * u, Math.min(bottom - 0.45 * u, y - dir[1] * u));
+  return (
+    <g className="utfart" data-ref={`exit:${exit.id}`}>
+      <title>{label}</title>
+      <line x1={x} y1={y} x2={cx} y2={cy} strokeWidth={0.1 * u} />
+      <rect x={cx - width / 2} y={cy - 0.4 * u} width={width} height={0.8 * u} rx={0.4 * u} />
+      <text x={cx} y={cy + 0.16 * u} fontSize={0.45 * u} textAnchor="middle">{text}</text>
+    </g>
+  );
 }
 
 /** A signal as the template draws it: a mast beside the track, on the left of the way it
@@ -892,6 +1277,29 @@ function SignalMark({ name, type, at, toward, u, chosen, yellow }: { name: strin
 
 type Act = (change: (d: FullDrawing) => FullDrawing, select?: (d: FullDrawing) => Ref[]) => void;
 
+/** Some short pieces have no free grid cell for the keyboard cursor. */
+function ReviewOne({ items, pick }: { items: Ref[]; pick: (ref: Ref) => void }) {
+  const [selected, setSelected] = useState("");
+  const key = (item: Ref) => `${item.kind}:${item.id}`;
+  const target = items.find(item => key(item) === selected) ?? items[0]!;
+  const show = () => {
+    pick(target);
+    requestAnimationFrame(() => {
+      const confirm = document.querySelector<HTMLButtonElement>(".rita-inspektor .gul-rad button");
+      confirm?.focus({ preventScroll: true });
+      confirm?.scrollIntoView({ block: "center" });
+    });
+  };
+  return (
+    <div className="rita-granska">
+      <select aria-label="Välj förslag att granska" value={key(target)} onChange={event => setSelected(event.target.value)}>
+        {items.map(item => <option key={key(item)} value={key(item)}>{objectLabel(item)}</option>)}
+      </select>
+      <button type="button" onClick={show}>Visa förslaget</button>
+    </div>
+  );
+}
+
 /** A text field that changes the drawing when it is left or Enter is pressed. */
 function Field({ label, value, onSave, mono = false }: { label: string; value: string; onSave: (value: string) => void; mono?: boolean }) {
   const [text, setText] = useState(value);
@@ -917,8 +1325,8 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     });
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>{switches.length} växlar valda</h2>
-        <p className="liten">Lägg tillsammans kopplar växlarna till en spak: de läggs om tillsammans (STUDIO-02).</p>
+        <h2>Markerat · växel {switches.map(s => s.id).join(", ")}</h2>
+        <p className="liten">Med en gemensam spak läggs växlarna om tillsammans.</p>
         <button
           type="button"
           className="primar"
@@ -935,7 +1343,8 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
           }}
         >
           Lägg tillsammans ({parts.join(", ")})
-        </button>
+        </button>{" "}
+        <button type="button" onClick={() => pick(null)}>Avmarkera</button>
       </section>
     );
   }
@@ -948,6 +1357,24 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
       </section>
     );
   }
+  const approve = (
+    <p className="gul-rad">
+      Granska {objectLabel(ref)}.{" "}
+      <button type="button" onClick={event => {
+        const status = event.currentTarget.closest(".rita")?.querySelector(".rita-status");
+        act(d => confirm(d, ref));
+        // The button disappears after approval. Keep the keyboard in the review.
+        if (event.detail === 0) requestAnimationFrame(() => {
+          const next = status?.querySelector<HTMLElement>(".rita-granska select") ??
+            status?.querySelector<HTMLElement>('[role="status"]');
+          next?.focus({ preventScroll: true });
+          next?.scrollIntoView({ block: "center" });
+        });
+      }}>
+        Bekräfta
+      </button>
+    </p>
+  );
   const remove = (
     <button type="button" className="fara" onClick={() => act((d) => removeAt(d, ref), () => [])}>
       Ta bort
@@ -998,14 +1425,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Växel {sw.number}</h2>
-        {assumed(sw.origin) ? (
-          <p className="gul-rad">
-            Antagen ur underlaget.{" "}
-            <button type="button" onClick={() => act((d) => confirm(d, ref))}>
-              Bekräfta
-            </button>
-          </p>
-        ) : null}
+        {assumed(sw.origin) ? approve : null}
         <Field label="Nummer" value={sw.number} mono onSave={(v) => act((d) => renameSwitch(d, sw.node, v), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? v }])} />
         {plain ? (
           <Field
@@ -1061,6 +1481,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Signal {signal.name}</h2>
+        {assumed(signal.origin) ? approve : null}
         <Field label="Namn" value={signal.name} mono onSave={(v) => act((d) => renameSignal(d, signal.name, v), () => [{ kind: "signal", id: v.trim() }])} />
         <label>
           Typ
@@ -1103,6 +1524,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Linjeutfart {line.id}</h2>
+        {assumed(line.origin) ? approve : null}
         <Field label="Id" value={line.id} mono onSave={(v) => act((d) => renameExit(d, line.id, v), () => [{ kind: "exit", id: v.trim() }])} />
         <Field label="Grannstation" value={line.neighbour ?? ""} onSave={(v) => act((d) => renameExit(d, line.id, line.id, v))} />
         <p className="liten">Grannen behövs inte: utfarten kopplas till en sträcka per träff (H26).</p>
@@ -1130,6 +1552,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Spår{track ? ` ${track.id}` : ""}</h2>
+        {assumed(piece.origin) ? approve : null}
         {track ? (
           <>
             <Field label="Stationsspår, id" value={track.id} mono onSave={(v) => act((d) => renameStationTrack(d, track.id, v, track.label === `Spår ${track.id}` ? `Spår ${v.trim()}` : track.label))} />

@@ -9,13 +9,13 @@ from Provbanan's runs per browser (H51).
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import io
-from collections.abc import AsyncIterator
-from typing import Any, NoReturn
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from typing import Annotated, Any, NoReturn
 
 import segno
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
@@ -23,11 +23,13 @@ from contracts import drift, hub, screen
 from contracts.common import Id, Text
 from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
-from drift.engine import Refused, now_utc
-from drift.now import now
+from drift.engine import IncompatibleChange, Refused, now_utc
+from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
     MissingRun,
+    NotApproved,
+    PreviewStore,
     RunLimit,
     UnknownBox,
     UnknownClient,
@@ -40,7 +42,16 @@ from hub.hubben import Authorization, SessionCookie, session_of
 from hub.id_roles import PLANS, RUNS
 from hub.local import DISPATCHER, LOCO_LEAD, PERSON, LocalLogin
 from hub.rights import NO_ROLE, NOT_LOGGED_IN, Rights
-from hub.running import PROVBANAN, NeedsNewerHub, Running, UnknownMeet, WithdrawnVersion
+from hub.run_scope import RunHeader, selected_run
+from hub.running import (
+    PROVBANAN,
+    NeedsNewerHub,
+    RunChanged,
+    Running,
+    UnknownMeet,
+    WithdrawnVersion,
+    run_key,
+)
 from hub.tellurian_shadow import Shadow
 from synk.store import SyncError
 
@@ -56,7 +67,9 @@ def _error(error: Exception) -> NoReturn:
         raise HTTPException(429, "Träffen har nått sin gräns.") from error
     if isinstance(error, (UnknownBox, UnknownClient)):
         raise HTTPException(404, "Klienten finns inte i träffen.") from error
-    if isinstance(error, ExitAnswered):
+    if isinstance(error, NotApproved):
+        raise HTTPException(403, TEXT_SV[Reason.NOT_APPROVED]) from error
+    if isinstance(error, (ExitAnswered, TrackConflict)):
         raise HTTPException(409, str(error)) from error
     if isinstance(error, UnknownExit):
         raise HTTPException(404, "Utfarten eller sträckan finns inte här.") from error
@@ -81,7 +94,17 @@ def router(
     or Administratör and Trafikledare at the meet in TrainMeet ID (ID3, #78). clock_source:
     FastClock as the meet's clock, when it is chosen (F12, hub/clock_source.py)."""
     routes = APIRouter(prefix="/api/drift/1")
-    failures = (MissingRun, RunLimit, Refused, UnknownBox, UnknownClient, ExitAnswered, UnknownExit)
+    failures = (
+        MissingRun,
+        RunLimit,
+        Refused,
+        UnknownBox,
+        UnknownClient,
+        ExitAnswered,
+        UnknownExit,
+        NotApproved,
+        TrackConflict,
+    )
     may = rights if rights is not None else Rights(login)
     routes.include_router(archives(running, may))
 
@@ -97,6 +120,21 @@ def router(
             _error(error)
         may.require_runner(token, run_id, store.package.meet.id_meet)
         return run_id
+
+    @contextmanager
+    def dispatched(
+        session: str | None, authorization: str | None, expected: str | None
+    ) -> Iterator[tuple[PreviewStore, str]]:
+        """Check rights first. A restart can win even while we check the dispatcher.
+        Recheck under the selection lock and hold it only for the local operation.
+        Older clients may omit the public marker (H82). It never grants access.
+        """
+        run_id = dispatching(session, authorization)
+        try:
+            with selected_run(running, run_id, expected) as store:
+                yield store, run_id
+        except failures as error:
+            _error(error)
 
     def may_start(token: str | None, meet: str, version: int) -> None:
         """Byt träff: the PIN, or at the meet in TrainMeet ID Administratör, Arrangör or
@@ -126,9 +164,17 @@ def router(
         may_start(session_of(session, authorization), request.meet, request.version)
         try:
             store, run_id = running.start(
-                request.meet, request.version, request.traffic_day, request.game_day
+                request.meet,
+                request.version,
+                request.traffic_day,
+                request.game_day,
+                expected_run=request.expected_run,
             )
             return store.state(run_id).history[0].model_dump(mode="json")
+        except RunChanged as error:
+            raise HTTPException(
+                412, "Körningen har ändrats. Granska den pågående körningen och välj på nytt."
+            ) from error
         except WithdrawnVersion as error:
             raise HTTPException(
                 409, "Versionen är tillbakadragen i Planering och kan inte startas."
@@ -146,6 +192,7 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Ta över i molnet (TRAFIK-08, H8, H9): the run another hub led is led from here, with
         a higher epoch, and the clock stopped. Only by hand, with the meet's name written."""
@@ -154,14 +201,11 @@ def router(
         if not login.valid(token) and login.role(token) != PERSON:
             # Not with a one-time code: that holds in the meet's own hub only (H56).
             raise HTTPException(401, NOT_LOGGED_IN)
-        run_id = dispatching(session, authorization)
-        name = running.store.package.meet.name
-        if request.confirm.strip().casefold() != name.casefold():
-            raise HTTPException(422, f"Skriv träffens namn, {name}, för att ta över.")
-        try:
-            state = running.store.take_over(run_id, login.state().name)
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            name = store.package.meet.name
+            if request.confirm.strip().casefold() != name.casefold():
+                raise HTTPException(422, f"Skriv träffens namn, {name}, för att ta över.")
+            state = store.take_over(run_id, login.state().name)
         return state.history[-1].model_dump(mode="json")
 
     @routes.post("/clock")
@@ -170,16 +214,25 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        if clock_source is not None and clock_source.control(control.action):
-            # FastClock is the clock: start and stop went there, and Drift followed (F12).
-            return _latest(running.store.state(run_id).history, None).model_dump(mode="json")
-        try:
-            state = running.store.clock(run_id, control)
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            meet = store.package.meet.id
+            external = (
+                clock_source is not None
+                and store.leader(run_id) is None
+                and login.clock_source(meet).source == "fastclock"
+            )
+            if not external:
+                state = store.clock(run_id, control)
+        if external:
+            # Do not keep the selection lock over network I/O. FastClock rechecks
+            # before sending, also if a previous request made this command wait.
+            assert clock_source is not None
+            clock_source.control(control.action, run_id, meet)
+            with dispatched(session, authorization, run_key(run_id)) as (store, run_id):
+                return _latest(store.state(run_id).history, None).model_dump(mode="json")
         # A jump and Ångra are written between begun and done (DRIFT-47): the answer is the
         # event itself.
         kind = {
@@ -194,14 +247,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Starta ny dag (F7): the next game day with its traffic day."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            state = running.store.new_day(run_id, request)
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            state = store.new_day(run_id, request)
         return _latest(state.history, drift.EventKind.DAY_CHANGED).model_dump(mode="json")
 
     @routes.post("/day/settings")
@@ -210,14 +261,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Dygnsskiftet by hand (förval) or automatic, and its time (F7)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.set_day(run_id, settings).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.set_day(run_id, settings).model_dump(mode="json")
 
     @routes.post("/changes")
     def make_change(
@@ -225,14 +274,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Ny driftändring (TRAFIK-02, DRIFT-41): it applies at once, or waits for the train."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            state = running.store.make_change(run_id, request)
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            state = store.make_change(run_id, request)
         event = next(e for e in reversed(state.history) if e.kind == drift.EventKind.CHANGE_MADE)
         return event.model_dump(mode="json")
 
@@ -242,14 +289,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Släpp a driftändring."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            event = running.store.drop_change(run_id, change_id).history[-1]
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            event = store.drop_change(run_id, change_id).history[-1]
         return event.model_dump(mode="json")
 
     @routes.post("/changes/{change_id}/force")
@@ -258,14 +303,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Tvinga igenom a waiting driftändring, with Nu's warning (H38)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.force_change(run_id, change_id).history[-1].model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.force_change(run_id, change_id).history[-1].model_dump(mode="json")
 
     # --- Versionsbyte (TRAFIK-03, DRIFT-29) and påbörjat och klart (DRIFT-47) -----------------
 
@@ -278,6 +321,7 @@ def router(
     def switch_preview(
         version: int,
         response: Response,
+        drop: Annotated[list[Id] | None, Query()] = None,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -290,12 +334,16 @@ def router(
                 switchable(version)
                 state = store.state(run_id)
                 waits = state.switch_waits_for(version)
-                taken = set(running.included(version))
+                included = running.included(running.meet, version)
+                conflicts = state.switch_conflicts(version, included, drop or [])
         except failures as error:
             _error(error)
+        taken = set(included)
         return drift.SwitchPreview(
             revision=switch_revision(run_id, state),
             version=version,
+            drop=drop or [],
+            cannot_keep={key: TEXT_SV[reason] for key, reason in conflicts.items()},
             changes=[
                 drift.SwitchChange(change_id=change_id, included=change_id in taken)
                 for change_id, change in state.changes.items()
@@ -305,6 +353,13 @@ def router(
         ).model_dump(mode="json")
 
     def switch_error(error: Exception) -> NoReturn:
+        if isinstance(error, IncompatibleChange):
+            raise HTTPException(
+                409,
+                "Det går inte att behålla alla valda driftändringar. "
+                + TEXT_SV[error.reason]
+                + " Granska versionsbytet på nytt.",
+            ) from error
         if isinstance(error, Refused) and error.reason in {
             Reason.STALE_MEET_CONTEXT,
             Reason.STALE_REVISION,
@@ -327,7 +382,8 @@ def router(
         try:
             with running.selected(run_id) as store:
                 switchable(request.version)
-                state = store.switch(run_id, request, running.included(request.version))
+                included = running.included(running.meet, request.version)
+                state = store.switch(run_id, request, included)
         except failures as error:
             switch_error(error)
         kinds = (drift.EventKind.VERSION_SWITCHED, drift.EventKind.VERSION_WAITING)
@@ -351,6 +407,10 @@ def router(
         # Commit the cancellation first, then report that forcing it was refused.
         if state.withdrawn_switch is not None:
             _error(Refused(Reason.UNKNOWN_VERSION))
+        if state.incompatible_switch is not None:
+            raise HTTPException(
+                409, "Bytet avbröts för att behålla en driftändring. Granska bytet på nytt."
+            )
         return _latest(state.history, drift.EventKind.VERSION_SWITCHED).model_dump(mode="json")
 
     @routes.post("/switch/call-off")
@@ -371,15 +431,15 @@ def router(
 
     @routes.post("/unlock")
     def unlock(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Lås upp Drift that started locked (DRIFT-47)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.unlock(run_id).history[-1].model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.unlock(run_id).history[-1].model_dump(mode="json")
 
     @routes.get("/package")
     def package(response: Response) -> dict[str, Any]:
@@ -389,24 +449,24 @@ def router(
         try:
             store = running.store
             run_id = store.current()
-            state = store.state(run_id)
-            response.headers["X-TrainMeet-Revision"] = switch_revision(run_id, state)
-            response.headers["X-TrainMeet-Traffic-Day"] = state.traffic_day.value
-            return state.package.model_dump(mode="json")
+            current, day, revision = store.package_picture(run_id)
+            response.headers["X-TrainMeet-Revision"] = revision
+            response.headers["X-TrainMeet-Traffic-Day"] = day.value
+            return current.model_dump(mode="json")
         except MissingRun as error:
             _error(error)
 
     @routes.get("/phones")
     def phones(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         """Every place's game number (H30). Only for the dispatcher: Nu shows no numbers (B13)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return [phone.model_dump(mode="json") for phone in running.store.phones(run_id)]
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return [phone.model_dump(mode="json") for phone in store.phones(run_id)]
 
     @routes.post("/phones")
     def change_phone(
@@ -414,16 +474,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         """A place's number changed during the meet (TRAFIK-06); TKL and the app read it."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return [
-                phone.model_dump(mode="json") for phone in running.store.set_phone(run_id, change)
-            ]
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return [phone.model_dump(mode="json") for phone in store.set_phone(run_id, change)]
 
     @routes.get("/now")
     def nu(response: Response) -> dict[str, Any]:
@@ -433,10 +489,7 @@ def router(
         try:
             store = running.store
             run_id = store.current()
-            state = store.state(run_id)
-            seen = now(state, now_utc()).model_copy(
-                update={"switch_revision": switch_revision(run_id, state)}
-            )
+            seen = store.now_picture(run_id).model_copy(update={"run_key": run_key(run_id)})
         except MissingRun as error:
             _error(error)
         if running.withdrawn(seen.meet_id, seen.version):
@@ -449,10 +502,10 @@ def router(
                 update={"leader": drift.Leader(hub_name=hub_name, heard=heard, silent=silent)}
             )
         if clock_source is not None:
-            seen = seen.model_copy(update={"external_clock": clock_source.now()})
+            seen = seen.model_copy(update={"external_clock": clock_source.now(run_id)})
         if tellurian is not None:
             # Tellurian Dispatch i skugga (IMPORT-34): beside Drift, never in it.
-            seen = seen.model_copy(update={"tellurian": tellurian.now(seen)})
+            seen = seen.model_copy(update={"tellurian": tellurian.now(seen, run_id, store.package)})
         if seen.changes and seen.meet_id != PROVBANAN:
             answers = running.answers(seen.meet_id)
             seen = seen.model_copy(
@@ -533,6 +586,21 @@ def router(
         except failures as error:
             _error(error)
 
+    @routes.post("/clients/track")
+    def couple_track(
+        change: drift.CoupleTrack,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """Trafikledningen svarar på Hubbens fråga om ett spår (TRAFIK-05)."""
+        response.headers["Cache-Control"] = "no-store"
+        run_id = dispatching(session, authorization)
+        try:
+            return changed(running.store.couple_track(run_id, change), change.client_id)
+        except failures as error:
+            _error(error)
+
     @routes.post("/clients/revoke")
     def revoke(
         change: drift.Revoke,
@@ -567,16 +635,16 @@ def router(
 
     @routes.get("/automation")
     def automation(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Who works which place, the automation's settings and the trains it waits with
         (F14)."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.automation(run_id).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.automation(run_id).model_dump(mode="json")
 
     @routes.post("/automation")
     def automation_settings(
@@ -584,13 +652,11 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.set_automation(run_id, settings).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.set_automation(run_id, settings).model_dump(mode="json")
 
     @routes.post("/automation/place")
     def automation_place(
@@ -598,14 +664,12 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Lämna en plats till automatiken, eller ge den tillbaka till en klient där."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
-        try:
-            return running.store.automation_place(run_id, change).model_dump(mode="json")
-        except failures as error:
-            _error(error)
+        with dispatched(session, authorization, expected) as (store, run_id):
+            return store.automation_place(run_id, change).model_dump(mode="json")
 
     def confirm_log_run(
         response: Response, run_id: str, session: SessionCookie, authorization: Authorization
@@ -614,7 +678,7 @@ def router(
         # actual run key. Check access again after reading, before returning either list.
         if dispatching(session, authorization) != run_id:
             raise HTTPException(409, "Körningen har bytts. Läs om loggen.")
-        response.headers["X-TrainMeet-Run"] = hashlib.sha256(run_id.encode()).hexdigest()
+        response.headers["X-TrainMeet-Run"] = run_key(run_id)
 
     @routes.get("/log")
     def log(
@@ -672,7 +736,7 @@ def router(
         code = running.store.join_code(run_id)
         if dispatching(session, authorization) != run_id:
             raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
-        response.headers["X-TrainMeet-Run"] = hashlib.sha256(run_id.encode()).hexdigest()
+        response.headers["X-TrainMeet-Run"] = run_key(run_id)
         url = f"{_origin(request)}/box#kod={code}"
         return drift.Joining(code=code, url=url).model_dump(mode="json")
 
@@ -683,7 +747,7 @@ def router(
         run_id = dispatching(session, authorization)
         # Old clients used only a timestamp. New clients pin the QR to /connect's run.
         expected = request.query_params.get("run")
-        if expected is not None and expected != hashlib.sha256(run_id.encode()).hexdigest():
+        if expected is not None and expected != run_key(run_id):
             raise HTTPException(409, "Körningen har bytts. Öppna Anslut igen.")
         code = running.store.join_code(run_id)
         picture = io.BytesIO()

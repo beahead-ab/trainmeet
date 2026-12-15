@@ -183,6 +183,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade utsidan."
           }
         },
         "requestBody": {
@@ -194,7 +197,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Outside",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Utsidan. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/version": {
@@ -210,8 +223,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade utsidan."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Outside",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Utsidan. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/hubs": {
@@ -382,6 +408,43 @@
         ]
       }
     },
+    "/api/tkl/1/places/{place}/tracks": {
+      "post": {
+        "operationId": "tklTrack",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.view"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.station-1.track-answer"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/tkl/1/places/{place}/events": {
       "get": {
         "operationId": "tklEvents",
@@ -442,8 +505,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
       }
     },
     "/api/tkl/1/id/save": {
@@ -459,6 +535,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
         },
         "requestBody": {
@@ -470,7 +549,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
       }
     },
     "/api/tkl/1/konto/stationer": {
@@ -492,7 +581,7 @@
       "post": {
         "operationId": "tklNewStation",
         "responses": {
-          "200": {
+          "201": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -501,6 +590,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
         },
         "requestBody": {
@@ -512,7 +604,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
       }
     },
     "/api/tkl/1/konto/stationer/{station_id}/oppna": {
@@ -528,6 +630,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
         },
         "parameters": [
@@ -538,6 +643,54 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
+      }
+    },
+    "/api/tkl/1/fjarr/setup": {
+      "post": {
+        "operationId": "tklRemoteSetUp",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.state"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.remote-setup"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -552,6 +705,23 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/trainmeet.tkl-1.meets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tkl/1/studio/sparplan": {
+      "get": {
+        "operationId": "tklStationPlan",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan"
                 }
               }
             }
@@ -587,6 +757,12 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Utkast eller pågående trafik."
+          },
+          "412": {
+            "description": "Granska den ändrade stationen på nytt."
           }
         },
         "requestBody": {
@@ -598,7 +774,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Station",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Spårplan. Valfritt för äldre klienter."
+          }
+        ]
       },
       "delete": {
         "operationId": "tklForgetModel",
@@ -612,8 +798,24 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Utkast eller pågående trafik."
+          },
+          "412": {
+            "description": "Granska den ändrade stationen på nytt."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Station",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Spårplan. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/referens": {
@@ -676,6 +878,12 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Utkast eller pågående trafik."
+          },
+          "412": {
+            "description": "Granska den ändrade stationen på nytt."
           }
         },
         "parameters": [
@@ -686,6 +894,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Station",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Spårplan. Valfritt för äldre klienter."
           }
         ]
       }
@@ -718,6 +934,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -729,7 +948,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
+          }
+        ]
       },
       "delete": {
         "operationId": "tklForgetDrawing",
@@ -741,6 +970,46 @@
                 "schema": {
                   "$ref": "#/components/schemas/trainmeet.tkl-1.rita"
                 }
+              }
+            }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
+          }
+        ]
+      }
+    },
+    "/api/tkl/1/studio/rita/panel": {
+      "post": {
+        "operationId": "tklPreviewDrawing",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.track-plan"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.drawing"
               }
             }
           }
@@ -760,8 +1029,31 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
-        }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.cad-review"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/ritning": {
@@ -966,6 +1258,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "parameters": [
@@ -976,8 +1271,105 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
           }
         ]
+      }
+    },
+    "/api/tkl/1/studio/rita/jmri": {
+      "post": {
+        "operationId": "tklJmriPanels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.jmri"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "En XML-fil från JMRI Layout Editor, även i zip.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tkl/1/studio/rita/jmri/{panel}/forslag": {
+      "post": {
+        "operationId": "tklJmriProposal",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.rita"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
+          }
+        },
+        "parameters": [
+          {
+            "name": "panel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "spakar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "En XML-fil från JMRI Layout Editor, även i zip.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
       }
     },
     "/api/tkl/1/studio/fran-cad": {
@@ -1010,6 +1402,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "parameters": [
@@ -1028,6 +1423,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
           }
         ]
       }
@@ -1088,6 +1491,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Den angivna mätbilden används inte av stationen."
           }
         },
         "parameters": [
@@ -1105,6 +1511,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "bild",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "default": null
             }
           }
         ]
@@ -1138,6 +1554,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade stationen och delarna."
           }
         },
         "requestBody": {
@@ -1149,7 +1568,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Parts",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter."
+          }
+        ]
       },
       "delete": {
         "operationId": "tklForgetParts",
@@ -1163,8 +1592,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade stationen och delarna."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Parts",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/dela/use": {
@@ -1180,8 +1622,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade stationen och delarna."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Parts",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/manover": {
@@ -2364,6 +2819,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2375,7 +2833,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/learn": {
@@ -2391,6 +2859,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2402,7 +2873,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/answer": {
@@ -2418,6 +2899,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2429,7 +2913,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/level": {
@@ -2445,6 +2939,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Stationen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -2456,7 +2953,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Model",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/koppla-in/lyssna": {
@@ -6696,6 +7203,65 @@
         "title": "AutomatOn",
         "type": "object"
       },
+      "trainmeet.station-1.reply.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.station-1.reply.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.station-1.reply.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
       "trainmeet.station-1.reply.CallHere": {
         "additionalProperties": true,
         "description": "A call at this place, with what the client may do with it right now.",
@@ -6879,6 +7445,63 @@
           "revision"
         ],
         "title": "CallHere",
+        "type": "object"
+      },
+      "trainmeet.station-1.reply.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
         "type": "object"
       },
       "trainmeet.station-1.reply.Clearance": {
@@ -8506,6 +9129,14 @@
             "title": "Calls",
             "type": "array"
           },
+          "corrections": {
+            "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "on_the_way": {
             "description": "På väg hit.",
             "items": {
@@ -8564,6 +9195,27 @@
             "title": "Questions",
             "type": "array"
           },
+          "track_map": {
+            "additionalProperties": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "description": "Planens spårnamn till spår-id i den kopplade stationen.",
+            "propertyNames": {
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "title": "Track Map",
+            "type": "object"
+          },
+          "track_questions": {
+            "description": "Spårnamn som stationens TKL kan koppla (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.TrackQuestion"
+            },
+            "title": "Track Questions",
+            "type": "array"
+          },
           "track_display": {
             "$ref": "#/components/schemas/trainmeet.station-1.reply.TrackDisplay",
             "description": "Spår-vyn: platsens spår i stationens ordning (BOXIOS-16)."
@@ -8611,6 +9263,30 @@
         "title": "Snapshot",
         "type": "object"
       },
+      "trainmeet.station-1.reply.StationTrack": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Det som står på skärmen, till exempel Spår 1a.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StationTrack",
+        "type": "object"
+      },
       "trainmeet.station-1.reply.TrackDisplay": {
         "additionalProperties": true,
         "description": "Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden\nones too. Set once per meet and place and shared by every app there; only presentation, it\nchanges nothing in the traffic. Ported from the old Server (docs/tmbox-sparvisning.md).",
@@ -8647,6 +9323,80 @@
         ],
         "title": "TrackKind",
         "type": "string"
+      },
+      "trainmeet.station-1.reply.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.reply.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.station-1.reply.TrackShown": {
         "additionalProperties": true,
@@ -8745,6 +9495,20 @@
         ],
         "title": "TrainOnSection",
         "type": "object"
+      },
+      "trainmeet.station-1.reply.Weekday": {
+        "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "title": "Weekday",
+        "type": "string"
       },
       "trainmeet.station-1.event": {
         "additionalProperties": true,
@@ -8863,6 +9627,42 @@
         "title": "ExitAnswer",
         "type": "object"
       },
+      "trainmeet.station-1.track-answer": {
+        "additionalProperties": true,
+        "description": "Första giltiga svaret gäller i träffen (TRAFIK-05).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "track_id": {
+            "description": "Spårets fasta id i stationens utsida.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "track",
+          "reference",
+          "track_id"
+        ],
+        "title": "TrackAnswer",
+        "type": "object"
+      },
       "trainmeet.tkl-1.state": {
         "additionalProperties": true,
         "description": "What the web app needs before anything else: is TKL set up, and is it unlocked.",
@@ -8970,6 +9770,46 @@
             "default": false,
             "description": "Arbetskopian har ändringar som inte är sparade i molnet.",
             "title": "Changed",
+            "type": "boolean"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken öppnad arbetskopia sidan visar.",
+            "title": "Instance"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy.",
+            "title": "Revision"
+          },
+          "drawing_draft": {
+            "default": false,
+            "description": "Ritning som inte ingår i Synk.",
+            "title": "Drawing Draft",
+            "type": "boolean"
+          },
+          "parts_draft": {
+            "default": false,
+            "description": "Utkast till delar utanför Synk.",
+            "title": "Parts Draft",
             "type": "boolean"
           }
         },
@@ -9242,6 +10082,19 @@
         "properties": {
           "draft": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.studio.StationOutside"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Underlaget för Spara på datorn och Ny version av utsidan. Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.",
+            "title": "Revision"
           },
           "versions": {
             "description": "Senaste först.",
@@ -10318,6 +11171,65 @@
         "title": "AutomatOn",
         "type": "object"
       },
+      "trainmeet.tkl-1.view.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.view.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.view.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.view.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
       "trainmeet.tkl-1.view.CallHere": {
         "additionalProperties": true,
         "description": "A call at this place, with what the client may do with it right now.",
@@ -10501,6 +11413,63 @@
           "revision"
         ],
         "title": "CallHere",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.view.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
         "type": "object"
       },
       "trainmeet.tkl-1.view.Clearance": {
@@ -12009,6 +12978,14 @@
             "title": "Calls",
             "type": "array"
           },
+          "corrections": {
+            "description": "Små rättelser i denna version för den här driftplatsens tågbesök (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.view.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "on_the_way": {
             "description": "På väg hit.",
             "items": {
@@ -12067,6 +13044,27 @@
             "title": "Questions",
             "type": "array"
           },
+          "track_map": {
+            "additionalProperties": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "description": "Planens spårnamn till spår-id i den kopplade stationen.",
+            "propertyNames": {
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "title": "Track Map",
+            "type": "object"
+          },
+          "track_questions": {
+            "description": "Spårnamn som stationens TKL kan koppla (H27).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.view.TrackQuestion"
+            },
+            "title": "Track Questions",
+            "type": "array"
+          },
           "track_display": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.view.TrackDisplay",
             "description": "Spår-vyn: platsens spår i stationens ordning (BOXIOS-16)."
@@ -12114,6 +13112,30 @@
         "title": "Snapshot",
         "type": "object"
       },
+      "trainmeet.tkl-1.view.StationTrack": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "Spårets korta namn i stationen, till exempel 1a. Fast id.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Det som står på skärmen, till exempel Spår 1a.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StationTrack",
+        "type": "object"
+      },
       "trainmeet.tkl-1.view.TrackDisplay": {
         "additionalProperties": true,
         "description": "Spår-vyn (BOXIOS-16, H65): every track of the place in the station's order, the hidden\nones too. Set once per meet and place and shared by every app there; only presentation, it\nchanges nothing in the traffic. Ported from the old Server (docs/tmbox-sparvisning.md).",
@@ -12150,6 +13172,80 @@
         ],
         "title": "TrackKind",
         "type": "string"
+      },
+      "trainmeet.tkl-1.view.TrackQuestion": {
+        "additionalProperties": true,
+        "description": "Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).",
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "track": {
+            "description": "Spårets namn i planen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Binder svaret till träffen, platsen och de visade valen.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.view.StationTrack"
+            },
+            "minItems": 1,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tidigare svar som behöver bekräftas.",
+            "title": "Suggested"
+          },
+          "missing_track": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Redan kopplat spår som saknas i den anslutna stationens version.",
+            "title": "Missing Track"
+          }
+        },
+        "required": [
+          "station_id",
+          "place",
+          "track",
+          "reference",
+          "alternatives"
+        ],
+        "title": "TrackQuestion",
+        "type": "object"
       },
       "trainmeet.tkl-1.view.TrackShown": {
         "additionalProperties": true,
@@ -12248,6 +13344,20 @@
         ],
         "title": "TrainOnSection",
         "type": "object"
+      },
+      "trainmeet.tkl-1.view.Weekday": {
+        "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "title": "Weekday",
+        "type": "string"
       },
       "trainmeet.tkl-1.command": {
         "additionalProperties": true,
@@ -12450,8 +13560,22 @@
               }
             ],
             "default": null,
-            "description": "Den senaste versionen i molnet som TKL har sparat eller sett.",
+            "description": "Versionen som TKL har öppnat eller själv sparat i molnet.",
             "title": "Saved"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Granskat konto och lokal version för X-TrainMeet-Copy.",
+            "title": "Revision"
           },
           "local": {
             "anyOf": [
@@ -12509,6 +13633,20 @@
       "trainmeet.tkl-1.saved": {
         "additionalProperties": true,
         "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den lokala versionen eller arbetskopian som svaret hör till.",
+            "title": "Revision"
+          },
           "version": {
             "anyOf": [
               {
@@ -12557,6 +13695,20 @@
         "additionalProperties": true,
         "description": "Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.",
         "properties": {
+          "instance": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Arbetskopian som listan gäller.",
+            "title": "Instance"
+          },
           "stations": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.tkl-1.cloud-stations.TklCloudStation"
@@ -12791,6 +13943,36 @@
         "properties": {
           "summary": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.track-plan.TklModelSummary"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Samma stationsmodell som i Koppla in när värdena stämmer.",
+            "title": "Model Revision"
+          },
+          "circuits": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Spårbitarna per spårledning i panelen.",
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Circuits",
+            "type": "object"
           },
           "checks": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.track-plan.TklChecks"
@@ -14197,6 +15379,1492 @@
         "title": "TklRoute",
         "type": "object"
       },
+      "trainmeet.tkl-1.station-plan": {
+        "additionalProperties": true,
+        "description": "Spårplan: the owner's plan and everything a change of model could replace.",
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.TklTrackPlan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "På nivå 0 finns bara listan."
+          },
+          "revision": {
+            "description": "Underlaget för att byta modell, även på nivå 0.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vilka utkast behöver granskas före ett byte?",
+            "title": "Blocked"
+          }
+        },
+        "required": [
+          "plan",
+          "revision",
+          "blocked"
+        ],
+        "title": "TklStationPlan",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.NodeType": {
+        "description": "What is at a node. A node joins track pieces; how many depends on the type.",
+        "enum": [
+          "switch",
+          "crossing",
+          "signal_point",
+          "block_boundary",
+          "module_joint",
+          "joint",
+          "stop_point",
+          "buffer_stop",
+          "line_exit",
+          "turntable"
+        ],
+        "title": "NodeType",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.Panel": {
+        "additionalProperties": true,
+        "description": "The station on the grid: the engine's proposal or the panel built from the station's\ntrack plan. Columns grow to the east and rows downwards, in cells; a cell is `cell` wide\nand high in pixels.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelSource"
+          },
+          "width": {
+            "description": "I rutor.",
+            "title": "Width",
+            "type": "number"
+          },
+          "height": {
+            "description": "I rutor.",
+            "title": "Height",
+            "type": "number"
+          },
+          "cell": {
+            "description": "Rutans bredd och höjd i bildpunkter.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "angle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelAngle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Motorns vinkel. Spårplanens: inget."
+          },
+          "rows": {
+            "default": 0,
+            "description": "Spårraderna, i motorns förslag.",
+            "minimum": 0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "shortened": {
+            "default": false,
+            "description": "Stationsspåren är kortade (STD-03).",
+            "title": "Shortened",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "Fälten, när stationen inte får plats (STD-03).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "switches": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelSwitch"
+            },
+            "title": "Switches",
+            "type": "array"
+          },
+          "derailers": {
+            "description": "Spårspärrarna (TKL129).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelDerailer"
+            },
+            "title": "Derailers",
+            "type": "array"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelSignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelLabel"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "track_names": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelTrackName"
+            },
+            "title": "Track Names",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "platforms": {
+            "items": {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Platforms",
+            "type": "array"
+          },
+          "building": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelBuilding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "functions": {
+            "description": "Panelfunktionernas knappar i spårplanen, de som hör till en nod.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelFunctionButton"
+            },
+            "title": "Functions",
+            "type": "array"
+          },
+          "real_box": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ritningens ram för den mjuka vyn: x, y, bredd, höjd i mm.",
+            "title": "Real Box"
+          }
+        },
+        "required": [
+          "source",
+          "width",
+          "height",
+          "cell",
+          "lines",
+          "nodes"
+        ],
+        "title": "Panel",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelAngle": {
+        "description": "The one transition angle of a panel (TKL6, STD-11).",
+        "enum": [
+          "45",
+          "1:2"
+        ],
+        "title": "PanelAngle",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.PanelBuilding": {
+        "additionalProperties": true,
+        "properties": {
+          "cells": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cells",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cells",
+          "name"
+        ],
+        "title": "PanelBuilding",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelDerailer": {
+        "additionalProperties": true,
+        "description": "A derailer (spårspärr, TKL129) at its node on the track, with its number beside it. The\npanel shows it på or av, and yellow when a route has it locked as protection (STV-20).",
+        "properties": {
+          "number": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Number",
+            "type": "string"
+          },
+          "node": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Node",
+            "type": "string"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          },
+          "label": {
+            "description": "Numret, under spåret.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Label",
+            "type": "array"
+          },
+          "laid": {
+            "default": true,
+            "description": "TKL lägger den.",
+            "title": "Laid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "node",
+          "cell",
+          "label"
+        ],
+        "title": "PanelDerailer",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelField": {
+        "additionalProperties": true,
+        "description": "A part of a station too wide for the screen, on the same grid (STD-03).",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "start",
+          "end"
+        ],
+        "title": "PanelField",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelFunctionButton": {
+        "additionalProperties": true,
+        "description": "A panel function's button in the track plan, beside the node it belongs to: on the side\nthe plan's `function_sides` says, else under the track (STV-04, STV-53).",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.PanelFunctionType"
+          },
+          "node": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Node",
+            "type": "string"
+          },
+          "cell": {
+            "description": "Knappens mitt.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "side": {
+            "enum": [
+              "over",
+              "under"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "node",
+          "cell",
+          "side"
+        ],
+        "title": "PanelFunctionButton",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelFunctionType": {
+        "description": "The panel functions' catalogue. New functions are added here for all (STD-19).",
+        "enum": [
+          "signal_stop",
+          "local_release",
+          "traction_current",
+          "out_of_service",
+          "emergency_release",
+          "turntable",
+          "programming_track"
+        ],
+        "title": "PanelFunctionType",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.PanelLabel": {
+        "additionalProperties": true,
+        "description": "A text in a fixed place: an exit at its row's end, a stop point, a buffer stop.",
+        "properties": {
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "exit",
+              "point"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "anchor": {
+            "default": "middle",
+            "enum": [
+              "start",
+              "middle",
+              "end"
+            ],
+            "title": "Anchor",
+            "type": "string"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          }
+        },
+        "required": [
+          "text",
+          "kind",
+          "cell"
+        ],
+        "title": "PanelLabel",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelLine": {
+        "additionalProperties": true,
+        "description": "A track piece on the panel: its way over the grid, and its real shape for the soft view.",
+        "properties": {
+          "piece": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Piece",
+            "type": "string"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          },
+          "cells": {
+            "description": "Från spårbitens början till slutet.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "minItems": 2,
+            "title": "Cells",
+            "type": "array"
+          },
+          "real": {
+            "description": "Ritningens form (TKL42).",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Real",
+            "type": "array"
+          },
+          "free": {
+            "default": false,
+            "description": "Vid vändskivan: i vilken vinkel som helst.",
+            "title": "Free",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "piece",
+          "cells"
+        ],
+        "title": "PanelLine",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelNode": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.NodeType"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "cell"
+        ],
+        "title": "PanelNode",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelSignal": {
+        "additionalProperties": true,
+        "description": "A signal: its symbol in the track line, or beside it for a stop lamp (TKL45), and its id\nover the track for a signal towards the east and under for one towards the west, outside\nthe pair on a double-track line (TKL43).",
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.SignalType"
+          },
+          "node": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Node",
+            "type": "string"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "toward": {
+            "description": "Färdriktningen som signalen gäller, i rutor.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Toward",
+            "type": "array"
+          },
+          "symbol": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Symbol",
+            "type": "array"
+          },
+          "label": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Label",
+            "type": "array"
+          },
+          "side": {
+            "enum": [
+              "over",
+              "under"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "planned": {
+            "default": false,
+            "title": "Planned",
+            "type": "boolean"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          },
+          "real_toward": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real Toward"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "node",
+          "cell",
+          "toward",
+          "symbol",
+          "label",
+          "side"
+        ],
+        "title": "PanelSignal",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelSource": {
+        "enum": [
+          "engine",
+          "plan"
+        ],
+        "title": "PanelSource",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.PanelSwitch": {
+        "additionalProperties": true,
+        "description": "A switch, slip or crossing, with its legs and where its number stands (§3.4).",
+        "properties": {
+          "number": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Number",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.SwitchType"
+          },
+          "node": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Node",
+            "type": "string"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          },
+          "trunk": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Trunk"
+          },
+          "straight": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Straight"
+          },
+          "diverging": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Diverging"
+          },
+          "pieces": {
+            "description": "Korsningens fyra spårbitar.",
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Pieces",
+            "type": "array"
+          },
+          "paths": {
+            "description": "Vägarna genom korsningsväxeln, med delarnas lägen (STV-22).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.SwitchPath"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "label": {
+            "description": "Växelnumret, vid knuten.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Label",
+            "type": "array"
+          },
+          "laid": {
+            "default": true,
+            "description": "TKL lägger den.",
+            "title": "Laid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "type",
+          "node",
+          "cell",
+          "label"
+        ],
+        "title": "PanelSwitch",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelTable": {
+        "additionalProperties": true,
+        "description": "The turntable: its centre and radius on the grid and in the drawing.",
+        "properties": {
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "node": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Node",
+            "type": "string"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "radius": {
+            "description": "I rutor, vågrätt.",
+            "exclusiveMinimum": 0,
+            "title": "Radius",
+            "type": "number"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          },
+          "real_radius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real Radius"
+          }
+        },
+        "required": [
+          "id",
+          "node",
+          "cell",
+          "radius"
+        ],
+        "title": "PanelTable",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.PanelTrackName": {
+        "additionalProperties": true,
+        "description": "The track number mid-track, with the train number's box right after it (§3.4).",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "cell": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cell",
+            "type": "array"
+          },
+          "train_number": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Train Number",
+            "type": "array"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Real"
+          }
+        },
+        "required": [
+          "name",
+          "cell",
+          "train_number"
+        ],
+        "title": "PanelTrackName",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.Position": {
+        "description": "A switch's two positions. + is straight (rakt), - is diverging (avvikande).",
+        "enum": [
+          "+",
+          "-"
+        ],
+        "title": "Position",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.RouteKind": {
+        "enum": [
+          "train",
+          "shunting"
+        ],
+        "title": "RouteKind",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.SignalType": {
+        "description": "The signal catalogue (§2). New types are added here for all stations (STD-19).",
+        "enum": [
+          "hsi",
+          "hdvsi",
+          "dvsi",
+          "fsi",
+          "stop_lamp"
+        ],
+        "title": "SignalType",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.SwitchPath": {
+        "additionalProperties": true,
+        "description": "A way through a slip or a crossing: two of its pieces, and the positions it needs.",
+        "properties": {
+          "between": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              }
+            ],
+            "title": "Between",
+            "type": "array"
+          },
+          "positions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.Position"
+            },
+            "description": "Delarnas lägen. Tomt för en korsning utan växel.",
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Positions",
+            "type": "object"
+          }
+        },
+        "required": [
+          "between"
+        ],
+        "title": "SwitchPath",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.SwitchType": {
+        "description": "Växeltyp (RS1).",
+        "enum": [
+          "ordinary",
+          "y",
+          "single_slip",
+          "double_slip",
+          "crossing"
+        ],
+        "title": "SwitchType",
+        "type": "string"
+      },
+      "trainmeet.tkl-1.station-plan.TklChecks": {
+        "additionalProperties": true,
+        "description": "The checks before the model may run (§6, STD-04).",
+        "properties": {
+          "problems": {
+            "description": "Stoppar körningen.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "notes": {
+            "description": "Visas men stoppar inte.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "title": "TklChecks",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.TklModelSummary": {
+        "additionalProperties": true,
+        "properties": {
+          "station_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Station Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "level": {
+            "maximum": 3,
+            "minimum": 1,
+            "title": "Level",
+            "type": "integer"
+          },
+          "pieces": {
+            "minimum": 0,
+            "title": "Pieces",
+            "type": "integer"
+          },
+          "switches": {
+            "minimum": 0,
+            "title": "Switches",
+            "type": "integer"
+          },
+          "levers": {
+            "minimum": 0,
+            "title": "Levers",
+            "type": "integer"
+          },
+          "signals": {
+            "minimum": 0,
+            "title": "Signals",
+            "type": "integer"
+          },
+          "track_circuits": {
+            "minimum": 0,
+            "title": "Track Circuits",
+            "type": "integer"
+          },
+          "station_tracks": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Station Tracks",
+            "type": "array"
+          },
+          "line_exits": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Line Exits",
+            "type": "array"
+          },
+          "turntables": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Turntables",
+            "type": "integer"
+          },
+          "plan": {
+            "description": "Stationen har en egen spårplan (STD-25).",
+            "title": "Plan",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "station_id",
+          "name",
+          "level",
+          "pieces",
+          "switches",
+          "levers",
+          "signals",
+          "track_circuits",
+          "plan"
+        ],
+        "title": "TklModelSummary",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.TklRoute": {
+        "additionalProperties": true,
+        "description": "A route the engine derived: read-only, for showing on the panel (STD-07).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.RouteKind"
+          },
+          "start": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "End",
+            "type": "string"
+          },
+          "pieces": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Pieces",
+            "type": "array"
+          },
+          "positions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.Position"
+            },
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Positions",
+            "type": "object"
+          },
+          "turntable": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Turntable"
+          }
+        },
+        "required": [
+          "kind",
+          "start",
+          "end",
+          "pieces"
+        ],
+        "title": "TklRoute",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.station-plan.TklTrackPlan": {
+        "additionalProperties": true,
+        "description": "Spårplan i Studio: the model's summary, the checks, the routes and the panel.",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.TklModelSummary"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Samma stationsmodell som i Koppla in när värdena stämmer.",
+            "title": "Model Revision"
+          },
+          "circuits": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Spårbitarna per spårledning i panelen.",
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Circuits",
+            "type": "object"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.TklChecks"
+          },
+          "routes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Vägarna per slag.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.RouteKind"
+            },
+            "title": "Routes",
+            "type": "object"
+          },
+          "route_list": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.TklRoute"
+            },
+            "title": "Route List",
+            "type": "array"
+          },
+          "panel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.station-plan.Panel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Inget när panelen inte går att bygga."
+          }
+        },
+        "required": [
+          "summary",
+          "checks",
+          "routes"
+        ],
+        "title": "TklTrackPlan",
+        "type": "object"
+      },
       "trainmeet.tkl-1.reference": {
         "additionalProperties": true,
         "description": "A reference station (TKL40): for trying, read-only.",
@@ -14244,6 +16912,16 @@
             "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
             "title": "Proposal",
             "type": "boolean"
+          },
+          "missing": {
+            "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
           }
         },
         "required": [
@@ -16628,9 +19306,51 @@
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.rita.TklDrawingState"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.",
+            "title": "Revision"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den ritning som ägaren tar ställning till vid bortfall.",
+            "title": "Review"
+          },
           "model": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.rita.StationModel",
             "description": "Stationsmodellen som ritningen blir."
+          },
+          "lever_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spakar med både gemensamma och egna spakar medräknade.",
+            "title": "Lever Count"
           },
           "loose": {
             "description": "Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",
@@ -18846,6 +21566,16 @@
             "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
             "title": "Proposal",
             "type": "boolean"
+          },
+          "missing": {
+            "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
           }
         },
         "required": [
@@ -19211,6 +21941,136 @@
           "angle"
         ],
         "title": "TurntableTrack",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.jmri": {
+        "additionalProperties": true,
+        "description": "Layout Editor panels in file order. TKL does not keep the file (TKL41).",
+        "properties": {
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.jmri.TklJmriPanel"
+            },
+            "title": "Panels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "panels"
+        ],
+        "title": "TklJmri",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.jmri.TklJmriPanel": {
+        "additionalProperties": true,
+        "description": "One Layout Editor drawing in an owner's file, before making a draft.",
+        "properties": {
+          "key": {
+            "description": "Identifierar panelen i just det granskade underlaget.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pieces": {
+            "minimum": 0,
+            "title": "Pieces",
+            "type": "integer"
+          },
+          "switches": {
+            "minimum": 0,
+            "title": "Switches",
+            "type": "integer"
+          },
+          "signals": {
+            "minimum": 0,
+            "title": "Signals",
+            "type": "integer"
+          },
+          "tracks": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Tracks",
+            "type": "array"
+          },
+          "exits": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Exits",
+            "type": "array"
+          },
+          "manual": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Manual",
+            "type": "array"
+          },
+          "levers": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Förslag från växelnamnen. Kräver ägarens val.",
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Levers",
+            "type": "object"
+          },
+          "notes": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Varför panelen inte kan bli ett förslag.",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "pieces",
+          "switches",
+          "signals",
+          "tracks",
+          "exits"
+        ],
+        "title": "TklJmriPanel",
         "type": "object"
       },
       "trainmeet.tkl-1.upload": {
@@ -23682,6 +26542,16 @@
             "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
             "title": "Proposal",
             "type": "boolean"
+          },
+          "missing": {
+            "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
           }
         },
         "required": [
@@ -23778,9 +26648,51 @@
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.TklDrawingState"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.",
+            "title": "Revision"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den ritning som ägaren tar ställning till vid bortfall.",
+            "title": "Review"
+          },
           "model": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.StationModel",
             "description": "Stationsmodellen som ritningen blir."
+          },
+          "lever_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spakar med både gemensamma och egna spakar medräknade.",
+            "title": "Lever Count"
           },
           "loose": {
             "description": "Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",
@@ -24109,12 +27021,65 @@
         "title": "TurntableTrack",
         "type": "object"
       },
+      "trainmeet.tkl-1.cad-review": {
+        "additionalProperties": true,
+        "description": "The owner's decisions about missing links for this exact drawing (TKL94).",
+        "properties": {
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "resolved": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Resolved",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "resolved"
+        ],
+        "title": "TklCadReview",
+        "type": "object"
+      },
       "trainmeet.tkl-1.dela": {
         "additionalProperties": true,
         "description": "Studio, Dela stationen: the parts as a draft or as the model has them, the station's\nsections to click the area with, what Studio works out per part, and the checks.",
         "properties": {
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.dela.TklDelaState"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.",
+            "title": "Revision"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spårplanens modell som områdena och kontrollerna hör till.",
+            "title": "Model Revision"
           },
           "parts": {
             "items": {
@@ -30610,6 +33575,19 @@
           "loconet": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.koppla-in.TklLoconet"
           },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Visa objektens lägen på Spårplan bara för den här modellen.",
+            "title": "Model Revision"
+          },
           "level": {
             "maximum": 3,
             "minimum": 0,
@@ -31759,6 +34737,26 @@
             "title": "Running",
             "type": "boolean"
           },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.prova.TklProvaWay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vägen som simulatorn provar nu. Ingen mellan vägarna."
+          },
+          "pending": {
+            "description": "Vägar kvar i simulatorns provordning, utan den som provas just nu.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.prova.TklProvaWay"
+            },
+            "title": "Pending",
+            "type": "array"
+          },
           "done": {
             "default": 0,
             "description": "Vägarna som är provade hittills.",
@@ -32029,6 +35027,20 @@
             "default": null,
             "description": "Vägen som provas nu."
           },
+          "step_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Identifierar just det här steget i Provkör, även under väntan.",
+            "title": "Step Id"
+          },
           "waiting": {
             "anyOf": [
               {
@@ -32099,6 +35111,20 @@
             ],
             "title": "Answer",
             "type": "string"
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Skicka step_id från visad väg. Saknat eller inaktuellt id ger 409.",
+            "title": "Step Id"
           }
         },
         "required": [

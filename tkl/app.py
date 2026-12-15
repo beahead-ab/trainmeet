@@ -7,6 +7,7 @@
     GET  /api/tkl/1/studio                TklStudio
     PUT  /api/tkl/1/studio                StationOutside -> TklStudio (sparad; 409 med modell)
     POST /api/tkl/1/studio/version        TklStudio (Ny version av utsidan, med stationsmodellen)
+    GET  /api/tkl/1/studio/sparplan       TklStationPlan: planen och underlaget för att byta modell
     GET  /api/tkl/1/studio/model          TklTrackPlan: stationens modell som Spårplan visar den
     PUT  /api/tkl/1/studio/model          StationModel -> TklTrackPlan (importera, nivå 1–2)
     DELETE /api/tkl/1/studio/model        TklStudio (tillbaka till nivå 0, med listan)
@@ -15,6 +16,9 @@
     POST /api/tkl/1/referens/{id}/use     TklTrackPlan (Använd som min station)
     GET  /api/tkl/1/studio/rita           TklRita: utkastet, eller stationens modell att rita om
     PUT  /api/tkl/1/studio/rita           TklDrawing -> TklRita (sparas som utkast, med problemen)
+    POST /api/tkl/1/studio/rita/panel     TklDrawing -> TklTrackPlan (förhandsvisning, sparar inget)
+    POST /api/tkl/1/studio/rita/jmri      XML eller zip -> TklJmri (paneler, sparar inget)
+    POST /api/tkl/1/studio/rita/jmri/{panel}/forslag   samma fil -> TklRita (gult utkast)
     POST /api/tkl/1/studio/rita/use       TklRita (Använd ritningen: 422 med problem, 409 med vägar)
     DELETE /api/tkl/1/studio/rita         TklRita (släng utkastet)
     GET  /api/tkl/1/studio/dela           TklDela: Dela stationen, delarna som utkast eller i bruk
@@ -30,6 +34,7 @@
     GET  /api/tkl/1/places/{place}        TklView
     POST /api/tkl/1/commands              TklCommand -> station.Reply
     POST /api/tkl/1/places/{place}/exits  station.ExitAnswer -> TklView
+    POST /api/tkl/1/places/{place}/tracks station.TrackAnswer -> TklView
     GET  /api/tkl/1/places/{place}/events the hub's hints, passed on (text/event-stream)
 
 Ställverket at level 1–2 (#84), for a station with a model; every answer is TklAnswer, yes or
@@ -286,8 +291,8 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from secrets import token_urlsafe
@@ -313,7 +318,7 @@ from contracts.cad import (
     StudioSourceKind,
 )
 from contracts.hub import Version
-from contracts.station_model import StationModel, StationPart, dump
+from contracts.station_model import StationModel, StationPart
 from contracts.station_outside import StationOutside
 from contracts.sync import RelayWay, StationPackage
 from contracts.tkl import (
@@ -326,6 +331,7 @@ from contracts.tkl import (
     TklAutomatAsk,
     TklCadImport,
     TklCadLink,
+    TklCadReview,
     TklCardModule,
     TklCloudStation,
     TklCloudStations,
@@ -406,6 +412,7 @@ from contracts.tkl import (
     TklSetUp,
     TklState,
     TklStation,
+    TklStationPlan,
     TklTrainPut,
     TklTrainRef,
     TklUnlock,
@@ -460,20 +467,31 @@ from tkl.store import (
     SESSION_LIFETIME,
     SLOT_LIFETIME,
     AlreadySetUp,
+    CadPhoto,
+    CloudCopy,
     Connection,
+    CopyChanged,
+    DrawingChanged,
+    DrawingSource,
     Full,
     HasModel,
     IdAccount,
     InterlockingBusy,
+    LocalCopy,
     NoModel,
     NotSetUp,
+    OutsideChanged,
+    PartsChanged,
+    PartsSource,
+    PlanChanged,
     TklStore,
     TooManyAttempts,
+    WiringChanged,
     WrongPin,
     first_outside,
     token_hash,
 )
-from tkl.studio import dela, fran_cad, rita
+from tkl.studio import dela, fran_cad, jmri, jmri_file, rita
 from tkl.studio import fjarr as remote_choice
 from tkl.studio import ritning as studio_ritning
 
@@ -528,6 +546,8 @@ PROVKOR_BUSY = (
     "Provkör, så att inget läggs om under ett tåg."
 )
 PROVKOR_IDLE = "Provkör är inte igång."
+PROVKOR_STALE = "Svaret gäller en tidigare väg. Granska vägen som visas nu innan du svarar."
+PROVKOR_RELOAD = "Läs om Studio och kontrollera den aktuella vägen innan du svarar."
 PROVKOR_WAITS = "Provkör väntar på återrapporten. Svara när vägen ligger, eller hoppa över den."
 LOG_IN = "Logga in med TrainMeet ID."
 UPLOAD_LIMIT = 30 * 1024 * 1024 + 64 * 1024
@@ -667,16 +687,24 @@ def create_app(
             request.headers.get("x-forwarded-proto") == "https"
         )
 
-    def account_of(slot: str | None, found: TklStation | None) -> TklAccount | None:
+    def account_of(
+        slot: str | None, found: TklStation | None, copy: CloudCopy | None
+    ) -> TklAccount | None:
         """The account logged in with ID in this browser, in TKL in the cloud (#88)."""
-        account = store.cloud_account(slot) if bound else None
-        if account is None or slot is None:
+        if copy is None:
             return None
-        changed = found is not None and roles.role(slot) is None and store.cloud_changed(slot)
-        return TklAccount(person=account.name, base=account.saved, changed=changed)
+        return TklAccount(
+            person=copy.name,
+            base=copy.base,
+            changed=found is not None and roles.role(slot) is None and copy.changed,
+            instance=copy.instance,
+            revision=copy.revision,
+            drawing_draft=copy.drawing,
+            parts_draft=copy.parts,
+        )
 
     def state(slot: str | None, session: str | None) -> dict[str, Any]:
-        found = store.station_of(slot)
+        found, copy = store.cloud_view(slot) if bound else (store.station_of(slot), None)
         return TklState(
             mode=mode,
             software=f"TKL {VERSION}",
@@ -686,7 +714,7 @@ def create_app(
             locked=found is not None and store.station_locked(slot),
             remote=roles.role(slot) if found is not None else None,
             login=bound,
-            account=account_of(slot, found),
+            account=account_of(slot, found, copy),
         ).model_dump(mode="json")
 
     def opened(request: Request, response: Response, token: str) -> None:
@@ -829,6 +857,8 @@ def create_app(
 
     # --- Studio at level 0 ---------------------------------------------------------------------
 
+    review_outside = "Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen."
+
     @routes.get("/studio")
     def studio(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
@@ -847,7 +877,13 @@ def create_app(
         same_site(request)
         no_store(response)
         try:
-            return store.save_draft(unlocked(slot, session), outside).model_dump(mode="json")
+            return store.save_draft(
+                unlocked(slot, session),
+                outside,
+                expected=request.headers.get("X-TrainMeet-Outside"),
+            ).model_dump(mode="json")
+        except OutsideChanged as error:
+            raise HTTPException(412, review_outside) from error
         except HasModel as error:
             raise HTTPException(
                 409,
@@ -864,21 +900,63 @@ def create_app(
     ) -> dict[str, Any]:
         same_site(request)
         no_store(response)
-        return store.new_version(unlocked(slot, session)).model_dump(mode="json")
+        try:
+            return store.new_version(
+                unlocked(slot, session), expected=request.headers.get("X-TrainMeet-Outside")
+            ).model_dump(mode="json")
+        except OutsideChanged as error:
+            raise HTTPException(412, review_outside) from error
 
     # --- The station's model and the reference stations (#83) -------------------------------
 
     def refuse_model(message: str, found: list[str]) -> NoReturn:
         raise HTTPException(422, {"message": message, "problems": found})
 
-    def keep_model(found: str, model: StationModel) -> dict[str, Any]:
+    @routes.get("/studio/sparplan")
+    def station_plan(
+        response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> dict[str, Any]:
+        no_store(response)
+        base = store.plan_source(unlocked(slot, session))
+        model = StationModel.model_validate_json(base.body) if base.body else None
+        return TklStationPlan(
+            plan=track_plan.view(model) if model else None,
+            revision=base.revision,
+            blocked=base.blocked,
+        ).model_dump(mode="json")
+
+    def plan_source(request: Request, found: str) -> str:
+        expected = request.headers.get("X-TrainMeet-Station")
+        base = store.plan_source(found)
+        # Older clients could start at level 0 by choosing a reference
+        # instead of finishing the first drawing. Never lose a CAD proposal.
+        legacy = request.method == "POST" and expected is None and base.legacy_first_reference
+        if base.blocked and not legacy:
+            raise HTTPException(409, base.blocked)
+        try:
+            base.check_revision(expected)
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
+        return base.revision
+
+    def keep_model(
+        found: str,
+        model: StationModel,
+        *,
+        wiring_from: StationModel | None = None,
+        expected_plan: str | None = None,
+    ) -> dict[str, Any]:
         """Kept with the station only when it may run: no problems, notes are fine. The
         checks include that the outside can be derived, which the station then gets."""
         wrong = problems(model)
         if wrong:
             refuse_model("Stationsmodellen kan inte köras. Rätta den och importera igen.", wrong)
         try:
-            kept = store.save_model(found, model)
+            kept = store.save_model(
+                found, model, wiring_from=wiring_from, expected_plan=expected_plan
+            )
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
         return track_plan.view(kept).model_dump(mode="json")
@@ -904,7 +982,8 @@ def create_app(
         and the station's level follows it."""
         same_site(request)
         no_store(response)
-        found = unlocked(slot, session)
+        found = await run_in_threadpool(unlocked, slot, session)
+        base = await run_in_threadpool(plan_source, request, found)
         body = await request.body()
         if len(body) > MODEL_LIMIT:
             raise HTTPException(413, "Filen är för stor för en stationsmodell.")
@@ -916,7 +995,7 @@ def create_app(
                 for e in error.errors()[:5]
             ]
             refuse_model("Filen är inte en stationsmodell (trainmeet.station-model/1).", said)
-        return keep_model(found, model)
+        return await run_in_threadpool(keep_model, found, model, expected_plan=base)
 
     @routes.delete("/studio/model")
     def forget_model(
@@ -929,7 +1008,9 @@ def create_app(
         no_store(response)
         found = unlocked(slot, session)
         try:
-            store.forget_model(found)
+            store.forget_model(found, expected_plan=plan_source(request, found))
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
         return store.studio(found).model_dump(mode="json")
@@ -965,23 +1046,21 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
+        base = plan_source(request, found)
         model = track_plan.reference(station_id)
         if model is None:
             raise HTTPException(404, "Ingen referensstation med det id:t.")
-        return keep_model(found, model)
+        return keep_model(found, model, expected_plan=base)
 
     # --- Rita (#85): the station drawn on the grid, kept as a draft until it is used ------------
 
-    def drawn(found: str) -> tuple[TklDrawing, TklDrawingState]:
+    def drawn(base: DrawingSource) -> tuple[TklDrawing, TklDrawingState]:
         """The owner's draft; else the station's model as a drawing; else a new one."""
-        draft = store.drawing(found)
-        if draft is not None:
-            return draft, TklDrawingState.DRAFT
-        model = store.station_model(found)
+        if base.draft is not None:
+            return base.draft, TklDrawingState.DRAFT
+        model = base.model
         if model is None:
-            own = store.station_of(found)
-            assert own is not None
-            return rita.empty(own.station_id, own.name), TklDrawingState.NEW
+            return rita.empty(base.station_id, base.name), TklDrawingState.NEW
         try:
             return rita.drawing_of(model), TklDrawingState.IN_USE
         except LayoutError as error:
@@ -989,27 +1068,144 @@ def create_app(
                 409, f"Motorn kan inte lägga ut stationen, så den går inte att rita om. {error}"
             ) from error
 
+    def drawing_view(base: DrawingSource) -> dict[str, Any]:
+        return rita.view(*drawn(base), revision=base.revision).model_dump(mode="json")
+
     @routes.get("/studio/rita")
     def drawing(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
     ) -> dict[str, Any]:
         no_store(response)
-        made, state = drawn(unlocked(slot, session))
-        return rita.view(made, state).model_dump(mode="json")
+        return drawing_view(store.drawing_source(unlocked(slot, session)))
 
-    def keep_drawing(found: str, given: TklDrawing) -> dict[str, Any]:
+    changed_drawing = "Ritningen har ändrats. Granska det nya underlaget innan du fortsätter."
+
+    def drawing_source(request: Request, found: str) -> DrawingSource:
+        """Check the owner's copy before reading CAD or making a proposal.
+        Older clients may omit the header. The store still checks the final write."""
+        base = store.drawing_source(found)
+        expected = request.headers.get("X-TrainMeet-Drawing")
+        if expected is not None and expected != base.revision:
+            raise HTTPException(412, changed_drawing)
+        return base
+
+    def keep_drawing(
+        found: str,
+        given: TklDrawing,
+        base: DrawingSource,
+        lost: list[str] | None = None,
+        *,
+        links: tuple[TklCadLink | None, TklCadLink | None] | None = None,
+        photos: Sequence[CadPhoto] = (),
+    ) -> dict[str, Any]:
         """Kept as a draft, with the station's own id and name. A drawing that is the
         station's model as it is is no draft."""
-        own = store.station_of(found)
-        assert own is not None
-        model = given.model.model_copy(update={"station_id": own.station_id, "name": own.name})
-        drawing = given.model_copy(update={"model": model})
+        model = given.model.model_copy(update={"station_id": base.station_id, "name": base.name})
+        # Only a CAD diff may add to this list. An autosave, even from an older screen
+        # without the field, cannot clear it. Only a reviewed use or a discard can.
+        missing = list(dict.fromkeys((base.draft.missing if base.draft else []) + (lost or [])))
+        drawing = given.model_copy(update={"model": model, "missing": missing})
         made = rita.model_of(drawing)
-        if made == store.station_model(found):
-            store.forget_drawing(found)
-            return rita.view(drawing, TklDrawingState.IN_USE, made).model_dump(mode="json")
-        store.save_drawing(found, drawing)
-        return rita.view(drawing, TklDrawingState.DRAFT, made).model_dump(mode="json")
+        # A model imported without circuits gains derived circuits on the first edit.
+        # Undoing every edit must also recognise the original, unexpanded drawing.
+        stored = base.model
+        original = model.model_copy(update={"panel": None}) if drawing.proposal else model
+        same = not missing and (made == stored or original == stored)
+        if links is not None:
+            # A new proposal only replaces the pending link. If the drawing is
+            # already in use, only its measuring images may need refreshing.
+            links = (links[0], None) if same else (base.in_use, links[1])
+        try:
+            revision = store.save_drawing(
+                found,
+                None if same else drawing,
+                expected_revision=base.revision,
+                links=links,
+                photos=photos,
+            )
+        except DrawingChanged as error:
+            raise HTTPException(412, changed_drawing) from error
+        state = TklDrawingState.IN_USE if same else TklDrawingState.DRAFT
+        return rita.view(drawing, state, made, revision=revision).model_dump(mode="json")
+
+    async def read_drawing(request: Request) -> TklDrawing:
+        body = await request.body()
+        if len(body) > MODEL_LIMIT:
+            raise HTTPException(413, "Ritningen är för stor.")
+        try:
+            return TklDrawing.model_validate_json(body)
+        except ValidationError as error:
+            said = [
+                f"{'.'.join(str(part) for part in e['loc']) or 'ritningen'}: {e['msg']}"
+                for e in error.errors()[:5]
+            ]
+            refuse_model("Ritningen gick inte att läsa.", said)
+
+    # A Layout Editor file is an independent drawing, not a CAD job. Neither
+    # endpoint stores the XML. Only a second, reviewed request writes a draft.
+    async def read_jmri(
+        request: Request, response: Response, slot: SlotCookie, session: SessionCookie
+    ) -> tuple[str, bytes]:
+        same_site(request)
+        no_store(response)
+        found = await run_in_threadpool(unlocked, slot, session)
+        body = bytearray()
+        async for part in request.stream():
+            if len(body) + len(part) > jmri_file.LIMIT:
+                raise HTTPException(413, jmri_file.TOO_LARGE)
+            body.extend(part)
+        return found, bytes(body)
+
+    @routes.post("/studio/rita/jmri")
+    async def jmri_panels(
+        request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> dict[str, Any]:
+        found, body = await read_jmri(request, response, slot, session)
+        base = await run_in_threadpool(store.drawing_source, found)
+        try:
+            choice = await run_in_threadpool(jmri.panels, body, base.station_id, base.name)
+        except jmri_file.Unreadable as error:
+            raise HTTPException(422, str(error)) from error
+        return choice.model_dump(mode="json")
+
+    @routes.post("/studio/rita/jmri/{panel}/forslag")
+    async def jmri_proposal(
+        panel: str,
+        request: Request,
+        response: Response,
+        spakar: bool = False,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        found, body = await read_jmri(request, response, slot, session)
+        if not request.headers.get("X-TrainMeet-Drawing"):
+            raise HTTPException(412, changed_drawing)
+
+        def propose() -> dict[str, Any]:
+            base = drawing_source(request, found)
+            try:
+                made = jmri.drawing(body, panel, base.station_id, base.name, group=spakar)
+            except jmri_file.Unreadable as error:
+                raise HTTPException(422, str(error)) from error
+            unlocked(slot, session)
+            return keep_drawing(found, made, base, links=(base.in_use, None))
+
+        return await run_in_threadpool(propose)
+
+    @routes.post("/studio/rita/panel")
+    async def preview_drawing(
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        """Preview exactly what the owner is editing, even before autosave (STUDIO-30)."""
+        same_site(request)
+        no_store(response)
+        await run_in_threadpool(unlocked, slot, session)
+        given = await read_drawing(request)
+        plan = await run_in_threadpool(lambda: track_plan.view(rita.model_of(given)))
+        return plan.model_dump(mode="json")
 
     @routes.put("/studio/rita")
     async def save_drawing(
@@ -1022,23 +1218,15 @@ def create_app(
         same_site(request)
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
-        body = await request.body()
-        if len(body) > MODEL_LIMIT:
-            raise HTTPException(413, "Ritningen är för stor.")
-        try:
-            given = TklDrawing.model_validate_json(body)
-        except ValidationError as error:
-            said = [
-                f"{'.'.join(str(part) for part in e['loc']) or 'ritningen'}: {e['msg']}"
-                for e in error.errors()[:5]
-            ]
-            refuse_model("Ritningen gick inte att läsa.", said)
-        return await run_in_threadpool(keep_drawing, found, given)
+        base = await run_in_threadpool(drawing_source, request, found)
+        given = await read_drawing(request)
+        return await run_in_threadpool(keep_drawing, found, given, base)
 
     @routes.post("/studio/rita/use")
     def use_drawing(
         request: Request,
         response: Response,
+        review: TklCadReview | None = None,
         slot: SlotCookie = None,
         session: SessionCookie = None,
     ) -> dict[str, Any]:
@@ -1048,27 +1236,34 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        draft = store.drawing(found)
-        stored = store.station_model(found)
+        base = drawing_source(request, found)
+        draft, stored = base.draft, base.model
+        if review is not None and (draft is None or review.revision != rita.review_of(draft)):
+            raise HTTPException(409, changed_drawing)
         if draft is None:
             if stored is None:
                 raise HTTPException(404, "Det finns ingen ritning att använda. Rita först.")
-            return rita.view(*drawn(found), stored).model_dump(mode="json")
+            return drawing_view(base)
         made = rita.model_of(draft)
         if stored is not None:
             made = rita.ordered_like(made, stored)
         wrong = problems(made) + rita.unconfirmed_problems(made)
+        if draft.missing and (review is None or review.resolved != draft.missing):
+            wrong.extend(f"{item} saknar koppling efter importen." for item in draft.missing)
         if wrong:
             refuse_model("Ritningen kan inte användas än. Rätta problemen först.", wrong)
         try:
-            kept = store.save_model(found, made)
+            store.save_model(found, made, expected_revision=base.revision)
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
+        except DrawingChanged as error:
+            raise HTTPException(412, changed_drawing) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
-        _, pending = store.cad_links(found)
-        if pending is not None:
+        if base.pending is not None:
             # A draft from CAD in use: CAD's Används i gets the station (CAD-15).
-            store.save_cad_links(found, register_use(found, pending), None)
-        return rita.view(*drawn(found), kept).model_dump(mode="json")
+            store.confirm_cad_use(found, register_use(found, base.pending))
+        return drawing_view(store.drawing_source(found))
 
     @routes.delete("/studio/rita")
     def forget_drawing(
@@ -1081,10 +1276,12 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        store.forget_drawing(found)
-        forget_pending(found)
-        made, state = drawn(found)
-        return rita.view(made, state).model_dump(mode="json")
+        base = drawing_source(request, found)
+        try:
+            store.forget_drawing(found, expected_revision=base.revision)
+        except DrawingChanged as error:
+            raise HTTPException(412, changed_drawing) from error
+        return drawing_view(store.drawing_source(found))
 
     # --- Dela stationen (#87 del b): the parts, kept as a draft until they are used ----------
 
@@ -1103,13 +1300,21 @@ def create_app(
             panels[key] = track_plan.panel_of(model)
         return panels[key]
 
-    def dela_view(found: str, given: list[StationPart] | None = None) -> dict[str, Any]:
+    changed_parts = "Stationen eller delarna har ändrats. Granska det nya underlaget."
+
+    def dela_source(found: str, request: Request | None = None) -> PartsSource:
+        expected = request.headers.get("X-TrainMeet-Parts") if request else None
+        try:
+            return store.parts_source(found, expected)
+        except NoModel as error:
+            raise HTTPException(404, NO_MODEL) from error
+        except PartsChanged as error:
+            raise HTTPException(412, changed_parts) from error
+
+    def dela_view(source: PartsSource) -> dict[str, Any]:
         """The parts as the draft has them, else as the model does, with what Studio works out
         for them and the checks."""
-        model = store.station_model(found)
-        if model is None:
-            raise HTTPException(404, NO_MODEL)
-        draft = given if given is not None else store.parts_draft(found)
+        model, draft = source.model, source.draft
         state = TklDelaState.DRAFT if draft is not None else TklDelaState.IN_USE
         plant = plant_of(model)
         shown = dela.view(
@@ -1118,15 +1323,25 @@ def create_app(
             draft if draft is not None else list(model.parts),
             state,
             dela_panel(model, plant.fingerprint),
+            revision=source.revision,
         )
         return shown.model_dump(mode="json")
+
+    def keep_parts(
+        found: str, parts: list[StationPart] | None, source: PartsSource
+    ) -> dict[str, Any]:
+        try:
+            kept = store.save_parts_draft(found, parts, expected_revision=source.revision)
+        except PartsChanged as error:
+            raise HTTPException(412, changed_parts) from error
+        return dela_view(kept)
 
     @routes.get("/studio/dela")
     def parts_view(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
     ) -> dict[str, Any]:
         no_store(response)
-        return dela_view(unlocked(slot, session))
+        return dela_view(dela_source(unlocked(slot, session)))
 
     @routes.put("/studio/dela")
     def save_parts(
@@ -1141,18 +1356,15 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        model = store.station_model(found)
-        if model is None:
-            raise HTTPException(404, NO_MODEL)
+        source = dela_source(found, request)
+        model = source.model
         plant = plant_of(model)
         panel = dela_panel(model, plant.fingerprint)
         cells = {n.id: n.cell for n in panel.nodes} if panel is not None else {}
         parts = dela.ordered(plant, list(given.parts), cells)
         if to_json_parts(parts) == to_json_parts(list(model.parts)):
-            store.forget_parts_draft(found)
-            return dela_view(found)
-        store.save_parts_draft(found, parts)
-        return dela_view(found, parts)
+            return keep_parts(found, None, source)
+        return keep_parts(found, parts, source)
 
     @routes.post("/studio/dela/use")
     def use_parts(
@@ -1167,20 +1379,20 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        draft = store.parts_draft(found)
+        source = dela_source(found, request)
+        draft = source.draft
         if draft is None:
-            return dela_view(found)
-        model = store.station_model(found)
-        if model is None:
-            raise HTTPException(404, NO_MODEL)
-        wrong = [c.text for c in dela.checks(plant_of(model), draft) if c.problem]
+            return dela_view(source)
+        wrong = [c.text for c in dela.checks(plant_of(source.model), draft) if c.problem]
         if wrong:
             refuse_model("Delarna kan inte användas än. Rätta problemen först.", wrong)
         try:
-            store.save_parts(found, draft)
+            kept = store.save_parts(found, expected_revision=source.revision)
+        except PartsChanged as error:
+            raise HTTPException(412, changed_parts) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
-        return dela_view(found)
+        return dela_view(kept)
 
     @routes.delete("/studio/dela")
     def forget_parts(
@@ -1193,8 +1405,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        store.forget_parts_draft(found)
-        return dela_view(found)
+        return keep_parts(found, None, dela_source(found, request))
 
     # --- Manöver, the owner's free panel (STV-46) ---------------------------------------------
 
@@ -1335,10 +1546,10 @@ def create_app(
         except id_login.IdFailed as failed:
             LOGGER.warning("ID:s token förnyades inte: %s", failed)
             raise HTTPException(401, "Logga in med TrainMeet ID igen.") from failed
-        if bound:
-            store.cloud_tokens(found, access, refresh, until)
-        else:
-            store.new_tokens(found, access, refresh, until)
+        try:
+            store.new_tokens(found, account, access, refresh, until, bound=bound)
+        except CopyChanged as error:
+            raise HTTPException(412, review_account) from error
         return access
 
     def synk_of(found: str, account: IdAccount) -> moln.Synk:
@@ -1349,6 +1560,18 @@ def create_app(
     def synk_failed(error: moln.SynkError) -> NoReturn:
         raise HTTPException(error.status, error.detail) from error
 
+    review_account = "Kontot eller versionen har ändrats. Granska uppgifterna innan du väljer igen."
+    review_copy = "Arbetskopian har ändrats. Granska den öppna stationen innan du väljer igen."
+
+    def read_copy(found: str) -> CloudCopy:
+        try:
+            copy = store.cloud_copy(found)
+        except CopyChanged as error:
+            raise HTTPException(412, review_copy) from error
+        if copy.locked:
+            raise HTTPException(401, BOUND_UNLOCK)
+        return copy
+
     @routes.get("/id")
     def id_state(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
@@ -1356,17 +1579,27 @@ def create_app(
         """Vem som är inloggad med ID, och stationspaketet i molnet."""
         no_store(response)
         found = unlocked(slot, session)
-        account = account_here(found)
-        studio = store.studio(found)
-        versions = studio.versions
+        if bound:
+            copy = read_copy(found)
+            return TklIdState(
+                available=True,
+                person=copy.name,
+                cloud=cloud_hub,
+                saved=copy.base,
+                local=copy.local,
+                bound=True,
+                changed=roles.role(found) is None and copy.changed,
+            ).model_dump(mode="json")
+        local = store.local_copy(found)
         return TklIdState(
             available=with_id is not None,
-            person=account.name if account else None,
+            person=local.name if with_id else None,
             cloud=cloud_hub,
-            saved=account.saved if account else None,
-            local=versions[0].number if versions else None,
-            bound=bound,
-            changed=bound and roles.role(found) is None and store.cloud_changed(found),
+            saved=local.base if with_id else None,
+            local=local.local,
+            revision=local.revision if with_id else None,
+            bound=False,
+            changed=False,
         ).model_dump(mode="json")
 
     def slot_cookie(request: Request, response: Response, given: str) -> None:
@@ -1483,32 +1716,38 @@ def create_app(
         if bound:
             found = slot_of(slot)
             if found is not None:
-                store.forget_cloud(found)
+                try:
+                    store.forget_cloud(found, request.headers.get("X-TrainMeet-Copy"))
+                except CopyChanged as error:
+                    raise HTTPException(412, review_copy) from error
                 roles.forget(found)
             response.delete_cookie(SESSION)
             response.delete_cookie(SLOT)
             return TklIdState(available=True, cloud=cloud_hub, bound=True).model_dump(mode="json")
         found = unlocked(slot, session)
-        store.forget_account(found)
+        try:
+            store.forget_account(found, request.headers.get("X-TrainMeet-Copy"))
+        except CopyChanged as error:
+            raise HTTPException(412, review_account) from error
         return id_state(response, slot, session)
 
-    def package_of(found: str) -> StationPackage:
-        """The station package of the latest version: the outside, and the inside with the
-        model and the owner's settings that go with it (SYNK-12, SD49, #36 del b)."""
-        number, outside, model = store.latest_package(found)
-        inside: dict[str, object] = {} if model is None else {"station_model": dump(model)}
-        if model is not None:
-            settings = store.manover_of_version(found, number)
-            if settings is not None:
-                inside["manover"] = settings.model_dump(mode="json", exclude_defaults=True)
-            own = store.deck_deviations_of_version(found, number)
-            if own is not None:
-                # The owner's Stream Deck profiles, as deviations per size (SD49).
-                inside["streamdeck"] = own.model_dump(mode="json", exclude_defaults=True)
-            chosen = store.fjarr_of_version(found, number)
-            if chosen is not None:
-                inside["fjarrstyrning"] = chosen.model_dump(mode="json", exclude_defaults=True)
-        return StationPackage(station_id=outside.station_id, outside=outside, inside=inside)
+    def checked_copy(
+        request: Request, found: str, account: IdAccount, *, leaving: bool = True
+    ) -> CloudCopy:
+        """A review in this browser, independent of the latest version in Synk (H71)."""
+        copy = read_copy(found)
+        expected = request.headers.get("X-TrainMeet-Copy")
+        if (
+            account.person != copy.person
+            or account.saved != copy.base
+            or (expected is not None and expected != copy.revision)
+        ):
+            raise HTTPException(412, review_copy)
+        if leaving and not expected and (copy.drawing or copy.parts):
+            raise HTTPException(
+                412, "Det finns utkast i Studio. Läs om sidan och granska dem först."
+            )
+        return copy
 
     @routes.post("/id/save")
     def save_in_cloud(
@@ -1531,23 +1770,40 @@ def create_app(
             raise HTTPException(401, "Logga in med TrainMeet ID först.")
         if bound and roles.role(found) is not None:
             raise HTTPException(409, "Ett fjärrställverk har inget stationspaket att spara.")
-        synk = synk_of(found, account)
+        expected: LocalCopy | CloudCopy
         if bound:
-            store.new_version(found)
-        number = store.latest_outside(found)[0]
-        package = package_of(found)
+            expected = checked_copy(request, found, account, leaving=False)
+        else:
+            expected = store.local_copy(found)
+            reviewed = request.headers.get("X-TrainMeet-Copy")
+            if (
+                expected.person != account.person
+                or expected.base != account.saved
+                or (reviewed is not None and reviewed != expected.revision)
+            ):
+                raise HTTPException(412, review_account)
+        synk = synk_of(found, account)
+        try:
+            number, package, copy = store.package_to_save(found, expected)
+        except CopyChanged as error:
+            raise HTTPException(412, review_copy if bound else review_account) from error
         base = asked.on_top if asked.on_top is not None else (account.saved or 0)
         try:
             version = synk.save(package, base)
         except moln.Behind as behind:
-            if not bound:
-                store.saved_in_cloud(found, behind.latest)
+            if isinstance(copy, LocalCopy):
+                if store.local_copy(found) != copy:
+                    raise HTTPException(412, review_account) from behind
                 return TklSaved(
+                    revision=copy.revision,
                     behind=behind.latest,
                     message=f"Molnet har version {behind.latest}, sparad från en annan dator. "
                     "Spara ovanpå den om stationen på den här datorn är den som gäller.",
                 ).model_dump(mode="json")
+            if read_copy(found) != copy:
+                raise HTTPException(412, review_copy) from behind
             return TklSaved(
+                revision=copy.revision,
                 behind=behind.latest,
                 message=f"Molnet har version {behind.latest}, sparad från en annan dator eller "
                 "flik efter den du arbetar i. Läs in den nya, eller spara ändå ovanpå om "
@@ -1557,11 +1813,23 @@ def create_app(
             if error.status == 401:
                 raise HTTPException(401, error.detail) from error
             synk_failed(error)
-        if bound:
-            store.cloud_base(found, version, number)
-        else:
-            store.saved_in_cloud(found, version)
-        return TklSaved(version=version).model_dump(mode="json")
+        if isinstance(copy, CloudCopy):
+            try:
+                current = store.cloud_base(found, version, number, copy)
+            except CopyChanged as error:
+                raise HTTPException(
+                    412,
+                    "Paketet sparades i Synk. Arbetskopian har bytts. Kontrollera Dina stationer.",
+                ) from error
+            return TklSaved(version=version, revision=current.revision).model_dump(mode="json")
+        try:
+            receipt = store.saved_in_cloud(found, version, copy)
+        except CopyChanged as error:
+            raise HTTPException(
+                412,
+                "Paketet sparades i Synk. Kontrollera vilket konto och vilken version som visas.",
+            ) from error
+        return TklSaved(version=version, revision=receipt.revision).model_dump(mode="json")
 
     # --- Ladda upp ritning (#89 del c4, STUDIO-01, STUDIO-03, CAD6) -------------------------
 
@@ -1728,6 +1996,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
+        base = drawing_source(request, found)
         try:
             drawing_job = cad_for(found).job(job)
         except cad_client.CadError as error:
@@ -1740,16 +2009,13 @@ def create_app(
             raise HTTPException(
                 409, {"message": "Svara på ritningens frågor först.", "problems": open_questions}
             )
-        own = store.station_of(found)
-        assert own is not None
         try:
-            made = studio_ritning.drawing(read, own.station_id, own.name, drawing_job.name)
+            made = studio_ritning.drawing(read, base.station_id, base.name, drawing_job.name)
         except LayoutError as error:
             raise HTTPException(
                 409, f"Motorn kan inte lägga ut förslaget ur ritningen. {error}"
             ) from error
-        forget_pending(found)
-        return keep_drawing(found, made)
+        return keep_drawing(found, made, base, links=(base.in_use, None))
 
     # --- Från CAD (#89 del d2, STUDIO-01, STUDIO-03, CAD-15, CAD-20) ------------------------
 
@@ -1757,12 +2023,6 @@ def create_app(
         """Why Från CAD is grey here, or None when it is open."""
         reason = upload_reason(found)
         return FROM_CAD_REASONS.get(reason, reason) if reason is not None else None
-
-    def forget_pending(found: str) -> None:
-        """Rita's draft is no longer the one from CAD."""
-        in_use, pending = store.cad_links(found)
-        if pending is not None:
-            store.save_cad_links(found, in_use, None)
 
     def register_use(found: str, link: TklCadLink) -> TklCadLink:
         """Tell CAD which station took the source into use (CAD-15), as far as CAD answers; the
@@ -1795,8 +2055,8 @@ def create_app(
                 reason = error.detail
             else:
                 if in_use is not None and not in_use.registered:
-                    in_use = register_use(found, in_use)
-                    store.save_cad_links(found, in_use, pending)
+                    store.confirm_cad_use(found, register_use(found, in_use))
+                    in_use, pending = store.cad_links(found)
         return TklFromCad(
             available=reason is None, reason=reason, sources=sources, link=in_use, pending=pending
         ).model_dump(mode="json")
@@ -1819,6 +2079,7 @@ def create_app(
         reason = from_cad_reason(found)
         if reason is not None:
             raise HTTPException(409, reason)
+        base = drawing_source(request, found)
         try:
             studio = cad_for(found).graph(kind, source)
         except cad_client.CadError as error:
@@ -1832,12 +2093,9 @@ def create_app(
                     "problems": studio.source.problems,
                 },
             )
-        own = store.station_of(found)
-        assert own is not None
-        draft = store.drawing(found)
-        before = rita.model_of(draft) if draft is not None else store.station_model(found)
-        fresh = fran_cad.proposal(studio, own.station_id, own.name)
-        in_use, pending = store.cad_links(found)
+        before = rita.model_of(base.draft) if base.draft is not None else base.model
+        fresh = fran_cad.proposal(studio, base.station_id, base.name)
+        in_use, pending = base.in_use, base.pending
         last = pending or in_use
         earlier = last.modules if last is not None else {}
         model, diff = fran_cad.reimport(before, fresh, studio, earlier)
@@ -1848,7 +2106,9 @@ def create_app(
                 409, f"Motorn kan inte lägga ut förslaget ur CAD. {error}"
             ) from error
         # The modules' measuring images for Foto (part d4), those that changed since the last.
-        fetched = matbilder.fetch(cad_for(found), store, found, kind, source)
+        fetched = matbilder.fetch(
+            cad_for(found), store, found, kind, source, studio.source.revision
+        )
         link = fetched.on(
             TklCadLink(
                 kind=kind,
@@ -1858,25 +2118,18 @@ def create_app(
                 modules=fran_cad.modules_of(studio),
             )
         )
-        view = TklRita.model_validate(keep_drawing(found, made))
-        if view.state == TklDrawingState.DRAFT:
-            store.save_cad_links(found, in_use, link)
-        else:
-            # Nothing new to take into use: the station's track plan is the source's as it is,
-            # and its images follow the source's newest, unless CAD did not give them now.
-            same = in_use is not None and (in_use.kind, in_use.id) == (kind, source)
-            kept = (
-                fetched.on(in_use) if in_use is not None and same and not fetched.failed else in_use
-            )
-            store.save_cad_links(found, kept, None)
+        same = in_use is not None and (in_use.kind, in_use.id) == (kind, source)
+        kept = fetched.on(in_use) if in_use is not None and same and not fetched.failed else in_use
+        view = TklRita.model_validate(
+            keep_drawing(found, made, base, diff.lost, links=(kept, link), photos=fetched.photos)
+        )
+        diff = diff.model_copy(update={"lost": view.drawing.missing})
         return TklCadImport(rita=view, diff=diff, link=link).model_dump(mode="json")
 
     # --- Mätbilden under i Foto (#89 del d4, CAD-13, CAD-33) --------------------------------
 
     def image_under(found: str) -> dict[str, Any]:
-        in_use, _ = store.cad_links(found)
-        shown = matbilder.under(in_use, store.station_model(found), store.image_under(found))
-        return shown.model_dump(mode="json")
+        return matbilder.under(store.photo_source(found)).model_dump(mode="json")
 
     @routes.get("/matbilden")
     def image_under_now(
@@ -1909,17 +2162,20 @@ def create_app(
 
     @routes.get("/matbilden/{module}/{version}", response_model=None)
     def image_under_image(
-        module: UUID, version: int, slot: SlotCookie = None, session: SessionCookie = None
+        module: UUID,
+        version: int,
+        bild: UUID | None = None,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
     ) -> Response:
         """A measuring image kept with the station, as CAD sent it: JPEG at 1 px per mm. The
         address carries the photo, so the browser may keep it."""
         found = unlocked(slot, session)
-        data = store.cad_image(found, str(module), version)
+        data = store.cad_image(found, str(module), version, str(bild) if bild else None)
         if data is None:
             raise HTTPException(404, "Mätbilden finns inte här.")
-        return Response(
-            data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
-        )
+        cache = "private, max-age=86400" if bild else "no-store"
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": cache})
 
     # --- TKL i molnet: the station belongs to the account (#88, TKL5, TKLMOLN-02) -------------
 
@@ -1936,10 +2192,20 @@ def create_app(
         return found, account
 
     def open_into(
-        found: str, package: StationPackage, version: int, request: Request, response: Response
+        found: str,
+        package: StationPackage,
+        version: int,
+        request: Request,
+        response: Response,
+        expected: CloudCopy,
+        *,
+        created: bool = False,
     ) -> dict[str, Any]:
         try:
-            token = store.open_copy(found, package, version)
+            token = store.open_copy(found, package, version, expected)
+        except CopyChanged as error:
+            note = "Stationen skapades i Synk men öppnades inte. " if created else ""
+            raise HTTPException(412, note + review_copy) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BOUND_BUSY) from error
         except ValueError as error:
@@ -1958,8 +2224,11 @@ def create_app(
             listed = synk_of(found, account).stations()
         except moln.SynkError as error:
             synk_failed(error)
-        own = store.station_of(found)
+        own, copy = store.cloud_view(found)
+        if copy is None or copy.person != account.person or copy.locked:
+            raise HTTPException(412, review_account)
         return TklCloudStations(
+            instance=copy.instance,
             stations=[
                 TklCloudStation(
                     station_id=s.station_id, name=s.name, version=s.version, saved=s.saved
@@ -1978,6 +2247,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found, account = logged_in(slot)
+        expected = checked_copy(request, found, account)
         name = " ".join(change.name.split())
         package = StationPackage(
             station_id=change.station_id, outside=first_outside(change.station_id, name)
@@ -1998,7 +2268,7 @@ def create_app(
                     "Välj ett annat.",
                 ) from error
             synk_failed(error)
-        return open_into(found, package, version, request, response)
+        return open_into(found, package, version, request, response, expected, created=True)
 
     @routes.post("/konto/stationer/{station_id}/oppna")
     def open_cloud_station(
@@ -2009,11 +2279,12 @@ def create_app(
         same_site(request)
         no_store(response)
         found, account = logged_in(slot)
+        expected = checked_copy(request, found, account)
         try:
             version, package = synk_of(found, account).latest(station_id)
         except moln.SynkError as error:
             synk_failed(error)
-        return open_into(found, package, version, request, response)
+        return open_into(found, package, version, request, response, expected)
 
     @routes.get("/konto/traffar")
     def cloud_meets(response: Response, slot: SlotCookie = None) -> dict[str, Any]:
@@ -2056,6 +2327,8 @@ def create_app(
                 address=cloud_hub,
             )
         )
+        if read_copy(found).person != account.person:
+            raise HTTPException(412, review_account)
         return TklMeets(meets=meets, message=message).model_dump(mode="json")
 
     # --- Connecting to the meet ----------------------------------------------------------------
@@ -2355,6 +2628,29 @@ def create_app(
         heard = store.remember(found, snapshot)
         return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
 
+    @routes.post("/places/{place}/tracks")
+    def tracks(
+        place: str,
+        answer: station.TrackAnswer,
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> dict[str, Any]:
+        """Hubben frågar om ett spår; stationen svarar här (H27, TRAFIK-05)."""
+        same_site(request)
+        no_store(response)
+        found = unlocked(slot, session)
+        made = approved(found, place)
+        try:
+            snapshot = hub(made).track(place, answer)
+        except Unreachable as error:
+            raise HTTPException(502, NO_CONTACT) from error
+        except HubError as error:
+            refused(found, error)
+        heard = store.remember(found, snapshot)
+        return TklView(snapshot=snapshot, heard=heard).model_dump(mode="json")
+
     @routes.get("/places/{place}/events")
     async def events(
         place: str, request: Request, slot: SlotCookie = None, session: SessionCookie = None
@@ -2568,6 +2864,7 @@ def create_app(
 
     @routes.get("/stallverk/wait")
     async def interlocking_wait(
+        request: Request,
         response: Response,
         after: int = Query(ge=0),
         seconds: float = Query(default=WAIT_SECONDS, ge=0, le=30),
@@ -2578,15 +2875,15 @@ def create_app(
         screen follows the first this way (STV-05)."""
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
-        waited = 0.0
+        deadline = time.monotonic() + seconds
         while True:
             revision = await run_in_threadpool(store.interlocking_revision, found)
             if revision is None:
                 raise HTTPException(404, NO_MODEL)
-            if revision != after or waited >= seconds:
+            remaining = deadline - time.monotonic()
+            if revision != after or remaining <= 0 or await request.is_disconnected():
                 return TklWait(revision=revision, changed=revision != after).model_dump(mode="json")
-            await asyncio.sleep(WAIT_STEP)
-            waited += WAIT_STEP
+            await asyncio.sleep(min(WAIT_STEP, remaining))
 
     @routes.get("/stallverk/targets")
     def interlocking_targets(
@@ -3911,6 +4208,7 @@ def create_app(
     @routes.get("/deck/{serial}/wait")
     async def deck_wait(
         serial: str,
+        request: Request,
         response: Response,
         after: int = Query(ge=0),
         seconds: float = Query(default=WAIT_SECONDS, ge=0, le=30),
@@ -3924,16 +4222,16 @@ def create_app(
         if settings is None:
             raise HTTPException(404, "Decket finns inte här.")
         room.heard(found, serial)
-        waited = 0.0
+        deadline = time.monotonic() + seconds
         while True:
             # The settings as they are now: Studio may change them while the deck waits.
             settings = await run_in_threadpool(store.deck, found, serial) or settings
             signature = await run_in_threadpool(deck_signature, found, serial, settings)
             revision = room.revision(found, serial, signature)
-            if revision != after or waited >= seconds:
+            remaining = deadline - time.monotonic()
+            if revision != after or remaining <= 0 or await request.is_disconnected():
                 return TklWait(revision=revision, changed=revision != after).model_dump(mode="json")
-            await asyncio.sleep(WAIT_STEP)
-            waited += WAIT_STEP
+            await asyncio.sleep(min(WAIT_STEP, remaining))
 
     @routes.get("/deck-favoriter")
     def deck_favourites(
@@ -4492,14 +4790,17 @@ def create_app(
         """An object's address as the owner gives it, its polarity and feedback, or Utan
         adress. Saved in the station model; it may not stop the model from running."""
         found = doing(request, response, slot, session)
+        expected = request.headers.get("X-TrainMeet-Model")
         try:
             if service is not None:
-                service.change(ask)
+                service.change(ask, expected)
             else:
-                model = store.station_model(found)
-                if model is None:
-                    raise HTTPException(404, loconet.NO_MODEL)
-                keep_model(found, loconet.object_changed(model, ask))
+                model = store.wiring_model(found, expected)
+                keep_model(found, loconet.object_changed(model, ask), wiring_from=model)
+        except NoModel as error:
+            raise HTTPException(404, loconet.NO_MODEL) from error
+        except WiringChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4515,7 +4816,7 @@ def create_app(
         """Lär in (STUDIO-04): Lägg om a switch, Skicka kör to a signal, or wait for a wagon."""
         found = doing(request, response, slot, session)
         try:
-            local().learn(ask.kind, ask.name)
+            local().learn(ask.kind, ask.name, request.headers.get("X-TrainMeet-Model"))
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4530,7 +4831,7 @@ def create_app(
     ) -> Any:
         found = doing(request, response, slot, session)
         try:
-            local().answer(ask)
+            local().answer(ask, request.headers.get("X-TrainMeet-Model"))
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4546,7 +4847,7 @@ def create_app(
         """Level 3 on, when the model has addresses and passes the checks, or off."""
         found = doing(request, response, slot, session)
         try:
-            local().set_level(ask.level)
+            local().set_level(ask.level, request.headers.get("X-TrainMeet-Model"))
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4580,7 +4881,10 @@ def create_app(
 
     # --- Studio's Prova (#85 del c): the simulated test and Provkör ------------------------
 
-    provkors: dict[str, Provkor] = {}
+    provkors: dict[str, tuple[StationModel, Provkor]] = {}
+    # GET can advance a failed route just like an answer. Serialize both
+    # with start and stop on the local TKL. The simulator has its own lock.
+    provkor_lock = threading.Lock()
     keeping = threading.Lock()
 
     def kept_prova(found: str) -> tuple[str, prova.Saved | None] | None:
@@ -4604,27 +4908,39 @@ def create_app(
             return PROVKOR_LAYOUT
         return None
 
+    def active_provkor(found: str, model: StationModel | None) -> Provkor | None:
+        """Called under provkor_lock. Do not even release a route on a different model."""
+        pair = provkors.get(found)
+        if pair is None:
+            return None
+        if pair[0] != model:
+            del provkors[found]
+            return None
+        return pair[1]
+
     def prova_view(found: str) -> Any:
-        model = store.station_model(found)
-        current = store.model_fingerprint(found)
-        reason = provkor_reason(model)
-        running = provkors.get(found)
-        if running is not None and running.running:
-            if reason is not None:
-                running.stop()
+        # Cloud stations cannot run a physical Provkör and do not share a layout.
+        with provkor_lock if service is not None else nullcontext():
+            model = store.station_model(found)
+            current = store.model_fingerprint(found)
+            reason = provkor_reason(model)
+            running = active_provkor(found, model)
+            if running is not None and running.running:
+                if reason is not None:
+                    running.stop()
+                else:
+                    running.tick(interlocking_of(found).view())
+            saved = kept_prova(found)
+            if running is not None and running.running:
+                shown_provkor: TklProvkor = running.shown(reason is None, reason)
             else:
-                running.tick(interlocking_of(found).view())
-        saved = kept_prova(found)
-        if running is not None and running.running:
-            shown_provkor: TklProvkor = running.shown(reason is None, reason)
-        else:
-            kept = saved[1] if saved is not None and saved[0] == current else None
-            shown_provkor = idle(
-                reason is None,
-                reason,
-                kept.provkor if kept is not None else [],
-                kept.provkor_finished if kept is not None else None,
-            )
+                kept = saved[1] if saved is not None and saved[0] == current else None
+                shown_provkor = idle(
+                    reason is None,
+                    reason,
+                    kept.provkor if kept is not None else [],
+                    kept.provkor_finished if kept is not None else None,
+                )
         found_view = prova.view(model, current, saved, runner.job(found), shown_provkor)
         return found_view.model_dump(mode="json")
 
@@ -4668,20 +4984,14 @@ def create_app(
             job.thread.join(timeout=10)
         return prova_view(found)
 
-    @routes.post("/studio/prova/provkor/start")
-    def provkor_start(
-        request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
-    ) -> Any:
-        """Provkör: each route on the real layout, the switches ordered and their feedback
-        checked, and the owner asked (STUDIO-05, STUDIO-27)."""
-        found = doing(request, response, slot, session)
+    def begin_provkor(found: str) -> None:
         model = store.station_model(found)
         reason = provkor_reason(model)
         if reason is not None or model is None:
             raise HTTPException(409, reason or NO_MODEL)
-        running = provkors.get(found)
+        running = active_provkor(found, model)
         if running is not None and running.running:
-            return prova_view(found)
+            return
         state = interlocking_of(found).view()
         if state.routes or state.trains:
             raise HTTPException(409, PROVKOR_BUSY)
@@ -4696,9 +5006,26 @@ def create_app(
 
             keep(found, current, update)
 
-        made = Provkor(prova.ways(model), local().operate, on_change=changed)
-        provkors[found] = made
+        def operate(act: Callable[[Interlocking], Outcome]) -> tuple[Outcome, TklInterlocking]:
+            try:
+                return local().operate(act, expected=model)
+            except loconet.Refused as error:
+                provkors.pop(found, None)
+                raise said_no(error) from error
+
+        made = Provkor(prova.ways(model), operate, on_change=changed)
+        provkors[found] = model, made
         made.begin()
+
+    @routes.post("/studio/prova/provkor/start")
+    def provkor_start(
+        request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> Any:
+        """Provkör: each route on the real layout, the switches ordered and their feedback
+        checked, and the owner asked (STUDIO-05, STUDIO-27)."""
+        found = doing(request, response, slot, session)
+        with provkor_lock:
+            begin_provkor(found)
         return prova_view(found)
 
     @routes.post("/studio/prova/provkor/answer")
@@ -4711,14 +5038,27 @@ def create_app(
     ) -> Any:
         """The owner's answer: the signal and the path are right, wrong, or skip the route."""
         found = doing(request, response, slot, session)
-        running = provkors.get(found)
-        if running is None or not running.running:
-            raise HTTPException(409, PROVKOR_IDLE)
-        running.tick(interlocking_of(found).view())
-        try:
-            running.answer(ask.answer)
-        except NoQuestion as error:
-            raise HTTPException(409, PROVKOR_WAITS) from error
+        with provkor_lock:
+            model = store.station_model(found)
+            running = active_provkor(found, model)
+            if running is None or not running.running:
+                raise HTTPException(409, PROVKOR_IDLE)
+            if ask.step_id is None:
+                raise HTTPException(409, PROVKOR_RELOAD)
+            if ask.step_id != running.step_id:
+                raise HTTPException(409, PROVKOR_STALE)
+            reason = provkor_reason(model)
+            if reason is not None:
+                running.stop()
+                raise HTTPException(409, reason)
+            running.tick(interlocking_of(found).view())
+            # A failed or removed route may have selected its successor during tick.
+            if ask.step_id != running.step_id:
+                raise HTTPException(409, PROVKOR_STALE)
+            try:
+                running.answer(ask.answer)
+            except NoQuestion as error:
+                raise HTTPException(409, PROVKOR_WAITS) from error
         return prova_view(found)
 
     @routes.post("/studio/prova/provkor/stop")
@@ -4726,9 +5066,10 @@ def create_app(
         request: Request, response: Response, slot: SlotCookie = None, session: SessionCookie = None
     ) -> Any:
         found = doing(request, response, slot, session)
-        running = provkors.get(found)
-        if running is not None:
-            running.stop()
+        with provkor_lock:
+            running = active_provkor(found, store.station_model(found))
+            if running is not None:
+                running.stop()
         return prova_view(found)
 
     # --- Fjärrstyrning (#36 del c): the remote interlocking and the fjärrbild ----------------
@@ -4753,9 +5094,14 @@ def create_app(
             name=" ".join(change.name.split()), area=change.area, places=change.places
         )
         if bound:
-            found, _ = logged_in(slot)
+            found, account = logged_in(slot)
+            expected = checked_copy(request, found, account)
             try:
-                token = store.open_remote(found, fjarr.remote_id(remote.name), remote.name)
+                token = store.open_remote(
+                    found, fjarr.remote_id(remote.name), remote.name, expected
+                )
+            except CopyChanged as error:
+                raise HTTPException(412, review_copy) from error
             except InterlockingBusy as error:
                 raise HTTPException(409, BOUND_BUSY) from error
             roles.keep(found, remote)

@@ -17,6 +17,7 @@ import csv
 import io
 import re
 import zipfile
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -97,6 +98,7 @@ class Lists:
     rows: dict[str, list[Row]] = field(default_factory=dict)
     left_out: list[str] = field(default_factory=list)
     transcribed: bool = False  # written down by AI (4c2): everything in it is osäker
+    pages_read: int | None = None
 
 
 def header_key(text: str) -> str:
@@ -251,7 +253,7 @@ def title(text: str) -> tuple[str, str]:
     return text, ""
 
 
-def _pdf_tables(data: bytes, name: str) -> list[tuple[str, str, list[list[str]]]]:
+def _pdf_tables(data: bytes, name: str) -> tuple[list[tuple[str, str, list[list[str]]]], int]:
     """The planning program's station lists as PDF, read from the text layer: a list per
     station, its name in large letters above the table. A long list goes on over the next
     page without heading or table head. Ported from the old Cloud (dispatch_import.pdf_records):
@@ -316,19 +318,24 @@ def _pdf_tables(data: bytes, name: str) -> list[tuple[str, str, list[list[str]]]
         for y in tops:
             if not anchors or y - anchors[-1] > 2:
                 anchors.append(y)
-        for index, y in enumerate(anchors):
-            end = anchors[index + 1] - 1 if index + 1 < len(anchors) else page.height
-            cells = []
-            for low, high in pairwise(bounds):
-                chosen = sorted(
-                    (w for w in words if y - 1 <= w.top < end and low <= w.x0 < high),
-                    key=lambda w: (round(w.top / 2), w.x0),
-                )
-                cells.append(" ".join(w.text for w in chosen))
+        # Assign words to row bands once. Scanning the whole page again for
+        # every cell could hold up Drift on long station lists (DRIFT-20).
+        starts = [y - 1 for y in anchors]
+        bands: list[list[pdf_page.Word]] = [[] for _ in starts]
+        for word in words:
+            row = bisect_right(starts, word.top) - 1
+            if row >= 0 and (row + 1 < len(bands) or word.top < page.height):
+                bands[row].append(word)
+        for band in bands:
+            band.sort(key=lambda w: (round(w.top / 2), w.x0))
+            cells = [
+                " ".join(w.text for w in band if low <= w.x0 < high)
+                for low, high in pairwise(bounds)
+            ]
             out[-1][2].append([*cells[:7], *[""] * 6, cells[8]])
     if not out:
         raise ListError(f"{name}: ingen stationslista med Tåg, Dagar, Spår, Ank och Avg.")
-    return out
+    return out, len(read)
 
 
 def _station(name: str) -> tuple[str, str]:
@@ -434,6 +441,13 @@ def read(data: bytes, name: str) -> Lists:
         raise ListError("Filen är större än 20 MB.")
     suffix = Path(name).suffix.casefold()
     found = Lists()
+
+    def pdf_rows(body: bytes, filename: str) -> None:
+        tables, pages = _pdf_tables(body, filename)
+        found.pages_read = (found.pages_read or 0) + pages
+        for station, code, table in tables:
+            _rows(f"{filename} · {station}", [table], found, (station, code))
+
     try:
         if suffix == ".odt":
             _rows(name, _odt_tables(data), found)
@@ -446,8 +460,7 @@ def read(data: bytes, name: str) -> Lists:
                 for item in lists:
                     member = Path(member_name(item)).name
                     if member.casefold().endswith(".pdf"):
-                        for station, code, table in _pdf_tables(archive.read(item), member):
-                            _rows(f"{member} · {station}", [table], found, (station, code))
+                        pdf_rows(archive.read(item), member)
                     else:
                         _rows(member, _odt_tables(archive.read(item)), found)
                 for item in members:
@@ -460,8 +473,7 @@ def read(data: bytes, name: str) -> Lists:
         elif suffix == ".csv":
             _rows(name, _csv_tables(data), found)
         elif suffix == ".pdf":
-            for station, code, table in _pdf_tables(data, name):
-                _rows(f"{name} · {station}", [table], found, (station, code))
+            pdf_rows(data, name)
         else:
             raise ListError("Filen är inte stationslistor i ODT, ZIP, Excel eller CSV.")
     except (zipfile.BadZipFile, KeyError, ET.ParseError) as error:

@@ -1157,6 +1157,30 @@
       "title": "DefaultTrack",
       "type": "object"
     },
+    "DefaultTracksChange": {
+      "additionalProperties": true,
+      "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+      "properties": {
+        "defaults_at": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Defaults At",
+          "type": "string"
+        },
+        "default_tracks": {
+          "items": {
+            "$ref": "#/$defs/DefaultTrack"
+          },
+          "title": "Default Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "defaults_at",
+        "default_tracks"
+      ],
+      "title": "DefaultTracksChange",
+      "type": "object"
+    },
     "Display": {
       "additionalProperties": true,
       "properties": {
@@ -2820,6 +2844,32 @@
       "title": "PlanTrack",
       "type": "object"
     },
+    "PlannedWeek": {
+      "additionalProperties": true,
+      "description": "The planner must review all three values together (F8).",
+      "properties": {
+        "start_weekday": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "days": {
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs_over_midnight": {
+          "title": "Runs Over Midnight",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start_weekday",
+        "days",
+        "runs_over_midnight"
+      ],
+      "title": "PlannedWeek",
+      "type": "object"
+    },
     "Question": {
       "additionalProperties": true,
       "description": "Asked only where a rule is missing or two equal sources disagree (import 3.6).",
@@ -3356,6 +3406,20 @@
           "title": "Level",
           "type": "integer"
         },
+        "pages_read": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+          "title": "Pages Read"
+        },
         "added": {
           "format": "date-time",
           "title": "Added",
@@ -3670,6 +3734,12 @@
             }
           ],
           "title": "Change"
+        },
+        "applied": {
+          "default": true,
+          "description": "Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.",
+          "title": "Applied",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3710,6 +3780,20 @@
         }
       },
       "title": "TrafficWeek",
+      "type": "object"
+    },
+    "TrafficWeekChange": {
+      "additionalProperties": true,
+      "description": "Förvalet för dag 1 i nästa publicerade version.",
+      "properties": {
+        "traffic_week": {
+          "$ref": "#/$defs/PlannedWeek"
+        }
+      },
+      "required": [
+        "traffic_week"
+      ],
+      "title": "TrafficWeekChange",
       "type": "object"
     },
     "Train": {
@@ -4088,6 +4172,18 @@
     "meet": {
       "$ref": "#/$defs/Meet"
     },
+    "imported_week": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrafficWeek"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Trafikveckan i senaste underlaget, före planerarens val."
+    },
     "revision": {
       "default": 0,
       "description": "Räknas upp varje gång utkastet sparas (PLAN-38).",
@@ -4172,6 +4268,12 @@
           },
           {
             "$ref": "#/$defs/StationChange"
+          },
+          {
+            "$ref": "#/$defs/TrafficWeekChange"
+          },
+          {
+            "$ref": "#/$defs/DefaultTracksChange"
           },
           {
             "$ref": "#/$defs/YardChange"

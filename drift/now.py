@@ -22,6 +22,7 @@ def now(drift: Drift, at: datetime) -> contract.Now:
         meet_id=drift.package.meet.id,
         name=drift.package.meet.name,
         version=drift.version,
+        corrections=drift.corrections,
         traffic_day=drift.traffic_day,
         game_day=drift.game_day,
         clock=station.Clock(
@@ -47,6 +48,7 @@ def now(drift: Drift, at: datetime) -> contract.Now:
         if drift.waiting_switch is not None
         else None,
         withdrawn_switch=drift.withdrawn_switch,
+        incompatible_switch=drift.incompatible_switch,
         locked=drift.locked,
         changes=[
             contract.ChangeNow(
@@ -55,6 +57,8 @@ def now(drift: Drift, at: datetime) -> contract.Now:
                 status=state.status,
                 forced=state.forced,
                 train_number=state.train_number,
+                copied_number=state.copied_number,
+                names=state.names,
                 made=state.made,
                 waiting_for=drift.waiting_for(state.change)
                 if state.status == contract.ChangeStatus.WAITING

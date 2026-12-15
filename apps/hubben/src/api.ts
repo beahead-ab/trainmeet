@@ -72,6 +72,11 @@ export async function call<T>(path: string, body?: unknown, extra: Record<string
   return answer as T;
 }
 
+// H82. Older hubs have no marker. Send the one from the screen the user acted on.
+export function runHeaders(run?: string | null): Record<string, string> {
+  return run ? { "X-TrainMeet-Run": run } : {};
+}
+
 export const hub = {
   info: () => call<HubInfo>("/api/hub"),
   version: () => call<Version>("/api/version"),
@@ -96,11 +101,11 @@ export const hub = {
   // Träffens Wi-Fi (H45): what participants and screens show; the password never comes back.
   meetWifi: () => call<MeetWifi>("/api/hub/meet-wifi"),
   saveMeetWifi: (change: Partial<MeetWifiChange>) => call<MeetWifi>("/api/hub/meet-wifi", change),
-  clockSource: () => call<ClockSource>("/api/hub/clock-source"),
-  saveClockSource: (change: ClockSourceChange) => call<ClockSource>("/api/hub/clock-source", change),
-  tellurian: () => call<TellurianSettings>("/api/hub/tellurian"),
-  saveTellurian: (change: TellurianChange) => call<TellurianSettings>("/api/hub/tellurian", change),
-  tellurianLog: () => call<TellurianLogEntry[]>("/api/hub/tellurian/log"),
+  clockSource: (run?: string | null) => call<ClockSource>("/api/hub/clock-source", undefined, runHeaders(run)),
+  saveClockSource: (change: ClockSourceChange, run?: string | null) => call<ClockSource>("/api/hub/clock-source", change, runHeaders(run)),
+  tellurian: (run?: string | null) => call<TellurianSettings>("/api/hub/tellurian", undefined, runHeaders(run)),
+  saveTellurian: (change: TellurianChange, run?: string | null) => call<TellurianSettings>("/api/hub/tellurian", change, runHeaders(run)),
+  tellurianLog: (run?: string | null) => call<TellurianLogEntry[]>("/api/hub/tellurian/log", undefined, runHeaders(run)),
   // Deltagarna (S8): what the participant page may show the one who looks.
   participant: () => call<Participant>("/api/deltagare"),
   // Egen AI under Den här hubben (H58): the key goes in and is never shown again.
@@ -139,7 +144,17 @@ export const hub = {
     return { ...answer, run };
   },
   meets: () => call<MeetSummary[]>("/api/planering/1/meets"),
-  start: (choice: StartMeet) => call<DriftEvent>(`${DRIFT}/start`, choice),
+  start: async (choice: StartMeet) => {
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => request.abort(), 15000);
+    try {
+      const event = await call<DriftEvent>(`${DRIFT}/start`, choice, {}, undefined, request.signal);
+      if (!event?.kind) throw new Problem("Svaret på starten saknas.", 0);
+      return event;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  },
   // Släpp in en person (H56, KONTO-19): six digits, once, for 15 minutes; never shown again.
   giveCode: (name: string) => call<OneTimeCode>(`${DRIFT}/codes`, name.trim() ? { name: name.trim() } : {}),
   letIn: () => call<LetIn[]>(`${DRIFT}/let-in`),

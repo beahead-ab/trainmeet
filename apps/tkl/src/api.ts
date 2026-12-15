@@ -22,6 +22,7 @@ export type Meets = Schemas["trainmeet.tkl-1.meets"];
 export type Meet = Schemas["trainmeet.tkl-1.meets.TklMeet"];
 // Spårplan (#83): the station's model, the reference stations and the panel.
 export type TrackPlan = Schemas["trainmeet.tkl-1.track-plan"];
+export type StationPlan = Schemas["trainmeet.tkl-1.station-plan"];
 export type Reference = Schemas["trainmeet.tkl-1.reference"];
 export type Panel = Schemas["trainmeet.tkl-1.track-plan.Panel"];
 export type PanelLine = Schemas["trainmeet.tkl-1.track-plan.PanelLine"];
@@ -77,6 +78,7 @@ export type Model = Schemas["trainmeet.tkl-1.drawing.StationModel"];
 // Ladda upp ritning (#89 del c4): TrainMeet CAD reads the drawing through TKL, and Förslaget is
 // Rita's draft, everything yellow until the owner confirms it.
 export type Upload = Schemas["trainmeet.tkl-1.upload"];
+export type JmriPanel = Schemas["trainmeet.tkl-1.jmri.TklJmriPanel"];
 export type DrawingJob = Schemas["trainmeet.tkl-1.upload.DrawingJob"];
 export type DrawingRead = Schemas["trainmeet.tkl-1.upload.DrawingRead"];
 export type DrawingPage = Schemas["trainmeet.tkl-1.upload.DrawingPage"];
@@ -182,6 +184,7 @@ export type TrainOnSection = Schemas["trainmeet.tkl-1.view.TrainOnSection"];
 export type Neighbour = Schemas["trainmeet.tkl-1.view.Neighbour"];
 export type DriverMessage = Schemas["trainmeet.tkl-1.view.DriverMessageHere"];
 export type Question = Schemas["trainmeet.tkl-1.view.ExitQuestion"];
+export type TrackAnswer = Schemas["trainmeet.station-1.track-answer"];
 export type Command = Schemas["trainmeet.tkl-1.command"];
 export type Reply = Schemas["trainmeet.station-1.reply"];
 export type Action = Command["action"];
@@ -218,10 +221,13 @@ export class Problem extends Error {
   }
 }
 
-export async function call<T>(path: string, method = "GET", body?: unknown, raw?: string | Blob, rawType = "application/json"): Promise<T> {
+export async function call<T>(
+  path: string, method = "GET", body?: unknown, raw?: string | Blob, rawType = "application/json",
+  headers: Record<string, string> = {},
+): Promise<T> {
   const response = await fetch(path, {
     method,
-    headers: body === undefined && raw === undefined ? {} : { "Content-Type": raw instanceof Blob ? rawType : "application/json" },
+    headers: body === undefined && raw === undefined ? headers : { ...headers, "Content-Type": raw instanceof Blob ? rawType : "application/json" },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     credentials: "same-origin",
     cache: "no-store",
@@ -241,6 +247,23 @@ export async function call<T>(path: string, method = "GET", body?: unknown, raw?
   return answer as T;
 }
 
+/** Synk versions and the open browser copy are separate checks (#804). */
+function changeCopy<T>(path: string, revision: string | null | undefined, body?: unknown) {
+  const headers = revision ? { "X-TrainMeet-Copy": revision } : undefined;
+  return call<T>(path, "POST", body, undefined, undefined, headers);
+}
+
+function changeDrawing<T>(path: string, method: string, revision: Rita["revision"], body?: unknown) {
+  const headers = revision ? { "X-TrainMeet-Drawing": revision } : undefined;
+  return call<T>(path, method, body, undefined, undefined, headers);
+}
+
+function changeParts(method: "PUT" | "POST" | "DELETE", revision: Dela["revision"], parts?: StationPart[]) {
+  const headers = revision ? { "X-TrainMeet-Parts": revision } : undefined;
+  const path = `${TKL}/studio/dela${method === "POST" ? "/use" : ""}`;
+  return call<Dela>(path, method, parts ? { parts } : undefined, undefined, undefined, headers);
+}
+
 export const api = {
   state: () => call<State>(`${TKL}/state`),
   program: () => call<Program>(`${TKL}/program`),
@@ -250,8 +273,10 @@ export const api = {
   lock: () => call<State>(`${TKL}/lock`, "POST"),
   changePin: (old: string, pin: string) => call<void>(`${TKL}/pin`, "POST", { old, new: pin }),
   studio: () => call<Studio>(`${TKL}/studio`),
-  saveList: (outside: Outside) => call<Studio>(`${TKL}/studio`, "PUT", outside),
-  newVersion: () => call<Studio>(`${TKL}/studio/version`, "POST"),
+  saveList: (outside: Outside, revision: string) =>
+    call<Studio>(`${TKL}/studio`, "PUT", outside, undefined, undefined, { "X-TrainMeet-Outside": revision }),
+  newVersion: (revision: string) =>
+    call<Studio>(`${TKL}/studio/version`, "POST", undefined, undefined, undefined, { "X-TrainMeet-Outside": revision }),
   hubs: () => call<FoundHub[]>(`${TKL}/hubs`),
   connection: () => call<Connection>(`${TKL}/connection`),
   connect: (address: string, code: string | null) => call<Connection>(`${TKL}/connection`, "POST", { address, code }),
@@ -260,15 +285,20 @@ export const api = {
   command: (command: Command) => call<Reply>(`${TKL}/commands`, "POST", command),
   // TrainMeet ID och molnet (TKL18, SYNK-30): the login goes through TKL's server.
   idState: () => call<IdState>(`${TKL}/id`),
-  idLogOut: () => call<IdState>(`${TKL}/id/logout`, "POST"),
-  saveInCloud: (onTop: number | null) => call<Saved>(`${TKL}/id/save`, "POST", onTop === null ? {} : { on_top: onTop }),
+  idLogOut: (revision?: string | null) => changeCopy<IdState>(`${TKL}/id/logout`, revision),
+  saveInCloud: (onTop: number | null, revision?: string | null) =>
+    changeCopy<Saved>(`${TKL}/id/save`, revision, onTop === null ? {} : { on_top: onTop }),
   // TKL i molnet (#88): Dina stationer from Synk, a working copy opened from it, and the meets.
   cloudStations: () => call<CloudStations>(`${TKL}/konto/stationer`),
-  newStation: (name: string, station_id: string) => call<State>(`${TKL}/konto/stationer`, "POST", { name, station_id }),
-  openStation: (stationId: string) => call<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna`, "POST"),
+  newStation: (name: string, station_id: string, revision: string | null | undefined) =>
+    changeCopy<State>(`${TKL}/konto/stationer`, revision, { name, station_id }),
+  openStation: (stationId: string, revision: string | null | undefined) =>
+    changeCopy<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna`, revision),
   meets: () => call<Meets>(`${TKL}/konto/traffar`),
-  remoteSetUpInCloud: (name: string, area: string | null, places: string[]) => call<State>(`${TKL}/fjarr/setup`, "POST", { name, area, places }),
+  remoteSetUpInCloud: (name: string, area: string | null, places: string[], revision: string | null | undefined) =>
+    changeCopy<State>(`${TKL}/fjarr/setup`, revision, { name, area, places }),
   // Spårplan (#83): the station's model, imported or copied from a reference station.
+  stationPlan: () => call<StationPlan>(`${TKL}/studio/sparplan`),
   stationModel: async () => {
     try {
       return await call<TrackPlan>(`${TKL}/studio/model`);
@@ -277,40 +307,53 @@ export const api = {
       throw error;
     }
   },
-  importModel: (text: string) => call<TrackPlan>(`${TKL}/studio/model`, "PUT", undefined, text),
-  forgetModel: () => call<Studio>(`${TKL}/studio/model`, "DELETE"),
+  importModel: (text: string, revision: string) =>
+    call<TrackPlan>(`${TKL}/studio/model`, "PUT", undefined, text, undefined, { "X-TrainMeet-Station": revision }),
+  forgetModel: (revision: string) =>
+    call<Studio>(`${TKL}/studio/model`, "DELETE", undefined, undefined, undefined, { "X-TrainMeet-Station": revision }),
   references: () => call<Reference[]>(`${TKL}/referens`),
   reference: (id: string) => call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}`),
-  useReference: (id: string) => call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}/use`, "POST"),
+  useReference: (id: string, revision: string) =>
+    call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}/use`, "POST", undefined, undefined, undefined, { "X-TrainMeet-Station": revision }),
   // Rita (#85): the drawing is saved as a draft, problems and all, until it is taken into use.
   rita: () => call<Rita>(`${TKL}/studio/rita`),
-  saveDrawing: (drawing: Drawing) => call<Rita>(`${TKL}/studio/rita`, "PUT", drawing),
-  useDrawing: () => call<Rita>(`${TKL}/studio/rita/use`, "POST"),
-  forgetDrawing: () => call<Rita>(`${TKL}/studio/rita`, "DELETE"),
+  saveDrawing: (drawing: Drawing, revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/rita`, "PUT", revision, drawing),
+  previewDrawing: (drawing: Drawing) => call<TrackPlan>(`${TKL}/studio/rita/panel`, "POST", drawing),
+  useDrawing: (revision: Rita["revision"], review?: Schemas["trainmeet.tkl-1.cad-review"]) =>
+    changeDrawing<Rita>(`${TKL}/studio/rita/use`, "POST", revision, review),
+  forgetDrawing: (revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/rita`, "DELETE", revision),
   // Ladda upp ritning (#89 del c4): the file goes to TrainMeet CAD through TKL, with the person's
   // login with TrainMeet ID; the price comes before anything is read.
   upload: () => call<Upload>(`${TKL}/studio/ritning`),
+  jmriPanels: (file: File) =>
+    call<Schemas["trainmeet.tkl-1.jmri"]>(`${TKL}/studio/rita/jmri`, "POST", undefined, file, "application/octet-stream"),
+  jmriProposal: (file: File, panel: string, group: boolean, revision: string) =>
+    call<Rita>(`${TKL}/studio/rita/jmri/${encodeURIComponent(panel)}/forslag?spakar=${group}`,
+      "POST", undefined, file, "application/octet-stream", { "X-TrainMeet-Drawing": revision }),
   uploadDrawing: (file: File) => call<Upload>(`${TKL}/studio/ritning?namn=${encodeURIComponent(file.name)}`, "POST", undefined, file, file.type || "application/octet-stream"),
   uploadJob: (job: string) => call<Upload>(`${TKL}/studio/ritning/${job}`),
   readDrawing: (job: string, page: number, ai: boolean, consent: boolean) => call<Upload>(`${TKL}/studio/ritning/${job}/read`, "POST", { page, ai, consent }),
   answerDrawing: (job: string, key: string, answer: string) => call<Upload>(`${TKL}/studio/ritning/${job}/answers`, "POST", { answers: [{ key, answer }] }),
-  proposal: (job: string) => call<Rita>(`${TKL}/studio/ritning/${job}/forslag`, "POST"),
+  proposal: (job: string, revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/ritning/${job}/forslag`, "POST", revision),
   // Från CAD (#89 del d2): with the person's login with ID, as Ladda upp ritning.
   fromCad: () => call<FromCad>(`${TKL}/studio/fran-cad`),
-  fromCadProposal: (kind: string, source: string) => call<CadImport>(`${TKL}/studio/fran-cad/${kind}/${source}/forslag`, "POST"),
+  fromCadProposal: (kind: string, source: string, revision: Rita["revision"]) =>
+    changeDrawing<CadImport>(`${TKL}/studio/fran-cad/${kind}/${source}/forslag`, "POST", revision),
   // Mätbilden under i Foto (#89 del d4): the station's choice, the same on every screen.
   imageUnder: () => call<ImageUnder>(`${TKL}/matbilden`),
   chooseImageUnder: (on: boolean) => call<ImageUnder>(`${TKL}/matbilden`, "PUT", { on }),
   // Dela stationen (#87 del b): the parts are saved as a draft, checks and all, until Använd.
   dela: () => call<Dela>(`${TKL}/studio/dela`),
-  saveParts: (parts: StationPart[]) => call<Dela>(`${TKL}/studio/dela`, "PUT", { parts }),
-  useParts: () => call<Dela>(`${TKL}/studio/dela/use`, "POST"),
-  forgetParts: () => call<Dela>(`${TKL}/studio/dela`, "DELETE"),
+  saveParts: (parts: StationPart[], revision: Dela["revision"]) => changeParts("PUT", revision, parts),
+  useParts: (revision: Dela["revision"]) => changeParts("POST", revision),
+  forgetParts: (revision: Dela["revision"]) => changeParts("DELETE", revision),
   fjarr: () => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`),
   saveFjarr: (settings: Fjarr) => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`, "PUT", settings),
   stationAutomat: (code: string, on: boolean) => call<InterlockingAnswer>(`${TKL}/stallverk/automat`, "POST", { code, on }),
   manover: () => call<Manover>(`${TKL}/studio/manover`),
   saveManover: (settings: Manover) => call<Manover>(`${TKL}/studio/manover`, "PUT", settings),
+  answerTrack: async (place: string, answer: TrackAnswer) =>
+    viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/tracks`, "POST", answer)),
   answerExit: async (place: string, section: string, exit: string) =>
     viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/exits`, "POST", { section, exit })),
   // Ställverket (#84): every operation answers yes, or no with the reason, and the state.

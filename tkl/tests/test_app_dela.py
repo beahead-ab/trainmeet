@@ -116,6 +116,107 @@ def test_the_draft_is_thrown_away_or_drops_when_it_is_the_models(client: TestCli
     assert same.state == TklDelaState.IN_USE, "the model's parts as they are: no draft"
 
 
+def version(view: TklDela) -> dict[str, str]:
+    assert view.revision
+    return {"X-TrainMeet-Parts": view.revision}
+
+
+def test_an_old_window_cannot_replace_drop_or_use_an_unseen_draft(client: TestClient) -> None:
+    empty = dela(client.get(D))
+    south = drawn().model_copy(update={"name": "Södra"})
+    west = drawn().model_copy(update={"name": "Västra"})
+    first = dela(client.put(D, json=edit(south), headers=version(empty)))
+    newer = dela(client.put(D, json=edit(west), headers=version(first)))
+    assert newer == dela(client.get(D))
+    assert len({empty.revision, first.revision, newer.revision}) == 3
+    assert newer.model_revision == first.model_revision == empty.model_revision
+    assert newer.model_revision == client.get(API + "/studio/model").json()["model_revision"]
+    for rejected in (
+        client.put(D, json=edit(south), headers=version(first)),
+        client.put(D, json=edit(), headers=version(first)),
+        client.post(D + "/use", headers=version(first)),
+        client.delete(D, headers=version(first)),
+    ):
+        assert rejected.status_code == 412 and "Granska" in rejected.json()["detail"]
+    assert dela(client.get(D)) == newer
+    store = client.app.state.store  # type: ignore[attr-defined]
+    assert store.station_model(LOCAL).parts == []
+    used = dela(client.post(D + "/use", headers=version(newer)))
+    assert used.state == TklDelaState.IN_USE and used.parts == [west]
+    assert used.model_revision != newer.model_revision
+    assert used == dela(client.get(D))
+    assert client.put(D, json=edit(), headers=version(newer)).status_code == 412
+    # A proposal to remove all parts must be distinct from no proposal.
+    remove = dela(client.put(D, json=edit(), headers=version(used)))
+    assert remove.parts == [] and remove.revision != used.revision
+    assert client.delete(D, headers=version(used)).status_code == 412
+    assert dela(client.delete(D, headers=version(remove))) == used
+
+
+def test_wiring_changes_the_basis_of_an_edit_even_when_the_parts_are_identical(
+    client: TestClient,
+) -> None:
+    before = dela(client.put(D, json=edit(drawn())))
+    wired = client.put(
+        API + "/studio/koppla-in/object",
+        json={"kind": "switch", "name": "3", "address": 57},
+    )
+    assert wired.status_code == 200, wired.text
+    newer = dela(client.get(D))
+    assert newer.parts == before.parts
+    assert newer.revision != before.revision and newer.model_revision != before.model_revision
+    assert client.post(D + "/use", headers=version(before)).status_code == 412
+    assert dela(client.get(D)) == newer
+
+
+@pytest.mark.parametrize("operation", ["save", "same", "use", "drop"])
+def test_a_write_after_the_read_is_stopped_even_for_an_older_browser(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    store = client.app.state.store  # type: ignore[attr-defined]
+    dela(client.put(D, json=edit(drawn())))
+    newer = drawn().model_copy(update={"name": "Nytt område"})
+    save = store.save_parts_draft
+    method = "save_parts" if operation == "use" else "save_parts_draft"
+    write = getattr(store, method)
+
+    def interrupt(*args: Any, **kwargs: Any) -> Any:
+        save(LOCAL, [newer])
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(store, method, interrupt)
+    if operation == "use":
+        answer = client.post(D + "/use")
+    elif operation == "drop":
+        answer = client.delete(D)
+    else:
+        answer = client.put(D, json=edit() if operation == "same" else edit(drawn()))
+    assert answer.status_code == 412
+    assert dela(client.get(D)).parts == [newer]
+    assert store.station_model(LOCAL).parts == []
+
+
+def test_a_save_reply_cannot_give_a_queued_edit_somebody_elses_revision(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = client.app.state.store  # type: ignore[attr-defined]
+    save = store.save_parts_draft
+    next_part = drawn().model_copy(update={"name": "Nästa"})
+
+    def after(*args: Any, **kwargs: Any) -> Any:
+        result = save(*args, **kwargs)
+        save(LOCAL, [next_part])
+        return result
+
+    monkeypatch.setattr(store, "save_parts_draft", after)
+    earlier = dela(client.put(D, json=edit(drawn())))
+    latest = dela(client.get(D))
+    assert earlier.parts == [drawn()] and latest.parts == [next_part]
+    assert earlier.revision != latest.revision
+    assert client.put(D, json=edit(), headers=version(earlier)).status_code == 412
+    assert dela(client.get(D)) == latest
+
+
 def test_rita_keeps_the_parts_that_were_used(client: TestClient) -> None:
     """A drawing in Rita's draft gets the parts, so that using it later does not lose them."""
     store = client.app.state.store  # type: ignore[attr-defined]

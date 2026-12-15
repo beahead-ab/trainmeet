@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/places/{place}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklTrack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/places/{place}/events": {
         parameters: {
             query?: never;
@@ -308,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/fjarr/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklRemoteSetUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/konto/traffar": {
         parameters: {
             query?: never;
@@ -316,6 +348,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["tklMeets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tkl/1/studio/sparplan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tklStationPlan"];
         put?: never;
         post?: never;
         delete?: never;
@@ -399,6 +447,22 @@ export interface paths {
         put: operations["tklSaveDrawing"];
         post?: never;
         delete: operations["tklForgetDrawing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tkl/1/studio/rita/panel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklPreviewDrawing"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -510,6 +574,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["tklUploadProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tkl/1/studio/rita/jmri": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklJmriPanels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tkl/1/studio/rita/jmri/{panel}/forslag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklJmriProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3434,6 +3530,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.station-1.reply.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.station-1.reply.Weekday"][];
+            before: components["schemas"]["trainmeet.station-1.reply.CallPlan"];
+            after: components["schemas"]["trainmeet.station-1.reply.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CallHere
          * @description A call at this place, with what the client may do with it right now.
          */
@@ -3520,6 +3638,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.station-1.reply.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -4315,6 +4458,11 @@ export interface components {
             /** Calls */
             calls?: components["schemas"]["trainmeet.station-1.reply.CallHere"][];
             /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.station-1.reply.CallCorrection"][];
+            /**
              * On The Way
              * @description På väg hit.
              */
@@ -4343,6 +4491,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.station-1.reply.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.station-1.reply.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.station-1.reply.TrackDisplay"];
             /**
@@ -4364,6 +4524,21 @@ export interface components {
              * @description Driftplatserna just den här klienten fjärrstyr.
              */
             controls?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.station-1.reply.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
         } & {
             [key: string]: unknown;
         };
@@ -4394,6 +4569,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.station-1.reply.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.station-1.reply.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.station-1.reply.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.station-1.reply.TrackShown": {
             /**
@@ -4444,6 +4655,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.station-1.reply.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /** Event */
         "trainmeet.station-1.event": {
             /**
@@ -4494,6 +4711,25 @@ export interface components {
             section: string;
             /** Exit */
             exit: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackAnswer
+         * @description Första giltiga svaret gäller i träffen (TRAFIK-05).
+         */
+        "trainmeet.station-1.track-answer": {
+            /** Station Id */
+            station_id: string;
+            /** Track */
+            track: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Track Id
+             * @description Spårets fasta id i stationens utsida.
+             */
+            track_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -4560,6 +4796,30 @@ export interface components {
              * @default false
              */
             changed: boolean;
+            /**
+             * Instance
+             * @description Vilken öppnad arbetskopia sidan visar.
+             * @default null
+             */
+            instance: string | null;
+            /**
+             * Revision
+             * @description Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Drawing Draft
+             * @description Ritning som inte ingår i Synk.
+             * @default false
+             */
+            drawing_draft: boolean;
+            /**
+             * Parts Draft
+             * @description Utkast till delar utanför Synk.
+             * @default false
+             */
+            parts_draft: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -4702,6 +4962,12 @@ export interface components {
          */
         "trainmeet.tkl-1.studio": {
             draft: components["schemas"]["trainmeet.tkl-1.studio.StationOutside"];
+            /**
+             * Revision
+             * @description Underlaget för Spara på datorn och Ny version av utsidan. Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.
+             * @default null
+             */
+            revision: string | null;
             /**
              * Versions
              * @description Senaste först.
@@ -5299,6 +5565,28 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.tkl-1.view.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.tkl-1.view.Weekday"][];
+            before: components["schemas"]["trainmeet.tkl-1.view.CallPlan"];
+            after: components["schemas"]["trainmeet.tkl-1.view.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CallHere
          * @description A call at this place, with what the client may do with it right now.
          */
@@ -5385,6 +5673,31 @@ export interface components {
              * @default false
              */
             paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.tkl-1.view.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6130,6 +6443,11 @@ export interface components {
             /** Calls */
             calls?: components["schemas"]["trainmeet.tkl-1.view.CallHere"][];
             /**
+             * Corrections
+             * @description Små rättelser i denna version för den här driftplatsens tågbesök (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.tkl-1.view.CallCorrection"][];
+            /**
              * On The Way
              * @description På väg hit.
              */
@@ -6158,6 +6476,18 @@ export interface components {
              * @description Hubbens frågor om stationens utfarter (H26).
              */
             questions?: components["schemas"]["trainmeet.tkl-1.view.ExitQuestion"][];
+            /**
+             * Track Map
+             * @description Planens spårnamn till spår-id i den kopplade stationen.
+             */
+            track_map?: {
+                [key: string]: string;
+            };
+            /**
+             * Track Questions
+             * @description Spårnamn som stationens TKL kan koppla (H27).
+             */
+            track_questions?: components["schemas"]["trainmeet.tkl-1.view.TrackQuestion"][];
             /** @description Spår-vyn: platsens spår i stationens ordning (BOXIOS-16). */
             track_display?: components["schemas"]["trainmeet.tkl-1.view.TrackDisplay"];
             /**
@@ -6179,6 +6509,21 @@ export interface components {
              * @description Driftplatserna just den här klienten fjärrstyr.
              */
             controls?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** StationTrack */
+        "trainmeet.tkl-1.view.StationTrack": {
+            /**
+             * Id
+             * @description Spårets korta namn i stationen, till exempel 1a. Fast id.
+             */
+            id: string;
+            /**
+             * Label
+             * @description Det som står på skärmen, till exempel Spår 1a.
+             */
+            label: string;
         } & {
             [key: string]: unknown;
         };
@@ -6209,6 +6554,42 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.tkl-1.view.TrackKind": "single" | "double";
+        /**
+         * TrackQuestion
+         * @description Vilket spår i stationen avser planen? Samma fråga i TKL och Klienter (H27).
+         */
+        "trainmeet.tkl-1.view.TrackQuestion": {
+            /** Station Id */
+            station_id: string;
+            /** Place */
+            place: string;
+            /**
+             * Track
+             * @description Spårets namn i planen.
+             */
+            track: string;
+            /**
+             * Reference
+             * @description Binder svaret till träffen, platsen och de visade valen.
+             */
+            reference: string;
+            /** Alternatives */
+            alternatives: components["schemas"]["trainmeet.tkl-1.view.StationTrack"][];
+            /**
+             * Suggested
+             * @description Tidigare svar som behöver bekräftas.
+             * @default null
+             */
+            suggested: string | null;
+            /**
+             * Missing Track
+             * @description Redan kopplat spår som saknas i den anslutna stationens version.
+             * @default null
+             */
+            missing_track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** TrackShown */
         "trainmeet.tkl-1.view.TrackShown": {
             /**
@@ -6259,6 +6640,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * Weekday
+         * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.view.Weekday": "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
         /**
          * TklCommand
          * @description A station command from the web app. TKL's server adds its client id and key.
@@ -6344,10 +6731,16 @@ export interface components {
             cloud: string | null;
             /**
              * Saved
-             * @description Den senaste versionen i molnet som TKL har sparat eller sett.
+             * @description Versionen som TKL har öppnat eller själv sparat i molnet.
              * @default null
              */
             saved: number | null;
+            /**
+             * Revision
+             * @description Granskat konto och lokal version för X-TrainMeet-Copy.
+             * @default null
+             */
+            revision: string | null;
             /**
              * Local
              * @description Utsidans senaste version på datorn.
@@ -6387,6 +6780,12 @@ export interface components {
         /** TklSaved */
         "trainmeet.tkl-1.saved": {
             /**
+             * Revision
+             * @description Den lokala versionen eller arbetskopian som svaret hör till.
+             * @default null
+             */
+            revision: string | null;
+            /**
              * Version
              * @description Sparad som den versionen i molnet.
              * @default null
@@ -6411,6 +6810,12 @@ export interface components {
          * @description Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.
          */
         "trainmeet.tkl-1.cloud-stations": {
+            /**
+             * Instance
+             * @description Arbetskopian som listan gäller.
+             * @default null
+             */
+            instance: string | null;
             /** Stations */
             stations?: components["schemas"]["trainmeet.tkl-1.cloud-stations.TklCloudStation"][];
             /**
@@ -6523,6 +6928,19 @@ export interface components {
          */
         "trainmeet.tkl-1.track-plan": {
             summary: components["schemas"]["trainmeet.tkl-1.track-plan.TklModelSummary"];
+            /**
+             * Model Revision
+             * @description Samma stationsmodell som i Koppla in när värdena stämmer.
+             * @default null
+             */
+            model_revision: string | null;
+            /**
+             * Circuits
+             * @description Spårbitarna per spårledning i panelen.
+             */
+            circuits?: {
+                [key: string]: string[];
+            };
             checks: components["schemas"]["trainmeet.tkl-1.track-plan.TklChecks"];
             /**
              * Routes
@@ -7159,6 +7577,680 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklStationPlan
+         * @description Spårplan: the owner's plan and everything a change of model could replace.
+         */
+        "trainmeet.tkl-1.station-plan": {
+            /** @description På nivå 0 finns bara listan. */
+            plan: components["schemas"]["trainmeet.tkl-1.station-plan.TklTrackPlan"] | null;
+            /**
+             * Revision
+             * @description Underlaget för att byta modell, även på nivå 0.
+             */
+            revision: string;
+            /**
+             * Blocked
+             * @description Vilka utkast behöver granskas före ett byte?
+             */
+            blocked: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * NodeType
+         * @description What is at a node. A node joins track pieces; how many depends on the type.
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.NodeType": "switch" | "crossing" | "signal_point" | "block_boundary" | "module_joint" | "joint" | "stop_point" | "buffer_stop" | "line_exit" | "turntable";
+        /**
+         * Panel
+         * @description The station on the grid: the engine's proposal or the panel built from the station's
+         *     track plan. Columns grow to the east and rows downwards, in cells; a cell is `cell` wide
+         *     and high in pixels.
+         */
+        "trainmeet.tkl-1.station-plan.Panel": {
+            source: components["schemas"]["trainmeet.tkl-1.station-plan.PanelSource"];
+            /**
+             * Width
+             * @description I rutor.
+             */
+            width: number;
+            /**
+             * Height
+             * @description I rutor.
+             */
+            height: number;
+            /**
+             * Cell
+             * @description Rutans bredd och höjd i bildpunkter.
+             */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * @description Motorns vinkel. Spårplanens: inget.
+             * @default null
+             */
+            angle: components["schemas"]["trainmeet.tkl-1.station-plan.PanelAngle"] | null;
+            /**
+             * Rows
+             * @description Spårraderna, i motorns förslag.
+             * @default 0
+             */
+            rows: number;
+            /**
+             * Shortened
+             * @description Stationsspåren är kortade (STD-03).
+             * @default false
+             */
+            shortened: boolean;
+            /**
+             * Fields
+             * @description Fälten, när stationen inte får plats (STD-03).
+             */
+            fields?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelField"][];
+            /** Lines */
+            lines: components["schemas"]["trainmeet.tkl-1.station-plan.PanelLine"][];
+            /** Nodes */
+            nodes: components["schemas"]["trainmeet.tkl-1.station-plan.PanelNode"][];
+            /** Switches */
+            switches?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelSwitch"][];
+            /**
+             * Derailers
+             * @description Spårspärrarna (TKL129).
+             */
+            derailers?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelDerailer"][];
+            /** Signals */
+            signals?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelSignal"][];
+            /** Labels */
+            labels?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelLabel"][];
+            /** Track Names */
+            track_names?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelTrackName"][];
+            /** Tables */
+            tables?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelTable"][];
+            /** Platforms */
+            platforms?: [
+                number,
+                number,
+                number,
+                number
+            ][];
+            /** @default null */
+            building: components["schemas"]["trainmeet.tkl-1.station-plan.PanelBuilding"] | null;
+            /**
+             * Functions
+             * @description Panelfunktionernas knappar i spårplanen, de som hör till en nod.
+             */
+            functions?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelFunctionButton"][];
+            /**
+             * Real Box
+             * @description Ritningens ram för den mjuka vyn: x, y, bredd, höjd i mm.
+             * @default null
+             */
+            real_box: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelAngle
+         * @description The one transition angle of a panel (TKL6, STD-11).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.PanelAngle": "45" | "1:2";
+        /** PanelBuilding */
+        "trainmeet.tkl-1.station-plan.PanelBuilding": {
+            /** Cells */
+            cells: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelDerailer
+         * @description A derailer (spårspärr, TKL129) at its node on the track, with its number beside it. The
+         *     panel shows it på or av, and yellow when a route has it locked as protection (STV-20).
+         */
+        "trainmeet.tkl-1.station-plan.PanelDerailer": {
+            /** Number */
+            number: string;
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Label
+             * @description Numret, under spåret.
+             */
+            label: [
+                number,
+                number
+            ];
+            /**
+             * Laid
+             * @description TKL lägger den.
+             * @default true
+             */
+            laid: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelField
+         * @description A part of a station too wide for the screen, on the same grid (STD-03).
+         */
+        "trainmeet.tkl-1.station-plan.PanelField": {
+            /** Name */
+            name: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelFunctionButton
+         * @description A panel function's button in the track plan, beside the node it belongs to: on the side
+         *     the plan's `function_sides` says, else under the track (STV-04, STV-53).
+         */
+        "trainmeet.tkl-1.station-plan.PanelFunctionButton": {
+            /** Name */
+            name: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.PanelFunctionType"];
+            /** Node */
+            node: string;
+            /**
+             * Cell
+             * @description Knappens mitt.
+             */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "over" | "under";
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelFunctionType
+         * @description The panel functions' catalogue. New functions are added here for all (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.PanelFunctionType": "signal_stop" | "local_release" | "traction_current" | "out_of_service" | "emergency_release" | "turntable" | "programming_track";
+        /**
+         * PanelLabel
+         * @description A text in a fixed place: an exit at its row's end, a stop point, a buffer stop.
+         */
+        "trainmeet.tkl-1.station-plan.PanelLabel": {
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "exit" | "point";
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Anchor
+             * @default middle
+             * @enum {string}
+             */
+            anchor: "start" | "middle" | "end";
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelLine
+         * @description A track piece on the panel: its way over the grid, and its real shape for the soft view.
+         */
+        "trainmeet.tkl-1.station-plan.PanelLine": {
+            /** Piece */
+            piece: string;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Cells
+             * @description Från spårbitens början till slutet.
+             */
+            cells: [
+                number,
+                number
+            ][];
+            /**
+             * Real
+             * @description Ritningens form (TKL42).
+             */
+            real?: [
+                number,
+                number
+            ][];
+            /**
+             * Free
+             * @description Vid vändskivan: i vilken vinkel som helst.
+             * @default false
+             */
+            free: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** PanelNode */
+        "trainmeet.tkl-1.station-plan.PanelNode": {
+            /** Id */
+            id: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.NodeType"];
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelSignal
+         * @description A signal: its symbol in the track line, or beside it for a stop lamp (TKL45), and its id
+         *     over the track for a signal towards the east and under for one towards the west, outside
+         *     the pair on a double-track line (TKL43).
+         */
+        "trainmeet.tkl-1.station-plan.PanelSignal": {
+            /** Name */
+            name: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.SignalType"];
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Toward
+             * @description Färdriktningen som signalen gäller, i rutor.
+             */
+            toward: [
+                number,
+                number
+            ];
+            /** Symbol */
+            symbol: [
+                number,
+                number
+            ];
+            /** Label */
+            label: [
+                number,
+                number
+            ];
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "over" | "under";
+            /**
+             * Planned
+             * @default false
+             */
+            planned: boolean;
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Real Toward
+             * @default null
+             */
+            real_toward: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelSource
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.PanelSource": "engine" | "plan";
+        /**
+         * PanelSwitch
+         * @description A switch, slip or crossing, with its legs and where its number stands (§3.4).
+         */
+        "trainmeet.tkl-1.station-plan.PanelSwitch": {
+            /** Number */
+            number: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.SwitchType"];
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Trunk
+             * @default null
+             */
+            trunk: string | null;
+            /**
+             * Straight
+             * @default null
+             */
+            straight: string | null;
+            /**
+             * Diverging
+             * @default null
+             */
+            diverging: string | null;
+            /**
+             * Pieces
+             * @description Korsningens fyra spårbitar.
+             */
+            pieces?: string[];
+            /**
+             * Paths
+             * @description Vägarna genom korsningsväxeln, med delarnas lägen (STV-22).
+             */
+            paths?: components["schemas"]["trainmeet.tkl-1.station-plan.SwitchPath"][];
+            /**
+             * Label
+             * @description Växelnumret, vid knuten.
+             */
+            label: [
+                number,
+                number
+            ];
+            /**
+             * Laid
+             * @description TKL lägger den.
+             * @default true
+             */
+            laid: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelTable
+         * @description The turntable: its centre and radius on the grid and in the drawing.
+         */
+        "trainmeet.tkl-1.station-plan.PanelTable": {
+            /** Id */
+            id: string;
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Radius
+             * @description I rutor, vågrätt.
+             */
+            radius: number;
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Real Radius
+             * @default null
+             */
+            real_radius: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelTrackName
+         * @description The track number mid-track, with the train number's box right after it (§3.4).
+         */
+        "trainmeet.tkl-1.station-plan.PanelTrackName": {
+            /** Name */
+            name: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /** Train Number */
+            train_number: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Position
+         * @description A switch's two positions. + is straight (rakt), - is diverging (avvikande).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.Position": "+" | "-";
+        /**
+         * RouteKind
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.RouteKind": "train" | "shunting";
+        /**
+         * SignalType
+         * @description The signal catalogue (§2). New types are added here for all stations (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.SignalType": "hsi" | "hdvsi" | "dvsi" | "fsi" | "stop_lamp";
+        /**
+         * SwitchPath
+         * @description A way through a slip or a crossing: two of its pieces, and the positions it needs.
+         */
+        "trainmeet.tkl-1.station-plan.SwitchPath": {
+            /** Between */
+            between: [
+                string,
+                string
+            ];
+            /**
+             * Positions
+             * @description Delarnas lägen. Tomt för en korsning utan växel.
+             */
+            positions?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.station-plan.Position"];
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SwitchType
+         * @description Växeltyp (RS1).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.SwitchType": "ordinary" | "y" | "single_slip" | "double_slip" | "crossing";
+        /**
+         * TklChecks
+         * @description The checks before the model may run (§6, STD-04).
+         */
+        "trainmeet.tkl-1.station-plan.TklChecks": {
+            /**
+             * Problems
+             * @description Stoppar körningen.
+             */
+            problems?: string[];
+            /**
+             * Notes
+             * @description Visas men stoppar inte.
+             */
+            notes?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** TklModelSummary */
+        "trainmeet.tkl-1.station-plan.TklModelSummary": {
+            /** Station Id */
+            station_id: string;
+            /** Name */
+            name: string;
+            /** Level */
+            level: number;
+            /** Pieces */
+            pieces: number;
+            /** Switches */
+            switches: number;
+            /** Levers */
+            levers: number;
+            /** Signals */
+            signals: number;
+            /** Track Circuits */
+            track_circuits: number;
+            /** Station Tracks */
+            station_tracks?: string[];
+            /** Line Exits */
+            line_exits?: string[];
+            /**
+             * Turntables
+             * @default 0
+             */
+            turntables: number;
+            /**
+             * Plan
+             * @description Stationen har en egen spårplan (STD-25).
+             */
+            plan: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklRoute
+         * @description A route the engine derived: read-only, for showing on the panel (STD-07).
+         */
+        "trainmeet.tkl-1.station-plan.TklRoute": {
+            kind: components["schemas"]["trainmeet.tkl-1.station-plan.RouteKind"];
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Pieces */
+            pieces: string[];
+            /** Positions */
+            positions?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.station-plan.Position"];
+            };
+            /**
+             * Turntable
+             * @default null
+             */
+            turntable: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklTrackPlan
+         * @description Spårplan i Studio: the model's summary, the checks, the routes and the panel.
+         */
+        "trainmeet.tkl-1.station-plan.TklTrackPlan": {
+            summary: components["schemas"]["trainmeet.tkl-1.station-plan.TklModelSummary"];
+            /**
+             * Model Revision
+             * @description Samma stationsmodell som i Koppla in när värdena stämmer.
+             * @default null
+             */
+            model_revision: string | null;
+            /**
+             * Circuits
+             * @description Spårbitarna per spårledning i panelen.
+             */
+            circuits?: {
+                [key: string]: string[];
+            };
+            checks: components["schemas"]["trainmeet.tkl-1.station-plan.TklChecks"];
+            /**
+             * Routes
+             * @description Vägarna per slag.
+             */
+            routes: {
+                [key: string]: number;
+            };
+            /** Route List */
+            route_list?: components["schemas"]["trainmeet.tkl-1.station-plan.TklRoute"][];
+            /**
+             * @description Inget när panelen inte går att bygga.
+             * @default null
+             */
+            panel: components["schemas"]["trainmeet.tkl-1.station-plan.Panel"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklReference
          * @description A reference station (TKL40): for trying, read-only.
          */
@@ -7199,6 +8291,11 @@ export interface components {
              * @default false
              */
             proposal: boolean;
+            /**
+             * Missing
+             * @description Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.
+             */
+            missing?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -8402,8 +9499,26 @@ export interface components {
         "trainmeet.tkl-1.rita": {
             drawing: components["schemas"]["trainmeet.tkl-1.rita.TklDrawing"];
             state: components["schemas"]["trainmeet.tkl-1.rita.TklDrawingState"];
+            /**
+             * Revision
+             * @description Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Review
+             * @description Den ritning som ägaren tar ställning till vid bortfall.
+             * @default null
+             */
+            review: string | null;
             /** @description Stationsmodellen som ritningen blir. */
             model: components["schemas"]["trainmeet.tkl-1.rita.StationModel"];
+            /**
+             * Lever Count
+             * @description Spakar med både gemensamma och egna spakar medräknade.
+             * @default null
+             */
+            lever_count: number | null;
             /**
              * Loose
              * @description Noderna där ett spår slutar utan att nå något: röda punkter (RS7).
@@ -9544,6 +10659,11 @@ export interface components {
              * @default false
              */
             proposal: boolean;
+            /**
+             * Missing
+             * @description Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.
+             */
+            missing?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -9706,6 +10826,58 @@ export interface components {
              * @description Strålens vinkel i grader, moturs från öster.
              */
             angle: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklJmri
+         * @description Layout Editor panels in file order. TKL does not keep the file (TKL41).
+         */
+        "trainmeet.tkl-1.jmri": {
+            /** Panels */
+            panels: components["schemas"]["trainmeet.tkl-1.jmri.TklJmriPanel"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklJmriPanel
+         * @description One Layout Editor drawing in an owner's file, before making a draft.
+         */
+        "trainmeet.tkl-1.jmri.TklJmriPanel": {
+            /**
+             * Key
+             * @description Identifierar panelen i just det granskade underlaget.
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /** Pieces */
+            pieces: number;
+            /** Switches */
+            switches: number;
+            /** Signals */
+            signals: number;
+            /** Tracks */
+            tracks: string[];
+            /** Exits */
+            exits: string[];
+            /** Manual */
+            manual?: string[];
+            /**
+             * Levers
+             * @description Förslag från växelnamnen. Kräver ägarens val.
+             */
+            levers?: {
+                [key: string]: string[];
+            };
+            /** Notes */
+            notes?: string[];
+            /**
+             * Problem
+             * @description Varför panelen inte kan bli ett förslag.
+             * @default null
+             */
+            problem: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -11951,6 +13123,11 @@ export interface components {
              * @default false
              */
             proposal: boolean;
+            /**
+             * Missing
+             * @description Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.
+             */
+            missing?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -12002,8 +13179,26 @@ export interface components {
         "trainmeet.tkl-1.cad-import.TklRita": {
             drawing: components["schemas"]["trainmeet.tkl-1.cad-import.TklDrawing"];
             state: components["schemas"]["trainmeet.tkl-1.cad-import.TklDrawingState"];
+            /**
+             * Revision
+             * @description Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Review
+             * @description Den ritning som ägaren tar ställning till vid bortfall.
+             * @default null
+             */
+            review: string | null;
             /** @description Stationsmodellen som ritningen blir. */
             model: components["schemas"]["trainmeet.tkl-1.cad-import.StationModel"];
+            /**
+             * Lever Count
+             * @description Spakar med både gemensamma och egna spakar medräknade.
+             * @default null
+             */
+            lever_count: number | null;
             /**
              * Loose
              * @description Noderna där ett spår slutar utan att nå något: röda punkter (RS7).
@@ -12152,12 +13347,36 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklCadReview
+         * @description The owner's decisions about missing links for this exact drawing (TKL94).
+         */
+        "trainmeet.tkl-1.cad-review": {
+            /** Revision */
+            revision: string;
+            /** Resolved */
+            resolved: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklDela
          * @description Studio, Dela stationen: the parts as a draft or as the model has them, the station's
          *     sections to click the area with, what Studio works out per part, and the checks.
          */
         "trainmeet.tkl-1.dela": {
             state: components["schemas"]["trainmeet.tkl-1.dela.TklDelaState"];
+            /**
+             * Revision
+             * @description Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Model Revision
+             * @description Spårplanens modell som områdena och kontrollerna hör till.
+             * @default null
+             */
+            model_revision: string | null;
             /** Parts */
             parts?: components["schemas"]["trainmeet.tkl-1.dela.StationPart"][];
             /**
@@ -15550,6 +16769,12 @@ export interface components {
          */
         "trainmeet.tkl-1.koppla-in": {
             loconet: components["schemas"]["trainmeet.tkl-1.koppla-in.TklLoconet"];
+            /**
+             * Model Revision
+             * @description Visa objektens lägen på Spårplan bara för den här modellen.
+             * @default null
+             */
+            model_revision: string | null;
             /** Level */
             level: number;
             level_3: components["schemas"]["trainmeet.tkl-1.koppla-in.TklLevel3"];
@@ -16101,6 +17326,16 @@ export interface components {
              */
             running: boolean;
             /**
+             * @description Vägen som simulatorn provar nu. Ingen mellan vägarna.
+             * @default null
+             */
+            route: components["schemas"]["trainmeet.tkl-1.prova.TklProvaWay"] | null;
+            /**
+             * Pending
+             * @description Vägar kvar i simulatorns provordning, utan den som provas just nu.
+             */
+            pending?: components["schemas"]["trainmeet.tkl-1.prova.TklProvaWay"][];
+            /**
              * Done
              * @description Vägarna som är provade hittills.
              * @default 0
@@ -16256,6 +17491,12 @@ export interface components {
              */
             route: components["schemas"]["trainmeet.tkl-1.prova.TklProvaWay"] | null;
             /**
+             * Step Id
+             * @description Identifierar just det här steget i Provkör, även under väntan.
+             * @default null
+             */
+            step_id: string | null;
+            /**
              * Waiting
              * @description Vad TKL väntar på, till exempel återrapporten från en växel.
              * @default null
@@ -16291,6 +17532,12 @@ export interface components {
              * @enum {string}
              */
             answer: "right" | "wrong" | "skip";
+            /**
+             * Step Id
+             * @description Skicka step_id från visad väg. Saknat eller inaktuellt id ger 409.
+             * @default null
+             */
+            step_id: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -21936,7 +23183,10 @@ export interface operations {
     tklSaveList: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Utsidan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Outside"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -21955,12 +23205,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.studio"];
                 };
             };
+            /** @description Granska den ändrade utsidan. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklNewVersion: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Utsidan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Outside"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -21974,6 +23234,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.studio"];
                 };
+            };
+            /** @description Granska den ändrade utsidan. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22133,6 +23400,32 @@ export interface operations {
             };
         };
     };
+    tklTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.station-1.track-answer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.view"];
+                };
+            };
+        };
+    };
     tklEvents: {
         parameters: {
             query?: never;
@@ -22178,7 +23471,10 @@ export interface operations {
     tklIdLogOut: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22193,12 +23489,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.id-state"];
                 };
             };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklSaveInCloud: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22216,6 +23522,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.saved"];
                 };
+            };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22242,7 +23555,10 @@ export interface operations {
     tklNewStation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22253,7 +23569,7 @@ export interface operations {
         };
         responses: {
             /** @description OK */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22261,12 +23577,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.state"];
                 };
             };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklOpenStation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
             path: {
                 station_id: string;
             };
@@ -22282,6 +23608,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.state"];
                 };
+            };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tklRemoteSetUp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                "X-TrainMeet-Copy"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.remote-setup"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.state"];
+                };
+            };
+            /** @description Granska den aktuella arbetskopian igen. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22301,6 +23668,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.meets"];
+                };
+            };
+        };
+    };
+    tklStationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.station-plan"];
                 };
             };
         };
@@ -22328,7 +23715,10 @@ export interface operations {
     tklImportModel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Spårplan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Station"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22347,12 +23737,29 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.track-plan"];
                 };
             };
+            /** @description Utkast eller pågående trafik. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Granska den ändrade stationen på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetModel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Spårplan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Station"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22366,6 +23773,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.studio"];
                 };
+            };
+            /** @description Utkast eller pågående trafik. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Granska den ändrade stationen på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22414,7 +23835,10 @@ export interface operations {
     tklUseReference: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Spårplan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Station"?: string;
+            };
             path: {
                 station_id: string;
             };
@@ -22430,6 +23854,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.track-plan"];
                 };
+            };
+            /** @description Utkast eller pågående trafik. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Granska den ändrade stationen på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22456,7 +23894,10 @@ export interface operations {
     tklSaveDrawing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22475,12 +23916,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
             };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetDrawing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22495,16 +23946,54 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
             };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
-    tklUseDrawing: {
+    tklPreviewDrawing: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.drawing"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.track-plan"];
+                };
+            };
+        };
+    };
+    tklUseDrawing: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.cad-review"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -22514,6 +24003,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22664,7 +24160,10 @@ export interface operations {
     tklUploadProposal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path: {
                 job: string;
             };
@@ -22680,6 +24179,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tklJmriPanels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description En XML-fil från JMRI Layout Editor, även i zip. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.jmri"];
+                };
+            };
+        };
+    };
+    tklJmriProposal: {
+        parameters: {
+            query?: {
+                spakar?: boolean;
+            };
+            header: {
+                /** @description Granskad revision från Rita. */
+                "X-TrainMeet-Drawing": string;
+            };
+            path: {
+                panel: string;
+            };
+            cookie?: never;
+        };
+        /** @description En XML-fil från JMRI Layout Editor, även i zip. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
+                };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22706,7 +24276,10 @@ export interface operations {
     tklFromCadProposal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path: {
                 kind: string;
                 source: string;
@@ -22723,6 +24296,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.cad-import"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22772,7 +24352,9 @@ export interface operations {
     };
     tklImageUnderImage: {
         parameters: {
-            query?: never;
+            query?: {
+                bild?: string;
+            };
             header?: never;
             path: {
                 module: string;
@@ -22790,6 +24372,13 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                 };
+            };
+            /** @description Den angivna mätbilden används inte av stationen. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22816,7 +24405,10 @@ export interface operations {
     tklSaveParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22835,12 +24427,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
             };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22855,12 +24457,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
             };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklUseParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22874,6 +24486,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
+            };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -23865,7 +25484,10 @@ export interface operations {
     tklObjectChange: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23884,12 +25506,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
             };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklLearn: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23908,12 +25540,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
             };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklLearnAnswer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23932,12 +25574,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
             };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklLevel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad stationsmodell från Koppla in. Valfri för äldre klienter. */
+                "X-TrainMeet-Model"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23955,6 +25607,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.koppla-in"];
                 };
+            };
+            /** @description Stationen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

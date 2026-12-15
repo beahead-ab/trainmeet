@@ -7,6 +7,7 @@ import { Sidhuvud } from "../src/Sidhuvud";
 import { PROVBANAN } from "../src/traff";
 
 const first = {
+  run_key: "a".repeat(64), run_started: "2026-12-14T05:30:00Z",
   meet_id: "grimslov", name: "Grimslöv 2027", version: 4, traffic_day: "sat", game_day: 1,
   clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
 };
@@ -20,6 +21,8 @@ window.starts = [];
 
 function Preview() {
   const [now, setNow] = useState(first);
+  const [header, setHeader] = useState({current: "/planering", viewed: null});
+  window.showHeader = change => setHeader(value => ({...value, ...change}));
   const [menu, setMenu] = useState(null);
   const [available, setAvailable] = useState(choices);
   window.updateNow = change => setNow(value => ({ ...value, ...change }));
@@ -34,11 +37,11 @@ function Preview() {
   ]);
   window.withdrawCurrent = withdrawn => setAvailable(withdrawn ? choices.filter(choice => choice.value !== "grimslov:4") : choices);
   return <>
-    <Sidhuvud current="/planering" viewed={null} hubName="Provhubben" admin owner loggedIn
+    <Sidhuvud hubName="Provhubben" admin owner loggedIn
       now={now} elapsedMs={0} waiting={3} choices={available} asked={null} menu={menu}
       joining={null} joinedAt={0} navigate={() => {}} onMenu={setMenu}
       onStart={(choice, day) => { window.starts.push({ meet: choice.meet, version: choice.version, traffic_day: day }); setMenu(null); }}
-      onLogOut={() => {}} />
+      onLogOut={() => {}} {...header} />
     <main id="innehall"><h1>Träffar</h1><p>Isolerat prov av träffväljaren.</p></main>
   </>;
 }

@@ -164,6 +164,10 @@ class Refused(Exception):
         super().__init__(reason.value)
 
 
+class IncompatibleChange(Refused):
+    """A change chosen for Behåll could not be applied to the new version (H66)."""
+
+
 def model_time(seconds: float) -> str:
     minutes = int(seconds) % SECONDS_PER_DAY // 60
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
@@ -388,6 +392,8 @@ class ChangeState:
     forced: bool
     made: str
     train_number: str | None = None
+    copied_number: str | None = None
+    names: events.ChangeNames | None = None
 
 
 class Drift:
@@ -411,11 +417,16 @@ class Drift:
         self.packages = packages
         self.can_switch = can_switch
         self.withdrawn_switch: int | None = None
+        self.incompatible_switch: int | None = None
         self.switch_seq = 0
+        self.corrections: list[station.CallCorrection] = []
         self.history: list[events.DriftEvent] = []
         self.traffic_day = package.meet.traffic_week.start_weekday
         self.game_day = 1
         self.clock = Clock(parse_time(package.clock.start_time), package.clock.speed, False, now)
+        # Only today's cases affect trains, drivers and automatic corrections (A7).
+        # IDs stay used throughout this run, even if a jump or day is undone.
+        self._used_clearance_ids: set[str] = set()
         self.cases: dict[str, Case] = {}
         self.arrived: set[str] = set()
         self.legs: dict[str, Leg] = {}
@@ -435,6 +446,8 @@ class Drift:
         self.call_revision: dict[str, int] = {}
         self.place_revision: dict[str, int] = {}
         self.calls: dict[str, tuple[Train, Call]] = {}
+        # Last event that changed what a number or a track choice means at a place.
+        self.call_change_seq: dict[str, int] = {}
         # The automation (F14): who works each place, the places left to it, its settings,
         # when it first ran (model seconds), and the model time each train left and came in.
         self.manned: dict[str, str] = {}
@@ -454,6 +467,7 @@ class Drift:
         self.day_settings = events.DaySettings()
         # The places' game numbers changed during the meet (H30); the rest are the package's.
         self.phones: dict[str, str | None] = {}
+        self.station_tracks: dict[tuple[str, str, str], str] = {}
         # The exit signals' latest aspects from TKL (signal.exit, DRIFT-10), by place and exit:
         # a station fact like the phone numbers, read back from the events after a restart.
         self.exit_signals: dict[tuple[str, str], events.ExitSignalSet] = {}
@@ -557,6 +571,15 @@ class Drift:
         actor: events.Actor | None = None,
         train: str | None = None,
     ) -> None:
+        # An interrupted transition is read-only (DRIFT-47), also for changes
+        # outside the station protocol. A restart can still stop the clock, a
+        # mirror can take over, and the dispatcher can acknowledge the lock.
+        if kind not in (
+            events.EventKind.CLOCK_STOPPED,
+            events.EventKind.LEADER_TAKEN,
+            events.EventKind.TRANSITION_DONE,
+        ):
+            self._writable()
         if train is None and call is not None:
             train = self.calls[call][0].id if call in self.calls else None
         elif train is None and leg is not None:
@@ -756,10 +779,12 @@ class Drift:
         trains that have not run yet and have no open clearance. Such a version is taken at
         once; anything else waits for Trafikledningen."""
         new = self._version(number)
-        same = ("places", "sections", "duties", "turns")
-        if any(getattr(new, part) != getattr(self.base, part) for part in same):
-            return False
-        if new.meet.clearance_mode != self.base.meet.clearance_mode:
+        # Check the trains below. Planering recomputes findings when publishing, so a change
+        # of time or track can change them too. Everything else in the package must be equal.
+        if (
+            new.model_copy(update={"trains": self.base.trains, "findings": self.base.findings})
+            != self.base
+        ):
             return False
         old_trains = {t.id: t for t in self.base.trains}
         new_trains = {t.id: t for t in new.trains}
@@ -787,6 +812,53 @@ class Drift:
                 return False
         return changed
 
+    def _corrections(self, number: int) -> list[station.CallCorrection]:
+        """Compare frozen plans, never the running timetable with its local changes.
+        For a small correction both plans have the same trains and visits (F5)."""
+        new = self._version(number)
+        old = {call.id: call for train in self.base.trains for call in train.calls}
+        places = {place.id: place.name for place in new.places}
+
+        def plan(call: Call) -> station.CallPlan:
+            return station.CallPlan(
+                arrival=call.arrival,
+                departure=call.departure,
+                day_offset=call.day_offset,
+                track=call.track,
+            )
+
+        return [
+            station.CallCorrection(
+                call=call.id,
+                train=train.id,
+                train_number=train.number,
+                place=call.place,
+                place_name=places[call.place],
+                days=train.days,
+                before=plan(old[call.id]),
+                after=plan(call),
+            )
+            for train in new.trains
+            for call in train.calls
+            if old[call.id] != call
+        ]
+
+    def switch_conflicts(
+        self, number: int, included: list[str], drop: list[str]
+    ) -> dict[str, Reason]:
+        """Try the choices without changing the train positions or the log (H4, H66).
+        Check the changes in the order Drift applied them. A later one may refer to a
+        train that an earlier one added. Waiting changes are not yet part of the plan."""
+        omit = set(included).union(drop)
+        package, conflicts = self._reapply(self._version(number), omit)
+        for state in self.changes.values():
+            if state.status == events.ChangeStatus.WAITING and state.id not in omit:
+                try:
+                    driftchanges.apply(package, state.change, state.id)
+                except driftchanges.ChangeError as error:
+                    conflicts[state.id] = error.reason
+        return conflicts
+
     def switch_version(
         self,
         request: events.SwitchVersion,
@@ -805,13 +877,20 @@ class Drift:
         waits = self.switch_waits_for(request.version)
         if self.can_switch is not None and not self.can_switch(request.version):
             raise Refused(Reason.UNKNOWN_VERSION)
-        switch = {
+        conflicts = self.switch_conflicts(request.version, included, request.drop)
+        if conflicts:
+            raise IncompatibleChange(next(iter(conflicts.values())))
+        switch: dict[str, object] = {
             "version": request.version,
             "drop": [c for c in request.drop if c in self.changes],
             "included": [c for c in included if c in self.changes],
             "forced": bool(waits) and request.force,
             "small": small,
         }
+        if small:
+            switch["corrections"] = [
+                row.model_dump(mode="json") for row in self._corrections(request.version)
+            ]
         if waits and not request.force:
             self._record(events.EventKind.VERSION_WAITING, switch, now, actor=_DISPATCHER)
             return
@@ -823,12 +902,14 @@ class Drift:
         self._apply_if_waiting(now)
 
     def _still_available(self, waiting: events.VersionSwitch, now: datetime) -> bool:
-        if self.can_switch is None or self.can_switch(waiting.version):
+        # A late change or a withdrawal must not undo the arrival that cleared the line.
+        if self.can_switch is not None and not self.can_switch(waiting.version):
+            cause = "withdrawn_version"
+        elif self.switch_conflicts(waiting.version, waiting.included, waiting.drop):
+            cause = "incompatible_version"
+        else:
             return True
-        # Keep the arrival (or other action) and record why the queued switch ended.
-        self._record(
-            events.EventKind.VERSION_CALLED_OFF, {"withdrawn_version": waiting.version}, now
-        )
+        self._record(events.EventKind.VERSION_CALLED_OFF, {cause: waiting.version}, now)
         return False
 
     def force_switch(self, now: datetime) -> None:
@@ -940,7 +1021,11 @@ class Drift:
                 # alarms, but do not carry yesterday's list labels into the new day.
                 self.drivers.done.clear()
                 self.drivers.on_line.clear()
-                self._close_cases()
+                # Even a completed or rejected clearance matters on its own day.
+                # Keep its events in the log, but not its decision for tomorrow.
+                self.cases.clear()
+                self.requested_at.clear()
+                self.departed_at.clear()
                 self._set_traffic_day(changed.traffic_day)
                 self.game_day = changed.game_day
                 self.clock = replace(self.clock, seconds=changed.seconds, updated=event.wall_time)
@@ -960,16 +1045,21 @@ class Drift:
             case events.EventKind.VERSION_WAITING:
                 self.switch_seq = event.seq
                 self.withdrawn_switch = None
+                self.incompatible_switch = None
                 self.waiting_switch = events.VersionSwitch.model_validate(event.data)
             case events.EventKind.VERSION_CALLED_OFF:
                 self.switch_seq = event.seq
                 withdrawn = event.data.get("withdrawn_version")
                 self.withdrawn_switch = withdrawn if isinstance(withdrawn, int) else None
+                conflict = event.data.get("incompatible_version")
+                self.incompatible_switch = conflict if isinstance(conflict, int) else None
                 self.waiting_switch = None
             case events.EventKind.VERSION_SWITCHED:
                 self.switch_seq = event.seq
                 self.withdrawn_switch = None
+                self.incompatible_switch = None
                 switch = events.VersionSwitch.model_validate(event.data)
+                self.corrections = switch.corrections if switch.small else []
                 self.base = self._version(switch.version)
                 self.version = switch.version
                 for change_id in (*switch.drop, *switch.included):
@@ -989,6 +1079,8 @@ class Drift:
                     made.forced,
                     event.model_time,
                     made.train_number,
+                    made.copied_number,
+                    made.names,
                 )
                 if not made.waiting:
                     self._lay(made.change_id)
@@ -1007,6 +1099,15 @@ class Drift:
                 self.changes[change_id] = replace(state, status=events.ChangeStatus.DROPPED)
                 if change_id in self.applied:
                     self._relay()
+            case events.EventKind.STATION_PROPOSED:
+                # The event delivers a proposal to the home. Only a later
+                # published version can actually pin the station.
+                pass
+            case events.EventKind.STATION_TRACK_LINKED:
+                assert event.place is not None
+                link = events.StationTrackLinked.model_validate(event.data)
+                self.station_tracks[event.place, link.station_id, link.track] = link.track_id
+                self._touch_places(event.place)
             case events.EventKind.PLACE_PHONE:
                 assert event.place is not None
                 self.phones[event.place] = events.PhoneChanged.model_validate(event.data).phone
@@ -1048,6 +1149,7 @@ class Drift:
             case events.EventKind.CLEARANCE_REQUESTED:
                 requested = events.ClearanceRequested.model_validate(event.data)
                 assert event.call is not None
+                self._used_clearance_ids.add(requested.clearance_id)
                 self.cases[requested.clearance_id] = Case(
                     requested.clearance_id, self.legs[event.call], since=event.wall_time
                 )
@@ -1387,10 +1489,29 @@ class Drift:
         or TKL there simply mans it."""
         return self.automation.enabled and (place in self.left or place in self.unmanned)
 
+    def propose_station(self, place: str, given: events.StationProposed, now: datetime) -> None:
+        """H28. Reconnecting in the same version offers the same outside just once."""
+        data = given.model_dump(mode="json")
+        if any(
+            event.kind == events.EventKind.STATION_PROPOSED
+            and event.version == self.version
+            and event.place == place
+            and event.data == data
+            for event in reversed(self.history)
+        ):
+            return
+        self._record(events.EventKind.STATION_PROPOSED, data, now, place=place, actor=_DISPATCHER)
+
     def man(self, place: str, client: str, now: datetime) -> bool:
         """The first box or TKL that works a place mans it. Not a place left to the
         automation: whoever is there takes it back first."""
-        if place in self.manned or place in self.left or place not in self.stops():
+        # A first poll may still read the saved state during a lock.
+        if (
+            self.locked is not None
+            or place in self.manned
+            or place in self.left
+            or place not in self.stops()
+        ):
             return False
         self._record(
             events.EventKind.PLACE_MANNED,
@@ -2000,7 +2121,7 @@ class Drift:
                 self.tracks[key] = track
 
     def _close_cases(self) -> None:
-        """A jump or a new day closes the open cases (H37)."""
+        """A jump within this day closes the open cases (H37)."""
         for case in list(self.cases.values()):
             if case.active:
                 self.cases[case.id] = replace(
@@ -2150,15 +2271,22 @@ class Drift:
         except driftchanges.ChangeError as error:
             raise Refused(error.reason) from error
         train, place = self._target(request.change)
+        details: dict[str, object] = {
+            "change_id": change_id,
+            "change": request.change.model_dump(mode="json"),
+            "waiting": bool(busy) and not request.force,
+            "forced": bool(busy) and request.force,
+            "train_number": self._number(train),
+        }
+        if isinstance(request.change, events.ExtraTrain) and request.change.copy_of:
+            # The template can be renumbered while the extra train still runs.
+            details["copied_number"] = self._number(request.change.copy_of)
+        names = self._change_names(request.change)
+        if names is not None:
+            details["names"] = names.model_dump(mode="json", exclude_none=True)
         self._record(
             events.EventKind.CHANGE_MADE,
-            {
-                "change_id": change_id,
-                "change": request.change.model_dump(mode="json"),
-                "waiting": bool(busy) and not request.force,
-                "forced": bool(busy) and request.force,
-                "train_number": self._number(train),
-            },
+            details,
             now,
             actor=_DISPATCHER,
             train=train,
@@ -2220,6 +2348,43 @@ class Drift:
             train, place = self._target(state.change)
             self._record(kind, {"change_id": state.id}, now, train=train, place=place)
 
+    def _change_names(self, change: events.DriftChange) -> events.ChangeNames | None:
+        """Resolve only this change, against the package in force before it is applied."""
+        if isinstance(change, events.ExtraTrain):
+            if change.copy_of:
+                return None
+            first = change.calls[0].place if change.calls else change.from_place
+            last = change.calls[-1].place if change.calls else change.to_place
+            places = {p.id: p.name for p in self.package.places}
+            if first and last and first in places and last in places:
+                return events.ChangeNames(origin=places[first], destination=places[last])
+            return None
+        if isinstance(change, (events.ChangeSectionTracks, events.ChangePlace)) and change.section:
+            section = self._section(change.section)
+            codes = {p.id: p.code for p in self.package.places}
+            if section and section.place_a in codes and section.place_b in codes:
+                return events.ChangeNames(
+                    section=f"{codes[section.place_a]}–{codes[section.place_b]}"
+                )
+            return None
+        place = change.place if isinstance(change, events.ChangePlace) else None
+        call = (
+            change.from_call
+            if isinstance(change, events.ChangeTimes)
+            else getattr(change, "call", None)
+        )
+        if call:
+            try:
+                train, index = driftchanges.train_of_call(self.package, call)
+            except driftchanges.ChangeError:
+                return None
+            place = train.calls[index].place
+        if place:
+            name = next((p.name for p in self.package.places if p.id == place), None)
+            if name:
+                return events.ChangeNames(place=name)
+        return None
+
     def _target(self, change: events.DriftChange) -> tuple[str | None, str | None]:
         """What Logg files a change under: its train, or its place."""
         train = getattr(change, "train", None)
@@ -2240,27 +2405,47 @@ class Drift:
         self.applied.append(change_id)
         self._rebuild()
 
-    def _relay(self) -> None:
-        """A change let go: the version again, with the others laid on in their order. One that
-        leaned on the change let go goes too."""
-        self.package = self.base
-        kept: list[str] = []
+    def _reapply(
+        self, package: MeetPackage, omit: set[str]
+    ) -> tuple[MeetPackage, dict[str, Reason]]:
+        """The same order and rules for a preview, a live switch and historical replay."""
+        conflicts: dict[str, Reason] = {}
         for change_id in self.applied:
             state = self.changes[change_id]
-            if state.status != events.ChangeStatus.APPLIED:
+            if state.status != events.ChangeStatus.APPLIED or change_id in omit:
                 continue
             try:
-                self.package = driftchanges.apply(self.package, state.change, change_id)
-                kept.append(change_id)
-            except driftchanges.ChangeError:
-                self.changes[change_id] = replace(state, status=events.ChangeStatus.DROPPED)
-        self.applied = kept
+                package = driftchanges.apply(package, state.change, change_id)
+            except driftchanges.ChangeError as error:
+                conflicts[change_id] = error.reason
+        return package, conflicts
+
+    def _relay(self) -> None:
+        """A change let go: the version again, with the others laid on in their order. One that
+        leaned on the change let go goes too. Preserve older logs that already did this."""
+        self.package, conflicts = self._reapply(self.base, set())
+        for key in conflicts:
+            self.changes[key] = replace(self.changes[key], status=events.ChangeStatus.DROPPED)
+        self.applied = [
+            key for key in self.applied if self.changes[key].status == events.ChangeStatus.APPLIED
+        ]
         self._rebuild()
+
+    def _call_targets(self) -> set[tuple[str, str, str, str, str | None, bool]]:
+        return {
+            (call.place, call.id, train.id, train.number, call.track, call.stops)
+            for train, call in self.calls.values()
+        }
 
     def _rebuild(self) -> None:
         """The day's legs again from the package, and what the trains had done, for those
         still there. A case on a leg that is gone is closed; the rest see their new leg."""
+        before = self._call_targets()
         self._set_traffic_day(self.traffic_day)
+        # Replaying a change followed by its reversal must also expire a choice.
+        # Notes, times and traffic at another place leave the input alone.
+        for place, *_ in before ^ self._call_targets():
+            self.call_change_seq[place] = len(self.history) + 1
         self._prune()
         base_kinds = {p.id: p.kind for p in self.base.places}
         self.unmanned = {
@@ -2297,6 +2482,19 @@ class Drift:
         if place in self.phones:
             return self.phones[place]
         return next((p.phone for p in self.package.places if p.id == place), None)
+
+    def link_station_track(
+        self, place: str, answer: station.TrackAnswer, client: str | None, now: datetime
+    ) -> None:
+        """H27: persist the accepted answer alongside the other meet decisions.
+        A follower and a restarted hub replay it, and SSE sees a new place revision."""
+        self._record(
+            events.EventKind.STATION_TRACK_LINKED,
+            {"station_id": answer.station_id, "track": answer.track, "track_id": answer.track_id},
+            now,
+            place=place,
+            actor=events.Actor(kind=events.ActorKind.CLIENT, id=client) if client else _DISPATCHER,
+        )
 
     def set_phone(self, change: events.PlacePhone, now: datetime) -> None:
         """Trafikledningen changes a place's number during the meet (TRAFIK-06)."""
@@ -2489,7 +2687,7 @@ class Drift:
             raise Refused(Reason.WRONG_PLACE)
         if payload.section != leg.section.id:
             raise Refused(Reason.UNKNOWN_SECTION)
-        if payload.clearance_id in self.cases:
+        if payload.clearance_id in self._used_clearance_ids:
             raise Refused(Reason.CALL_ALREADY_REQUESTED)
         if reason := self.request_block(leg):
             raise Refused(reason)

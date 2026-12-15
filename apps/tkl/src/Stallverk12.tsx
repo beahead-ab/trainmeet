@@ -27,7 +27,7 @@ import { Foto, FotoGreyed } from "./Foto.tsx";
 import { hasRealForm } from "./foto";
 import type { Happening } from "./handelser";
 import { Linjer } from "./Linjer";
-import { trains as trainsOf } from "./niva0";
+import { trackLabel, trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
 import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
 import { Klarering, Questions, Stallverket, type Send } from "./Stallverket";
@@ -410,7 +410,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
         <>
           {snapshot ? <Questions questions={snapshot.questions} onExit={onExit} /> : null}
           <div className="kolumner">
-            <Trains state={state} view={view} hubNote={hubNote ?? null} working={working} say={say} onPut={put} />
+            <Trains state={state} outside={outside} view={view} hubNote={hubNote ?? null} working={working} say={say} onPut={put} />
             {snapshot ? (
               <Klarering snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} />
             ) : (
@@ -711,7 +711,7 @@ function RouteBar({ routes, trains, chosen, confirm, working, say, onChoose, onA
   );
 }
 
-function Trains({ state, view, hubNote, working, say, onPut }: { state: Filled; view: View | null; hubNote: string | null; working: boolean; say: Say; onPut: (work: () => Promise<InterlockingAnswer>) => void }) {
+function Trains({ state, outside, view, hubNote, working, say, onPut }: { state: Filled; outside: Outside | null; view: View | null; hubNote: string | null; working: boolean; say: Say; onPut: (work: () => Promise<InterlockingAnswer>) => void }) {
   const snapshot = view?.snapshot ?? null;
   const found = snapshot ? trainsOf(snapshot) : null;
   const places: [string, string][] = [
@@ -799,7 +799,7 @@ function Trains({ state, view, hubNote, working, say, onPut }: { state: Filled; 
               {found.atStation.map(({ call, to }) => (
                 <li key={call.call}>
                   <b className="tm-mono">{call.train_number}</b> {to ? say("towards", { place: to }) : say("endsHere")}
-                  {call.track ? <span className="liten"> · {say("track", { track: call.track })}</span> : null}
+                  {call.track ? <span className="liten"> · {say("track", { track: trackLabel(snapshot, outside, call.track) })}</span> : null}
                 </li>
               ))}
             </ul>

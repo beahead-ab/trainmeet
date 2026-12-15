@@ -286,11 +286,17 @@ class Matbilder:
         )
 
     def image(
-        self, who: Who, kind: StudioSourceKind, source: UUID, module: UUID, version: int
+        self,
+        who: Who,
+        kind: StudioSourceKind,
+        source: UUID,
+        module: UUID,
+        version: int,
+        job: UUID | None = None,
     ) -> bytes:
         """One module's display copy as JPEG, for whoever the listing shows it to."""
-        listed = self.listing(who, kind, source)
-        if not any(i.module == module and i.version == version for i in listed.images):
+        _, _, placed = self._placed(who, kind, source)
+        if not any(p.seen and p.module == module and p.version == version for p in placed):
             raise Refused(
                 404,
                 ProblemCode.NOT_FOUND,
@@ -299,6 +305,8 @@ class Matbilder:
         found = self._found([(module, version)]).get((module, version))
         if found is None:
             raise Refused(404, ProblemCode.NOT_FOUND, GONE)
+        if job is not None and job != found.job:
+            raise Refused(409, ProblemCode.CHANGED, "Fotot har ändrats. Läs in anläggningen igen.")
         try:
             data = self.store.get(found.key)
         except StoreFailed as error:

@@ -2452,6 +2452,16 @@
           "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
           "title": "Proposal",
           "type": "boolean"
+        },
+        "missing": {
+          "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
         }
       },
       "required": [
@@ -2548,9 +2558,51 @@
         "state": {
           "$ref": "#/$defs/TklDrawingState"
         },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.",
+          "title": "Revision"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Den ritning som ägaren tar ställning till vid bortfall.",
+          "title": "Review"
+        },
         "model": {
           "$ref": "#/$defs/StationModel",
           "description": "Stationsmodellen som ritningen blir."
+        },
+        "lever_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Spakar med både gemensamma och egna spakar medräknade.",
+          "title": "Lever Count"
         },
         "loose": {
           "description": "Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",

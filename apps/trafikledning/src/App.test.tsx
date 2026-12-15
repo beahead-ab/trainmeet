@@ -66,6 +66,30 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(renderToStaticMarkup(<NuPage admin={false} now={{ ...now, day } as Now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />)).not.toContain('id="new-day"');
   });
 
+  it("shows a locked run before the clock, with the traffic still readable (DRIFT-47)", () => {
+    const changes = [
+      { change_id: "c1", change: { kind: "cancel", train: "t43" }, status: "waiting", forced: false, train_number: "43", made: "06:10", waiting_for: ["43"] },
+    ];
+    const saved = { ...now, changes, locked: "jump" } as Now;
+    const show = (admin = true, stale = false) => renderToStaticMarkup(
+      <NuPage admin={admin} now={saved} stale={stale} clients={[]} choices={meetChoices([])} asked={null} automation={null} />
+    );
+    const html = show();
+    expect(html).toContain('id="locked"');
+    expect(html.indexOf('id="locked"')).toBeLessThan(html.indexOf('id="nu-clock"'));
+    expect(html).toContain("Drift är spärrad");
+    expect(html).toContain('id="unlock"');
+    expect(html).toContain("Inställt tåg 43");
+    expect(html).toContain('id="cases"');
+    for (const id of ["clock-toggle", "jump", "new-change", "change-panel", "force-note"]) {
+      expect(html).not.toContain(`id="${id}"`);
+    }
+    expect(html).not.toContain("Tvinga igenom");
+    expect(html).not.toContain(">Släpp<");
+    expect(show(false)).not.toContain('id="unlock"');
+    expect(show(true, true)).not.toContain('id="unlock"');
+  });
+
   it("lists the driftändringar with Släpp, and Tvinga igenom for one that waits (TRAFIK-02, H38)", () => {
     const changes = [
       { change_id: "c1", change: { kind: "cancel", train: "t43" }, status: "waiting", forced: false, train_number: "43", made: "06:10", waiting_for: ["43"] },
@@ -82,6 +106,15 @@ describe("Nu, Klienter and Logg (S6)", () => {
     const empty = renderToStaticMarkup(<NuPage admin now={now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
     expect(empty).toContain("Inga driftändringar. Tidtabellen körs som versionen säger.");
     expect(renderToStaticMarkup(<NuPage admin={false} now={{ ...now, changes } as Now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />)).not.toContain('id="changes"');
+  });
+
+  it("offers the requested version and its traffic day when nothing is running", () => {
+    const choices = meetChoices([{ meet: { id: "plan", name: "Övning" },
+      versions: [{ number: 1 }, { number: 2 }], start_days: { "1": "fri", "2": "sat" } }] as never);
+    const html = renderToStaticMarkup(<NuPage admin now={null} clients={[]} choices={choices} asked="plan:1" automation={null} />);
+    expect(html).toContain('value="plan:1" selected=""');
+    expect(html).toContain('value="fri" selected=""');
+    expect(html).not.toContain('value="sat" selected=""');
   });
 
   it("asks to start a meet when none runs, and to log in first when looking", () => {
@@ -461,6 +494,17 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
     expect(renderToStaticMarkup(<SettingsPage admin={false} now={null} hubName="Testhubben" version={null} automation={null} />)).toContain("Logga in med hubbens PIN-kod för att se AI-tjänsten.");
   });
 
+  it("explains the lock at each affected setting without hiding the values (DRIFT-47)", () => {
+    const saved = { ...now, locked: "jump", day: { mode: "manual", fixed: true, time: "04:30" } } as Now;
+    const html = renderToStaticMarkup(<SettingsPage admin now={saved} hubName="Testhubben" version={null} automation={automation} phones={[{ place: "nby", phone: "101" }]} />);
+    expect(html.match(/Drift är spärrad/g)).toHaveLength(3);
+    expect(html.match(/href="\/drift#locked"/g)).toHaveLength(3);
+    expect(html).toContain('id="set-lost"');
+    expect(html).toContain('value="04:30"');
+    expect(html).toContain('value="101"');
+    expect(settings(true, now)).not.toContain("Drift är spärrad");
+  });
+
   it("lets the administrator change Automatiken and save it whole, and asks others to log in", () => {
     const html = settings(true, now);
     expect(html).toContain('id="traffen"');
@@ -539,5 +583,11 @@ describe("Nu: en del av en station som egen driftplats (TRAFIK-35, PLAN-34)", ()
     expect(rows).toContain('<tr class="del"><td>Lekby lokstall (Lls)<span class="liten block">del av Lekby</span></td>');
     expect(rows.indexOf("Gårdsjö (Gdö)")).toBeLessThan(rows.indexOf("Lekby (Lek)"));
     expect(rows.indexOf("Lekby (Lek)")).toBeLessThan(rows.indexOf("Lekby lokstall (Lls)"));
+  });
+
+  it("keeps station modes visible but withholds handovers while locked", () => {
+    const html = renderToStaticMarkup(<NuPage admin now={{ ...lekby, locked: "day" }} clients={[]} choices={meetChoices([])} asked={null} automation={automation} />);
+    expect(html).toContain("Lekby lokstall");
+    expect(html).not.toContain("Lämna till automatiken");
   });
 });

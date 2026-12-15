@@ -19,11 +19,17 @@ const places = [
   tracks: rows(count, (i) => ({ name: code === "Mly" && i >= 4 ? ["5a", "5b"][i-4] : String(i+1), sort_order: i })),
 }));
 const sections = [["FyN","Vby"],["Vby","Eku","Mly"],["Mly","Trp","Öby"],["Öby","FyS"],["Mly","Sjö"]].map((path,i) => ({
-  id: "ABCDE"[i], place_a: path[0], place_b: path.at(-1), tracks: i === 2 ? "double" : "single",
+  id: "ABCDE"[i], source_ids: {planning_json: "ABCDE"[i]}, place_a: path[0], place_b: path.at(-1), tracks: i === 2 ? "double" : "single",
   clearance_mode: i === 4 ? "direct" : "requested",
   parts: path.slice(1).map((to_place,j) => ({ id: i+"-"+j, from_place: path[j], to_place })),
 }));
-const sources = rows(6, (i) => ({ id: String(i), filename: "plan-" + i, kind: ["json","station_lists","track_picture","graph_picture","station_outside","json"][i] }));
+const sources = rows(6, (i) => ({
+  id: String(i),
+  filename: ["Grimslöv.json", "Stationer.zip", "Banan.pdf", "Tidtabell.pdf", "Mellby.station.json", "Hallens anläggning.json"][i],
+  kind: ["planning_json", "station_lists", "track_picture", "graph_picture", "station_outside", "cad_assembly"][i],
+  size: 2048 * (i + 1), level: [4, 1, 2, 3, 4, 2][i], added: "2026-11-14T08:00:00Z",
+  pages_read: [null, null, 2, 1, null, null][i],
+}));
 const outside = {
   format: "trainmeet.station-outside/1", station_id: "mly-tkl", name: "TKL Mellby",
   tracks: ["1","2","3","4","5a","5b"].map(id => ({ id, label: id })),
@@ -53,6 +59,12 @@ const draft = {
     ] })), turns: rows(6, (i) => ({ id: String(i) })),
     shunting: rows(3, (i) => ({ id: String(i) })),
   },
+  report: {
+    source: "0", level: 4, places: { manned: 3, remote: 1, shadow_yard: 2, halt: 2 }, sections: 5, trains: 64,
+    calls: 412, duties: 12, turns: 6, shunting: 3, notes: ["Regel från planeringsfilen."],
+    left_out: ["Tomt omlopp."],
+    verdicts: [{ document: "Mellby.odt", place: "Mly", rows: 3, agreeing: 2, differences: ["En avvikelse."] }],
+  },
   sources, facts: [...places, ...sections].map(({id}, i) => ({
     ref: (i < 8 ? "place:" : "section:") + id, certainty: ["sure","sure","unsure","sure","sure","likely","confirmed","sure","sure","sure","confirmed","unsure","sure"][i],
     origins: ["0","014","2","014","04","03","01","0","0","02","02","2","04"][i].split("").map(source => ({source, at:id})),
@@ -64,11 +76,12 @@ hub.version = async () => ({});
 hub.clients = async () => rows(3, () => ({status: "waiting"}));
 hub.meets = planning.meets = planning.proposals = async () => [];
 hub.now = async () => ({
+  run_key: "a".repeat(64), run_started: "2026-12-14T05:30:00Z",
   meet_id: "grimslov", name: draft.meet.name, version: 4, traffic_day: "sat", game_day: 1,
   clock: { time: "14:32", seconds: 52320, speed: 4, running: true, game_day: 1 },
 });
 planning.home = async meet => ({ meet, here: true, hub_name: "Molnet", generation: window.homeGeneration ?? 0 });
-planning.check = async () => ({findings:[{id:"f", severity:"conflict", refs:[], message:"Kontroll"}]});
+planning.check = async () => ({revision: current.revision, findings:[{id:"f", severity:"conflict", refs:[], message:"Kontroll"}]});
 planning.versions = async () => [{number:4, published:"2027-03-12T09:14:00Z", checksum:"a".repeat(64)}];
 planning.followers = async () => [];
 let current = draft;
@@ -108,6 +121,26 @@ planning.change = (id, body) => new Promise((resolve, reject) => {
     resolve(current);
   };
 });
+if (location.search.includes("filer")) {
+  const origins = [{ source: "0", at: "Tågbesök" }];
+  for (const train of draft.package.trains) {
+    for (const call of train.calls) {
+      draft.facts.push({ ref: "call:" + call.id, certainty: "sure", origins });
+    }
+  }
+  draft.facts.push({ ref: "call:0-2.track", certainty: "sure", origins });
+}
+if (location.search.includes("besok")) {
+  places.find(place => place.id === "Mly").aliases = ["Vid kanalen", "Mellby C"];
+  // 8572 comes back to Mellby after midnight. Both visits count.
+  draft.package.trains[0].calls = [
+    ["Vby", null, "23:40"], ["Eku", "23:48", "23:48"], ["Mly", "23:54", "23:57"],
+    ["Trp", "23:59", "23:59"], ["Öby", "00:03", "00:13"], ["Mly", "00:23", "00:27"],
+    ["Sjö", "00:38", null],
+  ].map(([place, arrival, departure], j) => ({
+    id: "0-" + j, place, arrival, departure, stops: arrival !== departure, day_offset: j > 3 ? 1 : 0,
+  }));
+}
 const list = location.search.includes("list");
 if (window.graphTrial) {
   const { draft, check } = window.graphTrial;
@@ -132,7 +165,10 @@ if (list) {
   }));
   hub.start = async d => { window.sent.push(d); };
   const initial = hub.now;
-  hub.now = async () => window.other ? { ...await initial(), meet_id: "varnamo", name: "Värnamo 2026", version: 6 } : initial();
+  hub.now = async () => window.other ? {
+    ...await initial(), run_key: "b".repeat(64), run_started: "2026-12-14T05:37:00Z",
+    meet_id: "varnamo", name: "Värnamo 2026", version: 6,
+  } : initial();
 }
 history.replaceState(null, "", list ? "/planering" : window.graphTrial ? "/planering/grimslov/graf" : "/planering/grimslov/data");
 createRoot(document.getElementById("root")).render(<App />);

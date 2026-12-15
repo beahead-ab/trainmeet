@@ -69,6 +69,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.station-1.push-token": station.PushToken,
     "trainmeet.station-1.notice": station.Notice,
     "trainmeet.station-1.exit-answer": station.ExitAnswer,
+    "trainmeet.station-1.track-answer": station.TrackAnswer,
     "trainmeet.station-1.track-display-change": station.TrackDisplayChange,
     "trainmeet.station-1.overview": station.Overview,
     "trainmeet.tkl-1.state": tkl.TklState,
@@ -91,14 +92,17 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.tkl-1.new-station": tkl.TklNewStation,
     "trainmeet.tkl-1.meets": tkl.TklMeets,
     "trainmeet.tkl-1.track-plan": tkl.TklTrackPlan,
+    "trainmeet.tkl-1.station-plan": tkl.TklStationPlan,
     "trainmeet.tkl-1.reference": tkl.TklReference,
     "trainmeet.tkl-1.drawing": tkl.TklDrawing,
     "trainmeet.tkl-1.rita": tkl.TklRita,
+    "trainmeet.tkl-1.jmri": tkl.TklJmri,
     # Ladda upp ritning (#89 del c4): the drawing read by TrainMeet CAD, through TKL.
     "trainmeet.tkl-1.upload": tkl.TklUpload,
     # Från CAD (#89 del d2): an assembly or a module from TrainMeet CAD, through TKL.
     "trainmeet.tkl-1.from-cad": tkl.TklFromCad,
     "trainmeet.tkl-1.cad-import": tkl.TklCadImport,
+    "trainmeet.tkl-1.cad-review": tkl.TklCadReview,
     # Studio, Dela stationen (#87 del b).
     "trainmeet.tkl-1.dela": tkl.TklDela,
     "trainmeet.tkl-1.dela-edit": tkl.TklDelaEdit,
@@ -196,6 +200,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.drift-1.revoke": drift.Revoke,
     "trainmeet.drift-1.assign": drift.Assign,
     "trainmeet.drift-1.couple-exit": drift.CoupleExit,
+    "trainmeet.drift-1.couple-track": drift.CoupleTrack,
     "trainmeet.drift-1.client": drift.Client,
     "trainmeet.drift-1.event": drift.DriftEvent,
     "trainmeet.drift-1.now": drift.Now,
@@ -280,8 +285,10 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.clock-stamps": planning.ClockStamps,
     "trainmeet.planning-1.clock-style": planning.ClockStyleChoice,
     "trainmeet.planning-1.clock-remove": planning.ClockRemove,
+    "trainmeet.planning-1.source-review": planning.SourceReview,
     "trainmeet.planning-1.import-preview": planning.ImportPreview,
     "trainmeet.planning-1.answer": planning.Answer,
+    "trainmeet.planning-1.reviewed-draft": planning.ReviewedDraft,
     "trainmeet.planning-1.double-track-answer": planning.DoubleTrackAnswer,
     "trainmeet.planning-1.let-stand": planning.LetStand,
     "trainmeet.planning-1.check": planning.Check,
@@ -289,6 +296,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.ai-pages": planning.AiPages,
     "trainmeet.planning-1.version": planning.Version,
     "trainmeet.planning-1.proposal": planning.Proposal,
+    "trainmeet.planning-1.station-proposal": planning.StationProposal,
     "trainmeet.planning-1.cad-assemblies": planning.CadAssemblies,
     "trainmeet.sync-1.hello": sync.Hello,
     "trainmeet.sync-1.link-code": sync.LinkCode,
@@ -725,6 +733,46 @@ def openapi() -> str:
                 {"name": name, "in": "query", "schema": {"type": "string"}}
                 for name in ("place", "number")
             )
+        if path in {
+            "/api/hub/clock-source",
+            "/api/hub/tellurian",
+            "/api/hub/tellurian/log",
+            "/api/drift/1/clock",
+            "/api/drift/1/day",
+            "/api/drift/1/changes",
+            "/api/drift/1/changes/{change_id}/drop",
+            "/api/drift/1/changes/{change_id}/force",
+            "/api/drift/1/unlock",
+            "/api/drift/1/takeover",
+            "/api/drift/1/day/settings",
+            "/api/drift/1/phones",
+            "/api/drift/1/automation",
+            "/api/drift/1/automation/place",
+        }:
+            params.append(
+                {
+                    "name": "X-TrainMeet-Run",
+                    "in": "header",
+                    "schema": {"type": "string"},
+                    "description": "Körningsmarkör från Nu (run_key). Valfri för äldre klienter.",
+                }
+            )
+            entry["responses"]["412"] = {
+                "description": "Körningen har ändrats. Läs Nu och välj på nytt."
+            }
+        if path == "/api/drift/1/switch/{version}":
+            params.append(
+                {
+                    "name": "drop",
+                    "in": "query",
+                    "schema": {"type": "array", "items": {"type": "string"}},
+                    "description": "En gång för varje driftändring som ska släppas vid bytet.",
+                }
+            )
+        if path in {"/api/drift/1/switch", "/api/drift/1/switch/force"}:
+            entry["responses"]["409"] = {
+                "description": "Bytet gick inte att utföra. Granska läget och valen på nytt."
+            }
         if path == "/api/drift/1/package":
             entry["responses"]["200"]["headers"] = {
                 "X-TrainMeet-Revision": {
@@ -790,6 +838,14 @@ def openapi() -> str:
         bearer=True,
     )
     route(
+        "post",
+        "/api/station/1/places/{place}/tracks",
+        "stationTrack",
+        s + "snapshot",
+        s + "track-answer",
+        bearer=True,
+    )
+    route(
         "put",
         "/api/station/1/places/{place}/track-display",
         "stationTrackDisplay",
@@ -804,6 +860,11 @@ def openapi() -> str:
     route("post", "/api/terminal/keys", "terminalKey", t + "ack", t + "key-press", bearer=True)
     route("get", "/api/terminal/events", "terminalEvents", t + "frame", bearer=True, stream=True)
     route("post", "/api/drift/1/start", "startMeet", d + "event", d + "start", bearer=True)
+    started = paths["/api/drift/1/start"]["post"]["responses"]
+    started["201"] = started.pop("200")
+    started["412"] = {"description": "Körningen är ändrad. Läs Nu och välj på nytt."}
+    started["422"] = {"description": "Ogiltig startbegäran."}
+    route("post", "/api/drift/1/takeover", "takeOver", d + "event", d + "take-over", bearer=True)
     route("post", "/api/drift/1/clock", "driftClock", d + "event", d + "clock", bearer=True)
     route("post", "/api/drift/1/day", "newDay", d + "event", d + "new-day", bearer=True)
     route(
@@ -865,6 +926,14 @@ def openapi() -> str:
         "coupleExit",
         d + "client",
         d + "couple-exit",
+        bearer=True,
+    )
+    route(
+        "post",
+        "/api/drift/1/clients/track",
+        "coupleTrack",
+        d + "client",
+        d + "couple-track",
         bearer=True,
     )
     route("get", "/api/drift/1/now", "driftNow", d + "now")
@@ -1025,6 +1094,13 @@ def openapi() -> str:
         d + "preview-clients",
         d + "couple-exit",
     )
+    route(
+        "post",
+        pv + "/clients/track",
+        "coupleTrackPreview",
+        d + "preview-clients",
+        d + "couple-track",
+    )
     v = "trainmeet.screen-1."
     route("post", "/api/screen/session", "screenLogin", v + "session", v + "login")
     route("post", "/api/screen/output", "screenOutput", v + "session", v + "output")
@@ -1148,13 +1224,39 @@ def openapi() -> str:
     route("get", m + "/{meet}", "planningDraft", p + "draft")
     route("post", m + "/{meet}/changes", "changeDraft", p + "draft", p + "changes", bearer=True)
     route("post", m + "/{meet}/answers", "answerQuestion", p + "draft", p + "answer", bearer=True)
+    stations = m + "/{meet}/station-proposals"
+    route("get", stations, "stationProposals", p + "station-proposal", many=True)
+    route(
+        "post",
+        stations + "/{proposal}/take",
+        "takeStationProposal",
+        p + "draft",
+        p + "reviewed-draft",
+        bearer=True,
+    )
+    route(
+        "post",
+        stations + "/{proposal}/reject",
+        "rejectStationProposal",
+        p + "station-proposal",
+        p + "reviewed-draft",
+        bearer=True,
+    )
     route("get", m + "/{meet}/proposals", "planningProposals", p + "proposal", many=True)
-    route("post", m + "/{meet}/proposals/{proposal}/take", "takeProposal", p + "draft", bearer=True)
+    route(
+        "post",
+        m + "/{meet}/proposals/{proposal}/take",
+        "takeProposal",
+        p + "draft",
+        p + "reviewed-draft",
+        bearer=True,
+    )
     route(
         "post",
         m + "/{meet}/proposals/{proposal}/reject",
         "rejectProposal",
         p + "proposal",
+        p + "reviewed-draft",
         bearer=True,
     )
     route("get", m + "/{meet}/check", "planningCheck", p + "check")
@@ -1176,10 +1278,17 @@ def openapi() -> str:
         bearer=True,
     )
     route(
-        "post", m + "/{meet}/deviations/{deviation}/take-back", "takeBack", p + "draft", bearer=True
+        "post",
+        m + "/{meet}/deviations/{deviation}/take-back",
+        "takeBack",
+        p + "draft",
+        p + "let-stand",
+        bearer=True,
     )
     route("get", m + "/{meet}/versions", "planningVersions", p + "version", many=True)
-    route("post", m + "/{meet}/versions", "publish", p + "version", bearer=True)
+    route(
+        "post", m + "/{meet}/versions", "publish", p + "version", p + "reviewed-draft", bearer=True
+    )
     route(
         "post",
         m + "/{meet}/versions/{number}/withdraw",
@@ -1190,7 +1299,14 @@ def openapi() -> str:
     route("get", m + "/{meet}/versions/{number}", "planningVersion", "trainmeet.meet-1")
     # Lägg till underlag: the file's own bytes, its name in the address.
     route("post", m + "/{meet}/sources", "addSource", p + "import-preview", bearer=True)
-    route("post", m + "/{meet}/sources/{source}/apply", "applySource", p + "draft", bearer=True)
+    route(
+        "post",
+        m + "/{meet}/sources/{source}/apply",
+        "applySource",
+        p + "draft",
+        p + "source-review",
+        bearer=True,
+    )
     # Anläggning från CAD (#89 del d3, CAD-11): the planner's assemblies, and one read as a source.
     route("get", m + "/{meet}/cad", "cadAssemblies", p + "cad-assemblies", bearer=True)
     route("post", m + "/{meet}/cad/{assembly}", "addCadAssembly", p + "import-preview", bearer=True)
@@ -1209,6 +1325,12 @@ def openapi() -> str:
     original = m + "/{meet}/duties/{duty}/original.pdf"
     mine = dr + "/original.pdf"
     route("post", original, "setDutyOriginal", p + "draft", bearer=True)
+    paths[original]["post"]["responses"].update(
+        {
+            "409": {"description": "Träffens hem har ändrats. Läs in träffen igen."},
+            "412": {"description": "Utkastet har ändrats. Granska tjänsten igen."},
+        }
+    )
     route("get", original, "draftDutyOriginal", None, bearer=True)
     route("get", mine, "driverOriginal", None, driver_key=True)
     pdf_content = {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
@@ -1260,10 +1382,32 @@ def openapi() -> str:
         p + "clock-style",
         bearer=True,
     )
+    paths[m + "/{meet}/instructions.pdf"]["post"]["parameters"] += [
+        {"name": "name", "in": "query", "required": False, "schema": {"type": "string"}},
+        {
+            "name": "revision",
+            "in": "query",
+            "required": True,
+            "schema": {"type": "integer", "minimum": 0},
+        },
+    ]
     paths[m + "/{meet}/instructions.pdf"]["post"]["requestBody"] = {
         "required": True,
         "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
     }
+    published = paths[m + "/{meet}/versions"]["post"]["responses"]
+    published["201"] = published.pop("200")
+    for action in (
+        "answers",
+        "instructions.pdf",
+        "versions",
+        "clock-style",
+        "clock-faces",
+        "clock-faces/remove",
+    ):
+        responses = paths[m + "/{meet}/" + action]["post"]["responses"]
+        responses["412"] = {"description": "Utkastet är ändrat. Läs in det för ny granskning."}
+        responses["422"] = {"description": "Revisionen saknas eller begäran är ogiltig."}
     for clock_path in (m + "/{meet}/clock-faces/check", m + "/{meet}/clock-faces"):
         paths[clock_path]["post"]["requestBody"] = {
             "required": True,
@@ -1275,6 +1419,18 @@ def openapi() -> str:
             {"name": "name", "in": "query", "required": False, "schema": {"type": "string"}}
         )
     paths[m + "/{meet}/clock-faces"]["post"]["parameters"] += [
+        {
+            "name": "revision",
+            "in": "query",
+            "required": True,
+            "schema": {"type": "integer", "minimum": 0},
+        },
+        {
+            "name": "fingerprint",
+            "in": "query",
+            "required": True,
+            "schema": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        },
         {"name": "rights", "in": "query", "required": True, "schema": {"type": "boolean"}},
         {
             "name": "approved",
@@ -2445,6 +2601,17 @@ def tkl_openapi() -> str:
     route("get", a + "/studio", "tklStudio", t + "studio")
     route("put", a + "/studio", "tklSaveList", t + "studio", "trainmeet.station-outside-1")
     route("post", a + "/studio/version", "tklNewVersion", t + "studio")
+    for action, suffix in (("put", "/studio"), ("post", "/studio/version")):
+        outside = paths[a + suffix][action]
+        outside.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Outside",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskat underlag från Utsidan. Valfritt för äldre klienter.",
+            }
+        )
+        outside["responses"]["412"] = {"description": "Granska den ändrade utsidan."}
     route("get", a + "/hubs", "tklHubs", t + "found-hub", many=True)
     route("get", a + "/connection", "tklConnection", t + "connection")
     route("post", a + "/connection", "tklConnect", t + "connection", t + "connect")
@@ -2452,6 +2619,7 @@ def tkl_openapi() -> str:
     route("get", a + "/places/{place}", "tklPlace", t + "view")
     route("post", a + "/commands", "tklCommand", st + "reply", t + "command")
     route("post", a + "/places/{place}/exits", "tklExit", t + "view", st + "exit-answer")
+    route("post", a + "/places/{place}/tracks", "tklTrack", t + "view", st + "track-answer")
     route("get", a + "/places/{place}/events", "tklEvents", st + "event", stream=True)
     route("get", a + "/id", "tklId", t + "id-state")
     route("post", a + "/id/logout", "tklIdLogOut", t + "id-state")
@@ -2462,17 +2630,60 @@ def tkl_openapi() -> str:
     route("get", k + "/stationer", "tklCloudStations", t + "cloud-stations")
     route("post", k + "/stationer", "tklNewStation", t + "state", t + "new-station")
     route("post", k + "/stationer/{station_id}/oppna", "tklOpenStation", t + "state")
+    route("post", a + "/fjarr/setup", "tklRemoteSetUp", t + "state", t + "remote-setup")
+    for path in (
+        a + "/id/save",
+        a + "/id/logout",
+        k + "/stationer",
+        k + "/stationer/{station_id}/oppna",
+        a + "/fjarr/setup",
+    ):
+        copy = paths[path]["post"]
+        if path in (k + "/stationer", a + "/fjarr/setup"):
+            copy["responses"]["201"] = copy["responses"].pop("200")
+        copy.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Copy",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": (
+                    "Granskad version i lokal TKL eller arbetskopia i molnet. "
+                    "Krävs vid stationsbyte med utkast."
+                ),
+            }
+        )
+        copy["responses"]["412"] = {"description": "Granska den aktuella arbetskopian igen."}
     route("get", k + "/traffar", "tklMeets", t + "meets")
+    route("get", a + "/studio/sparplan", "tklStationPlan", t + "station-plan")
     route("get", a + "/studio/model", "tklStationModel", t + "track-plan")
     route("put", a + "/studio/model", "tklImportModel", t + "track-plan", STATION_MODEL)
     route("delete", a + "/studio/model", "tklForgetModel", t + "studio")
     route("get", a + "/referens", "tklReferences", t + "reference", many=True)
     route("get", a + "/referens/{station_id}", "tklReference", t + "track-plan")
     route("post", a + "/referens/{station_id}/use", "tklUseReference", t + "track-plan")
+    for action, suffix in (
+        ("put", "/studio/model"),
+        ("delete", "/studio/model"),
+        ("post", "/referens/{station_id}/use"),
+    ):
+        replace = paths[a + suffix][action]
+        replace.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Station",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskat underlag från Spårplan. Valfritt för äldre klienter.",
+            }
+        )
+        replace["responses"]["409"] = {"description": "Utkast eller pågående trafik."}
+        replace["responses"]["412"] = {"description": "Granska den ändrade stationen på nytt."}
     # Rita (#85): the drawing on the grid, kept as a draft until it is taken into use.
     route("get", a + "/studio/rita", "tklRita", t + "rita")
     route("put", a + "/studio/rita", "tklSaveDrawing", t + "rita", t + "drawing")
-    route("post", a + "/studio/rita/use", "tklUseDrawing", t + "rita")
+    route("post", a + "/studio/rita/panel", "tklPreviewDrawing", t + "track-plan", t + "drawing")
+    use = a + "/studio/rita/use"
+    route("post", use, "tklUseDrawing", t + "rita", t + "cad-review")
+    paths[use]["post"]["requestBody"]["required"] = False
     route("delete", a + "/studio/rita", "tklForgetDrawing", t + "rita")
     # Ladda upp ritning (#89 del c4): TrainMeet CAD reads the drawing; Förslaget is Rita's draft.
     rd = a + "/studio/ritning"
@@ -2498,27 +2709,96 @@ def tkl_openapi() -> str:
         }
     }
     route("post", rd + "/{job}/forslag", "tklUploadProposal", t + "rita")
+    # JMRI is a drawing only (TKL41). Only the second request makes a draft.
+    jmri = a + "/studio/rita/jmri"
+    selected = jmri + "/{panel}/forslag"
+    route("post", jmri, "tklJmriPanels", t + "jmri")
+    route(
+        "post",
+        selected,
+        "tklJmriProposal",
+        t + "rita",
+        query={"spakar": {"type": "boolean", "default": False}},
+    )
+    for path in (jmri, selected):
+        paths[path]["post"]["requestBody"] = {
+            "required": True,
+            "description": "En XML-fil från JMRI Layout Editor, även i zip.",
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    proposal = paths[selected]["post"]
+    proposal["parameters"].append(
+        {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "required": True,
+            "schema": {"type": "string"},
+            "description": "Granskad revision från Rita.",
+        }
+    )
+    proposal["responses"]["412"] = {"description": "Ritningen har ändrats. Granska den på nytt."}
     # Från CAD (#89 del d2): the person's assemblies and modules in CAD; Gör förslaget is Rita's
     # draft, with the difference against what the station had.
     fc = a + "/studio/fran-cad"
     route("get", fc, "tklFromCad", t + "from-cad")
     route("post", fc + "/{kind}/{source}/forslag", "tklFromCadProposal", t + "cad-import")
+    for action, path in (
+        ("put", a + "/studio/rita"),
+        ("delete", a + "/studio/rita"),
+        ("post", use),
+        ("post", rd + "/{job}/forslag"),
+        ("post", fc + "/{kind}/{source}/forslag"),
+    ):
+        change = paths[path][action]
+        change.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Drawing",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskad revision från Rita. Valfri för äldre klienter.",
+            }
+        )
+        change["responses"]["412"] = {"description": "Ritningen har ändrats. Granska den på nytt."}
     # Mätbilden under i Foto (#89 del d4): the measuring images kept with the station.
     mb = a + "/matbilden"
     route("get", mb, "tklImageUnder", t + "image-under")
     route("put", mb, "tklChooseImageUnder", t + "image-under", t + "image-under-choice")
-    route("get", mb + "/{module}/{version}", "tklImageUnderImage", None)
+    route(
+        "get",
+        mb + "/{module}/{version}",
+        "tklImageUnderImage",
+        None,
+        query={"bild": {"type": "string", "format": "uuid", "default": None}},
+    )
     paths[mb + "/{module}/{version}"]["get"]["responses"] = {
         "200": {
             "description": "The measuring image, JPEG at 1 px per mm",
             "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}},
-        }
+        },
+        "404": {"description": "Den angivna mätbilden används inte av stationen."},
     }
     # Studio, Dela stationen (#87 del b): the parts, kept as a draft until they are used.
     route("get", a + "/studio/dela", "tklParts", t + "dela")
     route("put", a + "/studio/dela", "tklSaveParts", t + "dela", t + "dela-edit")
     route("post", a + "/studio/dela/use", "tklUseParts", t + "dela")
     route("delete", a + "/studio/dela", "tklForgetParts", t + "dela")
+    for action, path in (
+        ("put", a + "/studio/dela"),
+        ("delete", a + "/studio/dela"),
+        ("post", a + "/studio/dela/use"),
+    ):
+        change = paths[path][action]
+        change.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Parts",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter.",
+            }
+        )
+        change["responses"]["412"] = {"description": "Granska den ändrade stationen och delarna."}
     # Manöver, the owner's free panel (STV-46): station settings, versioned with the model.
     route("get", a + "/studio/manover", "tklManover", t + "manover")
     route("put", a + "/studio/manover", "tklSaveManover", t + "manover", t + "manover")
@@ -2584,6 +2864,22 @@ def tkl_openapi() -> str:
     route("post", k + "/learn", "tklLearn", koppla, t + "learn-ask")
     route("post", k + "/answer", "tklLearnAnswer", koppla, t + "learn-answer")
     route("post", k + "/level", "tklLevel", koppla, t + "level-ask")
+    for action, suffix in (
+        ("put", "object"),
+        ("post", "learn"),
+        ("post", "answer"),
+        ("post", "level"),
+    ):
+        wiring = paths[f"{k}/{suffix}"][action]
+        wiring.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Model",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter.",
+            }
+        )
+        wiring["responses"]["412"] = {"description": "Stationen har ändrats. Granska den på nytt."}
     route("get", k + "/lyssna", "tklListen", t + "listen")
     route("post", k + "/latsas", "tklPretend", koppla, t + "pretend-ask")
     # Studio's Prova (#85 del c).
@@ -2696,6 +2992,7 @@ def tkl_openapi() -> str:
             st + "reply",
             st + "event",
             st + "exit-answer",
+            st + "track-answer",
             "trainmeet.station-outside-1",
             STATION_MODEL,
             "trainmeet.cad-1.drawing-read-ask",
@@ -3150,7 +3447,14 @@ def cad_openapi() -> str:
     # Mätbilden i TKL:s Foto (#89 del d4): the modules' measuring images, for Studio.
     images = a + "/studio/{kind}/{source}/images"
     route("get", images, "cadStudioImages", "studio-images", problems=read)
-    route("get", images + "/{module}/{version}", "cadStudioImage", "studio-images", problems=read)
+    route(
+        "get",
+        images + "/{module}/{version}",
+        "cadStudioImage",
+        "studio-images",
+        query=(("bild", {"type": "string", "format": "uuid"}),),
+        problems=(*read, 409),
+    )
     paths[images + "/{module}/{version}"]["get"]["responses"]["200"] = {
         "description": "The module's measuring image, JPEG at 1 px per mm.",
         "content": {cad.STUDIO_IMAGE_TYPE: {"schema": {"type": "string", "format": "binary"}}},

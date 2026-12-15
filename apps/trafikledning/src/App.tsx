@@ -55,10 +55,14 @@ export function App() {
   const [path, setPath] = useState(() => window.location.pathname);
   const page = pageOf(path);
   const hubState = useHub();
-  const { admin, owner, now, clients, info, act, say, readInfo, readNow, readClients } = hubState;
+  const { admin, owner, now, clients, info, act, say, readInfo, readClients } = hubState;
   const settings = useMeetSettings(page, hubState);
   const [archived, setArchived] = useState(false);
   const { automation, onPlace } = settings;
+  const logDenied = useCallback((exporting: boolean) => {
+    say((exporting ? "Exporten avbröts. " : "") + "Du har inte längre tillgång till loggen.");
+    void readInfo();
+  }, [say, readInfo]);
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -124,30 +128,15 @@ export function App() {
     [say],
   );
 
-  const onClock = async (control: ClockControl) => {
-    if (await act(() => api.clock(control))) await readNow();
-  };
-
-  const onNewDay = async (request: NewDay) => {
-    if (await act(() => api.newDay(request))) await readNow();
-  };
-
-  const onUnlock = async () => {
-    if (await act(() => api.unlock())) await readNow();
-  };
-  const onTakeOver = async (confirm: string) => {
-    if (await act(() => api.takeOver(confirm))) await readNow();
-  };
-
-  const onChange = async (change: DriftChange) => {
-    if (await act(() => api.makeChange({ change, force: false }))) await readNow();
-  };
-  const onDrop = async (id: string) => {
-    if (await act(() => api.dropChange(id))) await readNow();
-  };
-  const onForce = async (id: string) => {
-    if (await act(() => api.forceChange(id))) await readNow();
-  };
+  const run = now?.run_key;
+  const { onControl } = settings;
+  const onClock = (control: ClockControl) => onControl(() => api.clock(control, run));
+  const onNewDay = (request: NewDay) => onControl(() => api.newDay(request, run));
+  const onUnlock = () => onControl(() => api.unlock(run));
+  const onTakeOver = (confirm: string) => onControl(() => api.takeOver(confirm, run));
+  const onChange = (change: DriftChange) => onControl(() => api.makeChange({ change, force: false }, run));
+  const onDrop = (id: string) => onControl(() => api.dropChange(id, run));
+  const onForce = (id: string) => onControl(() => api.forceChange(id, run));
 
   const onClient = async (change: ClientAction) => {
     const sent = await act(() => {
@@ -162,11 +151,13 @@ export function App() {
           return api.revoke({ client_id: change.client_id });
         case "view":
           return api.view({ client_id: change.client_id, view: change.view as never });
+        case "track":
+          return api.coupleTrack({ client_id: change.client_id, place: change.place, answer: change.answer });
         case "exit":
           return api.coupleExit({ client_id: change.client_id, section: change.section, exit: change.exit });
       }
     });
-    if (sent) await readClients();
+    if (sent || change.action === "track") await readClients();
   };
 
   const onLogOut = async () => {
@@ -247,7 +238,7 @@ export function App() {
         )}
         {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say} />}
         {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
-          allowArchive={owner || !!info?.person} onArchive={setArchived} now={now} pkg={pkg} clients={clients}
+          allowArchive={owner || !!info?.person} onArchive={setArchived} onDenied={logDenied} now={now} pkg={pkg} clients={clients}
           navigate={navigate} onClock={(control) => void onClock(control)} />}
         {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
         {page === "provbanan" && <ProvbananPage />}

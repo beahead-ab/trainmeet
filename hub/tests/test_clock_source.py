@@ -6,7 +6,9 @@ hub reads FastClock once a second in a thread of its own; here each round is tak
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
@@ -15,7 +17,10 @@ from fastapi.testclient import TestClient
 from contracts import drift, hub
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.clock_source import ClockSource
+from hub.tests.start import start_meet
 from hub.tests.test_drift_api import API, PIN, nu
+from hub.tests.test_engangskod import give, let_in
 from hub.tests.test_screens import join
 from integrationer.fastclock import ExternalClock, FastClockError, Settings
 from integrationer.tests.test_fastclock import provider_status
@@ -99,6 +104,7 @@ def test_stopped_clock_screen_shows_why_only_while_paused(h: Hub) -> None:
     assert show().get("stop_reason") is None
     clock = h.client.app.state.clock  # type: ignore[attr-defined]
     assert clock.screen_stop("annan-korning") is None
+    assert clock.now("annan-korning") is None
     assert clock.clock.status(scope="annan-traff") is None
     for view in ("clock", "clock_digital"):
         assert h.client.post(
@@ -214,3 +220,98 @@ def test_fastclock_recovers_with_the_current_session_or_weekday(h: Hub) -> None:
         assert (clock.weekday or "", clock.session) == expected
         assert seen.clock.time == "09:15" and seen.traffic_day == "mon"
     assert all(action == "time" for action, _ in h.fc.calls)
+
+
+def test_late_commands_do_not_even_reach_fastclock(h: Hub) -> None:
+    assert h.save(**TEST, user="Trafikledare").status_code == 200
+    previous = h.round(0).run_key
+    assert previous and start_meet(h.client).status_code == 201
+    assert previous != h.round(0).run_key
+    calls = len(h.fc.calls)
+    response = h.client.post(
+        API + "/clock", json={"action": "stop"}, headers={"X-TrainMeet-Run": previous}
+    )
+    assert response.status_code == 412
+    assert len(h.fc.calls) == calls
+
+
+def test_stop_that_waits_for_fastclock_rechecks_run_without_blocking_start(
+    h: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert h.save(**TEST, user="Trafikledare").status_code == 200
+    previous = h.round(0).run_key
+    assert previous
+    clock: ExternalClock = h.client.app.state.clock.clock  # type: ignore[attr-defined]
+    arrived = Event()
+    control = clock.control
+
+    def waiting(*args: Any, **kwargs: Any) -> None:
+        arrived.set()
+        control(*args, **kwargs)
+
+    monkeypatch.setattr(clock, "control", waiting)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with clock.io_lock:
+            pending = pool.submit(
+                h.client.post,
+                API + "/clock",
+                json={"action": "stop"},
+                headers={"X-TrainMeet-Run": previous},
+            )
+            assert arrived.wait(5)
+            restart = pool.submit(start_meet, h.client)
+            assert restart.result(timeout=5).status_code == 201
+        assert pending.result(timeout=5).status_code == 412
+    assert all(action != "stop" for action, _ in h.fc.calls)
+
+
+def test_late_fastclock_poll_does_not_change_the_archive(h: Hub) -> None:
+    assert h.save(**TEST).status_code == 200
+    previous = h.round(0).run_key
+    assert previous
+    source: ClockSource = h.client.app.state.clock  # type: ignore[attr-defined]
+    store = source.running.store
+    old = store.current()
+    original = store.events_after(old, 0)
+
+    def restart(*_: object) -> object:
+        source.running.start("provbanan", 1, None, 1, expected_run=previous)
+        return provider_status(time="12:30:00", speed=6, isRunning=False)
+
+    source.clock.transport = restart
+    h.fc.now += 3
+    source.round()
+    assert store.current() != old
+    assert store.events_after(old, 0) == original
+
+
+def test_fastclock_connection_cannot_be_saved_after_a_restart(h: Hub) -> None:
+    marker = nu(h.client).run_key
+    assert marker
+    source: ClockSource = h.client.app.state.clock  # type: ignore[attr-defined]
+
+    def restart(*_: object) -> object:
+        source.clock.transport = h.fc.transport
+        source.running.start("provbanan", 1, None, 1, expected_run=marker)
+        return provider_status()
+
+    source.clock.transport = restart
+    saved = h.client.post(SOURCE, headers={"X-TrainMeet-Run": marker}, json=TEST)
+    assert h.client.get(SOURCE).json()["source"] == "drift"
+    assert saved.status_code == 412
+
+
+def test_loss_of_role_during_fastclock_check_stops_the_save(h: Hub) -> None:
+    dispatcher = let_in(h.client.app, give(h.client).code)
+    path = API + "/let-in"
+    person = h.client.get(path).json()[0]["person"]
+    source: ClockSource = h.client.app.state.clock  # type: ignore[attr-defined]
+
+    def remove(*_: object) -> object:
+        source.clock.transport = h.fc.transport
+        assert h.client.post(f"{path}/{person}/remove").status_code == 204
+        return provider_status()
+
+    source.clock.transport = remove
+    assert dispatcher.post(SOURCE, json=TEST).status_code == 401
+    assert h.client.get(SOURCE).json()["source"] == "drift"

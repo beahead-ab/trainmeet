@@ -152,7 +152,9 @@ def wait_for_version(pi: httpx.Client, meet: str) -> None:
     raise ProvFel("Pi:n hämtade aldrig versionen från molnhubben.")
 
 
-def fore(base: str, mails: Path, id_app: str, cloud: str, pi: str, state: Path) -> None:
+def fore(
+    base: str, mails: Path, id_app: str, cloud: str, pi: str, state: Path, *, previous: bool = False
+) -> None:
     # 1. Kim gör klubben och träffen i ID; Sara blir medlem och Trafikledare.
     kim = Browser(base, id_app, "/api/id/1/session")
     kim_address = f"prov-{secrets.token_hex(4)}@example.com"
@@ -194,11 +196,18 @@ def fore(base: str, mails: Path, id_app: str, cloud: str, pi: str, state: Path) 
         headers={"Content-Type": "application/octet-stream"},
     )
     check(source.status_code == 201, f"Planeringsfilen svarade {source.status_code}.")
+    # Only the upgrade rehearsal starts both hubs on the base commit.
+    # An older preview can lack the review. Do not retry a refused apply.
+    preview = source.json()
+    check(previous or "review" in preview, "Hubben saknar granskningen av underlaget.")
     applied = in_cloud.app.post(
-        f"{PLAN}/meets/{meet}/sources/{source.json()['source']['id']}/apply"
+        f"{PLAN}/meets/{meet}/sources/{preview['source']['id']}/apply",
+        json=preview.get("review"),
     )
     check(applied.status_code == 200, f"Att ta in filen svarade {applied.status_code}.")
-    published = in_cloud.app.post(f"{PLAN}/meets/{meet}/versions")
+    published = in_cloud.app.post(
+        f"{PLAN}/meets/{meet}/versions", json={"revision": applied.json()["revision"]}
+    )
     check(published.status_code == 201, f"Publicera svarade {published.status_code}.")
     link_code = in_cloud.app.post(f"/api/sync/1/meets/{meet}/code")
     check(link_code.status_code == 201, f"Koden för Pi:n svarade {link_code.status_code}.")

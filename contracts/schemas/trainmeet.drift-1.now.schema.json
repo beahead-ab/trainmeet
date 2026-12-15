@@ -3,6 +3,122 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.drift-1.now.schema.json",
   "title": "trainmeet.drift-1.now",
   "$defs": {
+    "CallCorrection": {
+      "additionalProperties": true,
+      "description": "One changed visit in a version taken automatically, identified even on a return.",
+      "properties": {
+        "call": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Call",
+          "type": "string"
+        },
+        "train": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Train",
+          "type": "string"
+        },
+        "train_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Train Number",
+          "type": "string"
+        },
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "place_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/Weekday"
+          },
+          "minItems": 1,
+          "title": "Days",
+          "type": "array"
+        },
+        "before": {
+          "$ref": "#/$defs/CallPlan"
+        },
+        "after": {
+          "$ref": "#/$defs/CallPlan"
+        }
+      },
+      "required": [
+        "call",
+        "train",
+        "train_number",
+        "place",
+        "place_name",
+        "days",
+        "before",
+        "after"
+      ],
+      "title": "CallCorrection",
+      "type": "object"
+    },
+    "CallPlan": {
+      "additionalProperties": true,
+      "description": "Planned times and track, before any Drift changes are applied (F5).",
+      "properties": {
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "day_offset": {
+          "maximum": 7,
+          "minimum": 0,
+          "title": "Day Offset",
+          "type": "integer"
+        },
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        }
+      },
+      "required": [
+        "day_offset"
+      ],
+      "title": "CallPlan",
+      "type": "object"
+    },
     "CallTime": {
       "additionalProperties": true,
       "properties": {
@@ -97,6 +213,67 @@
       "title": "ChangeDays",
       "type": "object"
     },
+    "ChangeNames": {
+      "additionalProperties": true,
+      "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Place"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 1001,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+          "title": "Section"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Origin"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Destination"
+        }
+      },
+      "title": "ChangeNames",
+      "type": "object"
+    },
     "ChangeNow": {
       "additionalProperties": true,
       "description": "A Drift change as Nu lists it, with what it waits for.",
@@ -178,6 +355,29 @@
           "default": null,
           "description": "Tågets nummer då.",
           "title": "Train Number"
+        },
+        "copied_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Copied Number"
+        },
+        "names": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeNames"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "made": {
           "description": "Modelltiden när ändringen gjordes.",
@@ -1827,6 +2027,34 @@
       "title": "Name",
       "type": "string"
     },
+    "run_key": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+      "title": "Run Key"
+    },
+    "run_started": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Verklig tid då den pågående körningen startade (H82).",
+      "title": "Run Started"
+    },
     "version": {
       "default": 1,
       "description": "Versionen av träffpaketet som körs.",
@@ -1909,6 +2137,14 @@
       "default": null,
       "description": "Ett versionsbyte som väntar på tåg som är ute (H38)."
     },
+    "corrections": {
+      "description": "Små rättelser i den version som nu körs (F5).",
+      "items": {
+        "$ref": "#/$defs/CallCorrection"
+      },
+      "title": "Corrections",
+      "type": "array"
+    },
     "locked": {
       "anyOf": [
         {
@@ -1955,6 +2191,20 @@
       "default": null,
       "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
       "title": "Withdrawn Switch"
+    },
+    "incompatible_switch": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Väntande byte avbröts för att skydda en driftändring.",
+      "title": "Incompatible Switch"
     },
     "withdrawn": {
       "default": false,

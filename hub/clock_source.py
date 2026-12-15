@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from functools import partial
 from threading import Event
 from typing import Any, Final
 
@@ -23,12 +24,14 @@ from fastapi import APIRouter, HTTPException, Response
 from contracts import drift as events
 from contracts import hub
 from contracts.common import Weekday
+from contracts.reasons import TEXT_SV, Reason
 from drift.engine import Refused
 from drift.store import MissingRun
-from hub.hubben import Authorization, SessionCookie, session_of
+from hub.hubben import Authorization, SessionCookie
 from hub.local import LocalLogin
-from hub.rights import NOT_LOGGED_IN, Rights
-from hub.running import Running
+from hub.rights import Rights
+from hub.run_scope import RunHeader, leading_run, selected_run
+from hub.running import Running, run_key
 from integrationer import fastclock
 from integrationer.fastclock import ExternalClock, FastClockError
 
@@ -69,18 +72,18 @@ class ClockSource:
         if settings.source != "fastclock":
             return
         self.clock.poll()
-        status = self.clock.status()
+        status = self.clock.status(scope=meet)
         if status is None:
             return
         follows = status.available and status.seconds is not None and status.speed <= 60
         try:
-            if follows:
-                assert status.seconds is not None
-                self.running.store.follow_clock(
-                    run_id, status.seconds, status.speed, status.running
-                )
-            else:
-                self.running.store.follow_clock(run_id, None, 1.0, False)
+            # The poll can outlive the run. Never write into its archive.
+            with self.running.selected(run_id) as store:
+                if follows:
+                    assert status.seconds is not None
+                    store.follow_clock(run_id, status.seconds, status.speed, status.running)
+                else:
+                    store.follow_clock(run_id, None, 1.0, False)
         except (Refused, MissingRun):
             return  # Drift is locked, or the meet just changed: the next round tries again.
 
@@ -103,11 +106,12 @@ class ClockSource:
             return "Dagens spel är slut"
         return status.stopped_reason or None
 
-    def now(self) -> events.ExternalClockNow | None:
+    def now(self, run_id: str) -> events.ExternalClockNow | None:
         """FastClock in Nu, if it is the meet's clock."""
-        if self.leading() is None:
+        leading = self.leading()
+        if leading is None or leading[0] != run_id:
             return None
-        status = self.clock.status()
+        status = self.clock.status(scope=leading[1])
         if status is None:
             return None
         warning = None if status.available else status.stopped_reason
@@ -125,19 +129,29 @@ class ClockSource:
             session=status.session,
         )
 
-    def control(self, action: events.ClockAction) -> bool:
-        """Start and stop go to FastClock when it is the clock; the time and the speed are set
-        there. False when Drift's own clock is the meet's."""
-        if self.clock.status() is None:
-            return False
+    def control(self, action: events.ClockAction, run_id: str, meet: str) -> None:
+        """Check again when the connection is free, without blocking a restart on I/O."""
         if action not in (events.ClockAction.START, events.ClockAction.STOP):
             raise HTTPException(409, "Tiden och hastigheten ändras i FastClock när den är klockan.")
+
+        def still_selected(settings: fastclock.Settings) -> None:
+            if (
+                self.leading() != (run_id, meet)
+                or self.login.clock_source(meet) != settings
+                or self.clock.status(scope=meet) is None
+            ):
+                raise HTTPException(412, "Körningen eller klockan har ändrats. Välj på nytt.")
+            # Unlike the built-in clock, this command leaves the Hub before
+            # Drift receives anything. Check the lock before the remote effect.
+            with selected_run(self.running, run_id, None) as store:
+                if store.state(run_id).locked is not None:
+                    raise HTTPException(409, TEXT_SV[Reason.DRIFT_LOCKED])
+
         try:
-            self.clock.control(action.value)
+            self.clock.control(action.value, before_send=still_selected)
         except FastClockError as error:
             raise HTTPException(409, str(error)) from None
         self.round()
-        return True
 
     def run(self, stop: Event) -> None:
         while not stop.wait(ROUND_SECONDS):
@@ -163,24 +177,19 @@ def router(source: ClockSource, login: LocalLogin, rights: Rights) -> APIRouter:
     """rights: who may run the meet, as in Drift (hub/drift_api.py)."""
     routes = APIRouter(prefix="/api/hub")
 
-    def leading(session: str | None, authorization: str | None) -> tuple[str, str]:
-        """The run and its meet, for whoever may run it, in the hub that leads it."""
-        token = session_of(session, authorization)
-        if login.role(token) is None:
-            raise HTTPException(401, NOT_LOGGED_IN)
-        found = source.leading()
-        if found is None:
-            raise HTTPException(409, "Klockan ställs in i hubben som leder träffen som kör.")
-        rights.require_runner(token, found[0], source.running.store.package.meet.id_meet)
-        return found
+    connection = partial(leading_run, source.running, login, rights, "Klockan")
 
     @routes.get("/clock-source")
     def read(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        _, meet = leading(session, authorization)
-        return _view(meet, login.clock_source(meet)).model_dump(mode="json")
+        with connection(session, authorization, expected) as (store, _):
+            meet = store.package.meet.id
+            return _view(meet, login.clock_source(meet)).model_dump(mode="json")
 
     @routes.post("/clock-source")
     def change(
@@ -188,10 +197,12 @@ def router(source: ClockSource, login: LocalLogin, rights: Rights) -> APIRouter:
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         response.headers["Cache-Control"] = "no-store"
-        run_id, meet = leading(session, authorization)
-        previous = login.clock_source(meet)
+        with connection(session, authorization, expected) as (store, run_id):
+            meet = store.package.meet.id
+            previous = login.clock_source(meet)
         try:
             settings = fastclock.changed(given.model_dump(), previous)
             if settings.source == "fastclock":
@@ -199,11 +210,12 @@ def router(source: ClockSource, login: LocalLogin, rights: Rights) -> APIRouter:
                 source.clock.probe(settings)
         except FastClockError as error:
             raise HTTPException(422, str(error)) from None
-        login.set_clock_source(meet, settings)
-        if previous.source == "fastclock" and settings.source == "drift":
-            # Back to Drift's clock: the time stays, and the clock stands until started.
-            with contextlib.suppress(Refused):
-                source.running.store.follow_clock(run_id, None, 1.0, False)
+        with connection(session, authorization, run_key(run_id)) as (store, _):
+            login.set_clock_source(meet, settings)
+            if previous.source == "fastclock" and settings.source == "drift":
+                # Back to Drift's clock: the time stays, and the clock stands until started.
+                with contextlib.suppress(Refused):
+                    store.follow_clock(run_id, None, 1.0, False)
         source.round()
         return _view(meet, settings).model_dump(mode="json")
 

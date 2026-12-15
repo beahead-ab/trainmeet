@@ -4,6 +4,7 @@ First version (Claude, draft). Transport is HTTP with JSON and an event stream (
 the dispatcher's login (a local PIN until TrainMeet ID, step 6):
 
     POST /api/drift/1/start              StartMeet -> DriftEvent
+    POST /api/drift/1/takeover           TakeOver -> DriftEvent
     POST /api/drift/1/clock              ClockControl -> DriftEvent
     GET  /api/drift/1/clients            list[Client]         Väntar first
     POST /api/drift/1/clients/approve    Approve -> Client    TKL and the app (H31)
@@ -38,6 +39,12 @@ driver.settings (LOK-07). A service run after the paper (efter pappret, LOK-13, 
 paper.created when the driver's photos are read, and paper.approved or paper.rejected when
 Trafikledningen has decided; approved, it is an extra train with the paper's calls.
 
+For clock, day, day/settings, changes (including drop/force), unlock, takeover, phones and
+automation (including /place), send the public run_key from Nu in X-TrainMeet-Run (H82).
+A different run gives 412 after authorisation. Reread Nu and show the new run before a
+fresh choice. Do not retry the old request.
+Clients from before H82 may omit the header.
+
 Fjärrstyrning (#36, TKL89): every place has an operating form (driftform, FR5), and every
 handover, route asked for and answered, local area and automat is a Drift event with who did it
 (FR37): place.offered, place.offer_answered, place.remote, place.taken_back (also from afar),
@@ -66,6 +73,7 @@ from contracts.meet import Call, ClearanceMode, TrackKind
 from contracts.reasons import Reason
 from contracts.station import (
     ApprovalStatus,
+    CallCorrection,
     Clearance,
     ClearanceStatus,
     ClientKind,
@@ -77,8 +85,11 @@ from contracts.station import (
     MeetContext,
     RouteBy,
     RouteState,
+    TrackAnswer,
+    TrackQuestion,
 )
 from contracts.station import PlaceMode as PlaceMode  # Drift's operating form, kept here (FR5)
+from contracts.station_outside import StationOutside
 from contracts.terminal import DisplaySize
 
 PROTOCOL: Final = "trainmeet.drift/1"
@@ -92,6 +103,12 @@ class StartMeet(Contract):
     game_day: int = Field(default=1, ge=1, description="Speldygnet, Dag 1…N.")
     traffic_day: Weekday | None = Field(
         default=None, description="Trafikdagen; tomt betyder paketets förval (F8)."
+    )
+    expected_run: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Körningen i Nu när valet gjordes (run_key). Tomt startar bara "
+        "om inget körs. Gäller Hubben, inte den egna Provbanan (H82).",
     )
 
 
@@ -355,6 +372,26 @@ class ProposalStatus(StrEnum):
     WITHDRAWN = "withdrawn"  # släppt i Drift innan Planering svarat
 
 
+class ChangeNames(Contract):
+    """What the places were called when the dispatcher made the change (#722).
+    For display only. Commands always use the ids in DriftChange."""
+
+    place: Text | None = Field(default_factory=lambda: None, exclude_if=lambda value: value is None)
+    section: str | None = Field(
+        default_factory=lambda: None,
+        min_length=3,
+        max_length=1001,
+        exclude_if=lambda value: value is None,
+        description="Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+    )
+    origin: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+    destination: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+
+
 class ChangeNow(Contract):
     """A Drift change as Nu lists it, with what it waits for."""
 
@@ -363,6 +400,12 @@ class ChangeNow(Contract):
     status: ChangeStatus
     forced: bool = False
     train_number: Text | None = Field(default=None, description="Tågets nummer då.")
+    copied_number: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+    names: ChangeNames | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
     made: TimeOfDay = Field(description="Modelltiden när ändringen gjordes.")
     proposal: ProposalStatus | None = Field(
         default=None, description="Svaret från Planering; tomt för Provbanan."
@@ -412,6 +455,13 @@ class SwitchPreview(Contract):
 
     version: int = Field(ge=1)
     changes: list[SwitchChange] = Field(default_factory=list)
+    drop: list[Id] = Field(
+        default_factory=list, description="Valen Släpp som förhandsvisningen räknades med."
+    )
+    cannot_keep: dict[Id, Text] = Field(
+        default_factory=dict,
+        description="Driftändringarna som inte kan behållas med dessa val och skälet för varje.",
+    )
     waits_for: list[Text] = Field(
         default_factory=list,
         description="Tåg som får ändringar i versionen och är ute eller har öppen klarering.",
@@ -448,6 +498,14 @@ class CoupleExit(Contract):
     exit: Id
 
 
+class CoupleTrack(Contract):
+    """Trafikledningen kopplar ett spår åt en godkänd TKL i Klienter (TRAFIK-05)."""
+
+    client_id: Id
+    place: Id
+    answer: TrackAnswer
+
+
 class Assign(Contract):
     """A TMBox gets a place and a side, as before. One box may run several places (H44).
     The language is the box's own; left out, the box keeps the one it has."""
@@ -480,6 +538,9 @@ class Client(Contract):
     station_id: Id | None = Field(default=None, description="Bara för TKL: stationens id.")
     questions: list[ExitQuestion] = Field(
         default_factory=list, description="Hubbens frågor om stationens utfarter (H26)."
+    )
+    track_questions: list[TrackQuestion] = Field(
+        default_factory=list, description="Spårnamn att svara på i Klienter (H27)."
     )
     wanted: list[ClientPlace] = Field(
         default_factory=list,
@@ -527,6 +588,8 @@ class EventKind(StrEnum):
     PLACE_LEFT = "place.left"  # lämnad till automatiken
     PLACE_TAKEN_BACK = "place.taken_back"  # tagen tillbaka från automatiken
     AUTOMATION_SET = "automation.set"
+    STATION_PROPOSED = "station.proposed"  # en godkänd utsida till Planering (H28)
+    STATION_TRACK_LINKED = "station.track_linked"  # spårets id i stationen (H27)
     PLACE_PHONE = "place.phone"  # telefonnumret under träffen (H30)
     # Påbörjat och klart (DRIFT-47), and the version switch (DRIFT-29): made, or waiting for
     # the trains that are out, or called off.
@@ -647,6 +710,22 @@ class DayChanged(Contract):
     automatic: bool = Field(default=False, description="Skiftet kom av sig själv, inte från Nu.")
 
 
+class StationProposed(Contract):
+    """Stationens utsida när trafikledningen godkände anslutningen (H28)."""
+
+    place_name: Text
+    place_code: Text
+    outside: StationOutside
+
+
+class StationTrackLinked(Contract):
+    """Den koppling som gäller i träffen. Namnet i planen är oförändrat."""
+
+    station_id: Id
+    track: Text
+    track_id: Id
+
+
 class PhoneChanged(Contract):
     """A place's game number changed during the meet (H30); the event names the place."""
 
@@ -674,6 +753,9 @@ class VersionSwitch(Contract):
         default=False,
         description="Små rättelser, tagna direkt: tider och spår för tåg som inte gått (F5).",
     )
+    corrections: list[CallCorrection] = Field(
+        default_factory=list, description="Tågbesöken före och efter en automatisk rättelse (F5)."
+    )
 
 
 class ChangeMade(Contract):
@@ -686,6 +768,12 @@ class ChangeMade(Contract):
     forced: bool = False
     train_number: Text | None = Field(
         default=None, description="Tågets nummer när ändringen gjordes, för Logg."
+    )
+    copied_number: Text | None = Field(
+        default=None, description="Numret på det kopierade tåget när extratåget skapades."
+    )
+    names: ChangeNames | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
     )
 
 
@@ -1261,6 +1349,8 @@ EVENT_PAYLOADS: dict[EventKind, type[Contract]] = {
     EventKind.TIME_JUMP_UNDONE: TimeJumpUndone,
     EventKind.DAY_CHANGED: DayChanged,
     EventKind.DAY_SETTINGS: DaySettings,
+    EventKind.STATION_PROPOSED: StationProposed,
+    EventKind.STATION_TRACK_LINKED: StationTrackLinked,
     EventKind.PLACE_PHONE: PhoneChanged,
     EventKind.TRANSITION_BEGUN: Transition,
     EventKind.TRANSITION_DONE: Transition,
@@ -1328,6 +1418,8 @@ _ON_A_PLACE: Final = frozenset(
         EventKind.PLACE_MANNED,
         EventKind.PLACE_LEFT,
         EventKind.PLACE_TAKEN_BACK,
+        EventKind.STATION_PROPOSED,
+        EventKind.STATION_TRACK_LINKED,
         EventKind.PLACE_PHONE,
         EventKind.DRIVER_CHECKED_IN,
         EventKind.EXIT_SIGNAL,
@@ -1616,6 +1708,14 @@ class Now(Contract):
 
     meet_id: Id
     name: Text
+    run_key: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+    )
+    run_started: datetime | None = Field(
+        default=None, description="Verklig tid då den pågående körningen startade (H82)."
+    )
     version: int = Field(default=1, ge=1, description="Versionen av träffpaketet som körs.")
     traffic_day: Weekday
     game_day: int
@@ -1633,6 +1733,9 @@ class Now(Contract):
     switch: SwitchWaiting | None = Field(
         default=None, description="Ett versionsbyte som väntar på tåg som är ute (H38)."
     )
+    corrections: list[CallCorrection] = Field(
+        default_factory=list, description="Små rättelser i den version som nu körs (F5)."
+    )
     locked: Literal["version", "jump", "undo", "day"] | None = Field(
         default=None,
         description="Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
@@ -1642,6 +1745,9 @@ class Now(Contract):
     )
     withdrawn_switch: int | None = Field(
         default=None, ge=1, description="Väntande byte avbröts när målversionen drogs tillbaka."
+    )
+    incompatible_switch: int | None = Field(
+        default=None, ge=1, description="Väntande byte avbröts för att skydda en driftändring."
     )
     withdrawn: bool = Field(
         default=False, description="Versionen som körs är tillbakadragen i Planering (H68)."

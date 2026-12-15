@@ -555,6 +555,15 @@ def _int(value: Any) -> int:
         return 0
 
 
+def plan_clock(start: str, speed: float = 1.0) -> Clock:
+    """Clock for a new import (H69). Offer the stops from Cloud and Server.
+    Keep the contract default empty for previously published packages and their checksums.
+    """
+    return Clock(
+        start_time=start, speed=speed, stop_reasons=["Trafikstopp", "Rast", "Tekniskt stopp"]
+    )
+
+
 def clock(value: Any) -> str | None:
     """HH:MM from "06:20:00" or "1.00:05:00", where the number before the dot is days."""
     match = _CLOCK.fullmatch(_text(value))
@@ -1404,7 +1413,7 @@ class _Importer:
         )
         self.reading.fact("meet.traffic_week", at)
         dates = [_date(general.get(key)) for key in ("ValidFrom", "ValidTo")]
-        return week, Clock(start_time=start, speed=speed), dates[0], dates[1]
+        return week, plan_clock(start, speed), dates[0], dates[1]
 
     def _about(self) -> dict[Language, About]:
         instructions = _languages(self.data.get("GeneralInstructions"), self.language)

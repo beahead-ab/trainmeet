@@ -7,6 +7,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dela, Panel, StationPart, SwitchStreet, TrackPlan } from "./api";
+import { Problem } from "./api";
 import {
   addStreet,
   checkList,
@@ -14,6 +15,7 @@ import {
   clickSignal,
   clickSwitch,
   DraftSaver,
+  readParts,
   hasRouteOut,
   idFrom,
   markOf,
@@ -27,6 +29,7 @@ import {
   type Tool,
 } from "./dela";
 import { DelaPanel, DelaVy } from "./DelaStationen";
+import { arrangeNames } from "./delaNamn";
 import { placeLine } from "./delar";
 import { areaPieces, toggleSection } from "./omrade";
 
@@ -59,6 +62,8 @@ const sections = { a: ["a"], b: ["b"], y: ["y"], w: ["w"], v: ["v", "u"], x: ["x
 const yard = (more: Partial<StationPart> = {}): StationPart => ({ ...newPart([]), id: "bangarden", name: "Bangården", ...more });
 const view = (parts: StationPart[], more: Partial<Dela> = {}): Dela => ({
   state: "draft",
+  revision: "start",
+  model_revision: "modell",
   parts,
   sections,
   found: [
@@ -106,11 +111,13 @@ const makeHandlers = () => ({
   onChange: vi.fn<(parts: StationPart[]) => void>(),
   onChoose: vi.fn<(id: string | null) => void>(),
   onMark: vi.fn<(marked: Marked) => void>(),
+  onDetail: vi.fn<(detail: boolean) => void>(),
   onUse: vi.fn<() => void>(),
   onForget: vi.fn<() => void>(),
+  onRetry: vi.fn<() => void>(),
 });
 type Handlers = ReturnType<typeof makeHandlers>;
-const page = (parts: StationPart[], shown: Dela, given: { tool?: Tool; marked?: Marked; saving?: boolean } = {}) => {
+const page = (parts: StationPart[], shown: Dela, given: { tool?: Tool; marked?: Marked; saving?: boolean; saveError?: string } = {}) => {
   const handlers: Handlers = makeHandlers();
   const props = {
     plan,
@@ -121,6 +128,7 @@ const page = (parts: StationPart[], shown: Dela, given: { tool?: Tool; marked?: 
     side: "right" as const,
     marked: given.marked ?? null,
     saving: given.saving ?? false,
+    saveError: given.saveError ?? null,
     busy: false,
     message: "",
     problems: [],
@@ -165,6 +173,25 @@ describe("drawing the area", () => {
 });
 
 describe("the border switches", () => {
+  it("finds the same switch on the panel and in the owner's row without editing it", () => {
+    const parts = [yard({ border: [{ switch: "3", owner: "part", towards_part: "-" }] })];
+    const { props, found, handlers } = page(parts, view(parts), { marked: { kind: "switch", id: "3" } });
+    const row = found.find(e => e.props["data-border-row"] === "3");
+    const ring = found.find(e => e.props["data-switch"] === "3");
+    expect(row?.props.className).toBe("dela-markerad");
+    expect(ring?.props.className).toBe("dela-markerad");
+    expect(ring?.props["data-border"]).toBe("part");
+    (row?.props.onFocus as () => void)();
+    expect(handlers.onMark).toHaveBeenCalledWith({ kind: "switch", id: "3" });
+    byLabel(found, "Närbild").props.onClick();
+    expect(handlers.onDetail).toHaveBeenCalledWith(true);
+    const close = elements(DelaVy({ ...props, detail: true }));
+    expect(close.find(e => e.type === "svg")?.props["data-detail"]).toBe("ja");
+    byLabel(close, "Översikt").props.onClick();
+    expect(handlers.onDetail).toHaveBeenLastCalledWith(false);
+    expect(handlers.onChange).not.toHaveBeenCalled();
+  });
+
   it("are marked with the owner and position Studio suggests, the station by default, and changed in the list", () => {
     const found = view([yard()]).found?.[0] ?? null;
     const marked = clickSwitch(yard({ switches: ["3"] }), "3", "border", found);
@@ -189,6 +216,23 @@ describe("the border switches", () => {
     const { found, handlers } = page([yard()], view([yard()]));
     byLabel(found, "+ 3 (- mot delen)").props.onClick();
     expect(changed(handlers).border).toEqual([{ switch: "3", owner: "station", towards_part: "-" }]);
+  });
+});
+
+describe("names on the panel", () => {
+  it("separates names at a shared point and keeps them inside the panel and clear of the ring", () => {
+    const labels = arrangeNames(
+      ["1/1", "1/2", "103"].map(text => ({ key: text, text, size: 12, cell: [0, 0] })),
+      [[0, 0]], [30, 30], 30, { x: 0, y: 0, width: 120, height: 90 },
+    );
+    for (const a of labels) {
+      expect(a.x >= a.w && a.x + a.w <= 120 && a.y >= a.h && a.y + a.h <= 90).toBe(true);
+      expect(a.x >= a.w + 9 || a.y >= a.h + 9).toBe(true);
+      expect(a.start).toEqual([0, 0]);
+      for (const b of labels) {
+        if (a !== b) expect(Math.abs(a.x - b.x) >= a.w + b.w || Math.abs(a.y - b.y) >= a.h + b.h).toBe(true);
+      }
+    }
   });
 });
 
@@ -257,32 +301,131 @@ describe("the checks", () => {
 });
 
 describe("saving", () => {
-  it("saves the draft a moment after the last change, only the newest answer counts, and Använd sends what waits first", async () => {
+  it("only combines sections and a panel from the same model", async () => {
+    const old = { ...plan, model_revision: "före" };
+    const latest = { ...plan, model_revision: "modell" };
+    const draft = view([yard()]);
+    const lookup = vi.fn(async () => latest).mockResolvedValueOnce(old);
+    expect(await readParts(lookup, async () => draft)).toEqual({ drawing: latest, view: draft });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    await expect(readParts(async () => old, async () => draft)).rejects.toMatchObject({ status: 412 });
+    expect((await readParts(async () => old, async () => view([], { model_revision: null }))).drawing).toBe(old);
+  });
+
+  it("uses the last acknowledged revision for queued edits, even when the previous reply is not displayed", async () => {
+    const send = vi.fn(async (parts: StationPart[], revision: Dela["revision"]) => view(parts, { revision: revision + "+" }));
+    const shown = vi.fn();
+    const saver = new DraftSaver(send, shown, vi.fn(), vi.fn());
+    saver.reviewed(view([]));
+    saver.later([yard({ name: "Före" })]);
+    const done = saver.flush();
+    saver.later([yard({ name: "Efter" })]);
+    expect(await done).toBe(true);
+    expect(send.mock.calls.map(([, revision]) => revision)).toEqual(["start", "start+"]);
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(shown.mock.calls[0]?.[0].revision).toBe("start++");
+  });
+
+  it("stops a queued overwrite on a conflict and waits for a new view", async () => {
+    const send = vi.fn(async (parts: StationPart[], _revision: Dela["revision"]) => view(parts))
+      .mockRejectedValueOnce(new Problem("Nya delar", 412));
+    const shown = vi.fn();
+    const conflict = vi.fn();
+    const saver = new DraftSaver(send, shown, vi.fn(), vi.fn(), 400, conflict);
+    saver.reviewed(view([]));
+    saver.later([yard({ name: "Södra" })]);
+    const done = saver.flush();
+    saver.later([yard({ name: "Ignorera" })]);
+    expect(await done).toBe(false);
+    saver.later([yard({ name: "Medan den nya bilden hämtas" })]);
+    expect(await saver.flush()).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(shown).not.toHaveBeenCalled();
+    expect(conflict).toHaveBeenCalledTimes(1);
+    saver.reviewed(view([yard({ name: "Västra" })], { revision: "efter" }));
+    const explicit = [yard({ name: "Östra" })];
+    saver.later(explicit);
+    expect(await saver.flush()).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(explicit, "efter");
+  });
+
+  it("keeps a single writer until the latest edit has reached the station", async () => {
     vi.useFakeTimers();
-    const answers: ((value: Dela) => void)[] = [];
+    const answers: (() => void)[] = [];
     const send = vi.fn((parts: StationPart[]) => new Promise<Dela>((done) => answers.push(() => done(view(parts)))));
     const shown = vi.fn();
     const saving = vi.fn();
     const saver = new DraftSaver(send, shown, vi.fn(), saving, 400);
     saver.later([yard({ name: "A" })]);
     saver.later([yard({ name: "B" })]);
+    expect(saving).toHaveBeenLastCalledWith(true);
     expect(send).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]?.[0][0]?.name).toBe("B");
     saver.later([yard({ name: "C" })]);
-    const flushed = saver.flush();
-    expect(send).toHaveBeenCalledTimes(2);
-    answers[0]?.(view([]));
-    answers[1]?.(view([]));
-    await flushed;
-    expect(shown).toHaveBeenCalledTimes(1);
-    expect((shown.mock.calls[0]?.[0] as Dela).parts?.[0]?.name).toBe("C");
-    expect(saving.mock.calls.at(-1)).toEqual([false]);
+    await vi.advanceTimersByTimeAsync(500);
     saver.later([yard({ name: "D" })]);
-    saver.drop();
+    const flushed = saver.flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(saver.drop()).toBe(false);
+    answers[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.calls.map(([parts]) => parts[0]?.name)).toEqual(["B", "D"]);
+    expect(shown).not.toHaveBeenCalled();
+    expect(saving).not.toHaveBeenCalledWith(false);
+    answers[1]?.();
+    expect(await flushed).toBe(true);
+    expect(shown).toHaveBeenCalledExactlyOnceWith(view([yard({ name: "D" })]));
+    expect(saving).toHaveBeenLastCalledWith(false);
+    saver.later([yard({ name: "E" })]);
+    expect(saver.drop()).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an unsaved draft for retry and a replacement edit supersedes an earlier failure", async () => {
+    vi.useFakeTimers();
+    const shown = vi.fn();
+    const failed = vi.fn();
+    const send = vi.fn(async (parts: StationPart[]) => view(parts));
+    send.mockRejectedValueOnce(new Error("Avbrott"));
+    const saver = new DraftSaver(send, shown, failed, vi.fn());
+    const parts = [yard({ name: "Lokstallet" })];
+    saver.later(parts);
+    expect(await saver.flush()).toBe(false);
+    expect(failed).toHaveBeenLastCalledWith("Avbrott");
+    expect(shown).not.toHaveBeenCalled();
+    expect(await saver.flush()).toBe(true);
+    expect(send).toHaveBeenLastCalledWith(parts, null);
+    expect(shown).toHaveBeenLastCalledWith(view(parts));
+    expect(failed).toHaveBeenLastCalledWith(null);
+
+    send.mockRejectedValueOnce(new Error("Avbrott igen"));
+    saver.later([yard({ name: "Före" })]);
+    const saving = saver.flush();
+    const latest = [yard({ name: "Efter" })];
+    saver.later(latest);
+    expect(await saving).toBe(true);
+    expect(failed).not.toHaveBeenCalledWith("Avbrott igen");
+    expect(shown).toHaveBeenLastCalledWith(view(latest));
+  });
+
+  it("never offers a stale approval while saving or after an error", () => {
+    const parts = [yard()];
+    const draft = view(parts);
+    const pending = page(parts, draft, { saving: true });
+    expect(byLabel(pending.found, "Använd").props.disabled).toBe(true);
+    expect(byLabel(pending.found, "Släng utkastet").props.disabled).toBe(true);
+    expect(pending.markup).not.toContain("sparat på datorn");
+    const error = page(parts, draft, { saveError: "Tillfälligt avbrott" });
+    expect(error.markup).toContain("Ej sparat");
+    expect(error.markup).toContain("Tillfälligt avbrott");
+    expect(error.markup).not.toContain("delarna kan användas");
+    expect(error.markup).not.toContain("varje gata leder till sitt spår");
+    expect(error.markup).toContain("kontrollerar ändringarna när de sparas");
+    expect(byLabel(error.found, "Använd").props.disabled).toBe(true);
+    byLabel(error.found, "Spara igen").props.onClick();
+    expect(error.handlers.onRetry).toHaveBeenCalledOnce();
   });
 
   it("names a new part, keeps its id with the name, and makes the id from the name", () => {

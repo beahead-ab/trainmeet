@@ -18,6 +18,13 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { wiring } from "./koppla-in.mjs";
+import { versionChoice } from "./moln.mjs";
+import { planWays, versionList, versionOfModel } from "./utsidan.mjs";
+import { layoutEditor } from "./jmri.mjs";
+import { concurrentParts } from "./dela-samtidigt.mjs";
+import { changePlan, waitingParts } from "./sparplan-byte.mjs";
+import { borderView } from "./dela-vy.mjs";
 
 const TKL = (process.env.PROV_TKL ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const PIN = process.env.PROV_TKL_PIN ?? "4711";
@@ -145,6 +152,148 @@ async function delayedSave(page) {
   await page.getByText("Ny ritning", { exact: true }).waitFor();
 }
 
+/** STUDIO-02. Draw a short track with the keyboard, locate a loose end while
+ * zoomed in and return to the empty grid before the pointer test. */
+async function keyboardTrack(page) {
+  const drawing = grid(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await tool(page, "Spår");
+  await drawing.focus();
+  for (const key of ["ArrowRight", "ArrowDown", "Enter", "ArrowRight", "Escape"]) await drawing.press(key);
+  check(await drawing.locator("polyline.forslag").count() === 0, "Escape avbröt inte spåret.");
+  await drawing.press("Enter");
+  for (let i = 0; i < 24; i++) await drawing.press("ArrowRight");
+  await drawing.press("Enter");
+  await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+  check(await loose(page) === 2, "Det ritade spåret saknar ändarna.");
+  await button("Panelen").press("Enter");
+  await page.getByRole("heading", { name: "Panelen kan inte visas än" }).waitFor();
+  await button("Ritningen").press("Enter");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByLabel("Förstoring", { exact: true }).selectOption("200");
+  const problem = page.getByRole("region", { name: "Kontroller" }).locator('button[data-target^="node:"]').last();
+  const target = await problem.getAttribute("data-target");
+  await problem.press("Enter");
+  const mark = drawing.locator("g.nod.vald");
+  check(await mark.getAttribute("data-ref") === target, "Kontrollen visade fel punkt.");
+  await page.waitForFunction(() => {
+    const r = document.querySelector(".rita-ram").getBoundingClientRect();
+    const m = document.querySelector(".rita-rutnat .vald .ring").getBoundingClientRect();
+    return m.left >= r.left && m.right <= r.right && m.top >= r.top && m.bottom <= r.bottom;
+  });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Rita skjuter ut åt sidan på smal skärm.");
+  await screenshot(page, "visa-anden");
+  await page.getByLabel("Förstoring", { exact: true }).selectOption("0");
+  await drawing.press("Control+z");
+  await page.waitForFunction(() => !document.querySelector("svg.rita-rutnat .spar [data-piece]"));
+  await page.getByRole("button", { name: "Släng utkastet", exact: true, disabled: false }).click();
+  await page.getByText("Ny ritning", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await page.evaluate(() => scrollTo(0, 0));
+}
+
+/** STUDIO-16, STUDIO-30. Two switches share a lever until the owner undoes
+ * the change. A preview must not switch the interlocking to the draft. */
+async function sharedLever(page) {
+  const drawing = grid(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const count = page.locator(".rita-antal dl div").filter({ hasText: "Spakar" }).locator("dd");
+  check(await count.textContent() === "3", "Växlarna och spårspärren ska ha varsin spak.");
+  await tool(page, "Markera");
+  for (const key of ["PageDown", "Enter", "PageDown", "Shift+Enter"]) await drawing.press(key);
+  check(await drawing.locator(".nod.vald .ring").count() === 2, "Båda växlarna ska vara valda.");
+  await page.getByRole("button", { name: /^Lägg tillsammans/ }).press("Enter");
+  await count.filter({ hasText: /^2$/ }).waitFor();
+  await button("Ångra").press("Enter");
+  await count.filter({ hasText: /^3$/ }).waitFor();
+  check(await drawing.locator(".nod.vald .ring").count() === 0, "Ångra lämnade en gammal markering.");
+  await button("Panelen").press("Enter");
+  const preview = page.getByRole("region", { name: "Förhandsvisning av panelen" });
+  await preview.locator("svg.panel").waitFor();
+  await page.getByRole("region", { name: "Vägar" }).getByRole("button", { name: "A1 → 1Ö" }).click();
+  check(await preview.locator(".vag-linje polyline").count() >= 3, "Vägen lyser inte i panelens förhandsvisning.");
+  check(await page.getByText("Utkast, sparat på datorn", { exact: true }).isVisible(), "Förhandsvisningen tog ritningen i bruk.");
+  await button("Ritningen").press("Enter");
+  check(await drawing.locator("polyline[data-lit]").count() >= 3, "Vägen tappades vid växling till ritningen.");
+  console.log("Tangentbordet ritade och ångrade. Kontrollen visade rätt ände vid 200 %. Spakarna blev tre, två, tre. Samma väg syntes på panelen och ritningen.");
+}
+
+/** #779. Each window must see the latest drawing before changing it, even
+ * when there are unsent edits or the read after a conflict fails. */
+async function twoWindows(page) {
+  const url = TKL + "/api/tkl/1/studio/rita";
+  const other = await page.context().newPage();
+  other.on("pageerror", error => errors.push(String(error)));
+  const saved = async () => (await page.request.get(url)).json();
+  const neighbour = async (window) => {
+    await grid(window).locator("g.utfart text").first().click();
+    return window.getByLabel("Grannstation", { exact: true });
+  };
+  const change = async (window, name) => {
+    const field = await neighbour(window);
+    await field.fill(name);
+    await field.press("Enter");
+  };
+  const reply = (window, method) => window.waitForResponse(r =>
+    r.url() === (method === "POST" ? url + "/use" : url) && r.request().method() === method);
+  const write = async (name) => {
+    const [answer] = await Promise.all([reply(page, "PUT"), change(page, name)]);
+    check(answer.ok(), "Det nya namnet sparades inte.");
+    await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+    return (await answer.json()).revision;
+  };
+  const original = await (await neighbour(page)).inputValue();
+  let release;
+  try {
+    await other.goto(TKL + "/studio/rita");
+    await grid(other).waitFor();
+    for (const [method, name] of [["PUT", "Västby"], ["POST", "Västby västra"], ["DELETE", "Västby skola"]]) {
+      const before = (await saved()).revision;
+      const current = await write(name);
+      check(!!before && current !== before, "Versionen följde inte namnet.");
+      const answer = reply(other, method);
+      if (method === "PUT") {
+        const gate = new Promise(resolve => { release = resolve; });
+        let writes = 0;
+        await other.route(url, async route => {
+          if (route.request().method() === "PUT") {
+            writes++;
+            await gate;
+            return route.continue();
+          }
+          return route.fulfill({ status: 503, json: { detail: "Tillfälligt avbrott" } });
+        });
+        const sent = other.waitForRequest(req => req.method() === "PUT" && req.url() === url);
+        await change(other, "Sydby");
+        await sent;
+        await change(other, "Sydby södra");
+        release();
+        const retry = other.getByRole("button", { name: "Hämta senaste ritningen" });
+        await retry.waitFor();
+        check(writes === 1 && !await grid(other).count(), "Den köade ändringen följde med efter konflikten.");
+        await other.unroute(url);
+        await retry.press("Enter");
+      } else {
+        await other.getByRole("button", { name: method === "POST" ? "Använd ritningen" : "Släng utkastet" }).click();
+      }
+      const stopped = await answer;
+      check(stopped.status() === 412 && stopped.request().headers()["x-trainmeet-drawing"] === before, method + " stoppades inte för den äldre ritningen.");
+      await other.getByRole("alert").filter({ hasText: "Här är det nya underlaget" }).waitFor();
+      await other.waitForFunction(() => document.activeElement?.getAttribute("role") === "alert");
+      const latest = await saved();
+      check(latest.state === "draft" && latest.revision === current, method + " ändrade det nya utkastet.");
+      check(await (await neighbour(other)).inputValue() === name, method + " visade ett tidigare namn.");
+      check(await other.getByRole("button", { name: "Ångra", exact: true }).isDisabled(), "En gammal ångring följde med.");
+    }
+    await screenshot(other, "nyare-utkast");
+    await write(original);
+  } finally {
+    release?.();
+    await other.close();
+  }
+  console.log("Två fönster i Rita. Spara, Använd och Släng stoppades vid ett nytt utkast, även med en köad ändring och avbrott.");
+}
+
 /** A valid draft is already on the station. A failed edit must not use that older draft. */
 async function failedSave(page) {
   const url = TKL + "/api/tkl/1/studio/rita";
@@ -163,6 +312,51 @@ async function failedSave(page) {
   await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
   check(await use.isEnabled(), "Använd är fortfarande låst efter nytt försök.");
   console.log("Båda utfarterna finns kvar efter långsam sparning och omladdning. Använd väntade vid 503 och Spara igen sparade den senaste ritningen.");
+}
+
+/** Dela stationen (#683). Force two edits past the auto-save interval, then
+ * fail a third. Read the stored draft as well as what is visible on the page. */
+async function saveParts(page) {
+  const url = TKL + "/api/tkl/1/studio/dela";
+  const name = page.getByLabel("Delens namn");
+  const use = page.getByRole("button", { name: "Använd", exact: true });
+  const discard = page.getByRole("button", { name: "Släng utkastet", exact: true });
+  const saved = page.getByText("Utkast, sparat på datorn", { exact: true });
+  const onStation = async () => (await (await page.request.get(url)).json()).parts[0]?.name;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let writes = 0;
+  await page.route(url, async (route) => {
+    if (route.request().method() === "PUT" && ++writes === 1) await gate;
+    await route.continue();
+  });
+  try {
+    const sent = page.waitForRequest((req) => req.url() === url && req.method() === "PUT");
+    await name.fill("Första platsen");
+    await sent;
+    await name.fill("Magasinet");
+    await page.clock.fastForward(1000);
+    check(writes === 1 && await use.isDisabled() && await discard.isDisabled(), "En senare åtgärd passerade den första sparningen i Dela stationen.");
+    check(!(await saved.isVisible()), "Delen visas som sparad innan svaret kom.");
+  } finally {
+    release();
+  }
+  await saved.waitFor();
+  await page.unroute(url);
+  check(writes === 2 && await onStation() === "Magasinet", "Stationen fick det äldre namnet.");
+  await page.reload();
+  await saved.waitFor();
+  check(await name.inputValue() === "Magasinet", "Delen tappade senaste namnet vid omladdning.");
+
+  await page.route(url, (route) => route.fulfill({ status: 503, json: { detail: "Tillfälligt avbrott" } }), { times: 1 });
+  await name.fill("Lastplatsen");
+  await page.getByText("Ej sparat", { exact: true }).waitFor();
+  check(await use.isDisabled() && await name.inputValue() === "Lastplatsen" && await onStation() === "Magasinet", "Använd erbjöds trots avbrott, eller namnet tappades.");
+  await screenshot(page, "dela-avbrott");
+  await page.getByRole("button", { name: "Spara igen" }).click();
+  await saved.waitFor();
+  check(await onStation() === "Lastplatsen" && await use.isEnabled(), "Nytt försök i Dela stationen sparade fel del.");
+  console.log("Dela stationen behöll senaste namnet efter långsam sparning, omladdning och avbrott.");
 }
 
 /** Studio › Dela stationen: a part on track 2, its border switch, a street, the checks and
@@ -195,6 +389,9 @@ async function dela(page) {
   await checks.getByText("Inga problem", { exact: false }).waitFor();
   await page.getByText("Inga problem: delarna kan användas.").waitFor();
   await screenshot(page, "dela-stationen");
+  await saveParts(page);
+  await concurrentParts(page, TKL, screenshot);
+  await waitingParts(page, TKL, screenshot);
   // Använd medan tågvägen B1 → 1V ligger: 409, och utkastet står kvar.
   await page.getByRole("button", { name: "Använd", exact: true }).click();
   await page.locator(".fel, .notis", { hasText: "Ställverket har lagda vägar" }).waitFor();
@@ -221,6 +418,73 @@ async function dela(page) {
   await screenshot(page, "del-gatan");
 }
 
+/** STD-15, STV-03. Check what actually receives the pointer, even for
+ * opposing signals at the same spot and for an end lamp beside the line. */
+async function signaler(page) {
+  const panel = page.locator("svg.stv-panel");
+  const signal = (name) => panel.getByRole("button", { name: `Signal ${name}`, exact: true });
+  for (const station of ["Träkvista", "Charlottendal"]) {
+    const reset = await page.request.post(`${TKL}/api/tkl/1/stallverk/reset`, { data: { confirm: true, trains: true } });
+    check(reset.ok(), "Kunde inte nollställa provstationen.");
+    await page.goto(`${TKL}/studio/sparplan`);
+    await page.getByRole("button", { name: station, exact: true }).click();
+    await page.getByRole("heading", { name: new RegExp(station) }).first().waitFor();
+    await page.getByRole("button", { name: "Använd som min station" }).click();
+    await page.locator(".ruta .overrad", { hasText: "Min station" }).first().waitFor();
+    await page.goto(`${TKL}/`);
+    await signal(station === "Charlottendal" ? "1/1" : "4/7").waitFor();
+    for (const skin of ["59", "85", "95"]) {
+      await page.getByRole("group", { name: "Skal" }).getByRole("button", { name: skin, exact: true }).click();
+      await page.locator(`svg.stv-panel.skal-${skin}`).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const misses = await panel.evaluate((svg) => {
+        const buttons = [...svg.querySelectorAll('g[aria-label^="Signal "][role="button"]')];
+        return buttons.filter((button) => {
+          const b = button.getBoundingClientRect();
+          return !button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+        }).map((button) => button.getAttribute("aria-label"));
+      });
+      check(!misses.length, `${station} i ${skin}, annan knapp i mitten av ${misses.join(", ")}`);
+      const covered = await panel.evaluate((svg) => {
+        const labels = [...svg.querySelectorAll("text[data-signal-id]")];
+        const objects = [...labels, ...svg.querySelectorAll("g[data-signal]")].map((e) => [e, e.getBoundingClientRect()]);
+        return labels.filter((label) => {
+          const a = label.getBoundingClientRect();
+          return objects.some(([node, b]) => label !== node && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+        }).map((label) => label.textContent);
+      });
+      check(!covered.length, `${station} i ${skin}, signaler som går in i varandra: ${covered.join(", ")}`);
+    }
+  }
+  await signal("1/1").click();
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  // A dense plan also offers a readable scale without changing the route.
+  const before = page.viewportSize();
+  const zoom = page.getByRole("group", { name: "Förstoring", exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await zoom.getByRole("button", { name: "Närbild", exact: true }).click();
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await page.waitForFunction(() => {
+    const ring = document.querySelector('[data-start="1/1"]')?.getBoundingClientRect();
+    return ring && Math.abs(ring.left + ring.width / 2 - innerWidth / 2) < 3;
+  });
+  const size = await signal("1/1").boundingBox();
+  check(size && size.width >= 24, "Närbilden gav inte signal 1/1 en tydlig träffyta.");
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Närbilden gjorde sidan för bred.");
+  await screenshot(page, "charlottendal-narbild");
+  await zoom.getByRole("button", { name: "Hela stationen" }).click();
+  await page.setViewportSize(before);
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await signal("1/11").press("Enter");
+  await page.locator(".stv-svar", { hasText: "Tågväg 1/1 → 1/11 lagd" }).waitFor();
+  const state = await (await page.request.get(`${TKL}/api/tkl/1/stallverk`)).json();
+  const segments = state.routes.map((r) => [r.start, r.end].join("–")).sort();
+  check(segments.join(", ") === "1/1–1/5, 1/5–1/7, 1/7–1/9, 1/9–1/11", `Fel väg genom Charlottendal. Fick ${segments.join(", ")}`);
+  await screenshot(page, "charlottendal-genom-stationen");
+  console.log("Alla signalknappar i Charlottendal och Träkvista nåddes i 59, 85 och 95. Fyra delar lades från 1/1 till 1/11.");
+}
+
 const errors = [];
 const started = Date.now();
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
@@ -231,16 +495,19 @@ try {
   await page.clock.install();
   page.on("pageerror", (error) => errors.push(String(error)));
 
-  // 1. Första start, och Studio › Rita med de fyra vägarna in (STUDIO-01). Utan TrainMeet CAD är
+  // 1. Första start, och Studio › Rita med vägarna in (STUDIO-01). Utan TrainMeet CAD är
   //    Ladda upp ritning grå med skälet, och Rita fungerar ändå (CAD6).
   await firstStart(page);
-  await page.goto(`${TKL}/studio/rita`);
+  await versionList(page, TKL, screenshot);
+  await planWays(page, TKL, screenshot);
   await page.getByRole("heading", { name: "Rita", exact: true }).waitFor();
   check(await page.getByRole("button", { name: "Ladda upp ritning", exact: true }).isDisabled(), "Ladda upp ritning går att välja utan CAD.");
   await page.locator("p.ladda-gra").waitFor();
   await page.getByText("Ny ritning", { exact: true }).waitFor();
 
+  await layoutEditor(page, TKL);
   await delayedSave(page);
+  await keyboardTrack(page);
 
   // 2. Linjen från A till B: två röda punkter, en i var ände, tills utfarterna sätts (RS7).
   await drawTrack(page, [2, 4], [30, 4]);
@@ -296,11 +563,14 @@ try {
   await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
   await screenshot(page, "ritad-station");
   await failedSave(page);
+  await sharedLever(page);
+  await twoWindows(page);
 
   // 4. Använd ritningen: den blir stationens modell, och Ställverket kör den.
   await page.getByRole("button", { name: "Använd ritningen" }).click();
   await page.getByText("Används i Ställverket", { exact: true }).waitFor();
   await screenshot(page, "anvand");
+  await wiring(page, TKL, screenshot);
 
   // 5. Tågvägen A1 → 1Ö i Ställverket.
   await page.goto(`${TKL}/`);
@@ -313,6 +583,30 @@ try {
   await page.getByRole("button", { name: /^Tågväg A1 → 1Ö/ }).waitFor();
   check((await panel.locator('g[data-signal="A1"]').getAttribute("data-aspect")) === "proceed", "A1 visar inte kör.");
   await screenshot(page, "stallverket-tagvag");
+
+  // Ett rutnät från Rita får egna signaltexter på rätt sida om symbolerna (STD-15).
+  const originalSize = page.viewportSize();
+  for (const skin of ["95", "85"]) {
+    await page.getByRole("group", { name: "Skal" }).getByRole("button", { name: skin, exact: true }).click();
+    await page.locator(`svg.stv-panel.skal-${skin}`).waitFor();
+    for (const size of [{ width: 390, height: 844 }, originalSize]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => document.fonts.ready);
+      const gaps = await panel.evaluate((svg) => {
+        return ["A1", "1Ö", "1V", "B1"].map((name) => {
+          const text = svg.querySelector(`text[data-signal-id="${name}"]`).getBoundingClientRect();
+          const signal = svg.querySelector(`g[data-signal="${name}"]`).getBoundingClientRect();
+          const gap = name === "1V" || name === "B1" ? text.top - signal.bottom : signal.top - text.bottom;
+          return { name, gap };
+        });
+      });
+      for (const { name, gap } of gaps) {
+        check(gap > 0, `Texten ${name} går in i symbolen i ${skin} vid ${size.width} px (${gap} px).`);
+      }
+      check((await panel.locator('g[data-signal="A1"]').getAttribute("data-aspect")) === "proceed", "Skalbytet ändrade A1.");
+    }
+    await screenshot(page, `signaltext-${skin}`);
+  }
 
   // 5b. Sidoskyddet (TKL129, STV-20): tågvägen B1 → 1V går rakt förbi växel 2, så spårspärren 3 på
   //     stickspåret läggs på och låses som skydd, gul på panelen. Först löses A1 → 1Ö ut, som korsar.
@@ -340,6 +634,11 @@ try {
 
   // 6. Dela stationen (#87 del b): spår 2 och benet dit från växel 1 blir delen Lastplatsen.
   await dela(page);
+  await changePlan(page, TKL, screenshot);
+  await versionOfModel(page, TKL);
+  await signaler(page);
+  await borderView(page, TKL, screenshot);
+  await versionChoice(context, TKL, screenshot);
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Rita i TKL: stationen ritades, togs i bruk och tågvägen A1 → 1Ö lades i Ställverket på ${Math.round((Date.now() - started) / 1000)} s.`);
   console.log("Sidoskyddet: tågvägen B1 → 1V lade spårspärren 3 på stickspåret på och låste den gul som skydd, och släppte den när vägen löstes ut.");

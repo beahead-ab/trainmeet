@@ -109,65 +109,6 @@
       "title": "ClearanceMode",
       "type": "string"
     },
-    "ClockChange": {
-      "additionalProperties": true,
-      "description": "En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).\n\nadd lägger in klockpaketet som bilaga. remove tar bort det och ställer tillbaka\nanalog om den stilen visades. style väljer analog eller custom:<id>.",
-      "properties": {
-        "clock": {
-          "enum": [
-            "add",
-            "remove",
-            "style"
-          ],
-          "title": "Clock",
-          "type": "string"
-        },
-        "face": {
-          "anyOf": [
-            {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Face"
-        },
-        "attachment": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Attachment"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Klockpaketet, sparat bredvid paketet med sin kontrollsumma."
-        },
-        "style": {
-          "anyOf": [
-            {
-              "maxLength": 48,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "analog eller custom:<urtavlans id>.",
-          "title": "Style"
-        }
-      },
-      "required": [
-        "clock"
-      ],
-      "title": "ClockChange",
-      "type": "object"
-    },
     "ConfirmChange": {
       "additionalProperties": true,
       "description": "Bekräfta (IMPORT-04, PLAN-02): the planner approves what a source gave, as it is. An\nosäker or trolig fact becomes bekräftad, which counts as säker.",
@@ -184,6 +125,74 @@
         "confirm"
       ],
       "title": "ConfirmChange",
+      "type": "object"
+    },
+    "DefaultTrack": {
+      "additionalProperties": true,
+      "description": "Standard track per train type and direction at a place (B4).",
+      "properties": {
+        "track": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Track",
+          "type": "string"
+        },
+        "train_type": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt betyder alla tågslag.",
+          "title": "Train Type"
+        },
+        "towards": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tomt betyder båda riktningarna."
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "title": "DefaultTrack",
+      "type": "object"
+    },
+    "DefaultTracksChange": {
+      "additionalProperties": true,
+      "description": "Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen.",
+      "properties": {
+        "defaults_at": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Defaults At",
+          "type": "string"
+        },
+        "default_tracks": {
+          "items": {
+            "$ref": "#/$defs/DefaultTrack"
+          },
+          "title": "Default Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "defaults_at",
+        "default_tracks"
+      ],
+      "title": "DefaultTracksChange",
       "type": "object"
     },
     "DutyVehicleChange": {
@@ -335,6 +344,32 @@
       "title": "PlaceChange",
       "type": "object"
     },
+    "PlannedWeek": {
+      "additionalProperties": true,
+      "description": "The planner must review all three values together (F8).",
+      "properties": {
+        "start_weekday": {
+          "$ref": "#/$defs/Weekday"
+        },
+        "days": {
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs_over_midnight": {
+          "title": "Runs Over Midnight",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start_weekday",
+        "days",
+        "runs_over_midnight"
+      ],
+      "title": "PlannedWeek",
+      "type": "object"
+    },
     "RemoteAreaChange": {
       "additionalProperties": true,
       "description": "Ett fjärrområde i utkastet (PLAN-04, PLAN-33, FR49): a name and a row of driftplatser that\nhangs together along the line. Each of them is planned as remote-controlled from the area;\na place taken out of the area is manned again. No name takes the area away.",
@@ -422,6 +457,15 @@
       "title": "SectionTracksChange",
       "type": "object"
     },
+    "Side": {
+      "description": "Which side of a place a section or exit leaves from, as the box shows it.",
+      "enum": [
+        "left",
+        "right"
+      ],
+      "title": "Side",
+      "type": "string"
+    },
     "StationChange": {
       "additionalProperties": true,
       "description": "Koppla en station till driftplatsen i förväg (PLAN-05): its outside is pinned in the\nnext version (PLAN-11). Empty station: koppla bort.",
@@ -459,6 +503,20 @@
       ],
       "title": "TrackKind",
       "type": "string"
+    },
+    "TrafficWeekChange": {
+      "additionalProperties": true,
+      "description": "Förvalet för dag 1 i nästa publicerade version.",
+      "properties": {
+        "traffic_week": {
+          "$ref": "#/$defs/PlannedWeek"
+        }
+      },
+      "required": [
+        "traffic_week"
+      ],
+      "title": "TrafficWeekChange",
+      "type": "object"
     },
     "TrainChange": {
       "additionalProperties": true,
@@ -576,7 +634,7 @@
   "description": "Several changes saved at once (Spara in Data). They are kept in order. They carry the\ndraft's revision they were made against: one saved by someone else in between is refused,\nso that no change is written over in silence (PLAN-38).",
   "properties": {
     "revision": {
-      "description": "Utkastets revision som ändringarna gjordes mot.",
+      "description": "Utkastets granskade revision.",
       "minimum": 0,
       "title": "Revision",
       "type": "integer"
@@ -584,9 +642,6 @@
     "changes": {
       "items": {
         "oneOf": [
-          {
-            "$ref": "#/$defs/ClockChange"
-          },
           {
             "$ref": "#/$defs/PlaceChange"
           },
@@ -610,6 +665,12 @@
           },
           {
             "$ref": "#/$defs/StationChange"
+          },
+          {
+            "$ref": "#/$defs/TrafficWeekChange"
+          },
+          {
+            "$ref": "#/$defs/DefaultTracksChange"
           },
           {
             "$ref": "#/$defs/YardChange"

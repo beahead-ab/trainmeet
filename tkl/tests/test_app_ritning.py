@@ -22,6 +22,7 @@ from contracts.tkl import TklRita, TklUpload
 from tkl.app import create_app
 from tkl.id_login import TklIdSettings
 from tkl.store import LOCAL
+from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API, set_up
 from tkl.tests.test_studio_ritning import EXAMPLE
 
@@ -115,7 +116,7 @@ def studio(
     )
     app = create_app(
         tmp_path,
-        http=lambda: httpx.Client(transport=httpx.MockTransport(cad.handle)),
+        http=lambda: httpx.Client(transport=httpx.MockTransport(lambda req: cad.handle(req))),
         discover=lambda: [],
         id_settings=settings,
         cad=address,
@@ -228,6 +229,34 @@ def test_upload_read_answer_and_the_proposal_in_rita(tmp_path: Path, cad: Preten
     # Every call to CAD carried the person's token, and nothing else.
     assert set(cad.tokens) == {f"Bearer {ACCESS}"}
     assert [a.split(" ")[0] for a in cad.asked].count("POST") == 3
+
+
+def test_old_pdf_cannot_replace_a_newer_drawing(
+    tmp_path: Path, cad: PretendCad, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = studio(tmp_path, cad)
+    job = str(uuid.uuid4())
+    cad.jobs[job] = cad.job(job, "done", {"symbol.triangle-grona": "knapp"})
+    where = f"{U}/{job}/forslag"
+    rita = API + "/studio/rita"
+    header = {"X-TrainMeet-Drawing": client.get(rita).json()["revision"]}
+    handle = cad.handle
+
+    def during(request: httpx.Request) -> httpx.Response:
+        # An edit lands after TKL accepted the request but before CAD answered.
+        assert client.put(rita, content=drawing().model_dump_json()).status_code == 200
+        return handle(request)
+
+    monkeypatch.setattr(cad, "handle", during)
+    assert client.post(where, headers=header).status_code == 412
+    assert client.post(where, headers=header).status_code == 412
+    assert cad.asked == [f"GET /{job}"]
+    latest = client.get(rita).json()
+    assert latest["state"] == "draft" and not latest["drawing"]["proposal"]
+    monkeypatch.setattr(cad, "handle", handle)
+    proposal = client.post(where, headers={"X-TrainMeet-Drawing": latest["revision"]})
+    assert proposal.status_code == 200 and proposal.json()["drawing"]["proposal"]
+    assert proposal.json()["revision"] == client.get(rita).json()["revision"]
 
 
 def test_cads_no_is_said_as_cad_said_it(tmp_path: Path, cad: PretendCad) -> None:

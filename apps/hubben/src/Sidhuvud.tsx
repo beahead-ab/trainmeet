@@ -1,14 +1,14 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
-import { clockNote, clockText, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
+import { clockNote, clockText, dayName, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
 
 // The header (S2, TRAFIK-12): the same for everyone. It always has the meet with Byt träff,
 // the meet clock, Anslut and Väntar; logged in, one also gets the buttons (S1). Planering and
 // Drift are tabs side by side, as in the spec's picture of the header.
 
-// Förare and Förarna came with Lokföraren: nine pages in all (TRAFIK-14, H77).
+// Förare and Förarna came with Lokföraren: ten pages in all (TRAFIK-14, H77).
 export const DRIFT_TABS: [string, string][] = [
   ["Nu", "/drift"],
   ["Klienter", "/drift/klienter"],
@@ -59,6 +59,8 @@ export type HeaderProps = {
   tokensUrl?: string | null;
   now: Now | null;
   nowStatus?: "loading" | "ready" | "stale";
+  startNotice?: string;
+  dismissStartNotice?: () => void;
   clockMessages?: { loading: string; reconnecting: string };
   /** Milliseconds since Nu came from the hub, for the clock between its answers. */
   elapsedMs: number;
@@ -98,16 +100,44 @@ function useOutputLock(leave: (href: string) => void): (() => void) | null {
   return output === null ? null : lock;
 }
 
+// A direct link can open Drift before the six planning tabs have arrived.
+// Scroll this row only. Leave the user's own scroll alone on every clock tick.
+function useVisibleTab(current: string, plan: string | null | undefined) {
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = tabs.current;
+    if (!row) return;
+    function reveal(link: Element | null) {
+      if (!row || !link || !row.clientWidth) return;
+      const bounds = row.getBoundingClientRect();
+      const tab = link.getBoundingClientRect();
+      if (tab.left < bounds.left) row.scrollLeft -= Math.ceil(bounds.left - tab.left);
+      else if (tab.right > bounds.right) row.scrollLeft += Math.ceil(tab.right - bounds.right);
+    }
+    const selected = row.querySelector('a[aria-current="page"]');
+    reveal(selected);
+    const resize = new ResizeObserver(() => {
+      const focus = document.activeElement;
+      reveal(focus && row.contains(focus) ? focus : selected);
+    });
+    resize.observe(row);
+    for (const child of row.children) resize.observe(child);
+    return () => resize.disconnect();
+  }, [current, plan]);
+  return tabs;
+}
+
 export function Sidhuvud(props: HeaderProps) {
   const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
+  const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
   const stale = props.nowStatus === "stale";
   const progress = stale ? props.clockMessages?.reconnecting ?? "Återansluter"
     : props.nowStatus === "loading" ? props.clockMessages?.loading ?? "Hämtar träffen" : null;
   // A delayed meet list must not revive an earlier restart confirmation when
   // the running version disappears from the choices and then returns.
-  const currentAvailable = props.choices.some((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
+  const currentChoice = props.choices.find((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
   const tab = (href: string) => ({ "aria-current": href === current ? ("page" as const) : undefined, onClick: linkClick(navigate, href) });
   return (
     <>
@@ -122,18 +152,18 @@ export function Sidhuvud(props: HeaderProps) {
         <span className="tm-streck" aria-hidden="true" />
         {props.archive ? <span className="traffval">Loggarkiv</span> : owner ? (
           <div className="tm-meny-ankare">
-            <button id="change-meet" type="button" className="traffval" aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
+            <button id="change-meet" type="button" className="traffval" title={now ? meetTitle(now) : hubName} aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
               <span className="osynlig">Byt träff: </span>
               {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
             </button>
-            {menu === "byt" && <BytTraff key={JSON.stringify([now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, currentAvailable, owner, admin, person])} {...props} />}
+            {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentChoice?.value, currentChoice?.startDay, owner, admin, person])} {...props} />}
           </div>
         ) : (
-          <span id="meet-name" className="traffval">
+          <span id="meet-name" className="traffval" title={now ? meetTitle(now) : hubName}>
             {now ? meetTitle(now) : hubName}
           </span>
         )}
-        <nav className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
+        <nav ref={tabs} className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
           <span className="grupp">Planering</span>
           {planningTabs(now, viewed).map(([label, href]) => (
             <a key={href} href={href} {...tab(href)}>
@@ -147,7 +177,6 @@ export function Sidhuvud(props: HeaderProps) {
             </a>
           ))}
         </nav>
-        <span className="tm-fyll" />
         <div className="tm-hoger">
           {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? "Träffklockan"}>
             <span className="lampa" aria-hidden="true" />
@@ -160,13 +189,9 @@ export function Sidhuvud(props: HeaderProps) {
               Lås skärmen
             </button>
           )}
-          {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
-          <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
-            <Gear />
-          </a>
           {admin && !props.archive && (
             <>
-              <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-controls="connect-panel" onClick={() => toggle("anslut")}>
+              <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-haspopup="dialog" aria-controls="connect-panel" onClick={() => toggle("anslut")}>
                 Anslut
               </button>
               <a id="waiting" className={"hknapp" + (waiting > 0 ? " har" : "")} href="/drift/klienter" onClick={linkClick(navigate, "/drift/klienter")}>
@@ -174,6 +199,10 @@ export function Sidhuvud(props: HeaderProps) {
               </a>
             </>
           )}
+          {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
+          <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
+            <Gear />
+          </a>
           {loggedIn && tokens != null && tokensUrl ? (
             <a id="tokens" className="hknapp" href={tokensUrl} title="Saldot i TrainMeet ID. Där köper du fler.">
               {tokens.toLocaleString("sv-SE")} tokens
@@ -190,7 +219,13 @@ export function Sidhuvud(props: HeaderProps) {
           )}
         </div>
       </header>
-      {admin && !props.archive && menu === "anslut" && <Anslut key={props.joining?.run ?? "loading"} {...props} />}
+      {owner && props.startNotice && (
+        <div className="startbesked" role="alert">
+          <div>{props.startNotice} <strong>{progress ?? (now ? runningSince(now) : "Ingen träff körs.")}</strong></div>
+          <button type="button" className="tm-knapp" onClick={props.dismissStartNotice}>Stäng</button>
+        </div>
+      )}
+      {admin && !props.archive && menu === "anslut" && <Anslut {...props} />}
       {bottom && <BottomNav items={bottom.items} label={bottom.label} navigate={navigate} />}
     </>
   );
@@ -205,10 +240,18 @@ function Gear() {
   );
 }
 
+function runningSince(now: Now) {
+  const started = now.run_started && new Date(now.run_started).toLocaleString("sv-SE");
+  return `Drift kör ${meetTitle(now)}, ${dayName(now.traffic_day)}, dag ${now.game_day}.${started ? " Startad " + started + "." : ""}`;
+}
+
 /** Byt träff (TRAFIK-29): one click changes the meet, and Drift runs the one chosen (H40). */
-function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
+function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderProps) {
   const running = now ? `${now.meet_id}:${now.version}` : null;
-  const [day, setDay] = useState<Weekday>(now?.traffic_day ?? "mon");
+  const [day, setDay] = useState<Weekday | "">("");
+  const planned = choices.some(choice => choice.startDay);
+  const fallback = now?.traffic_day ?? "mon";
+  const firstDay = (choice: MeetChoice) => day || choice.startDay || fallback;
   const [armed, setArmed] = useState(false);
   const current = choices.find((choice) => choice.value === running);
   return (
@@ -216,15 +259,17 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
       <div className="tm-panel-rubrik">
         <h2>Byt träff</h2>
       </div>
+      {nowStatus !== "ready" ? <p role="status">Hämtar pågående körning …</p> :
+        now?.run_started && <p className="liten" role="status">{runningSince(now)}</p>}
       <ul className="traffar">
         {choices.map((choice) => {
           const runs = choice.value === running;
           return (
             <li key={choice.value}>
-              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs} onClick={() => onStart(choice, day)}>
+              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, firstDay(choice))}>
                 <span className="vad">
                   <b>{choice.name}</b>
-                  <span>{choice.note}</span>
+                  <span>{choice.note}{choice.startDay && <> · {runs ? "omstart" : "start"} {dayName(firstDay(choice))}</>}</span>
                 </span>
                 {runs && <span className="kor">Drift kör</span>}
                 {!runs && choice === PROVBANAN && <span className="prov">Prov</span>}
@@ -235,7 +280,8 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
       </ul>
       <label className="dag">
         Trafikdag{" "}
-        <select id="new-day" value={day} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday); }}>
+        <select id="new-day" value={day || (planned ? "" : fallback)} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday | ""); }}>
+          {planned && <option value="">Enligt planen</option>}
           {WEEKDAYS.map(([key, name]) => (
             <option key={key} value={key}>
               {name}
@@ -251,12 +297,13 @@ function BytTraff({ now, choices, asked, onStart }: HeaderProps) {
           // clients let go.
           <button
             id="restart-meet"
+            disabled={nowStatus !== "ready"}
             type="button"
             className={"lankknapp" + (armed ? " fara" : "")}
             onClick={() => {
               if (!armed) return setArmed(true);
               setArmed(false);
-              onStart(current, day);
+              onStart(current, firstDay(current));
             }}
           >
             {armed ? "Tryck igen för att börja om" : "Börja om med samma träff"}
@@ -273,13 +320,37 @@ function address(url: string) {
   return fragment < 0 ? url : <>{url.slice(0, fragment)}<wbr />{url.slice(fragment)}</>;
 }
 
-/** Anslut (S2): the meet's code, the address a box and a screen open, and the QR code. */
-function Anslut({ joining, joinedAt, now, navigate, onMenu }: HeaderProps) {
-  const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
+function Device({ kind }: { kind: "box" | "tkl" | "phone" | "screen" }) {
+  return (
+    <svg className="anslut-enhet" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {kind === "box" && <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 10h12M6 14h7" /></>}
+      {kind === "tkl" && <path d="M2 7h20M2 16h6l6-9M19 11v6" />}
+      {kind === "phone" && <><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></>}
+      {kind === "screen" && <><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M12 17v4M7 21h10" /></>}
+    </svg>
+  );
+}
+
+/** Anslut (S2): open above the current place in the list, even after scrolling (#704). */
+function Anslut({ joining, joinedAt, now, hubName, waiting, navigate, onMenu }: HeaderProps) {
+  const layer = useRef<HTMLDivElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
   const close = () => {
     onMenu(null);
-    document.getElementById("connect")?.focus();
+    document.getElementById("connect")?.focus({ preventScroll: true });
   };
+  useLayoutEffect(() => {
+    const header = document.getElementById("connect")?.closest("header");
+    const cover = layer.current;
+    if (!header || !cover) return;
+    // Leave the header (and its toggle) reachable when it wraps on a phone.
+    const place = () => cover.style.setProperty("--anslut-topp", Math.max(0, header.getBoundingClientRect().bottom) + "px");
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(header);
+    dismiss.current?.focus({ preventScroll: true });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) close();
@@ -292,35 +363,67 @@ function Anslut({ joining, joinedAt, now, navigate, onMenu }: HeaderProps) {
     navigate(target);
   }, href);
   return (
-    <section id="connect-panel" className="anslut" aria-label="Anslut">
-      <div className="anslut-rubrik">
-        <h2>Anslut till {now?.name || "träffen"}</h2>
-        <button type="button" className="tm-knapp" onClick={close}>Stäng</button>
-      </div>
-      <div className="anslut-val">
-        <div className="anslut-steg">
-          <h3>På träffnätet</h3>
-          <p><b>Fysisk TMBox</b> söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.</p>
-          <p><b>TKL och TMBox iPhone</b> kan hitta Hubben utan kod. Om den saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i <a href="/drift/klienter" onClick={follow("/drift/klienter")}>Klienter</a>.</p>
-          <p><b>Lokföraren</b> har en egen QR-kod under <a href="/drift/forare" onClick={follow("/drift/forare")}>Förare</a>.</p>
+    <div ref={layer} className="anslut-yta" onClick={(event) => {
+      if (event.target === event.currentTarget) close();
+    }}>
+      <section id="connect-panel" className="anslut" role="dialog" aria-labelledby="connect-title" onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const items = event.currentTarget.querySelectorAll<HTMLElement>("button, a[href]");
+        const first = items[0], last = items[items.length - 1];
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }}>
+        <div className="anslut-rubrik">
+          <h2 id="connect-title">Anslut till {now?.name || "träffen"}</h2>
+          <span>{hubName}</span>
+          <button type="button" ref={dismiss} aria-label="Stäng" onClick={close}>×</button>
         </div>
-        <div className="anslut-steg">
-          <h3>Kod och länkar</h3>
-          {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
-          {image === "failed" && <p role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</p>}
-          <div className="anslut-bild" hidden={image !== "ready"}>
-            {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt="QR-kod som öppnar webbläsarboxen" width={152} height={152} />}
-            {image === "ready" && joining && <div>
-              <p id="connect-code" className="anslutkod">{joining.code}</p>
-              <p>Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.</p>
-            </div>}
+        <div className="anslut-val">
+          <div className="anslut-sida">
+            <h3>På träffnätet</h3>
+            <dl className="anslut-lokalt">
+              <dt>Nätet</dt><dd>Anslut enheten till samma nät som Hubben.</dd>
+              <dt>Kod</dt><dd>Behövs inte när enheten själv hittar Hubben.</dd>
+            </dl>
+            <div className="anslut-lista">
+              <p><Device kind="box" /><b>Fysisk TMBox</b> Söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.</p>
+              <p><Device kind="tkl" /><b>TKL och TMBox iPhone</b> Om Hubben saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i <a href="/drift/klienter" onClick={follow("/drift/klienter")}>Klienter</a>.</p>
+              <p><Device kind="phone" /><b>Lokföraren</b> Förarna har en egen QR-kod under <a href="/drift/forare" onClick={follow("/drift/forare")}>Förare</a>.</p>
+            </div>
           </div>
-          {image === "ready" && joining && <div>
-            <p><b>Webbläsarbox</b> <span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
-            <p><b>Skärm</b> <span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
-          </div>}
+          <JoiningCode key={joining?.run ?? "loading"} joining={joining} joinedAt={joinedAt} />
         </div>
+        <div className="anslut-fot">
+          <span>Godkänn eller tilldela nya klienter i Klienter.</span>
+          <span className={waiting ? "anslut-antal har" : "anslut-antal"}>Väntar {waiting}</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// Only the code is replaced by a late answer. Keep focus and scroll in the dialog.
+function JoiningCode({ joining, joinedAt }: Pick<HeaderProps, "joining" | "joinedAt">) {
+  const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
+  return (
+    <div className="anslut-sida">
+      <h3>Över internet och för telefoner</h3>
+      {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
+      {image === "failed" && <p role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</p>}
+      <div className="anslut-bild" hidden={image !== "ready"}>
+        {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt="QR-kod som öppnar webbläsarboxen" width={228} height={228} />}
+        {image === "ready" && joining && <div>
+          <span>Kod</span>
+          <p id="connect-code" className="anslutkod">{joining.code}</p>
+          <p>Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.</p>
+        </div>}
       </div>
-    </section>
+      {image === "ready" && joining && <div className="anslut-lista">
+        <p><Device kind="box" /><b>Webbläsarbox</b><span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
+        <p><Device kind="screen" /><b>Skärm</b><span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
+      </div>}
+    </div>
   );
 }

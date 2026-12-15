@@ -1420,6 +1420,9 @@ export function confirm(d: FullDrawing, ref: Ref): FullDrawing {
   const ok = (o: Origin | null | undefined): Origin => ({ ...(o ?? DRAWN), confirmed: true });
   const model = d.model;
   if (ref.kind === "signal") return { ...d, model: { ...model, signals: model.signals.map((s) => (s.name === ref.id ? { ...s, origin: ok(s.origin) } : s)) } };
+  if (ref.kind === "exit") return { ...d, model: { ...model, line_exits: model.line_exits.map(e => e.id === ref.id ? { ...e, origin: ok(e.origin) } : e) } };
+  if (ref.kind === "piece") return { ...d, model: { ...model, pieces: model.pieces.map(p => p.id === ref.id ? { ...p, origin: ok(p.origin) } : p) } };
+  if (ref.kind !== "switch" && ref.kind !== "node") return d;
   const node = ref.kind === "switch" ? model.switches.find((s) => s.number === ref.id)?.node : ref.id;
   return { ...d, model: { ...model, switches: model.switches.map((s) => (s.node === node ? { ...s, origin: ok(s.origin) } : s)) } };
 }
@@ -1433,9 +1436,16 @@ const fromRead = (o: Origin | null | undefined): boolean => !!o && (o.note === R
 
 /** How many things proposed from an uploaded drawing or from TrainMeet CAD the owner has not
  * confirmed: Använd ritningen waits for them (TKL27, CAD-15). */
-export function proposed(model: FullModel): number {
-  return [...model.pieces, ...model.switches, ...model.signals, ...model.line_exits].filter((item) => fromRead(item.origin)).length;
+export function proposals(model: FullModel): Ref[] {
+  const refs: Ref[] = [];
+  for (const s of model.switches) if (fromRead(s.origin)) refs.push({ kind: "switch", id: s.number });
+  for (const s of model.signals) if (fromRead(s.origin)) refs.push({ kind: "signal", id: s.name });
+  for (const e of model.line_exits) if (fromRead(e.origin)) refs.push({ kind: "exit", id: e.id });
+  for (const p of model.pieces) if (fromRead(p.origin)) refs.push({ kind: "piece", id: p.id });
+  return refs;
 }
+
+export const proposed = (model: FullModel) => proposals(model).length;
 
 /** Bekräfta förslaget: everything proposed from the drawing or from CAD is the owner's, and no
  * longer yellow. */
@@ -1447,7 +1457,7 @@ export function confirmAll(d: FullDrawing): FullDrawing {
 
 /** Yellow in Rita: what is assumed and not yet confirmed (RS5, RS7). */
 export function assumed(origin: Origin | null | undefined): boolean {
-  return origin?.source === "assumed" && !origin.confirmed;
+  return fromRead(origin) || (origin?.source === "assumed" && !origin.confirmed);
 }
 
 // --- Levers: Lägg tillsammans (STUDIO-02, STUDIO-34) -------------------------------------------
@@ -1678,8 +1688,16 @@ export function extent(model: FullModel, g: Geometry = geometry(model)): { x: nu
   const cells = [...g.cells.values(), ...[...g.paths.values()].flat()];
   const xs = cells.map((c) => c[0]);
   const ys = cells.map((c) => c[1]);
-  const x = Math.floor(Math.min(0, ...xs)) - 1;
-  const y = Math.floor(Math.min(0, ...ys)) - 1;
+  // An exit names both the exit and its neighbour. Reserve room for its
+  // badge outside the station even if the owner draws right at the edge.
+  const { dx, dy } = model.panel.grid;
+  const u = Math.min(dx, dy);
+  const exits = model.line_exits.flatMap(exit => {
+    const cell = g.cells.get(exit.node);
+    return cell ? [cell] : [];
+  });
+  const x = Math.floor(Math.min(Math.min(0, ...xs) - 1, ...exits.map(c => c[0] - 6 * u / dx)));
+  const y = Math.floor(Math.min(Math.min(0, ...ys) - 1, ...exits.map(c => c[1] - 1.5 * u / dy)));
   const width = Math.max(36, Math.ceil(Math.max(0, ...xs)) + 6) - x;
   const height = Math.max(12, Math.ceil(Math.max(0, ...ys)) + 4) - y;
   return { x, y, width, height };

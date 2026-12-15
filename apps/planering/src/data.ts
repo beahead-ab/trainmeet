@@ -6,6 +6,13 @@ import { number } from "./text";
 export type Package = NonNullable<Draft["package"]>;
 export type Place = NonNullable<Package["places"]>[number];
 export type Section = NonNullable<Package["sections"]>[number];
+/** Only the pinned outside can resolve the meet's exit id. A side by itself
+ * is not enough to name the exit. */
+export function mappedExit(station: Place["station"] | undefined, section: Section) {
+  const id = station?.exit_map?.[section.id];
+  return id ? station?.outside.exits.find(exit => exit.id === id) : undefined;
+}
+
 export type Part = NonNullable<Section["parts"]>[number];
 export type Train = NonNullable<Package["trains"]>[number];
 export type Call = Train["calls"][number];
@@ -74,11 +81,30 @@ export class Facts {
   readonly byRef: Map<string, Fact>;
   readonly grouped = new Map<string, Fact[]>();
 
-  constructor(facts: readonly Fact[]) {
+  constructor(facts: readonly Fact[], pkg?: Draft["package"]) {
+    // Ids can contain dots. Look up the longest actual row before treating a
+    // suffix as a field: call:v.2.track must not also become a source of call:v.
+    const dotted = new Set<string>();
+    const remember = (kind: string, id: string) => {
+      if (id.includes(".")) dotted.add(`${kind}:${id}`);
+    };
+    for (const train of pkg?.trains ?? []) {
+      remember("train", train.id);
+      for (const call of train.calls) remember("call", call.id);
+    }
+    for (const place of pkg?.places ?? []) remember("place", place.id);
+    for (const section of pkg?.sections ?? []) {
+      remember("section", section.id);
+      for (const part of section.parts ?? []) remember("part", part.id);
+    }
+    for (const area of pkg?.remote_areas ?? []) remember("remote_area", area.id);
+    for (const duty of pkg?.duties ?? []) remember("duty", duty.id);
+    for (const turn of pkg?.turns ?? []) remember("turn", turn.id);
+    for (const task of pkg?.shunting ?? []) remember("shunting", task.id);
     this.byRef = new Map(facts.map((fact) => [fact.ref, fact]));
     for (const fact of facts) {
-      const dot = fact.ref.indexOf(".", fact.ref.indexOf(":"));
-      const base = dot < 0 ? fact.ref : fact.ref.slice(0, dot);
+      let base = fact.ref;
+      while (!dotted.has(base) && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
       const list = this.grouped.get(base) ?? [];
       list.push(fact);
       this.grouped.set(base, list);
@@ -107,13 +133,26 @@ export class Facts {
   }
 }
 
-/** Where a fact comes from: the plan (JSON), Planering itself, or the rulebook. */
+/** A filename cannot distinguish e.g. a JSON plan from a station or an assembly. */
+export const SOURCE_KINDS = {
+  planning_json: { tag: "JSON", name: "Tellurians planeringsfil" },
+  station_lists: { tag: "ST", name: "Stationslistor" },
+  track_picture: { tag: "BILD", name: "Banbild" },
+  graph_picture: { tag: "GRAF", name: "Graf" },
+  station_outside: { tag: "STN", name: "Stationens utsida" },
+  cad_assembly: { tag: "CAD", name: "Anläggning från CAD" },
+} satisfies Record<Source["kind"], { tag: string; name: string }>;
+
+export function sourceType(kind: Source["kind"]) {
+  return SOURCE_KINDS[kind] ?? { tag: "?", name: "Okänt underlag" };
+}
+
 export function sourceKind(origin: Origin, sources: Draft["sources"]): [label: string, kind: string, title: string] {
   if (origin.source === "planner") return ["PLAN", "andrad", "Ändrat i Planering"];
   if (origin.source === "regelboken") return ["REGEL", "regel", "Regelboken"];
   const source = (sources ?? []).find((item) => item.id === origin.source);
-  const label = source?.kind === "station_lists" ? "ST" : source?.kind === "track_picture" ? "BILD" : source?.kind === "graph_picture" ? "GRAF" : source?.kind === "station_outside" ? "STN" : source?.kind === "cad_assembly" ? "CAD" : "JSON";
-  return [label, "", source ? source.filename : "Underlaget"];
+  if (!source) return ["?", "", "Underlaget saknas i utkastet"];
+  return [sourceType(source.kind).tag, source.kind === "station_outside" ? "station" : "", source.filename];
 }
 
 /** What the import gave, in one line. */
@@ -121,10 +160,10 @@ export function reportSummary(report: NonNullable<Draft["report"]>): string {
   const places = report.places ?? {};
   const count = Object.values(places).reduce((sum, value) => sum + value, 0);
   const kinds = Object.entries(places)
-    .map(([kind, n]) => `${n} ${KINDS_MANY[kind] ?? kind}`)
+    .map(([kind, n]) => `${n} ${(n === 1 ? KINDS[kind]?.toLowerCase() : KINDS_MANY[kind]) ?? kind}`)
     .join(", ");
   return (
-    `${plural(count, "driftplats", "driftplatser")} (${kinds}), ` +
+    `${plural(count, "driftplats", "driftplatser")}${kinds ? ` (${kinds})` : ""}, ` +
     `${plural(report.sections, "klareringssträcka", "klareringssträckor")}, ` +
     `${plural(report.trains, "tåg", "tåg")} med ${plural(report.calls, "besök", "besök")}, ` +
     `${plural(report.duties, "köruppdrag", "köruppdrag")}, ${plural(report.turns, "omlopp", "omlopp")}, ` +
@@ -134,6 +173,9 @@ export function reportSummary(report: NonNullable<Draft["report"]>): string {
 
 /** What a new source changes in the draft, before it is put in (Lägg till underlag). */
 export function describePreview(preview: ImportPreview): string {
+  if (preview.source.kind === "station_outside") {
+    return preview.report.notes?.[0] ?? "Stationens utsida granskas i Data.";
+  }
   const things: [keyof ImportPreview, string, string][] = [
     ["trains", "tåg", "tåg"],
     ["places", "driftplats", "driftplatser"],
@@ -162,7 +204,7 @@ export function describePreview(preview: ImportPreview): string {
   if (preview.tracks) parts.push(`${plural(preview.tracks, "spår", "spår")} ändrade`);
   if (preview.lengths) parts.push(`${plural(preview.lengths, "sträcka", "sträckor")} får längd ur anläggningen`);
   if (preview.questions) parts.push(plural(preview.questions, "fråga", "frågor"));
-  let text = parts.length ? `${parts.join(" · ")}.` : "Inget ändras: filen ger samma utkast.";
+  let text = parts.length ? `${parts.join(" · ")}.` : "Inga ändringar i trafikplanen.";
   if (preview.kept) text += ` ${plural(preview.kept, "ändring", "ändringar")} från Planering står kvar.`;
   return text;
 }

@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from contracts.meet import MeetPackage
-from contracts.planning import Difference, Draft, ImportPreview, ImportResult, Source
+from contracts.planning import Difference, Draft, ImportPreview, ImportResult, Source, SourceReview
 
 
 def _difference[T](before: Sequence[T], after: Sequence[T], key: Callable[[T], Any]) -> Difference:
@@ -19,7 +19,9 @@ def _difference[T](before: Sequence[T], after: Sequence[T], key: Callable[[T], A
     )
 
 
-def preview(draft: Draft, fresh: Draft, source: Source, result: ImportResult) -> ImportPreview:
+def preview(
+    draft: Draft, fresh: Draft, source: Source, result: ImportResult, review: SourceReview
+) -> ImportPreview:
     """The draft now against the draft with the source laid in (with the planner's changes)."""
     before: MeetPackage | None = draft.package
     after = fresh.package if fresh.package is not None else result.package
@@ -38,8 +40,9 @@ def preview(draft: Draft, fresh: Draft, source: Source, result: ImportResult) ->
                 )
                 tracks += old.track != call.track
     return ImportPreview(
+        review=review,
         source=source,
-        report=result.report,
+        report=fresh.report if fresh.report and fresh.report.source == source.id else result.report,
         first=before is None,
         places=_difference(before.places if before else [], after.places, lambda p: p.id),
         sections=_difference(before.sections if before else [], after.sections, lambda s: s.id),
@@ -50,5 +53,5 @@ def preview(draft: Draft, fresh: Draft, source: Source, result: ImportResult) ->
         times=times,
         tracks=tracks,
         questions=sum(q.answer is None for q in fresh.questions),
-        kept=len(draft.changes),
+        kept=len(fresh.changes),
     )

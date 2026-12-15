@@ -291,3 +291,49 @@ def test_tkl_answers_hubbens_question_and_passes_the_hints_on(
     with tkl.stream("GET", API + "/places/mla/events") as hints:
         assert hints.status_code == 200
         assert "event: changed" in "".join(hints.iter_text())
+
+
+def test_link_a_plan_track_at_either_end_with_tkls_own_server(
+    hub: TestClient, tmp_path: Path
+) -> None:
+    """TRAFIK-05 and H27, including the anonymous preview and its separate meet."""
+    from hub.tests.test_station_tracks import OUTSIDE, answer
+
+    made = create_tkl(tmp_path / "namn", http=lambda: hub, discover=lambda: [])
+    tkl = TestClient(made)
+    tkl.post(
+        API + "/setup", json={"name": "Mellanå", "station_id": "mellana", "pin": "4711"}
+    ).raise_for_status()
+    tkl.put(API + "/studio", json=OUTSIDE).raise_for_status()
+    tkl.post(API + "/studio/version").raise_for_status()
+    code = started(hub)
+    tkl.post(API + "/connection", json={"address": HUB, "code": code}).raise_for_status()
+    clients = "/api/provbanan/clients"
+    [client] = [c for c in hub.get(clients).json()["clients"] if c["kind"] == "tkl"]
+    cid = client["client_id"]
+    approval = hub.post(clients + "/approve", json={"client_id": cid, "places": ["mla"]})
+    approval.raise_for_status()
+    place = API + "/places/mla"
+    first, second = tkl.get(place).json()["snapshot"]["track_questions"]
+    assert [first, second] == approval.json()["clients"][0]["track_questions"]
+    from_tkl = tkl.post(place + "/tracks", json=answer(first))
+    assert from_tkl.status_code == 200, from_tkl.text
+    assert from_tkl.json()["snapshot"]["track_questions"] == [second]
+    picked = {"client_id": cid, "place": "mla", "answer": answer(second, "o")}
+    from_hub = hub.post(clients + "/track", json=picked)
+    assert from_hub.status_code == 200
+    assert not from_hub.json()["clients"][0]["track_questions"]
+    late = tkl.post(place + "/tracks", json=answer(second))
+    assert late.status_code == 409 and "redan kopplat" in late.json()["detail"]
+    assert tkl.get(place).json()["snapshot"]["track_map"] == {"1": "v", "2": "o"}
+    # A new visitor with the same station and its own session gets no prior answers.
+    other = TestClient(hub.app)
+    code_again = started(other)
+    from hub.tests.test_station_exits import connect
+
+    joined = connect(other, code=code_again, outside=OUTSIDE).json()["client_id"]
+    next_run = other.post(clients + "/approve", json={"client_id": joined, "places": ["mla"]})
+    questions = next_run.json()["clients"][0]["track_questions"]
+    assert len(questions) == 2 and not any(q["suggested"] for q in questions)
+    assert other.post(clients + "/track", json=picked).status_code == 404
+    assert other.post(clients + "/track", json={**picked, "client_id": joined}).status_code == 409

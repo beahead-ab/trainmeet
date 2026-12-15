@@ -12,7 +12,7 @@ import json
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,7 @@ from hub import provbanan
 from hub.app import create_app, tick_once
 from hub.build_info import BuildInfo
 from hub.running import Running
+from hub.tests.start import start_meet
 from hub.tests.test_tmbox_web import Tab
 from integrationer import planning_json
 from integrationer.tests.test_planner_versions import PEOPLE
@@ -70,6 +71,13 @@ def revision(hub: TestClient) -> int:
     return int(hub.get(f"{API}/meets/{MEET}").json()["revision"])
 
 
+def publish_draft(hub: TestClient, plan: str = f"{API}/meets/{MEET}") -> Any:
+    """Publish the draft this client has just read (H81)."""
+    seen = hub.get(plan)
+    assert seen.status_code == 200, seen.text
+    return hub.post(f"{plan}/versions", json={"revision": seen.json()["revision"]})
+
+
 def save(hub: TestClient, *changes: dict[str, Any], at: int | None = None) -> Any:
     """Spara in Data: the changes, against the draft as it is unless told otherwise."""
     given = {"revision": revision(hub) if at is None else at, "changes": list(changes)}
@@ -86,7 +94,7 @@ def planned(hub: TestClient) -> TestClient:
     response = upload(hub)
     assert response.status_code == 201, response.text
     source = response.json()["source"]["id"]
-    applied = hub.post(f"{API}/meets/{MEET}/sources/{source}/apply")
+    applied = hub.post(f"{API}/meets/{MEET}/sources/{source}/apply", json=response.json()["review"])
     assert applied.status_code == 200, applied.text
     return hub
 
@@ -94,9 +102,14 @@ def planned(hub: TestClient) -> TestClient:
 def test_only_the_administrator_changes_and_everyone_may_look(planned: TestClient) -> None:
     anonymous = TestClient(planned.app)
     assert anonymous.post(API + "/meets", json={"name": "X"}).status_code == 401
-    assert anonymous.post(f"{API}/meets/{MEET}/versions").status_code == 401
+    assert anonymous.post(f"{API}/meets/{MEET}/versions", json={"revision": 0}).status_code == 401
     assert save(anonymous, {"place": "p2", "phone": "1"}).status_code == 401
-    assert anonymous.post(f"{API}/meets/{MEET}/sources/u-x/apply").status_code == 401
+    assert (
+        anonymous.post(
+            f"{API}/meets/{MEET}/sources/u-x/apply", json={"revision": 0, "fingerprint": "0" * 64}
+        ).status_code
+        == 401
+    )
     [summary] = anonymous.get(API + "/meets").json()
     assert (summary["meet"]["id"], summary["level"], summary["trains"]) == (MEET, 4, 228)
     draft = planning.Draft.model_validate(anonymous.get(f"{API}/meets/{MEET}").json())
@@ -141,7 +154,12 @@ def test_planners_current_file_gives_the_same_draft(planned: TestClient, tmp_pat
     response = upload(hub, current, "Värnamo Moduldagar.json.gz")
     assert response.status_code == 201, response.text
     source = response.json()["source"]["id"]
-    assert hub.post(f"{API}/meets/{MEET}/sources/{source}/apply").status_code == 200
+    assert (
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{source}/apply", json=response.json()["review"]
+        ).status_code
+        == 200
+    )
     old, new = (
         planning.Draft.model_validate(client.get(f"{API}/meets/{MEET}").json())
         for client in (planned, hub)
@@ -219,7 +237,12 @@ def publish_planner_file(tmp_path: Path, name: str) -> Published:
     assert [kind.added for kind in added] == [6, 6, 3, 1]
     meet = f"{API}/meets/{PROVBANA}"
     assert planning.Draft.model_validate(hub.get(meet).json()).package is None
-    assert hub.post(f"{meet}/sources/{preview.source.id}/apply").status_code == 200
+    assert (
+        hub.post(
+            f"{meet}/sources/{preview.source.id}/apply", json=preview.review.model_dump()
+        ).status_code
+        == 200
+    )
     draft = planning.Draft.model_validate(hub.get(meet).json())
     assert draft.package is not None and draft.questions == []
     # Kontrollen: only that the factory is used by no section and no train (it is shunted to).
@@ -228,11 +251,11 @@ def publish_planner_file(tmp_path: Path, name: str) -> Published:
         ("unused_places", "1 driftplats används varken av en sträcka eller av något tåg: Fabriken.")
     ]
     assert (check.blocking, check.double_track, check.deviations) == ([], [], [])
-    published = hub.post(f"{meet}/versions")
+    published = publish_draft(hub, meet)
     assert published.status_code == 201, published.text
     version = planning.Version.model_validate(published.json())
     assert (version.number, version.conflicts, version.observations) == (1, 0, 1)
-    again = hub.post(f"{meet}/versions")
+    again = publish_draft(hub, meet)
     assert again.status_code == 409 and "samma som version 1" in again.json()["detail"]
     assert [v["number"] for v in anonymous.get(f"{meet}/versions").json()] == [1]
     # Version 1 read back, as Drift runs it, and as anyone may export it.
@@ -280,6 +303,10 @@ def test_planners_old_and_current_file_publish_the_same_version(tmp_path: Path) 
     same Drift, and no person in any of it."""
     old = publish_planner_file(tmp_path / "1.4.7", "planner-1.4.7.json")
     new = publish_planner_file(tmp_path / "1.10.0", "planner-1.10.0.json")
+    for published in (old, new):
+        assert published.draft.package is not None
+        for plan in (published.draft.package, published.package, published.drift):
+            assert plan.clock.stop_reasons == ["Trafikstopp", "Rast", "Tekniskt stopp"]
     assert new.version.checksum == old.version.checksum
     assert new.version.model_dump(exclude={"published"}) == old.version.model_dump(
         exclude={"published"}
@@ -323,7 +350,12 @@ def test_a_plan_with_unclear_stations_leaves_the_draft_as_it_was(
         upload(hub, good, "Provbanan.json", meet=PROVBANA).json()
     )
     meet = f"{API}/meets/{PROVBANA}"
-    assert hub.post(f"{meet}/sources/{first.source.id}/apply").status_code == 200
+    assert (
+        hub.post(
+            f"{meet}/sources/{first.source.id}/apply", json=first.review.model_dump()
+        ).status_code
+        == 200
+    )
     before = hub.get(meet).json()
     plan = json.loads(good)
     stations = plan["plan"]["timetable"]["layout"]["operationLocations"]
@@ -414,7 +446,9 @@ def test_yard_destinations_reach_the_running_version_without_tkl(hub: TestClient
     data = (FIXTURE / "planner" / "planner-1.10.0.json").read_bytes()
     preview = upload(hub, data, "Provbanan.json", meet=PROVBANA).json()
     meet = f"{API}/meets/{PROVBANA}"
-    draft = hub.post(f"{meet}/sources/{preview['source']['id']}/apply").json()
+    draft = hub.post(
+        f"{meet}/sources/{preview['source']['id']}/apply", json=preview["review"]
+    ).json()
     track = {"place": "p1", "track": "11"}
     anonymous = TestClient(hub.app)
     for version, goals in enumerate([["p2", "p5"], ["p5"]], 1):
@@ -424,7 +458,7 @@ def test_yard_destinations_reach_the_running_version_without_tkl(hub: TestClient
         assert saved.status_code == 200
         draft = saved.json()
         assert hub.post(f"{meet}/changes", json=body).status_code == 412
-        published = hub.post(f"{meet}/versions")
+        published = publish_draft(hub, meet)
         assert published.status_code == 201, published.text
         stored = anonymous.get(f"{meet}/versions/{version}").json()
         assert checksum(stored) == published.json()["checksum"]
@@ -464,7 +498,7 @@ def test_duty_vehicles_are_public_only_on_the_chosen_legs_and_version(planned: T
     for version in [1, 2]:
         if version == 2:
             assert save(planned, {**address, "value": None}).status_code == 200
-        published = planned.post(f"{meet}/versions")
+        published = publish_draft(planned, meet)
         assert published.status_code == 201
         data = public.get(f"{meet}/versions/{version}").json()
         assert checksum(data) == published.json()["checksum"]
@@ -528,9 +562,11 @@ def test_a_source_waits_until_it_is_laid_in(hub: TestClient) -> None:
     assert preview.lines.added == 9, "the graph's lines from the plan"
     draft = planning.Draft.model_validate(hub.get(f"{API}/meets/{MEET}").json())
     assert draft.package is None, "nothing changes before Lägg in i utkastet"
-    wrong = hub.post(f"{API}/meets/{MEET}/sources/u-other/apply")
+    wrong = hub.post(f"{API}/meets/{MEET}/sources/u-other/apply", json=preview.review.model_dump())
     assert wrong.status_code == 409
-    hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    hub.post(
+        f"{API}/meets/{MEET}/sources/{preview.source.id}/apply", json=preview.review.model_dump()
+    )
     assert save(hub, {"place": "p2", "phone": "241"}).status_code == 200
     # The same file again changes nothing, and the planner's change stays.
     again = planning.ImportPreview.model_validate(upload(hub).json())
@@ -541,9 +577,57 @@ def test_a_source_waits_until_it_is_laid_in(hub: TestClient) -> None:
         0,
         0,
     )
-    gone = hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    path = f"{API}/meets/{MEET}/sources/{preview.source.id}/apply"
+    assert hub.post(path, json=preview.review.model_dump()).status_code == 412
+    gone = hub.post(path, json=again.review.model_dump())
     assert gone.status_code == 200
-    assert hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply").status_code == 409
+    assert hub.post(path, json=again.review.model_dump()).status_code == 412
+    assert hub.get(f"{API}/meets/{MEET}").json() == gone.json()
+
+
+def test_only_the_draft_and_file_in_the_preview_can_be_applied(
+    planned: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = f"{API}/meets/{MEET}"
+    newer = gzip.decompress(VARNAMO) + b"\n"
+    old = upload(planned, newer, "Ny.json").raise_for_status().json()
+    apply = path + "/sources/" + old["source"]["id"] + "/apply"
+    assert old["review"]["revision"] == 1
+    assert planned.post(apply).status_code == 422
+    assert planned.post(apply, json={"revision": 1}).status_code == 422
+    assert planned.post(apply, json={**old["review"], "revision": True}).status_code == 422
+    updated = save(planned, {"place": "p2", "phone": "317"}).raise_for_status().json()
+    assert planned.post(apply, json=old["review"]).status_code == 412
+    assert planned.get(path).json() == updated
+    fresh = upload(planned, newer, "Nytt namn.json").raise_for_status().json()
+    assert fresh["review"]["revision"] == updated["revision"]
+    assert fresh["source"]["id"] == old["source"]["id"]
+    assert planned.post(apply, json=old["review"]).status_code == 412
+    assert planned.post(apply, json={**fresh["review"], "fingerprint": "0" * 64}).status_code == 409
+    assert planned.get(path).json() == updated
+
+    # A slow import using the old questions must not replace the new comparison.
+    read = planning_json.read
+
+    def delayed(*args: Any, **kwargs: Any) -> Any:
+        found = read(*args, **kwargs)
+        assert save(planned, {"place": "p2", "phone": "318"}).is_success
+        return found
+
+    with monkeypatch.context() as change:
+        change.setattr(planning_json, "read", delayed)
+        assert upload(planned).status_code == 412
+    assert planned.post(apply, json=fresh["review"]).status_code == 412
+    checked = upload(planned, newer, "Granskad.json").raise_for_status().json()
+    applied = planned.post(apply, json=checked["review"]).raise_for_status().json()
+    assert applied["revision"] == checked["review"]["revision"] + 1
+    assert next(p["phone"] for p in applied["package"]["places"] if p["id"] == "p2") == "318"
+    assert any(s["filename"] == "Granskad.json" for s in applied["sources"])
+    # Another planner has just applied the same review (or a reply got lost).
+    # No preview remains, but the caller must still see the new draft.
+    assert planned.post(apply, json=checked["review"]).status_code == 412
+    assert planned.get(path).json() == applied
 
 
 def test_the_check_and_publishing(planned: TestClient) -> None:
@@ -551,11 +635,11 @@ def test_the_check_and_publishing(planned: TestClient) -> None:
     codes = {f.code for f in check.findings}
     assert codes == {"no_section", "track_conflict", "close_following", "unused_places"}
     assert (check.blocking, check.double_track) == ([], []), "Värnamo meets cleanly on the line"
-    published = planned.post(f"{API}/meets/{MEET}/versions")
+    published = publish_draft(planned)
     assert published.status_code == 201, published.text
     version = planning.Version.model_validate(published.json())
     assert (version.number, version.conflicts, version.observations) == (1, 3, 7)
-    again = planned.post(f"{API}/meets/{MEET}/versions")
+    again = publish_draft(planned)
     assert again.status_code == 409 and "samma som version 1" in again.json()["detail"]
     package = MeetPackage.model_validate(planned.get(f"{API}/meets/{MEET}/versions/1").json())
     assert package.meet.id == MEET and len(package.findings) == 10
@@ -569,14 +653,19 @@ def test_the_reasonableness_check_with_låt_stå_and_ta_tillbaka(planned: TestCl
     first = check.deviations[0]
     assert first.message.startswith("Tåg 5661 står 1 h i Steinsnes")
     path = f"{API}/meets/{MEET}/deviations/{first.id}"
-    body = {"fingerprint": first.fingerprint}
+    body = {"revision": check.revision, "fingerprint": first.fingerprint}
     assert TestClient(planned.app).post(path + "/let-stand", json=body).status_code == 401
     assert planned.post(path + "/let-stand", json=body).status_code == 200
     after = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
     assert [d.let_stand for d in after.deviations].count(True) == 1
-    assert planned.post(path + "/take-back").status_code == 200
-    assert planned.post(path + "/take-back").status_code == 409
-    published = planning.Version.model_validate(planned.post(f"{API}/meets/{MEET}/versions").json())
+    take = {**body, "revision": after.revision}
+    assert planned.post(path + "/take-back", json=take).status_code == 200
+    assert planned.post(path + "/take-back", json=take).status_code == 412
+    assert (
+        planned.post(path + "/take-back", json={**take, "revision": revision(planned)}).status_code
+        == 409
+    )
+    published = planning.Version.model_validate(publish_draft(planned).json())
     assert published.observations == 7, "advice, not in the version"
 
 
@@ -607,7 +696,7 @@ def test_the_exports_of_the_draft_and_of_a_version(planned: TestClient) -> None:
         assert len(set(archive.namelist())) == 141
         assert all(name.endswith(".pdf") for name in archive.namelist())
         assert all(archive.read(name).startswith(b"%PDF-") for name in archive.namelist())
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert publish_draft(planned).status_code == 201
     version = anonymous.get(path + "/paket", params={"version": 1})
     assert "v1-paket.json" in version.headers["content-disposition"]
     assert MeetPackage.model_validate_json(version.content).meet.id == MEET
@@ -638,7 +727,9 @@ def test_station_lists_alone_build_the_draft(hub: TestClient) -> None:
     assert early.status_code == 201, early.text
     seen = planning.ImportPreview.model_validate(early.json())
     assert seen.first and seen.report.level == 1 and not seen.report.verdicts
-    applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+    applied = hub.post(
+        f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+    )
     draft = planning.Draft.model_validate(applied.json())
     assert draft.package is not None and len(draft.package.trains) > 50
     no_duties = hub.get(f"{API}/meets/{MEET}/export/koruppdrag-pdf")
@@ -656,7 +747,9 @@ def test_station_lists_alone_build_the_draft(hub: TestClient) -> None:
     ], "the lists already added are judged against the planning file"
     assert all(not v.differences for v in plan.report.verdicts)
     after = planning.Draft.model_validate(
-        hub.post(f"{API}/meets/{MEET}/sources/{plan.source.id}/apply").json()
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{plan.source.id}/apply", json=plan.review.model_dump()
+        ).json()
     )
     assert after.package is not None and len(after.package.trains) == 228
     assert {s.kind for s in after.sources} == {
@@ -671,7 +764,9 @@ def test_station_lists_are_judged_against_the_plan(hub: TestClient) -> None:
     verdict each; the draft does not change."""
     hub.post(API + "/meets", json={"name": "Värnamo Moduldagar"})
     preview = planning.ImportPreview.model_validate(upload(hub).json())
-    hub.post(f"{API}/meets/{MEET}/sources/{preview.source.id}/apply")
+    hub.post(
+        f"{API}/meets/{MEET}/sources/{preview.source.id}/apply", json=preview.review.model_dump()
+    )
     before = planning.Draft.model_validate(hub.get(f"{API}/meets/{MEET}").json())
     checked = upload(hub, data=station_lists_zip(), name="Station dispatch lists.zip")
     assert checked.status_code == 201, checked.text
@@ -679,7 +774,9 @@ def test_station_lists_are_judged_against_the_plan(hub: TestClient) -> None:
     assert seen.source.kind == planning.SourceKind.STATION_LISTS
     assert (seen.trains.added, seen.trains.removed, seen.times, seen.tracks) == (0, 0, 0, 0)
     assert [(v.document, v.differences) for v in seen.report.verdicts] == [("Lek Lekby.odt", [])]
-    applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+    applied = hub.post(
+        f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+    )
     assert applied.status_code == 200, applied.text
     after = planning.Draft.model_validate(applied.json())
     assert after.package == before.package, "the plan stays as it was"
@@ -701,12 +798,15 @@ def test_the_track_picture_builds_on_the_lists(hub: TestClient) -> None:
     lists = planning.ImportPreview.model_validate(
         upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R"), name="lists.zip").json()
     )
-    hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply")
+    hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply", json=lists.review.model_dump())
     seen = planning.ImportPreview.model_validate(upload(hub, data=picture, name="Banan.pdf").json())
+    assert seen.source.pages_read == 2
     assert seen.source.kind == planning.SourceKind.TRACK_PICTURE and seen.report.level == 2
     assert seen.report.source == seen.source.id and not seen.first
     draft = planning.Draft.model_validate(
-        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply").json()
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+        ).json()
     )
     assert draft.package is not None
     codes = {p.id: p.code for p in draft.package.places}
@@ -733,11 +833,13 @@ def test_the_track_picture_builds_on_the_lists(hub: TestClient) -> None:
     )
     assert again.report.level == 2, "new lists are read with the picture already added"
     plan = planning.ImportPreview.model_validate(upload(hub).json())
-    hub.post(f"{API}/meets/{MEET}/sources/{plan.source.id}/apply")
+    hub.post(f"{API}/meets/{MEET}/sources/{plan.source.id}/apply", json=plan.review.model_dump())
     kept = planning.ImportPreview.model_validate(upload(hub, data=picture, name="B2.pdf").json())
     assert kept.report.notes == ["Planeringsfilen har redan banan; banbilden sparas som underlag."]
     after = planning.Draft.model_validate(
-        hub.post(f"{API}/meets/{MEET}/sources/{kept.source.id}/apply").json()
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{kept.source.id}/apply", json=kept.review.model_dump()
+        ).json()
     )
     assert after.package is not None and len(after.package.trains) == 228
     assert after.report is not None and after.report.verdicts, "the lists' verdicts stay"
@@ -752,7 +854,9 @@ def test_the_derived_is_confirmed_in_bana(hub: TestClient) -> None:
     lists = station_lists_zip("Mkd", "Lek", "Gdö", "R")
     for data, name in ((lists, "lists.zip"), (picture_pdf(varnamo_plan()), "Banan.pdf")):
         seen = planning.ImportPreview.model_validate(upload(hub, data=data, name=name).json())
-        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+        )
     picture = planning.TrackPicture.model_validate(hub.get(f"{API}/meets/{MEET}/picture").json())
     assert len(picture.points) == 31 and len(picture.links) == 30
     assert planning.PictureLink(a="Gdö", b="Tby", double=True) in picture.links
@@ -775,7 +879,9 @@ def test_the_derived_is_confirmed_in_bana(hub: TestClient) -> None:
     assert not [f for f in after.facts if f.certainty == planning.Certainty.UNSURE]
     again = planning.ImportPreview.model_validate(upload(hub, data=lists, name="l.zip").json())
     read = planning.Draft.model_validate(
-        hub.post(f"{API}/meets/{MEET}/sources/{again.source.id}/apply").json()
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{again.source.id}/apply", json=again.review.model_dump()
+        ).json()
     )
     facts = {f.ref: f for f in read.facts}
     assert facts[kind].certainty == planning.Certainty.CONFIRMED, "kept over a new import"
@@ -846,6 +952,7 @@ def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> N
         written = send(True)
         assert written.status_code == 201, written.text
         seen = planning.ImportPreview.model_validate(written.json())
+        assert seen.source.pages_read == 1
         assert seen.source.kind == planning.SourceKind.STATION_LISTS
         assert seen.report.trains > 20 and "som AI har skrivit av" in seen.report.notes[0]
         assert len(fake.asked) == before + 1
@@ -853,7 +960,16 @@ def test_a_scanned_list_is_written_down_by_the_hubs_own_ai(hub: TestClient) -> N
         again = send(True)
         assert again.status_code == 201 and len(fake.asked) == before + 1, "kept, not asked again"
         assert again.json()["report"] == written.json()["report"], "the same page, the same result"
-    applied = hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply")
+        assert (
+            hub.post(
+                f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+            ).status_code
+            == 409
+        )
+        seen = planning.ImportPreview.model_validate(again.json())
+    applied = hub.post(
+        f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+    )
     draft = planning.Draft.model_validate(applied.json())
     assert draft.package is not None
     facts = {f.ref: f for f in draft.facts}
@@ -875,7 +991,7 @@ def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) ->
     lists = planning.ImportPreview.model_validate(
         upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R"), name="lists.zip").json()
     )
-    hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply")
+    hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply", json=lists.review.model_dump())
     photo = drawn("777", 20)
 
     def send(kind: str | None) -> Any:
@@ -894,9 +1010,12 @@ def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) ->
         written = send("picture")
         assert written.status_code == 201, written.text
     seen = planning.ImportPreview.model_validate(written.json())
+    assert seen.source.pages_read == 1
     assert seen.source.kind == planning.SourceKind.TRACK_PICTURE and seen.report.level == 2
     draft = planning.Draft.model_validate(
-        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply").json()
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+        ).json()
     )
     assert draft.package is not None
     codes = {p.id: p.code for p in draft.package.places}
@@ -941,13 +1060,18 @@ def test_the_graph_as_a_picture_gives_the_lines(hub: TestClient) -> None:
         lists = planning.ImportPreview.model_validate(
             upload(hub, data=station_lists_zip("Mkd", "Lek", "Gdö", "R"), name="l.zip").json()
         )
-        hub.post(f"{API}/meets/{MEET}/sources/{lists.source.id}/apply")
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{lists.source.id}/apply", json=lists.review.model_dump()
+        )
         asked = len(fake.asked)
         seen = planning.ImportPreview.model_validate(send().json())
         assert len(fake.asked) == asked, "the graph's page was written down already"
+    assert seen.source.pages_read == 1
     assert seen.source.kind == planning.SourceKind.GRAPH_PICTURE and seen.report.level == 3
     draft = planning.Draft.model_validate(
-        hub.post(f"{API}/meets/{MEET}/sources/{seen.source.id}/apply").json()
+        hub.post(
+            f"{API}/meets/{MEET}/sources/{seen.source.id}/apply", json=seen.review.model_dump()
+        ).json()
     )
     assert draft.package is not None and draft.package.display.graph_pages
     again = planning.ImportPreview.model_validate(
@@ -965,6 +1089,14 @@ def test_station_lists_as_pdf(hub: TestClient) -> None:
     assert seen.status_code == 201, seen.text
     preview = planning.ImportPreview.model_validate(seen.json())
     assert preview.source.kind == planning.SourceKind.STATION_LISTS and preview.report.trains > 30
+    # Four pages for Munkerød and two for Lekby, including the continuation sheets.
+    assert preview.source.pages_read == 6
+    response = hub.post(
+        f"{API}/meets/{MEET}/sources/{preview.source.id}/apply", json=preview.review.model_dump()
+    )
+    draft = planning.Draft.model_validate(response.json())
+    assert [file.pages_read for file in draft.sources] == [6]
+    assert hub.get(f"{API}/meets/{MEET}").json()["sources"][0]["pages_read"] == 6
     other = upload(hub, data=b"%PDF-1.4\n", name="x.pdf")
     assert other.status_code == 422 and "PDF:en gick inte att läsa" in other.json()["detail"]
 
@@ -1025,17 +1157,20 @@ def test_a_meeting_on_single_track_and_the_double_track_question(planned: TestCl
     [question] = check.double_track
     assert question.message.startswith("Är det dubbelspår på Nättelund–Mohult?")
     path = f"{API}/meets/{MEET}/double-track/{question.section}"
-    answer = {"double": False, "fingerprint": question.fingerprint}
+    answer = {"revision": check.revision, "double": False, "fingerprint": question.fingerprint}
     assert TestClient(planned.app).post(path, json=answer).status_code == 401
     assert planned.post(path, json=answer).status_code == 200
     after = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
     assert after.double_track == [] and len(after.findings) == len(check.findings)
-    assert planned.post(path, json=answer).status_code == 409, "no longer asked"
+    assert planned.post(path, json=answer).status_code == 412
+    assert planned.post(path, json={**answer, "revision": after.revision}).status_code == 409, (
+        "no longer asked"
+    )
 
 
 def run_varnamo(hub: TestClient) -> drift.Now:
-    assert hub.post(f"{API}/meets/{MEET}/versions").status_code == 201
-    started = hub.post(DRIFT + "/start", json={"meet": MEET, "version": 1})
+    assert publish_draft(hub).status_code == 201
+    started = start_meet(hub, meet=MEET)
     assert started.status_code == 201, started.text
     response = hub.get(DRIFT + "/now")
     return drift.Now.model_validate(response.json())
@@ -1046,7 +1181,7 @@ def test_drift_runs_the_published_version(planned: TestClient) -> None:
     assert provbanan.status_code == 201
     code = drift.Joining.model_validate(planned.get(DRIFT + "/connect").json()).code
     old_box = Tab(planned, "Box Norrby", code)
-    assert planned.post(DRIFT + "/start", json={"meet": MEET, "version": 2}).status_code == 409
+    assert start_meet(planned, meet=MEET, version=2).status_code == 409
     seen = run_varnamo(planned)
     assert (seen.meet_id, seen.name, seen.version) == (MEET, "Värnamo Moduldagar", 1)
     assert (seen.clock.time, seen.traffic_day) == ("05:00", "mon")
@@ -1062,7 +1197,7 @@ def test_a_version_for_a_newer_hub_is_not_run(planned: TestClient, tmp_path: Pat
     versions = Versions(tmp_path / "planering.sqlite3")
     package = versions.package(MEET, 1).model_copy(update={"requires_hub": "9.0.0"})
     later = versions.publish(MEET, package.model_dump_json().encode())
-    refused = planned.post(DRIFT + "/start", json={"meet": MEET, "version": later.number})
+    refused = start_meet(planned, meet=MEET, version=later.number)
     assert refused.status_code == 409
     assert refused.json()["detail"] == (
         "Versionen kräver Hubben 9.0.0 eller nyare. Den här hubben är 0.1.0."
@@ -1072,7 +1207,9 @@ def test_a_version_for_a_newer_hub_is_not_run(planned: TestClient, tmp_path: Pat
     assert drift.Now.model_validate(planned.get(DRIFT + "/now").json()).version == 1
 
 
-def test_two_boxes_run_a_varnamo_train(planned: TestClient) -> None:
+def test_two_boxes_run_a_varnamo_train(
+    planned: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     seen = run_varnamo(planned)
     # The meet starts at 05:00: the night's trains stand where the timetable has them, counted
     # as arrived (DRIFT-43), and the first train still to run is taken.
@@ -1090,8 +1227,17 @@ def test_two_boxes_run_a_varnamo_train(planned: TestClient) -> None:
     assert f"{leg.train_number}?" in request or f"?{leg.train_number}" in request
     receiver.press("#")  # Klart.
     sender.press("#")  # Avgång.
+    # ANK lasts three real seconds, even with a fast model clock. A busy test
+    # runner can take longer than that between the key and the next frame.
+    arrival = datetime.now(UTC)
+    monkeypatch.setattr("drift.store.now_utc", lambda: arrival)
     receiver.press("#")  # Ankomst.
-    assert receiver.frame()["lines"][0].startswith(f"{leg.train_number} ANK")
+    notice = f"{leg.train_number} ANK"
+    assert receiver.frame()["lines"][0].startswith(notice)
+    arrival += timedelta(milliseconds=2999)
+    assert receiver.frame()["lines"][0].startswith(notice)
+    arrival += timedelta(milliseconds=1)
+    assert not receiver.frame()["lines"][0].startswith(notice)
     after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
     done = next(item for item in after.legs if item.leg == leg.leg)
     assert done.state == "arrived"
@@ -1165,17 +1311,26 @@ def test_a_driftändring_becomes_a_proposal_and_drift_sees_the_answer(planned: T
     by_train = {p["change"]["train"]: p["id"] for p in proposals}
     assert (
         TestClient(planned.app)
-        .post(f"{API}/meets/{MEET}/proposals/{by_train[first]}/take")
+        .post(
+            f"{API}/meets/{MEET}/proposals/{by_train[first]}/take",
+            json={"revision": revision(planned)},
+        )
         .status_code
         == 401
     )
-    taken = planned.post(f"{API}/meets/{MEET}/proposals/{by_train[first]}/take")
+    taken = planned.post(
+        f"{API}/meets/{MEET}/proposals/{by_train[first]}/take", json={"revision": revision(planned)}
+    )
     assert taken.status_code == 200, taken.text
     draft = planning.Draft.model_validate(taken.json())
     assert draft.package is not None
     assert next(t.note for t in draft.package.trains if t.id == first) == "Ånglok"
     assert (
-        planned.post(f"{API}/meets/{MEET}/proposals/{by_train[second]}/reject").status_code == 200
+        planned.post(
+            f"{API}/meets/{MEET}/proposals/{by_train[second]}/reject",
+            json={"revision": revision(planned)},
+        ).status_code
+        == 200
     )
     assert planned.post(DRIFT + f"/changes/{by_train[third]}/drop").status_code == 200
     answers = {
@@ -1202,8 +1357,13 @@ def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestC
     cancel_id = drift.ChangeMade.model_validate(
         planned.post(DRIFT + "/changes", json=cancel).json()["data"]
     ).change_id
-    assert planned.post(f"{API}/meets/{MEET}/proposals/{note_id}/take").status_code == 200
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    assert (
+        planned.post(
+            f"{API}/meets/{MEET}/proposals/{note_id}/take", json={"revision": revision(planned)}
+        ).status_code
+        == 200
+    )
+    assert publish_draft(planned).status_code == 201
     anonymous = TestClient(planned.app)
     assert anonymous.get(DRIFT + "/switch/2").status_code == 401
     preview = drift.SwitchPreview.model_validate(planned.get(DRIFT + "/switch/2").json())
@@ -1227,6 +1387,49 @@ def test_the_dispatcher_switches_to_a_new_version_during_the_meet(planned: TestC
     assert planned.post(DRIFT + "/switch", json=decision).status_code == 409
 
 
+def take_time_correction(planned: TestClient) -> None:
+    """Start version 1 and take a five-minute change for a train that has not run."""
+    seen = run_varnamo(planned)
+    started = {leg.train for leg in seen.legs if leg.state != "planned"}
+    train = next(leg.train for leg in seen.legs if leg.train not in started)
+    later = {"change": {"kind": "times", "train": train, "minutes": 5}}
+    made = planned.post(DRIFT + "/changes", json=later)
+    change_id = drift.ChangeMade.model_validate(made.json()["data"]).change_id
+    assert (
+        planned.post(
+            f"{API}/meets/{MEET}/proposals/{change_id}/take", json={"revision": revision(planned)}
+        ).status_code
+        == 200
+    )
+
+
+def test_a_time_correction_with_new_instructions_waits_for_the_dispatcher(
+    planned: TestClient, tmp_path: Path
+) -> None:
+    take_time_correction(planned)
+    text = "Läs stationsbladet före avgång."
+    assert (
+        save(planned, {"instructions": "text", "language": "sv", "text": text}).status_code == 200
+    )
+    assert publish_draft(planned).status_code == 201
+    running: Running = planned.app.state.running  # type: ignore[attr-defined]
+    tick_once(running)
+    assert planned.get(DRIFT + "/now").json()["version"] == 1
+    assert planned.get(DRIFT + "/package").json()["about"]["sv"]["instructions"] != text
+    assert all(
+        e["kind"] != drift.EventKind.VERSION_SWITCHED for e in planned.get(DRIFT + "/log").json()
+    )
+
+    preview = drift.SwitchPreview.model_validate(planned.get(DRIFT + "/switch/2").json())
+    decision = {"version": 2, "revision": preview.revision, "waits_for": preview.waits_for}
+    switched = planned.post(DRIFT + "/switch", json=decision)
+    assert switched.status_code == 200, switched.text
+    assert not drift.VersionSwitch.model_validate(switched.json()["data"]).small
+    reopened = new_hub(tmp_path)
+    assert reopened.get(DRIFT + "/now").json()["version"] == 2
+    assert reopened.get(DRIFT + "/package").json()["about"]["sv"]["instructions"] == text
+
+
 def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
     planned: TestClient,
 ) -> None:
@@ -1234,14 +1437,8 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
     that only moves times of a train that has not run is taken by the automation's next step;
     a withdrawn version can no longer be started or switched to, and Nu warns of one that
     runs."""
-    seen = run_varnamo(planned)
-    started = {leg.train for leg in seen.legs if leg.state != "planned"}
-    train = next(leg.train for leg in seen.legs if leg.train not in started)
-    later = {"change": {"kind": "times", "train": train, "minutes": 5}}
-    made = planned.post(DRIFT + "/changes", json=later)
-    change_id = drift.ChangeMade.model_validate(made.json()["data"]).change_id
-    assert planned.post(f"{API}/meets/{MEET}/proposals/{change_id}/take").status_code == 200
-    assert planned.post(f"{API}/meets/{MEET}/versions").status_code == 201
+    take_time_correction(planned)
+    assert publish_draft(planned).status_code == 201
     running: Running = planned.app.state.running  # type: ignore[attr-defined]
     tick_once(running)
     after = drift.Now.model_validate(planned.get(DRIFT + "/now").json())
@@ -1260,7 +1457,7 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
     assert planning.Version.model_validate(withdrawn.json()).withdrawn is not None
     assert planned.post(f"{API}/meets/{MEET}/versions/2/withdraw").status_code == 409
     assert drift.Now.model_validate(planned.get(DRIFT + "/now").json()).withdrawn, "H68"
-    again = planned.post(DRIFT + "/start", json={"meet": MEET, "version": 2})
+    again = start_meet(planned, meet=MEET, version=2)
     assert again.status_code == 409 and "tillbakadragen" in again.json()["detail"]
     assert planned.post(f"{API}/meets/{MEET}/versions/1/withdraw").status_code == 200
     assert planned.get(DRIFT + "/switch/1").status_code == 409
@@ -1269,3 +1466,31 @@ def test_små_rättelser_are_taken_at_once_and_a_withdrawn_version_is_not(
         json={"version": 1, "revision": after.switch_revision, "waits_for": []},
     )
     assert back.status_code == 409 and "tillbakadragen" in back.json()["detail"]
+
+
+def test_checking_for_scanned_pages_leaves_drift_free(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DRIFT-20: even asking whether to transcribe waits for the PDF reader."""
+    import asyncio
+
+    from integrationer import scanned
+
+    response = hub.post(f"{API}/meets", json={"name": "Importprov"})
+    meet = response.json()["meet"]["id"]
+    checked = []
+    check = scanned.needs_ai
+
+    def checking(data: bytes, name: str) -> bool:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            checked.append("worker")
+        else:
+            checked.append("event loop")
+        return check(data, name)
+
+    monkeypatch.setattr(scanned, "needs_ai", checking)
+    data = lists_pdf(varnamo_plan(), {"Mkd": "Mkd Munkerød", "Lek": "Lek Lekby"})
+    assert upload(hub, data, "stationer.pdf", meet).is_success
+    assert checked == ["worker"]

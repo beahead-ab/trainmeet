@@ -20,17 +20,19 @@ from uuid import UUID
 from pydantic import Discriminator, Field, Tag, TypeAdapter, model_validator
 
 from contracts.common import Contract, Id, Language, Text, Weekday
-from contracts.drift import DriftChange, ProposalStatus
+from contracts.drift import ChangeNames, DriftChange, ProposalStatus, StationProposed
 from contracts.meet import (
     Attachment,
     ClearanceMode,
     DccAddress,
+    DefaultTrack,
     Finding,
     MapPoint,
     Meet,
     MeetPackage,
     PlaceKind,
     TrackKind,
+    TrafficWeek,
     VehicleText,
 )
 from contracts.station_outside import StationOutside
@@ -67,6 +69,11 @@ class Source(Contract):
     size: int = Field(ge=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     level: int = Field(ge=1, le=4, description="Underlagsnivån filen ger (import 4).")
+    pages_read: int | None = Field(
+        default=None,
+        ge=1,
+        description="Antal PDF-sidor eller bilder som lästes. Kan vara färre än filens sidor.",
+    )
     added: datetime
 
 
@@ -222,6 +229,11 @@ class Version(Contract):
     checksum: str = Field(pattern=r"^[0-9a-f]{64}$")
     conflicts: int = Field(default=0, ge=0)
     observations: int = Field(default=0, ge=0)
+    included_changes: list[Id] | None = Field(
+        default=None,
+        description="Driftändringarna som ingår i just den här versionen (H4). "
+        "Tom lista om inga ingår. Uppgiften saknas för äldre versioner.",
+    )
     withdrawn: datetime | None = Field(
         default=None,
         description="Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.",
@@ -238,6 +250,9 @@ class MeetSummary(Contract):
     sources: int = 0
     questions: int = 0
     versions: list[Version] = Field(default_factory=list)
+    start_days: dict[str, Weekday] = Field(
+        default_factory=dict, description="Trafikdag vid start per publicerat versionsnummer (F8)."
+    )
     home: Text | None = Field(
         default=None,
         description="Molnhubben träffen följs från (SYNK-02): utkastet finns där, versionerna här.",
@@ -282,6 +297,29 @@ class DutyVehicleChange(Contract):
         if self.vehicle_field == "dcc_address" and self.value is not None:
             TypeAdapter(DccAddress).validate_python(self.value)
         return self
+
+
+class PlannedWeek(Contract):
+    """The planner must review all three values together (F8)."""
+
+    start_weekday: Weekday
+    days: int = Field(strict=True, ge=1, le=31)
+    runs_over_midnight: bool = Field(strict=True)
+
+
+class TrafficWeekChange(Contract):
+    """Förvalet för dag 1 i nästa publicerade version."""
+
+    traffic_week: PlannedWeek
+
+
+class DefaultTracksChange(Contract):
+    """Standardspår i den ordning Drift ska prova dem (PLAN-26). Tom lista tar bort valen."""
+
+    # Keep the target distinct from PlaceChange.place. An older Hub must reject this
+    # request rather than interpreting it as an empty phone number.
+    defaults_at: Id
+    default_tracks: list[DefaultTrack]
 
 
 class YardChange(Contract):
@@ -437,6 +475,12 @@ INSTRUCTIONS_MAX: Final = 20_000
 """The general instructions as text, in characters (PLAN-40)."""
 
 
+class ReviewedDraft(Contract):
+    """A decision based on the draft the planner has seen (H81, PLAN-38)."""
+
+    revision: int = Field(ge=0, strict=True, description="Utkastets granskade revision.")
+
+
 class ClockChange(Contract):
     """En urtavla i utkastet, eller vilken stil den analoga klockan visar (F13, SKARM-05).
 
@@ -468,9 +512,13 @@ class ClockPackSeen(Contract):
     dark: dict[str, str] = Field(default_factory=dict)
 
 
-class ClockCheck(Contract):
+class ClockCheck(ReviewedDraft):
     """Vad en uppladdad fil innehåller, utan att något sparas."""
 
+    fingerprint: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        description="Avtryck av träff, revision och klockfil. Skicka med vid godkännandet.",
+    )
     packs: list[ClockPackSeen] = Field(default_factory=list)
 
 
@@ -485,17 +533,17 @@ class ClockStamp(Contract):
     warnings: list[str] = Field(default_factory=list)
 
 
-class ClockStamps(Contract):
+class ClockStamps(ReviewedDraft):
     faces: list[ClockStamp] = Field(default_factory=list)
 
 
-class ClockStyleChoice(Contract):
+class ClockStyleChoice(ReviewedDraft):
     """Vilken stil den analoga klockskärmen visar."""
 
     style: str = Field(max_length=48, description="analog eller custom:<urtavlans id>.")
 
 
-class ClockRemove(Contract):
+class ClockRemove(ReviewedDraft):
     face: Id
 
 
@@ -522,6 +570,8 @@ def _change_kind(value: Any) -> str:
             ("instructions", "instructions"),
             ("confirm", "confirm"),
             ("station", "station"),
+            ("traffic_week", "traffic_week"),
+            ("default_tracks", "default_tracks"),
             ("destinations", "destinations"),
             ("vehicle_field", "vehicle_field"),
             ("call", "call"),
@@ -539,6 +589,8 @@ def _change_kind(value: Any) -> str:
         (InstructionsChange, "instructions"),
         (ConfirmChange, "confirm"),
         (StationChange, "station"),
+        (TrafficWeekChange, "traffic_week"),
+        (DefaultTracksChange, "default_tracks"),
         (YardChange, "destinations"),
         (DutyVehicleChange, "vehicle_field"),
         (CallChange, "call"),
@@ -552,9 +604,10 @@ def _change_kind(value: Any) -> str:
     return "section"
 
 
-Change = Annotated[
-    Annotated[ClockChange, Tag("clock")]
-    | Annotated[PlaceChange, Tag("place")]
+# Only the dedicated clock endpoints may write clock files, styles and
+# confirmations. A saved draft still replays these changes on reimport.
+_DataRow = (
+    Annotated[PlaceChange, Tag("place")]
     | Annotated[SectionTracksChange, Tag("tracks")]
     | Annotated[SectionChange, Tag("section")]
     | Annotated[CallChange, Tag("call")]
@@ -562,21 +615,36 @@ Change = Annotated[
     | Annotated[TrainDaysChange, Tag("days")]
     | Annotated[ConfirmChange, Tag("confirm")]
     | Annotated[StationChange, Tag("station")]
+    | Annotated[TrafficWeekChange, Tag("traffic_week")]
+    | Annotated[DefaultTracksChange, Tag("default_tracks")]
     | Annotated[YardChange, Tag("destinations")]
     | Annotated[DutyVehicleChange, Tag("vehicle_field")]
     | Annotated[InstructionsChange, Tag("instructions")]
-    | Annotated[RemoteAreaChange, Tag("remote_area")],
-    Discriminator(_change_kind),
-]
+    | Annotated[RemoteAreaChange, Tag("remote_area")]
+)
+Change = Annotated[Annotated[ClockChange, Tag("clock")] | _DataRow, Discriminator(_change_kind)]
 
 
-class Changes(Contract):
+class Changes(ReviewedDraft):
     """Several changes saved at once (Spara in Data). They are kept in order. They carry the
     draft's revision they were made against: one saved by someone else in between is refused,
     so that no change is written over in silence (PLAN-38)."""
 
-    revision: int = Field(ge=0, description="Utkastets revision som ändringarna gjordes mot.")
-    changes: list[Change] = Field(min_length=1, max_length=500)
+    changes: list[Annotated[_DataRow, Discriminator(_change_kind)]] = Field(
+        min_length=1, max_length=500
+    )
+
+
+class StationProposal(StationProposed):
+    """En godkänd station som planeraren kan koppla i nästa version (PLAN-16)."""
+
+    id: Id
+    meet: Id
+    version: int = Field(ge=1, description="Versionen som kördes när stationen godkändes.")
+    place: Id
+    made: datetime
+    status: ProposalStatus = ProposalStatus.WAITING
+    answered: datetime | None = None
 
 
 class Proposal(Contract):
@@ -589,6 +657,12 @@ class Proposal(Contract):
     version: int = Field(ge=1, description="Versionen som kördes när ändringen gjordes.")
     change: DriftChange
     train_number: Text | None = Field(default=None, description="Tågets nummer då.")
+    copied_number: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+    names: ChangeNames | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
     made: datetime
     status: ProposalStatus = ProposalStatus.WAITING
     answered: datetime | None = None
@@ -600,9 +674,13 @@ class TakenChange(Contract):
 
     id: Id
     change: DriftChange
+    applied: bool = Field(
+        default=True,
+        description="Ändringen ingår i utkastet. Den kan falla bort när underlaget byts.",
+    )
 
 
-class Answer(Contract):
+class Answer(ReviewedDraft):
     """The planner's answer to a question: one of its alternatives."""
 
     question: Id
@@ -712,6 +790,9 @@ class Draft(Contract):
 
     format: Literal["trainmeet.planning/1"] = FORMAT
     meet: Meet
+    imported_week: TrafficWeek | None = Field(
+        default=None, description="Trafikveckan i senaste underlaget, före planerarens val."
+    )
     revision: int = Field(
         default=0, ge=0, description="Räknas upp varje gång utkastet sparas (PLAN-38)."
     )
@@ -757,7 +838,7 @@ class DoubleTrackQuestion(Contract):
     message: Text
 
 
-class DoubleTrackAnswer(Contract):
+class DoubleTrackAnswer(ReviewedDraft):
     """Ja makes the section double track; Nej keeps it single for these trains."""
 
     double: bool
@@ -784,8 +865,8 @@ class Deviation(Contract):
     let_stand: bool = Field(default=False, description="Låt stå, så länge tågbesöken är desamma.")
 
 
-class LetStand(Contract):
-    """Låt stå: the deviation as the planner saw it."""
+class LetStand(ReviewedDraft):
+    """Låt stå or Ta tillbaka: the deviation as the planner saw it."""
 
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -794,6 +875,7 @@ class Check(Contract):
     """Trafikkontrollen of the draft (PLAN-35): what publishing would carry in its findings,
     the structural errors that stop publishing, and the double-track questions."""
 
+    revision: int = Field(ge=0, description="Revisionen som trafikkontrollen gäller.")
     findings: list[Finding] = Field(default_factory=list)
     blocking: list[Text] = Field(
         default_factory=list, description="Strukturfel. De stoppar publiceringen."
@@ -812,10 +894,38 @@ class Difference(Contract):
     changed: int = Field(default=0, ge=0)
 
 
+class SourceReview(ReviewedDraft):
+    """What was compared in Lägg till underlag (PLAN-37, PLAN-38)."""
+
+    fingerprint: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        description="Hubbens avtryck av förhandsvisningen på den här revisionen. "
+        "Skickas tillbaka oförändrat vid Lägg in.",
+    )
+
+
+class PinnedModule(Contract):
+    """What the planner can check before adding the whole assembly (PLAN-06, CAD-12)."""
+
+    number: str = Field(pattern=r"^M-\d{3,}$")
+    name: Text
+    version: int = Field(ge=1, description="Modulversionen som CAD:s anläggning använder.")
+
+
+class AssemblyReview(Contract):
+    """The assembly actually received, in placement order. No owner, photos or history."""
+
+    name: Text
+    revision: int = Field(ge=1)
+    scale: Text
+    modules: list[PinnedModule]
+
+
 class ImportPreview(Contract):
     """Lägg till underlag before anything changes: the level, what the source gave and exactly
     what changes in the draft. Laid in with Lägg in i utkastet."""
 
+    review: SourceReview
     source: Source
     report: ImportReport
     first: bool = Field(description="Sant när utkastet inte har något underlag än.")
@@ -829,4 +939,7 @@ class ImportPreview(Contract):
     kept: int = Field(default=0, ge=0, description="Planerarens ändringar som står kvar.")
     lengths: int = Field(
         default=0, ge=0, description="Sträckor som får sin längd ur CAD:s anläggning (CAD-11)."
+    )
+    cad: AssemblyReview | None = Field(
+        default=None, description="Vald anläggning och dess låsta modulversioner före Lägg in."
     )

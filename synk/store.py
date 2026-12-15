@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,8 +23,8 @@ from typing import Final
 
 from pydantic import ValidationError
 
-from contracts.common import checksum
-from contracts.meet import MeetPackage
+from contracts.common import Weekday, checksum
+from contracts.meet import MeetPackage, TrafficWeek
 from contracts.planning import Version
 from core.sqlite import connect, prepare, reading
 
@@ -72,6 +72,7 @@ class Versions:
         self.path = path
         self._lock = Lock()
         self._withdrawals = RLock()
+        self._start_days: dict[str, Weekday | None] = {}
         # Ready before any thread uses Planering's file, which the stores share (core/sqlite.py).
         prepare(path, _SCHEMA)
 
@@ -97,6 +98,30 @@ class Versions:
             for meet, info in db.execute("SELECT meet_id, info FROM version ORDER BY number"):
                 found.setdefault(meet, []).append(Version.model_validate_json(info))
         return found
+
+    def start_days(self, versions: list[Version]) -> dict[str, Weekday]:
+        """F8, listing a single meet. Read only the published day, once per immutable
+        checksum. Starting the run still reads and verifies the entire package (stored).
+        Older packages with no explicit day use the contract default."""
+        active = [v for v in versions if not v.withdrawn]
+        missing = [v for v in active if v.checksum not in self._start_days]
+        if missing:
+            with self._reading() as db:
+                for version in missing:
+                    row = db.execute(
+                        "SELECT CASE WHEN json_valid(package) THEN "
+                        "coalesce(json_extract(package, '$.meet.traffic_week.start_weekday'), ?) "
+                        "END FROM version WHERE meet_id=? AND number=?",
+                        (TrafficWeek().start_weekday, version.meet, version.number),
+                    ).fetchone()
+                    try:
+                        self._start_days[version.checksum] = Weekday(row[0]) if row else None
+                    except ValueError:
+                        # A damaged or newer package must not hide the other choices.
+                        self._start_days[version.checksum] = None
+        return {
+            str(v.number): day for v in active if (day := self._start_days[v.checksum]) is not None
+        }
 
     def versions(self, meet: str) -> list[Version]:
         with self._reading() as db:
@@ -134,7 +159,9 @@ class Versions:
 
     # --- Changing ----------------------------------------------------------------------------
 
-    def publish(self, meet: str, data: bytes) -> Version:
+    def publish(
+        self, meet: str, data: bytes, *, review: Callable[[], list[str]] | None = None
+    ) -> Version:
         """The package, as published, becomes the meet's next version. The same package as the
         latest version is not a new version."""
         try:
@@ -145,6 +172,8 @@ class Versions:
         if package.meet.id != meet:
             raise SyncError("Paketet hör till en annan träff.")
         with self._transaction() as db:
+            # No planner or home transfer can write between this check and the INSERT.
+            included = review() if review is not None else None
             versions = _versions(db, meet)
             if versions and _same(db, versions[-1], digest, package):
                 raise SyncError(f"Utkastet är detsamma som version {versions[-1].number}.")
@@ -153,6 +182,7 @@ class Versions:
                 number=(versions[-1].number + 1) if versions else 1,
                 published=datetime.now(UTC),
                 checksum=digest,
+                included_changes=included,
                 conflicts=sum(f.severity == "conflict" for f in package.findings),
                 observations=sum(f.severity == "observation" for f in package.findings),
             )

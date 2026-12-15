@@ -1,7 +1,7 @@
 // Trafikledningen's own part of Driftens API (contracts/drift.py) and Provbanan's, with the
 // types generated from the contracts. Nothing here is typed by hand. Den här hubben, Nu, the
 // clients and the meets the header needs come from @trainmeet/hubben.
-import { call, DRIFT, Problem, type Client, type DriftEvent, type Joining } from "@trainmeet/hubben";
+import { call, DRIFT, Problem, runHeaders, type Client, type DriftEvent, type Joining } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
@@ -32,6 +32,7 @@ export type Approve = Schemas["trainmeet.drift-1.approve"];
 export type Refuse = Schemas["trainmeet.drift-1.refuse"];
 export type Revoke = Schemas["trainmeet.drift-1.revoke"];
 export type CoupleExit = Schemas["trainmeet.drift-1.couple-exit"];
+export type CoupleTrack = Schemas["trainmeet.drift-1.couple-track"];
 export type ShowView = Schemas["trainmeet.screen-1.show"];
 export type ChangePlace = Schemas["trainmeet.drift-1.automation-place"];
 export type Preview = Schemas["trainmeet.drift-1.preview"];
@@ -53,14 +54,14 @@ export type PaperService = Schemas["trainmeet.driver-1.paper"];
 export type PaperRow = Schemas["trainmeet.driver-1.paper.PaperRow"];
 
 export const api = {
-  clock: (control: ClockControl) => call<DriftEvent>(`${DRIFT}/clock`, control),
-  newDay: (request: NewDay) => call<DriftEvent>(`${DRIFT}/day`, request),
-  daySettings: (settings: DaySettings) => call<DayStatus>(`${DRIFT}/day/settings`, settings),
-  phones: () => call<PlacePhone[]>(`${DRIFT}/phones`),
-  setPhone: (change: PlacePhone) => call<PlacePhone[]>(`${DRIFT}/phones`, change),
-  makeChange: (request: MakeChange) => call<DriftEvent>(`${DRIFT}/changes`, request),
-  dropChange: (id: string) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/drop`, {}),
-  forceChange: (id: string) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/force`, {}),
+  clock: (control: ClockControl, run?: string | null) => call<DriftEvent>(`${DRIFT}/clock`, control, runHeaders(run)),
+  newDay: (request: NewDay, run?: string | null) => call<DriftEvent>(`${DRIFT}/day`, request, runHeaders(run)),
+  daySettings: (settings: DaySettings, run?: string | null) => call<DayStatus>(`${DRIFT}/day/settings`, settings, runHeaders(run)),
+  phones: (run?: string | null) => call<PlacePhone[]>(`${DRIFT}/phones`, undefined, runHeaders(run)),
+  setPhone: (change: PlacePhone, run?: string | null) => call<PlacePhone[]>(`${DRIFT}/phones`, change, runHeaders(run)),
+  makeChange: (request: MakeChange, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes`, request, runHeaders(run)),
+  dropChange: (id: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/drop`, {}, runHeaders(run)),
+  forceChange: (id: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/force`, {}, runHeaders(run)),
   package: (expected?: string | null) => call<Package>(`${DRIFT}/package`, undefined, {}, headers => {
     // Older hubs sent no revision. The meet id is checked in either case.
     const revision = headers.get("X-TrainMeet-Revision");
@@ -70,23 +71,28 @@ export const api = {
   }),
   // Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47).
   versions: (meet: string) => call<PlanVersion[]>(`/api/planering/1/meets/${encodeURIComponent(meet)}/versions`),
-  switchPreview: (version: number) => call<SwitchPreview>(`${DRIFT}/switch/${version}`),
+  switchPreview: (version: number, drop: string[] = []) => {
+    const query = new URLSearchParams();
+    for (const id of drop) query.append("drop", id);
+    return call<SwitchPreview>(`${DRIFT}/switch/${version}${drop.length ? "?" + query : ""}`);
+  },
   switchVersion: (request: SwitchVersion) => call<DriftEvent>(`${DRIFT}/switch`, request),
   forceSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/force`, check),
   callOffSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/call-off`, check),
-  unlock: () => call<DriftEvent>(`${DRIFT}/unlock`, {}),
+  unlock: (run?: string | null) => call<DriftEvent>(`${DRIFT}/unlock`, {}, runHeaders(run)),
   // Ta över i molnet (TRAFIK-08, H8, H9): only by hand, with the meet's name written.
-  takeOver: (confirm: string) => call<DriftEvent>(`${DRIFT}/takeover`, { confirm }),
+  takeOver: (confirm: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/takeover`, { confirm }, runHeaders(run)),
   assign: (change: Assign) => call<Client>(`${DRIFT}/clients/assign`, change),
   approve: (change: Approve) => call<Client>(`${DRIFT}/clients/approve`, change),
   /** Neka a driftplats, each on its own (TRAFIK-35). */
   refuse: (change: Refuse) => call<Client>(`${DRIFT}/clients/refuse`, change),
   revoke: (change: Revoke) => call<Client>(`${DRIFT}/clients/revoke`, change),
   coupleExit: (change: CoupleExit) => call<Client>(`${DRIFT}/clients/exit`, change),
+  coupleTrack: (change: CoupleTrack) => call<Client>(`${DRIFT}/clients/track`, change),
   view: (change: ShowView) => call<Client>(`${DRIFT}/clients/view`, change),
-  automation: () => call<Automation>(`${DRIFT}/automation`),
-  setAutomation: (settings: AutomationSettings) => call<Automation>(`${DRIFT}/automation`, settings),
-  changePlace: (change: ChangePlace) => call<Automation>(`${DRIFT}/automation/place`, change),
+  automation: (run?: string | null) => call<Automation>(`${DRIFT}/automation`, undefined, runHeaders(run)),
+  setAutomation: (settings: AutomationSettings, run?: string | null) => call<Automation>(`${DRIFT}/automation`, settings, runHeaders(run)),
+  changePlace: (change: ChangePlace, run?: string | null) => call<Automation>(`${DRIFT}/automation/place`, change, runHeaders(run)),
   log: (place: string | null, number: string | null, headers?: (value: Headers) => void, cursor?: string) => {
     const query = new URLSearchParams();
     if (place) query.set("place", place);
@@ -143,5 +149,6 @@ export const provbanan = {
   refuse: (change: Refuse) => call<PreviewClients>(`${PROV}/clients/refuse`, change),
   revoke: (change: Revoke) => call<PreviewClients>(`${PROV}/clients/revoke`, change),
   coupleExit: (change: CoupleExit) => call<PreviewClients>(`${PROV}/clients/exit`, change),
+  coupleTrack: (change: CoupleTrack) => call<PreviewClients>(`${PROV}/clients/track`, change),
 };
 

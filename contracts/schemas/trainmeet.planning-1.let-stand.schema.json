@@ -3,8 +3,14 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.let-stand.schema.json",
   "title": "trainmeet.planning-1.let-stand",
   "additionalProperties": true,
-  "description": "Låt stå: the deviation as the planner saw it.",
+  "description": "Låt stå or Ta tillbaka: the deviation as the planner saw it.",
   "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
     "fingerprint": {
       "pattern": "^[0-9a-f]{64}$",
       "title": "Fingerprint",
@@ -12,6 +18,7 @@
     }
   },
   "required": [
+    "revision",
     "fingerprint"
   ],
   "type": "object"

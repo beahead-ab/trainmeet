@@ -12,8 +12,16 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from contracts.station_model import NodeType, to_json
-from contracts.tkl import TklDrawing, TklDrawingState, TklInterlocking, TklRita, TklStudio
+from contracts.station_model import Lever, NodeType, Position, to_json
+from contracts.tkl import (
+    TklDrawing,
+    TklDrawingState,
+    TklInterlocking,
+    TklRita,
+    TklStudio,
+    TklTrackPlan,
+)
+from tkl.store import LOCAL, DrawingChanged, TklStore
 from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_studio_rita import STATIONS, broken_plan, reference
@@ -66,6 +74,86 @@ def test_a_new_station_starts_with_an_empty_grid(client: TestClient) -> None:
     assert client.post(R + "/use").status_code == 404
 
 
+def version(view: TklRita) -> dict[str, str]:
+    assert view.revision and len(view.revision) == 64
+    return {"X-TrainMeet-Drawing": view.revision}
+
+
+def test_older_screen_cannot_save_use_or_discard_a_different_draft(client: TestClient) -> None:
+    start = rita(client.get(R))
+    first = rita(client.put(R, content=drawing().model_dump_json(), headers=version(start)))
+    newest = rita(client.put(R, content=neighbours().model_dump_json(), headers=version(first)))
+    assert len({start.revision, first.revision, newest.revision}) == 3
+    assert first.review is None and newest.review is None
+    assert newest == rita(client.get(R))
+    for late in (start, first):
+        for answer in (
+            client.put(R, content=broken().model_dump_json(), headers=version(late)),
+            client.post(R + "/use", headers=version(late)),
+            client.delete(R, headers=version(late)),
+        ):
+            assert answer.status_code == 412 and "ändrats" in answer.text
+        assert rita(client.get(R)) == newest
+        assert level(client) == 0
+    used = rita(client.post(R + "/use", headers=version(newest)))
+    assert used.state == "in_use" and used.revision != newest.revision
+    assert used.revision == rita(client.get(R)).revision
+    assert client.post(R + "/use", headers=version(newest)).status_code == 412
+    assert (
+        client.put(R, content=drawing().model_dump_json(), headers=version(start)).status_code
+        == 412
+    )
+    assert level(client) != 0
+    next_draft = rita(client.put(R, content=drawing().model_dump_json(), headers=version(used)))
+    assert next_draft.state == "draft"
+    restored = rita(client.delete(R, headers=version(next_draft)))
+    assert restored.revision == used.revision
+
+
+def test_new_model_beats_first_edit_even_without_a_draft(client: TestClient) -> None:
+    from tkl.studio.rita import model_of
+
+    start = rita(client.get(R))
+    model = model_of(neighbours())
+    assert client.put(API + "/studio/model", content=to_json(model)).status_code == 200
+    actual = rita(client.get(R))
+    assert actual.revision != start.revision
+    assert (
+        client.put(R, headers=version(start), content=drawing().model_dump_json()).status_code
+        == 412
+    )
+    assert client.delete(R, headers=version(start)).status_code == 412
+    assert rita(client.get(R)) == actual
+
+
+def test_station_changed_during_the_last_write_is_checked_in_sqlite(client: TestClient) -> None:
+    from tkl.studio.rita import model_of
+
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    original = store.drawing_source(LOCAL)
+    other = TklStore(store.path)
+    other.save_model(LOCAL, model_of(neighbours()))
+    with pytest.raises(DrawingChanged):
+        store.save_drawing(LOCAL, drawing(), expected_revision=original.revision)
+    assert store.drawing(LOCAL) is None
+    stale = put(client, drawing())
+    latest = put(client, broken())
+    with pytest.raises(DrawingChanged):
+        store.forget_drawing(LOCAL, expected_revision=stale.revision)
+    with pytest.raises(DrawingChanged):
+        store.save_model(LOCAL, stale.model, expected_revision=stale.revision)
+    assert rita(client.get(R)) == latest
+
+
+def test_lost_reply_cannot_replay_an_older_save_over_a_newer_edit(client: TestClient) -> None:
+    old = version(rita(client.get(R)))
+    save = dict(headers=old, content=drawing().model_dump_json())
+    assert client.put(R, **save).status_code == 200
+    latest = put(client, neighbours())
+    assert client.put(R, **save).status_code == 412
+    assert rita(client.get(R)) == latest
+
+
 def test_a_draft_is_kept_with_its_problems_and_cannot_be_used(client: TestClient) -> None:
     shown = put(client, broken())
     assert shown.state == TklDrawingState.DRAFT
@@ -81,6 +169,66 @@ def test_a_draft_is_kept_with_its_problems_and_cannot_be_used(client: TestClient
     assert "Noden Stoppbock 1 ska ha två spårbitar men har 1." in detail["problems"]
     assert level(client) == 0
     assert client.get(API + "/studio/model").status_code == 404
+
+
+def test_rita_counts_both_the_shared_lever_and_the_remaining_switch(client: TestClient) -> None:
+    assert put(client, drawing()).lever_count == 3
+    pair = Lever(
+        id="1/2",
+        plus={"1": Position.PLUS, "2": Position.PLUS},
+        minus={"1": Position.MINUS, "2": Position.MINUS},
+    )
+    assert put(client, drawing(levers=[pair])).lever_count == 2
+
+
+def test_undo_back_to_an_import_without_track_circuits_leaves_no_draft(client: TestClient) -> None:
+    # A model imported without circuits has them calculated on first edit (STUDIO-30).
+    # Undoing the last change must still return to the exact station that was opened.
+    from tkl.studio.rita import model_of
+
+    original = model_of(drawing()).model_copy(update={"panel": None, "track_circuits": []})
+    assert client.put(API + "/studio/model", content=original.model_dump_json()).status_code == 200
+    before = rita(client.get(R))
+    assert before.drawing.proposal and before.state == TklDrawingState.IN_USE
+    assert put(client, neighbours()).state == TklDrawingState.DRAFT
+    assert put(client, before.drawing).state == TklDrawingState.IN_USE
+    assert rita(client.get(R)) == before
+
+
+def test_preview_is_the_given_drawing_and_does_not_save_or_use_it(client: TestClient) -> None:
+    saved = put(client, broken())
+    response = client.post(R + "/panel", content=drawing().model_dump_json())
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+    plan = TklTrackPlan.model_validate(response.json())
+    assert plan.panel and plan.panel.lines and len(plan.route_list) == 6
+    assert not plan.checks.problems
+    assert rita(client.get(R)) == saved
+    assert level(client) == 0
+    assert client.get(API + "/studio/model").status_code == 404
+
+
+def test_preview_shows_problems_instead_of_a_stale_panel(client: TestClient) -> None:
+    put(client, drawing())
+    assert client.post(R + "/use").status_code == 200
+    active = client.get(API + "/studio/model").json()
+    answer = client.post(R + "/panel", content=broken().model_dump_json())
+    assert answer.status_code == 200
+    plan = TklTrackPlan.model_validate(answer.json())
+    assert plan.checks.problems and not plan.panel and not plan.route_list
+    assert client.get(API + "/studio/model").json() == active
+    assert rita(client.get(R)).state == TklDrawingState.IN_USE
+
+
+def test_preview_has_the_same_drawing_and_origin_checks_as_save(client: TestClient) -> None:
+    url = R + "/panel"
+    assert client.post(url, content="{}").status_code == 422
+    assert client.post(url, content=b" " * (8 * 1024 * 1024 + 1)).status_code == 413
+    refused = client.post(
+        url, content=drawing().model_dump_json(), headers={"Origin": "https://other.invalid"}
+    )
+    assert refused.status_code == 403
+    assert rita(client.get(R)).state == TklDrawingState.NEW
 
 
 def test_using_the_drawing_makes_it_the_station_s_model(client: TestClient) -> None:
@@ -181,6 +329,7 @@ def test_rita_needs_the_pin(tmp_path: Path) -> None:
     made.post(API + "/lock")
     assert made.get(R).status_code == 401
     assert made.put(R, content=drawing().model_dump_json()).status_code == 401
+    assert made.post(R + "/panel", content=drawing().model_dump_json()).status_code == 401
     assert made.post(R + "/use").status_code == 401
     assert made.delete(R).status_code == 401
 

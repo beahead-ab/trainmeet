@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from contracts import drift, screen
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.start import start_meet
 
 PIN = "482915"
 API = "/api/drift/1"
@@ -102,7 +103,7 @@ def test_an_output_waits_until_a_meet_runs_and_a_new_meet_starts_it_again(
         ).status_code
         == 200
     )
-    assert hub.post(API + "/start", json={"version": 1}).status_code == 201
+    assert start_meet(hub).status_code == 201
     gone = local.get(
         "/api/screen/picture", headers={"Authorization": "Bearer " + first.session_key}
     )

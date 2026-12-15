@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { visits } from "./besok.mjs";
+import { filterColumns } from "./kolumnfilter.mjs";
 
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  await visits(browser, server.resolvedUrls.local[0]);
+  await filterColumns(browser, server.resolvedUrls.local[0]);
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);
@@ -41,6 +45,66 @@ try {
     await page.evaluate(()=>window.reply(412));
     await page.locator("#missing-edits").waitFor();
     assert.ok(await page.locator("#save").isDisabled());
+    await page.close();
+  }
+  // #743. A source row is a file. The other rows can refer to more than one file.
+  for (const width of [320, 1366]) {
+    const page = await browser.newPage({ viewport: { width, height:844 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?filer");
+    await page.locator("#blocks").getByRole("button", { name: "6 Underlag" }).click();
+    const files = page.locator('[aria-labelledby="block-sources"] tbody');
+    const types = files.locator("td:nth-child(2)");
+    const source = page.locator("#filter-source");
+    const detail = page.locator("#detail");
+    await types.first().waitFor();
+    assert.deepEqual(await types.allTextContents(), ["JSON", "ST", "BILD", "GRAF", "STN", "CAD"]);
+    await types.first().click();
+    assert.match(await detail.innerText(), /64 tåg med 412 besök/);
+    assert.match(await detail.innerText(), /Regel från planeringsfilen/);
+    assert.match(await detail.innerText(), /Tomt omlopp/);
+    const linked = detail.getByRole("button", { name: "Visa 412 tågbesök" });
+    await linked.waitFor();
+    assert.doesNotMatch(await detail.innerText(), /Lästa sidor/);
+    await source.selectOption("1");
+    assert.equal(await detail.count(), 0);
+    assert.deepEqual(await types.allTextContents(), ["ST"]);
+    assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 3);
+    await files.locator("tr").press("Enter");
+    assert.match(await detail.innerText(), /Stationslistor/);
+    assert.match(await detail.innerText(), /Ingen egen importrapport/);
+    assert.match(await detail.innerText(), /Jämförd med planeringsfilen/);
+    assert.match(await detail.innerText(), /2 av 3 rader stämmer/);
+    assert.equal(await linked.count(), 0);
+    await detail.evaluate(el => el.scrollIntoView({ block: "center" }));
+    if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "fil-dom-" + width + ".png") });
+    assert.doesNotMatch(await detail.innerText(), /64 tåg|Regel från|Tomt omlopp/);
+    await page.locator("#clear").click();
+    for (const [term, file] of [["GRAF", "Tidtabell.pdf"], ["banbild", "Banan.pdf"], ["utsida", "Mellby.station.json"], ["från CAD", "Hallens anläggning.json"]]) {
+      await page.locator("#search").fill(term);
+      assert.equal(await types.count(), 1);
+      await types.click();
+      assert.equal(await detail.locator("h2").innerText(), file);
+      if (file.endsWith(".pdf")) {
+        const pages = detail.locator(".par").filter({ hasText: "Lästa sidor" }).locator("dd");
+        assert.equal(await pages.innerText(), file === "Banan.pdf" ? "2" : "1");
+        if (process.env.PROV_BILDER && file === "Banan.pdf") {
+          await detail.evaluate(el => el.scrollIntoView({ block: "center" }));
+          await page.screenshot({ path: join(process.env.PROV_BILDER, "fil-sidor-" + width + ".png") });
+        }
+      } else assert.doesNotMatch(await detail.innerText(), /Lästa sidor/);
+      assert.doesNotMatch(await detail.innerText(), /64 tåg|Regel från|Tomt omlopp/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await page.locator("#search").fill("Grimslöv.json");
+    await files.locator("tr").press("Enter");
+    await linked.press("Enter");
+    await page.locator('[aria-labelledby="block-calls"] tbody tr:focus').waitFor();
+    assert.equal(await source.inputValue(), "0");
+    assert.equal(await page.locator("#search").inputValue(), "");
+    assert.match(await page.locator("#block-calls").innerText(), /412 av 412/);
+    assert.equal(await detail.count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     await page.close();
   }
   for (const [width, height] of [[1920,1575], [1366,768], [390,844], [320,844]]) {
@@ -95,16 +159,84 @@ try {
       await page.evaluate(() => window.scrollTo(0,0));
       await page.screenshot({path:join(process.env.PROV_BILDER,"filter-"+width+".png")});
     }
+    const lines = page.locator('[aria-labelledby="block-sections"] tbody');
+    const east = lines.getByRole("row").filter({has: page.getByText("C", {exact:true})});
+    assert.match(await east.innerText(), /Mellby · Mot Östby/);
+    assert.match(await lines.innerText(), /Mellby · Mot Sjöhagen/);
+    if (width === 1920) {
+      const size = await page.locator('[aria-labelledby="block-places"] tbody tr').first().boundingBox();
+      assert.ok(size.height >= 58 && size.height < 68, JSON.stringify(size));
+      assert.ok(await page.locator("#detail .varifran").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    }
+    // Choose a place and a section without a pointer. Enter inside a field
+    // edits its value, so row navigation must not also handle that event.
+    const places = page.locator('[aria-labelledby="block-places"] tbody');
+    assert.equal(await places.locator('tr[tabindex="0"]').count(), 1);
+    assert.equal(await lines.locator('tr[tabindex="0"]').count(), 1);
+    await lines.locator('tr[tabindex="0"]').focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    assert.ok(await east.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Enter");
+    assert.ok(await east.evaluate(row => {
+      const bounds = row.getBoundingClientRect();
+      return bounds.top >= document.querySelector("header").getBoundingClientRect().bottom - 1 &&
+        bounds.bottom <= innerHeight + 1 && getComputedStyle(row).outlineStyle !== "none";
+    }));
+    await page.keyboard.press("Tab");
+    const trackChoice = east.getByRole("combobox", {name:"Spår", exact:true});
+    assert.ok(await trackChoice.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await trackChoice.inputValue(), "single");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await trackChoice.inputValue(), "double");
+    await page.locator("#undo").click();
+    await page.locator("#undo").click();
+    const heading = page.locator("#detail h2");
+    assert.equal(await heading.innerText(), "C · Mellby – Östby");
+    assert.match(await page.locator("#detail").innerText(), /Mellby · Mot Östby/);
+    await page.locator("#detail").getByRole("button",{name:"Stäng"}).press("Enter");
+    assert.ok(await east.evaluate(el => el === document.activeElement));
+    await places.locator('tr[tabindex="0"]').focus();
+    await page.keyboard.press("Home");
+    for(let i=0;i<3;i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+    assert.equal(await heading.innerText(), "Mly · Mellby");
+    await page.keyboard.press("Tab");
+    assert.ok(await phone.evaluate(el => el === document.activeElement));
+    assert.equal(await phone.inputValue(), "202");
+    await phone.press("End");
+    await phone.press("ArrowLeft");
+    assert.equal(await phone.evaluate(el => el.selectionStart), 2);
     if (width === 1366 || width === 320) {
       await page.locator("#filter-source option").last().evaluate(el => {
         el.textContent = "Stationslista-" + "Långt-filnamn-".repeat(12) + ".pdf";
       });
       assert.ok(await page.locator(".filterrad").evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.locator("#search").fill("Mot Östby");
+      assert.equal(await lines.locator("tr").count(), 1);
+      assert.match(await lines.innerText(), /Mellby · Mot Östby/);
       await page.locator("#search").fill("Mellby");
       assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 1);
       await page.locator("#clear").click();
       assert.equal(await phone.inputValue(), "202");
       assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 8);
+      if (width === 320) {
+        const overflow = await page.evaluate(() => {
+          const nodes = [...document.querySelectorAll("#data,#data *,#fjarromraden,#fjarromraden *")];
+          const sizes = nodes.map(el => parseFloat(getComputedStyle(el).fontSize));
+          nodes.forEach((el,i) => el.style.setProperty("font-size", (2*sizes[i])+"px", "important"));
+          return ["#data", "#add-source", "#new-area", "#fjarromraden", ".chiprad", ".filterrad", "#detail", "#detail dd"]
+            .filter(s => [...document.querySelectorAll(s)].some(el => el.scrollWidth > el.clientWidth+1));
+        });
+        assert.deepEqual(overflow, []);
+        assert.ok(await page.locator("#filter-certainty").evaluate(el => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          ctx.font = getComputedStyle(el).font;
+          return ctx.measureText(el.selectedOptions[0].text).width + 32 <= el.clientWidth;
+        }));
+      }
       await page.close();
       continue;
     }
@@ -132,12 +264,15 @@ try {
     const station = page.getByLabel("Station för Mellby");
     await station.selectOption("alt");
     assert.match(await info.innerText(), /Alternativ · v1 · osparat val/);
+    assert.doesNotMatch(await lines.innerText(), /Mot Östby|Mot Sjöhagen/);
     assert.ok(!(await info.innerText()).includes("→ B"));
     await station.selectOption("");
+    assert.doesNotMatch(await lines.innerText(), /Mot Östby|Mot Sjöhagen/);
     assert.ok(!(await info.innerText()).includes("Utfarter"));
     await page.locator("#undo").click();
     await page.locator("#undo").click();
     assert.match(await info.innerText(), /TKL Mellby · v3/);
+    assert.match(await east.innerText(), /Mellby · Mot Östby/);
     await phone.fill("202");
     await phone.press("Enter");
     await page.locator("#undo").click();
@@ -153,11 +288,12 @@ try {
     const detail = page.locator("#detail .par").filter({hasText:"Telefon"}).locator("dd");
     assert.match(await info.innerText(), /TKL Mellby · v3/); // v4 is available but not pinned
     assert.match(await station.locator("option:checked").innerText(), /version 3/);
-    assert.equal(await detail.innerText(), "203");
+    assert.equal(await detail.locator("strong").innerText(), "203");
+    assert.match(await detail.innerText(), /Träffens leknummer/);
     assert.ok(await save.isEnabled());
     await page.locator("#undo").click();
     assert.equal(await phone.inputValue(), "202");
-    assert.equal(await detail.innerText(), "202");
+    assert.equal(await detail.locator("strong").innerText(), "202");
     await page.locator("#redo").click();
     await save.click();
     assert.deepEqual(await page.evaluate(() => window.sent), [
@@ -349,6 +485,42 @@ try {
       }
     };
     await fits();
+    const layout = await page.locator(".versionssida").evaluate(root => {
+      const area = name => {
+        const { x, y, width, bottom } = root.querySelector(name).getBoundingClientRect();
+        return { x, y, width, bottom };
+      };
+      return [".versionshem", ".kontroll", ".nasta", "#forslag", ".lista-kort"].map(area);
+    });
+    const [home, check, next, proposals, history] = layout;
+    assert.ok(home.bottom < check.y && history.y > Math.max(check.bottom, next.bottom, proposals.bottom));
+    if (width === 1920) {
+      // img/hub/versioner.jpg, with the extra double track question still available.
+      assert.ok(Math.abs(home.x - 32) < 3 && Math.abs(home.width - 1856) < 4);
+      assert.ok(Math.abs(check.y - 331) < 12 && check.y === next.y && check.y === proposals.y);
+      assert.ok(Math.abs(check.width - 604) < 4 && Math.abs(next.x - 658) < 4 && Math.abs(proposals.x - 1284) < 4);
+      assert.ok(history.bottom <= 1417);
+    } else {
+      assert.ok(check.bottom < next.y && next.bottom < proposals.y);
+    }
+    assert.deepEqual(await page.locator("#fyndantal b").allTextContents(), ["0", "2", "1"]);
+    assert.equal(await page.locator(".versionsnummer b").innerText(), "v5");
+    assert.doesNotMatch(await page.locator(".nasta").innerText(), /9801/);
+    const jump = async id => {
+      const link = page.locator(`.versionssida a[href="#${id}"]`);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await page.locator(`#${id}:focus`).waitFor();
+      assert.ok(await page.locator("#" + id).evaluate(el => el.getBoundingClientRect().top >= document.querySelector("header").getBoundingClientRect().bottom - 1));
+    };
+    if (width < 400) {
+      await jump("nasta-rubrik");
+      await jump("forslag-rubrik");
+      await jump("versioner-rubrik");
+    }
+    await jump("rimlighet-rubrik");
+    await jump("pi-rubrik");
+    await jump("export-from");
     assert.match(await page.locator(".lista-kort > p").innerText(), /fortsätter med en varning i Nu/);
     const exportFrom = page.locator("#export-from");
     const paper = page.getByRole("link", { name: "Körpapper som PDF" });
@@ -528,7 +700,9 @@ try {
     await toggle.click();
     assert.match(await restart.innerText(), /^Börja om/);
     await menu.getByText("Grimslöv 2027").click();
-    assert.deepEqual(await page.evaluate(() => window.sent), [{meet:"grimslov", version:4, traffic_day:"sat", game_day:1}]);
+    assert.deepEqual(await page.evaluate(() => window.sent), [{
+      meet:"grimslov", version:4, traffic_day:"sat", game_day:1, expected_run:"b".repeat(64),
+    }]);
     await page.close();
   }
   for (const width of [320, 390, 760, 768, 820, 1024, 1920]) {

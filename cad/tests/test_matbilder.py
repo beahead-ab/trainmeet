@@ -181,6 +181,23 @@ def test_each_module_image_lies_on_the_track_graph_of_the_assembly(world: World)
     assert worst < 1.0, worst
 
 
+def test_new_photo_between_listing_and_download_never_gets_the_old_id(world: World) -> None:
+    found, first, _ = placed_pair(world)
+    client = world.as_(A.id)
+    url = f"{API}/studio/assembly/{found['id']}/images"
+    image = f"{url}/{first['id']}/1"
+    old = client.get(url).json()["images"][0]["job"]
+    before = client.get(image, params={"bild": old})
+    assert before.status_code == 200
+    latest = photograph(world, first, 1, mirrored=True, jpeg=True)
+    assert str(latest) != old
+    stale = client.get(image, params={"bild": old})
+    assert stale.status_code == 409 and stale.json()["code"] == "changed"
+    current = client.get(image, params={"bild": str(latest)})
+    assert current.status_code == 200 and current.content != before.content
+    assert client.get(image).content == current.content
+
+
 def test_only_studio_and_those_who_see_the_module_get_its_image(world: World) -> None:
     found, first, _ = placed_pair(world)
     url = f"{API}/studio/assembly/{found['id']}/images"
@@ -205,6 +222,7 @@ def test_only_studio_and_those_who_see_the_module_get_its_image(world: World) ->
         ("En modul du inte ser", matbilder.UNSEEN)
     ]
     assert other.get(f"{their_url}/{first['id']}/1").status_code == 404
+    assert other.get(f"{their_url}/{first['id']}/1?bild={uuid.uuid4()}").status_code == 404
     # Studio through TKL, with the person's token; never another app's (last: it ends the app).
     browser = world.browser()
     with browser:

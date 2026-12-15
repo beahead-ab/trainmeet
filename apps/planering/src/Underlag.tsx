@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { planning, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
-import { LEVELS, describePreview, plural } from "./data";
+import { Problem } from "@trainmeet/hubben";
+import { planning, reviewConflict, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
+import { LEVELS, describePreview, plural, sourceType } from "./data";
 
 // Lägg till underlag (S6), opened from Data: drop or choose Tellurian's planning file (JSON) or
 // the station lists. They are read with code, without AI, and nothing is put in before Lägg in
@@ -12,12 +13,10 @@ import { LEVELS, describePreview, plural } from "./data";
 
 type Read =
   | { name: string; state: "reading"; cad?: boolean }
-  | { name: string; state: "read"; preview: ImportPreview; transcribed?: string }
+  | { name: string; state: "read"; preview: ImportPreview; transcribed?: string; listedRevision?: number }
   | { name: string; state: "ai"; pages: AiPages; file?: File }
   | { name: string; state: "writing"; pages: AiPages }
   | { name: string; state: "failed"; cad?: boolean };
-
-const TAG: Record<string, string> = { planning_json: "JSON", station_lists: "ST", track_picture: "BILD", graph_picture: "GRAF", station_outside: "STN", cad_assembly: "CAD" };
 
 export function readLine(preview: ImportPreview): string {
   const report = preview.report;
@@ -38,7 +37,15 @@ export function readLine(preview: ImportPreview): string {
   return lists ? `Stationslistor · ${counts}, härledda` : `Tellurians plan · ${counts}`;
 }
 
-export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { meet: string; onClose: () => void; onApplied: (draft: Draft) => void; onFail?: (error: unknown) => void; initial?: Read; cad?: CadAssemblies }) {
+export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, cad }: {
+  meet: string;
+  onClose: () => void;
+  onApplied: (draft: Draft) => void;
+  onReview?: (draft: Draft) => void;
+  onFail?: (error: unknown) => void;
+  initial?: Read;
+  cad?: CadAssemblies;
+}) {
   const [read, setRead] = useState<Read | null>(initial ?? null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,14 +54,22 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
   useEffect(() => () => { latest.current++; }, [meet]);
   const [problem, setProblem] = useState("");
   const panel = useRef<HTMLDivElement>(null);
-  // A failure is said in the panel too, where the planner is looking.
-  const failed = (error: unknown) => {
-    setProblem(error instanceof Error ? error.message : "Det gick inte.");
-    onFail?.(error);
+  // An older preview can no longer be applied, even if fetching the draft
+  // fails. Only refresh Data. Never repeat an upload or a paid transcription.
+  const failed = async (error: unknown, request: number) => {
+    let fresh: Draft | undefined;
+    if (error instanceof Problem && error.status === 412) setRead(null);
+    const reason = await reviewConflict(error, meet, (draft) => { fresh = draft; });
+    if (request !== latest.current) return;
+    if (fresh) onReview?.(fresh);
+    setProblem(reason instanceof Error ? reason.message : "Det gick inte.");
+    onFail?.(reason);
   };
 
+  // Checking the home refreshes Data's callbacks. Only focus the panel when
+  // it opens, so the person reading the module list keeps their place.
+  useEffect(() => { panel.current?.focus(); }, []);
   useEffect(() => {
-    panel.current?.focus();
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && !busy && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -72,7 +87,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name: file.name, state: "failed" });
-      failed(error);
+      await failed(error, request);
     }
   };
 
@@ -85,11 +100,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     try {
       const preview = await planning.readCad(meet, choice.id);
       if (request !== latest.current) return;
-      setRead({ name: choice.name, state: "read", preview });
+      setRead({ name: preview.cad?.name ?? choice.name, state: "read", preview, listedRevision: choice.revision });
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name: choice.name, state: "failed", cad: true });
-      failed(error);
+      await failed(error, request);
     }
   };
 
@@ -108,7 +123,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead(read);
-      failed(error);
+      await failed(error, request);
     }
   };
 
@@ -132,27 +147,36 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
     } catch (error) {
       if (request !== latest.current) return;
       setRead({ name, state: "ai", pages, file });
-      failed(error);
+      await failed(error, request);
     }
   };
 
   const apply = async () => {
-    if (read?.state !== "read" || busy) return;
+    if (read?.state !== "read" || !read.preview.review || busy) return;
     const request = ++latest.current;
     setBusy(true);
     setProblem("");
     try {
-      const draft = await planning.apply(meet, read.preview.source.id);
+      const draft = await planning.apply(meet, read.preview.source.id, read.preview.review);
       if (request !== latest.current) return;
       onApplied(draft);
     } catch (error) {
       if (request !== latest.current) return;
-      failed(error);
+      if (error instanceof Problem && error.status === 409) setRead(null);
+      await failed(error, request);
     }
     setBusy(false);
   };
 
   const preview = read?.state === "read" ? read.preview : null;
+  const assembly = preview?.source.kind === "cad_assembly" ? preview.cad : null;
+  const listedRevision = read?.state === "read" ? read.listedRevision : undefined;
+  const selection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!assembly) return;
+    selection.current?.focus({ preventScroll: true });
+    selection.current?.scrollIntoView({ block: "nearest" });
+  }, [assembly]);
   return (
     <div id="drawer" className="lada">
       <div className="lada-bakgrund" onClick={busy ? undefined : onClose} />
@@ -186,10 +210,10 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
           {read && (
             <ul id="files" className="filer">
               <li>
-                <span className="kalla">{read.state === "read" ? TAG[read.preview.source.kind] : "cad" in read && read.cad ? "CAD" : /\.(odt|zip|xlsx|csv|pdf|jpe?g|png)$/i.test(read.name) ? "ST" : "JSON"}</span>
+                <span className="kalla">{read.state === "read" ? sourceType(read.preview.source.kind).tag : "cad" in read && read.cad ? "CAD" : "FIL"}</span>
                 <div>
                   <b>{read.name}</b>
-                  <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Tellurians plan"}</div>
+                  <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Underlag"}</div>
                 </div>
                 {read.state === "reading" && <span className="pill likely">Läser …</span>}
                 {read.state === "ai" && <span className="pill unsure">{read.pages.saved === read.pages.pages ? "Avskriven" : "Behöver AI"}</span>}
@@ -206,6 +230,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
           )}
           {preview && (
             <div id="preview">
+              {preview.review ? (
+                <p id="preview-revision" className="liten">Jämfört med utkastets revision {preview.review.revision}.</p>
+              ) : (
+                <p role="alert" className="problem">Hubben behöver uppdateras innan det går att lägga in underlaget.</p>
+              )}
               <p className="overrubrik">Underlagets nivå</p>
               <div id="levels" className="nivaer">
                 {LEVELS.map(([step, name]) => (
@@ -225,7 +254,11 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
                     <p className="liten" id="derived">
                       Härlett ur listorna: platstyperna och sträckorna är osäkra tills du bekräftar dem i Bana. Banbilden, grafen eller planeringsfilen höjer nivån.
                     </p>
-                  ) : preview.source.kind === "track_picture" || preview.source.kind === "graph_picture" || preview.source.kind === "station_outside" || preview.source.kind === "cad_assembly" ? (
+                  ) : preview.source.kind === "station_outside" ? null : preview.source.kind === "cad_assembly" ? (
+                    <div className="liten" id="derived">
+                      {preview.report.notes?.map((note, i) => <p key={i}>{note}</p>)}
+                    </div>
+                  ) : preview.source.kind === "track_picture" || preview.source.kind === "graph_picture" ? (
                     <p className="liten" id="derived">
                       {preview.report.notes?.[0] ?? "Banbilden sparas som underlag."}
                     </p>
@@ -234,9 +267,39 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
                   )}
                 </div>
               )}
+              {preview.report.left_out?.length ? (
+                <div className="att-kolla" id="left-out">
+                  <b>Det här följer inte med</b>
+                  <ul>{preview.report.left_out.map((note, i) => <li key={i}>{note}</li>)}</ul>
+                </div>
+              ) : null}
               {preview.source.kind !== "station_lists" && preview.report.verdicts?.length ? (
                 <Domar preview={preview} text="Stationslistorna som redan är underlag får en dom var, rad för rad, mot planeringsfilen (IMPORT-27)." />
               ) : null}
+              {assembly && (
+                <section ref={selection} id="cad-review" aria-labelledby="cad-review-title" tabIndex={-1}>
+                  <h3 id="cad-review-title">{assembly.name}</h3>
+                  <p className="liten">{`Revision ${assembly.revision} · ${assembly.scale} · ${plural(assembly.modules.length, "modul", "moduler")}`}</p>
+                  {listedRevision !== undefined && listedRevision !== assembly.revision && (
+                    <p className="att-kolla" role="status">
+                      Listan visade revision {listedRevision}. Granska den hämtade revisionen innan du lägger in den.
+                    </p>
+                  )}
+                  <details open={assembly.modules.length <= 8}>
+                    <summary>Moduler som följer med</summary>
+                    <ul>
+                      {assembly.modules.map((part, i) => (
+                        <li key={i}>
+                          <span>{part.number}</span>
+                          <b>{part.name}</b>
+                          <span>Version {part.version}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <p className="liten">Hela anläggningen följer med. Ändra urvalet i CAD om du vill använda andra moduler.</p>
+                </section>
+              )}
               {preview.source.kind === "cad_assembly" ? (
                 <div className="kostnad">
                   <b>Ingen AI</b>
@@ -258,7 +321,7 @@ export function Underlag({ meet, onClose, onApplied, onFail, initial, cad }: { m
           {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind, rewrite) => void price(kind, rewrite)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
         </div>
         <footer>
-          <button id="apply" type="button" className="primar" disabled={!preview || busy} onClick={() => void apply()}>
+          <button id="apply" type="button" className="primar" disabled={!preview?.review || busy} onClick={() => void apply()}>
             Lägg in i utkastet
           </button>
           <button type="button" className="lank" disabled={busy} onClick={onClose}>

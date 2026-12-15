@@ -19,7 +19,7 @@ from pydantic import Field, model_validator
 from contracts import station
 from contracts.common import Contract, Id, Text
 from contracts.drift import DriftEvent, ProposalStatus
-from contracts.planning import Draft, Proposal, Version
+from contracts.planning import Draft, Proposal, StationProposal, Version
 from contracts.station_outside import StationOutside
 
 PROTOCOL: Final = "trainmeet.sync/1"
@@ -215,7 +215,20 @@ class HomeBundle(Contract):
     draft: Draft
     sources: list[SourceFile] = Field(default_factory=list)
     proposals: list[Proposal] = Field(default_factory=list)
+    station_proposals: list[StationProposal] = Field(
+        default_factory=list,
+        exclude_if=lambda items: not items,
+        description="Stationsförslag och deras svar i träffens hem (H28, H35).",
+    )
     originals: list[SourceFile] = Field(default_factory=list, exclude_if=lambda files: not files)
+
+    @model_validator(mode="after")
+    def _station_proposals(self) -> HomeBundle:
+        if any(item.meet != self.meet for item in self.station_proposals):
+            raise ValueError("Stationsförslaget hör till en annan träff.")
+        if len({item.id for item in self.station_proposals}) != len(self.station_proposals):
+            raise ValueError("Ett stationsförslag förekommer mer än en gång.")
+        return self
 
 
 class SentVersion(Contract):
@@ -245,6 +258,7 @@ class RelayKind(StrEnum):
     REVISION = "revision"  # waits until the place changes, for the event stream
     PUSH = "push"  # the phone's address for push, or none to stop
     EXIT = "exit"  # TKL answers which exit a section has (H26)
+    TRACK_LINK = "track_link"  # TKL answers about a station track (H27)
     TRACK_DISPLAY = "track_display"  # Spår-vyn for the place (BOXIOS-16)
     OVERVIEW = "overview"  # fjärrbildens data, för de driftplatser klienten frågar efter (#36)
 
@@ -265,6 +279,7 @@ class RelayCall(Contract):
     wait: float = Field(default=0.0, ge=0.0, le=RELAY_WAIT)
     push: station.PushToken | None = None
     exit: station.ExitAnswer | None = None
+    track_link: station.TrackAnswer | None = None
     track_display: station.TrackDisplayChange | None = None
     places: list[Id] = Field(
         default_factory=list, max_length=100, description="Driftplatserna i översikten (#36)."

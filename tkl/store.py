@@ -89,7 +89,7 @@ import hmac
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -100,7 +100,7 @@ from typing import Final, TypeVar
 
 from contracts import station
 from contracts.common import Side
-from contracts.station_model import StationModel, StationPart, to_json
+from contracts.station_model import StationModel, StationPart, dump, to_json
 from contracts.station_outside import Exit, StationOutside, StationTrack
 from contracts.sync import StationPackage
 from contracts.tkl import (
@@ -213,11 +213,6 @@ CREATE TABLE IF NOT EXISTS rita (
 CREATE TABLE IF NOT EXISTS cad_link (
     slot TEXT PRIMARY KEY REFERENCES station(slot) ON DELETE CASCADE, body TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS cad_image (
-    slot TEXT NOT NULL REFERENCES station(slot) ON DELETE CASCADE,
-    module TEXT NOT NULL, version INTEGER NOT NULL, job TEXT NOT NULL, data BLOB NOT NULL,
-    PRIMARY KEY (slot, module, version)
-);
 CREATE TABLE IF NOT EXISTS image_under (
     slot TEXT PRIMARY KEY REFERENCES station(slot) ON DELETE CASCADE, chosen INTEGER NOT NULL
 );
@@ -276,6 +271,34 @@ class InterlockingBusy(Exception):
     """Routes are set or train numbers stand in the interlocking: the model stays as it is."""
 
 
+class DrawingChanged(Exception):
+    """Another editor saved, discarded or took the drawing into use."""
+
+
+class PartsChanged(Exception):
+    """The proposal or the model underneath Dela stationen has changed."""
+
+
+class OutsideChanged(Exception):
+    """The owner saw another outside, package or version when choosing the action."""
+
+
+class CopyChanged(Exception):
+    """A delayed request no longer belongs to the reviewed working copy in Synk."""
+
+
+class PlanChanged(Exception):
+    """The owner needs to review a changed station or a pending draft."""
+
+    def __init__(self, message: str, status: int = 409) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class WiringChanged(PlanChanged):
+    """Koppla in needs the owner to check the station's wiring again."""
+
+
 class Full(Exception):
     """TKL in the cloud has as many stations as it takes."""
 
@@ -293,8 +316,17 @@ def body_fingerprint(body: str) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+_CAD_IMAGE = """
+CREATE TABLE cad_image (
+    slot TEXT NOT NULL REFERENCES station(slot) ON DELETE CASCADE,
+    module TEXT NOT NULL, version INTEGER NOT NULL, job TEXT NOT NULL, data BLOB NOT NULL,
+    PRIMARY KEY (slot, module, version, job)
+)
+"""
+
+
 def _migrate(db: sqlite3.Connection) -> None:
-    """Columns that came after a table was first made."""
+    """Upgrade the station under the same write lock as on first start."""
     columns = {str(row[1]) for row in db.execute("PRAGMA table_info(connection)")}
     if "preview" not in columns:
         db.execute("ALTER TABLE connection ADD COLUMN preview INTEGER NOT NULL DEFAULT 0")
@@ -302,6 +334,19 @@ def _migrate(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE connection ADD COLUMN wanted TEXT NOT NULL DEFAULT '[]'")
     if "asked" not in columns:
         db.execute("ALTER TABLE connection ADD COLUMN asked REAL NOT NULL DEFAULT 0")
+    keys = [row[1] for row in db.execute("PRAGMA table_info(cad_image)") if row[5]]
+    if not keys:
+        db.execute(_CAD_IMAGE)
+    elif keys == ["slot", "module", "version"]:
+        # A new photo can arrive before the next revision of its module.
+        # SQLite needs a new table for the wider key. Preserve the offline JPEGs.
+        db.execute("ALTER TABLE cad_image RENAME TO cad_image_before_job")
+        db.execute(_CAD_IMAGE)
+        db.execute(
+            "INSERT INTO cad_image SELECT slot, module, version, job, data "
+            "FROM cad_image_before_job"
+        )
+        db.execute("DROP TABLE cad_image_before_job")
 
 
 def _read_fjarr(body: str) -> TklFjarrChoice | None:
@@ -344,6 +389,97 @@ class IdAccount:
     refresh: str | None = field(repr=False)
     access_until: float
     saved: int | None
+
+
+@dataclass(frozen=True)
+class LocalCopy:
+    """Local TKL saves the latest published version for the signed-in owner (H71)."""
+
+    person: str | None
+    name: str | None
+    base: int | None
+    local: int | None
+    revision: str
+
+
+@dataclass(frozen=True)
+class CloudCopy:
+    """One browser's open station. Drafts are local to this copy, outside its package."""
+
+    person: str
+    name: str
+    locked: bool
+    instance: str
+    revision: str
+    base: int | None
+    local: int | None
+    changed: bool
+    drawing: bool
+    parts: bool
+
+
+@dataclass(frozen=True)
+class CadPhoto:
+    """Downloaded alongside a proposal. Persist only if the station accepts it."""
+
+    module: str
+    version: int
+    job: str
+    data: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
+class PhotoSource:
+    """A consistent view of the model, its measuring images, and the saved choice."""
+
+    link: TklCadLink | None
+    model: StationModel | None
+    on: bool
+    sizes: dict[tuple[str, int, str], int]
+
+
+@dataclass(frozen=True)
+class PlanSource:
+    """One view of what importing a model or returning to level 0 can replace."""
+
+    body: str | None
+    revision: str
+    blocked: str | None
+    legacy_first_reference: bool
+
+    def check_revision(self, expected: str | None) -> None:
+        if expected is not None and self.revision != expected:
+            raise PlanChanged("Stationen har ändrats. Granska Min station och välj igen.", 412)
+
+
+@dataclass(frozen=True)
+class PartsSource:
+    """One read of the parts and the model their sections and checks belong to."""
+
+    model: StationModel
+    draft: list[StationPart] | None
+    revision: str
+
+    @classmethod
+    def of(cls, slot: str, model: StationModel, draft: list[StationPart] | None) -> PartsSource:
+        # [] is a proposal to remove all parts. Keep the order of the switches
+        # in a street, even when two position dictionaries compare equal.
+        body = TklDelaEdit(parts=draft).model_dump_json() if draft is not None else None
+        revision = body_fingerprint(json.dumps([slot, fingerprint(model), body]))
+        return cls(model, draft, revision)
+
+
+@dataclass(frozen=True)
+class DrawingSource:
+    """Everything the station owner saw before an edit in Rita (one SQLite read)."""
+
+    station_id: str
+    name: str
+    model: StationModel | None
+    draft: TklDrawing | None
+    in_use: TklCadLink | None
+    pending: TklCadLink | None
+    revision: str
 
 
 @dataclass(frozen=True)
@@ -396,13 +532,15 @@ class TklStore:
         if not slot:
             return None
         with self._transaction() as db:
-            row = db.execute(
-                "SELECT station_id, name, level FROM station WHERE slot=?", (slot,)
-            ).fetchone()
-            tried = row is not None and self._tried(db, slot)
+            return self._station(db, slot)
+
+    def _station(self, db: sqlite3.Connection, slot: str) -> TklStation | None:
+        row = db.execute(
+            "SELECT station_id, name, level FROM station WHERE slot=?", (slot,)
+        ).fetchone()
         if row is None:
             return None
-        return TklStation(station_id=row[0], name=row[1], level=row[2], tried=tried)
+        return TklStation(station_id=row[0], name=row[1], level=row[2], tried=self._tried(db, slot))
 
     def set_up(self, slot: str, station_id: str, name: str, pin: str) -> str:
         """Första start: the station and the PIN. Returns a session for the one who did it."""
@@ -549,8 +687,17 @@ class TklStore:
         latest_deck = self._streamdeck_of(db, slot, versions[0][0]) if versions else None
         fjarr = self._fjarr(db, slot)
         latest_fjarr = self._fjarr_of(db, slot, versions[0][0]) if versions else None
+        # A model, its panel settings and the two consoles can change even
+        # when the tracks and exits look the same. A new version also ends
+        # the previous review. Pending drawings are not part of this package.
+        revision = body_fingerprint(
+            json.dumps(
+                [slot, row[0], model, manover, deck, fjarr, versions[0][:2] if versions else None]
+            )
+        )
         return TklStudio(
             draft=draft,
+            revision=revision,
             versions=[
                 OutsideVersion(number=number, saved=datetime.fromtimestamp(saved, UTC))
                 for number, saved, _ in versions
@@ -627,12 +774,108 @@ class TklStore:
             body = self._model(db, slot)
         return None if body is None else StationModel.model_validate_json(body)
 
-    def save_model(self, slot: str, model: StationModel) -> StationModel:
+    def plan_source(self, slot: str) -> PlanSource:
+        with self._transaction() as db:
+            return self._plan_source(db, slot)
+
+    def _plan_source(self, db: sqlite3.Connection, slot: str) -> PlanSource:
+        # Removing the model also removes the owner's settings. A changed
+        # level-0 list counts even though there is no model to compare yet.
+        row = db.execute("SELECT draft FROM station WHERE slot=?", (slot,)).fetchone()
+        if row is None:
+            raise NotSetUp()
+        body = self._model(db, slot)
+        draft = self._draft(db, slot)
+        parts = self._parts_draft(db, slot)
+        active, pending = self._cad_links(db, slot)
+        included = [
+            slot,
+            row[0],
+            body,
+            self._manover(db, slot),
+            self._streamdeck(db, slot),
+            self._fjarr(db, slot),
+            draft.model_dump_json() if draft else None,
+            TklDelaEdit(parts=parts).model_dump_json() if parts is not None else None,
+            *(
+                link.model_dump_json(exclude={"registered"}) if link else None
+                for link in (active, pending)
+            ),
+        ]
+        blocked = None
+        if parts is not None:
+            blocked = (
+                "Det finns ett utkast i Dela stationen. Granska och använd eller släng det där."
+            )
+        elif draft is not None or pending is not None:
+            blocked = "Det finns ett utkast i Rita. Granska och använd eller släng det där."
+        return PlanSource(
+            body,
+            body_fingerprint(json.dumps(included)),
+            blocked,
+            legacy_first_reference=body is None and parts is None and pending is None,
+        )
+
+    def wiring_model(self, slot: str, expected: str | None = None) -> StationModel:
+        """Check before a learning order as well as when saving the answer."""
+        with self._transaction() as db:
+            return self._wiring_model(db, slot, expected)
+
+    def _wiring_model(
+        self, db: sqlite3.Connection, slot: str, expected: str | None
+    ) -> StationModel:
+        body = self._model(db, slot)
+        if body is None:
+            raise NoModel()
+        model = StationModel.model_validate_json(body)
+        if expected is not None and fingerprint(model) != expected:
+            raise WiringChanged(
+                "Stationen har ändrats. Granska den nya kopplingen och försök igen.", 412
+            )
+        if self._draft(db, slot) is not None or self._cad_links(db, slot)[1] is not None:
+            raise WiringChanged(
+                "Det finns ett utkast i Rita. Granska och använd eller släng utkastet där "
+                "innan du ändrar kopplingen."
+            )
+        return model
+
+    def save_model(
+        self,
+        slot: str,
+        model: StationModel,
+        *,
+        expected_drawing: TklDrawing | None = None,
+        expected_revision: str | None = None,
+        expected_plan: str | None = None,
+        wiring_from: StationModel | None = None,
+    ) -> StationModel:
         """The station's model, with the station's own id and name, and the outside derived
         from it as the draft (STD-08). The station's level follows the model: 1, 2, or 3 once
         the owner has turned it on in Koppla in (#85). The model must give an outside
         (tkl.standard.checks), else OutsideError."""
         with self._transaction() as db:
+            if wiring_from is not None:
+                # Another window can replace the model or save a draft between
+                # reading it and entering this write transaction.
+                self._wiring_model(db, slot, fingerprint(wiring_from))
+            elif expected_revision is not None:
+                source = self._current_drawing(db, slot, expected_revision)
+                if self._parts_draft(db, slot) is not None:
+                    raise PlanChanged(
+                        "Det finns ett utkast i Dela stationen. Granska och använd eller släng "
+                        "det där innan du använder ritningen."
+                    )
+                if source.pending is not None:
+                    self._save_cad_links(db, slot, source.pending, None)
+            else:
+                if expected_plan is not None:
+                    self._plan_source(db, slot).check_revision(expected_plan)
+                if expected_drawing is not None:
+                    self._check_drawing(db, slot, expected_drawing)
+                # Importing a model discards Rita's draft and its pending link together.
+                active, pending = self._cad_links(db, slot)
+                if pending is not None:
+                    self._save_cad_links(db, slot, active, None)
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
@@ -642,19 +885,22 @@ class TklStore:
             draft = self._outside(db, slot, kept, row[0], row[1])
             self._new_interlocking(db, slot, kept)
             db.execute("INSERT OR REPLACE INTO station_model VALUES (?, ?)", (slot, to_json(kept)))
-            db.execute("DELETE FROM rita WHERE slot=?", (slot,))
-            db.execute("DELETE FROM dela WHERE slot=?", (slot,))
+            if wiring_from is None:
+                db.execute("DELETE FROM rita WHERE slot=?", (slot,))
+                db.execute("DELETE FROM dela WHERE slot=?", (slot,))
             db.execute(
                 "UPDATE station SET level=?, draft=? WHERE slot=?",
                 (kept.level, draft.model_dump_json(), slot),
             )
         return kept
 
-    def forget_model(self, slot: str) -> None:
+    def forget_model(self, slot: str, *, expected_plan: str | None = None) -> None:
         """Back to level 0: the last outside, derived from the model, is the list again. The
         Manöver settings and the Stream Deck deviations go with the model; the versions keep
         theirs."""
         with self._transaction() as db:
+            if expected_plan is not None:
+                self._plan_source(db, slot).check_revision(expected_plan)
             self._new_interlocking(db, slot, None)
             db.execute("DELETE FROM station_model WHERE slot=?", (slot,))
             db.execute("DELETE FROM rita WHERE slot=?", (slot,))
@@ -671,33 +917,120 @@ class TklStore:
     def drawing(self, slot: str) -> TklDrawing | None:
         """The owner's draft, if there is one. A draft TKL can no longer read is dropped."""
         with self._transaction() as db:
-            row = db.execute("SELECT body FROM rita WHERE slot=?", (slot,)).fetchone()
+            return self._draft(db, slot)
+
+    @staticmethod
+    def _draft(db: sqlite3.Connection, slot: str) -> TklDrawing | None:
+        row = db.execute("SELECT body FROM rita WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None
         try:
             return TklDrawing.model_validate_json(row[0])
         except ValueError:
-            self.forget_drawing(slot)
+            db.execute("DELETE FROM rita WHERE slot=?", (slot,))
             return None
 
-    def save_drawing(self, slot: str, drawing: TklDrawing) -> None:
+    def drawing_source(self, slot: str) -> DrawingSource:
         with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            db.execute(
-                "INSERT OR REPLACE INTO rita VALUES (?, ?)", (slot, drawing.model_dump_json())
-            )
+            return self._current_drawing(db, slot)
 
-    def forget_drawing(self, slot: str) -> None:
+    def _current_drawing(
+        self, db: sqlite3.Connection, slot: str, expected: str | None = None
+    ) -> DrawingSource:
+        """Check inside the same transaction that writes. A draft can be absent
+        both before and after the other screen replaced the station model."""
+        row = db.execute("SELECT station_id, name FROM station WHERE slot=?", (slot,)).fetchone()
+        if row is None:
+            raise NotSetUp()
+        body = self._model(db, slot)
+        draft = self._draft(db, slot)
+        in_use, pending = self._cad_links(db, slot)
+        # A retry reporting the use to CAD may change registered without changing
+        # the drawing. A new measurement photo can have the same source revision.
+        links = [
+            link.model_dump_json(exclude={"registered"}) if link else None
+            for link in (in_use, pending)
+        ]
+        revision = body_fingerprint(
+            json.dumps([slot, *row, body, draft.model_dump_json() if draft else None, links])
+        )
+        if expected is not None and revision != expected:
+            raise DrawingChanged()
+        return DrawingSource(
+            row[0],
+            row[1],
+            StationModel.model_validate_json(body) if body else None,
+            draft,
+            in_use,
+            pending,
+            revision,
+        )
+
+    @staticmethod
+    def _check_drawing(db: sqlite3.Connection, slot: str, expected: TklDrawing | None) -> None:
+        """Compare inside the write transaction, including a draft saved before TKL94."""
+        row = db.execute("SELECT body FROM rita WHERE slot=?", (slot,)).fetchone()
+        actual = TklDrawing.model_validate_json(row[0]) if row is not None else None
+        if actual != expected:
+            raise DrawingChanged()
+
+    def save_drawing(
+        self,
+        slot: str,
+        drawing: TklDrawing | None,
+        *,
+        previous: TklDrawing | None = None,
+        expected_revision: str | None = None,
+        links: tuple[TklCadLink | None, TklCadLink | None] | None = None,
+        photos: Sequence[CadPhoto] = (),
+    ) -> str:
         with self._transaction() as db:
+            source = self._current_drawing(db, slot, expected_revision)
+            if expected_revision is None and source.draft != previous:
+                raise DrawingChanged()
+            if drawing is None:
+                db.execute("DELETE FROM rita WHERE slot=?", (slot,))
+            else:
+                db.execute(
+                    "INSERT OR REPLACE INTO rita VALUES (?, ?)", (slot, drawing.model_dump_json())
+                )
+            if links is not None:
+                active, pending = links
+                db.executemany(
+                    "INSERT OR REPLACE INTO cad_image VALUES (?, ?, ?, ?, ?)",
+                    ((slot, p.module, p.version, p.job, p.data) for p in photos),
+                )
+                if (
+                    source.in_use
+                    and source.in_use.registered
+                    and active
+                    and source.in_use == active.model_copy(update={"registered": True})
+                ):
+                    active = source.in_use
+                self._save_cad_links(db, slot, active, pending)
+            elif drawing is None and source.pending is not None:
+                self._save_cad_links(db, slot, source.in_use, None)
+            return self._current_drawing(db, slot).revision
+
+    def forget_drawing(self, slot: str, *, expected_revision: str | None = None) -> None:
+        with self._transaction() as db:
+            source = self._current_drawing(db, slot, expected_revision)
             db.execute("DELETE FROM rita WHERE slot=?", (slot,))
+            if source.pending is not None:
+                self._save_cad_links(db, slot, source.in_use, None)
 
     # --- Från CAD (#89 del d2): the assembly or module the track plan comes from -----------
 
     def cad_links(self, slot: str) -> tuple[TklCadLink | None, TklCadLink | None]:
         """The link the station's model is from, and the one Rita's draft is from."""
         with self._transaction() as db:
-            row = db.execute("SELECT body FROM cad_link WHERE slot=?", (slot,)).fetchone()
+            return self._cad_links(db, slot)
+
+    @staticmethod
+    def _cad_links(
+        db: sqlite3.Connection, slot: str
+    ) -> tuple[TklCadLink | None, TklCadLink | None]:
+        row = db.execute("SELECT body FROM cad_link WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None, None
         try:
@@ -713,6 +1046,21 @@ class TklStore:
     def save_cad_links(
         self, slot: str, in_use: TklCadLink | None, pending: TklCadLink | None
     ) -> None:
+        with self._transaction() as db:
+            self._save_cad_links(db, slot, in_use, pending)
+
+    def confirm_cad_use(self, slot: str, link: TklCadLink) -> None:
+        """A delayed CAD receipt belongs to this link, never to a later proposal."""
+        if link.registered:
+            with self._transaction() as db:
+                active, pending = self._cad_links(db, slot)
+                if active and active.model_copy(update={"registered": True}) == link:
+                    self._save_cad_links(db, slot, link, pending)
+
+    @staticmethod
+    def _save_cad_links(
+        db: sqlite3.Connection, slot: str, in_use: TklCadLink | None, pending: TklCadLink | None
+    ) -> None:
         body = json.dumps(
             {
                 "in_use": in_use.model_dump(mode="json") if in_use else None,
@@ -720,56 +1068,71 @@ class TklStore:
             }
         )
         used = {
-            (str(image.module), image.version)
+            (str(image.module), image.version, str(image.job))
             for link in (in_use, pending)
             if link is not None
             for image in link.images
         }
-        with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            db.execute("INSERT OR REPLACE INTO cad_link VALUES (?, ?)", (slot, body))
-            # The measuring images go with the last link that shows them.
-            kept = db.execute("SELECT module, version FROM cad_image WHERE slot=?", (slot,))
-            for module, version in kept.fetchall():
-                if (module, version) not in used:
-                    db.execute(
-                        "DELETE FROM cad_image WHERE slot=? AND module=? AND version=?",
-                        (slot, module, version),
-                    )
+        if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
+            raise NotSetUp()
+        db.execute("INSERT OR REPLACE INTO cad_link VALUES (?, ?)", (slot, body))
+        # The measuring images go with the last link that shows them.
+        kept = db.execute("SELECT module, version, job FROM cad_image WHERE slot=?", (slot,))
+        for module, version, job in kept.fetchall():
+            if (module, version, job) not in used:
+                db.execute(
+                    "DELETE FROM cad_image WHERE slot=? AND module=? AND version=? AND job=?",
+                    (slot, module, version, job),
+                )
 
     # --- Mätbilden under i Foto (#89 del d4): the images kept with the station --------------
 
-    def cad_images(self, slot: str) -> dict[tuple[str, int], tuple[str, int]]:
-        """The kept images by module and version: the photo each is from, and its size."""
+    def cad_images(self, slot: str) -> dict[tuple[str, int, str], int]:
+        """Size of each photo retained for the model or Rita's draft."""
         with self._transaction() as db:
-            rows = db.execute(
-                "SELECT module, version, job, length(data) FROM cad_image WHERE slot=?", (slot,)
-            ).fetchall()
-        return {(r[0], int(r[1])): (r[2], int(r[3])) for r in rows}
+            return self._cad_images(db, slot)
 
-    def keep_cad_image(self, slot: str, module: str, version: int, job: str, data: bytes) -> None:
+    @staticmethod
+    def _cad_images(db: sqlite3.Connection, slot: str) -> dict[tuple[str, int, str], int]:
+        rows = db.execute(
+            "SELECT module, version, job, length(data) FROM cad_image WHERE slot=?", (slot,)
+        ).fetchall()
+        return {(r[0], int(r[1]), r[2]): int(r[3]) for r in rows}
+
+    def cad_image(
+        self, slot: str, module: str, version: int, job: str | None = None
+    ) -> bytes | None:
+        """Foto shows the station's current image. Never substitute another
+        job for the one in a cacheable URL, even while a proposal is pending."""
         with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            db.execute(
-                "INSERT OR REPLACE INTO cad_image VALUES (?, ?, ?, ?, ?)",
-                (slot, module, version, job, data),
+            active, _ = self._cad_links(db, slot)
+            if active is None:
+                return None
+            current = next(
+                (
+                    str(i.job)
+                    for i in active.images
+                    if str(i.module) == module and i.version == version
+                ),
+                None,
             )
-
-    def cad_image(self, slot: str, module: str, version: int) -> bytes | None:
-        with self._transaction() as db:
+            if current is None or (job is not None and job != current):
+                return None
             row = db.execute(
-                "SELECT data FROM cad_image WHERE slot=? AND module=? AND version=?",
-                (slot, module, version),
+                "SELECT data FROM cad_image WHERE slot=? AND module=? AND version=? AND job=?",
+                (slot, module, version, current),
             ).fetchone()
         return None if row is None else bytes(row[0])
 
-    def image_under(self, slot: str) -> bool:
-        """The station's choice: Mätbilden under in Foto. Off until the owner turns it on."""
+    def photo_source(self, slot: str) -> PhotoSource:
+        """Only describe the images that belong to this model, even during a new import."""
         with self._transaction() as db:
             row = db.execute("SELECT chosen FROM image_under WHERE slot=?", (slot,)).fetchone()
-        return row is not None and bool(row[0])
+            active, _ = self._cad_links(db, slot)
+            body = self._model(db, slot)
+            sizes = self._cad_images(db, slot)
+        model = None if body is None else StationModel.model_validate_json(body)
+        return PhotoSource(active, model, row is not None and bool(row[0]), sizes)
 
     def choose_image_under(self, slot: str, on: bool) -> None:
         with self._transaction() as db:
@@ -779,44 +1142,68 @@ class TklStore:
 
     # --- Dela stationen (#87 del b): the parts, kept as a draft until Använd ----------------
 
-    def parts_draft(self, slot: str) -> list[StationPart] | None:
-        """The owner's draft of the parts, if there is one. One TKL can no longer read is
-        dropped."""
-        with self._transaction() as db:
-            row = db.execute("SELECT body FROM dela WHERE slot=?", (slot,)).fetchone()
+    @staticmethod
+    def _parts_draft(db: sqlite3.Connection, slot: str) -> list[StationPart] | None:
+        row = db.execute("SELECT body FROM dela WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None
         try:
             return list(TklDelaEdit.model_validate_json(row[0]).parts)
         except ValueError:
-            self.forget_parts_draft(slot)
+            # Drop only the unreadable draft we just saw, under the same lock.
+            db.execute("DELETE FROM dela WHERE slot=?", (slot,))
             return None
 
-    def save_parts_draft(self, slot: str, parts: list[StationPart]) -> None:
+    def parts_draft(self, slot: str) -> list[StationPart] | None:
         with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            body = TklDelaEdit(parts=parts).model_dump_json()
-            db.execute("INSERT OR REPLACE INTO dela VALUES (?, ?)", (slot, body))
+            return self._parts_draft(db, slot)
 
-    def forget_parts_draft(self, slot: str) -> None:
+    def _current_parts(
+        self, db: sqlite3.Connection, slot: str, expected: str | None
+    ) -> PartsSource:
+        body = self._model(db, slot)
+        if body is None:
+            if expected is not None:
+                raise PartsChanged()
+            raise NoModel()
+        model = StationModel.model_validate_json(body)
+        source = PartsSource.of(slot, model, self._parts_draft(db, slot))
+        if expected is not None and source.revision != expected:
+            raise PartsChanged()
+        return source
+
+    def parts_source(self, slot: str, expected: str | None = None) -> PartsSource:
         with self._transaction() as db:
-            db.execute("DELETE FROM dela WHERE slot=?", (slot,))
+            return self._current_parts(db, slot, expected)
 
-    def save_parts(self, slot: str, parts: list[StationPart]) -> StationModel:
+    def save_parts_draft(
+        self, slot: str, parts: list[StationPart] | None, *, expected_revision: str | None = None
+    ) -> PartsSource:
+        """Return the snapshot of this write, even if somebody else saves before the reply."""
+        with self._transaction() as db:
+            source = self._current_parts(db, slot, expected_revision)
+            if parts is None:
+                db.execute("DELETE FROM dela WHERE slot=?", (slot,))
+            else:
+                body = TklDelaEdit(parts=parts).model_dump_json()
+                db.execute("INSERT OR REPLACE INTO dela VALUES (?, ?)", (slot, body))
+            return PartsSource.of(slot, source.model, parts)
+
+    def save_parts(self, slot: str, *, expected_revision: str) -> PartsSource:
         """Använd: the parts become the model's, which gives the interlocking its model and the
         outside its parts, never under set routes or train numbers (InterlockingBusy). Rita's
         draft gets the same parts; the parts' draft is gone."""
         with self._transaction() as db:
+            source = self._current_parts(db, slot, expected_revision)
+            parts = source.draft
+            if parts is None:
+                return source
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
-            body = self._model(db, slot)
             if row is None:
                 raise NotSetUp()
-            if body is None:
-                raise NoModel()
-            kept = StationModel.model_validate_json(body).model_copy(update={"parts": parts})
+            kept = source.model.model_copy(update={"parts": parts})
             draft = self._outside(db, slot, kept, row[0], row[1])
             self._new_interlocking(db, slot, kept)
             db.execute("INSERT OR REPLACE INTO station_model VALUES (?, ?)", (slot, to_json(kept)))
@@ -834,7 +1221,7 @@ class TklStore:
                         "UPDATE rita SET body=? WHERE slot=?",
                         (drawing.model_copy(update={"model": model}).model_dump_json(), slot),
                     )
-        return kept
+            return PartsSource.of(slot, kept, None)
 
     def model_fingerprint(self, slot: str) -> str | None:
         """The fingerprint of the station's model as it is kept: what Prova's results belong to."""
@@ -862,6 +1249,11 @@ class TklStore:
 
     def save_prova(self, slot: str, model: str, tried: bool, body: str) -> None:
         with self._transaction() as db:
+            # A background test or a late reply from the previous model must
+            # not overwrite a result saved for the new station model.
+            current = self._model(db, slot)
+            if current is None or body_fingerprint(current) != model:
+                return
             db.execute(
                 "INSERT OR REPLACE INTO prova VALUES (?, ?, ?, ?)", (slot, model, int(tried), body)
             )
@@ -1083,10 +1475,14 @@ class TklStore:
                 (slot, json.dumps(settings, ensure_ascii=False, sort_keys=True)),
             )
 
-    def save_draft(self, slot: str, outside: StationOutside) -> TklStudio:
+    def save_draft(
+        self, slot: str, outside: StationOutside, *, expected: str | None = None
+    ) -> TklStudio:
         """The list as it stands, saved on the computer. Its id and name are the station's.
         A station with a model has no list to write: HasModel."""
         with self._transaction() as db:
+            if expected is not None and self._studio(db, slot).revision != expected:
+                raise OutsideChanged()
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
@@ -1098,14 +1494,18 @@ class TklStore:
             db.execute("UPDATE station SET draft=? WHERE slot=?", (kept.model_dump_json(), slot))
             return self._studio(db, slot)
 
-    def new_version(self, slot: str) -> TklStudio:
+    def new_version(self, slot: str, *, expected: str | None = None) -> TklStudio:
         """Ny version av utsidan: the list as it is becomes the next version. The same list
         again makes no new one."""
         with self._transaction() as db:
-            return self._new_version(db, slot)
+            return self._new_version(db, slot, expected=expected)
 
-    def _new_version(self, db: sqlite3.Connection, slot: str) -> TklStudio:
+    def _new_version(
+        self, db: sqlite3.Connection, slot: str, *, expected: str | None = None
+    ) -> TklStudio:
         studio = self._studio(db, slot)
+        if expected is not None and expected != studio.revision:
+            raise OutsideChanged()
         if studio.changed:
             number = (studio.versions[0].number if studio.versions else 0) + 1
             if number > MAX_VERSIONS:
@@ -1212,19 +1612,71 @@ class TklStore:
             return None
         return IdAccount(str(row[0]), str(row[1]), str(row[2]), row[3], float(row[4]), row[5])
 
-    def new_tokens(self, slot: str, access: str, refresh: str | None, until: float) -> None:
+    def new_tokens(
+        self,
+        slot: str,
+        account: IdAccount,
+        access: str,
+        refresh: str | None,
+        until: float,
+        *,
+        bound: bool,
+    ) -> None:
+        """A refresh that was in flight at logout or login cannot replace the new login."""
         with self._transaction() as db:
-            db.execute(
-                "UPDATE id_account SET access=?, refresh=?, access_until=? WHERE slot=?",
-                (access, refresh, until, slot),
+            update = (
+                "UPDATE cloud_account SET access=?, refresh=?, access_until=?, used=?"
+                if bound
+                else "UPDATE id_account SET access=?, refresh=?, access_until=?"
             )
+            extra = (now_utc().timestamp(),) if bound else ()
+            rows = db.execute(
+                update + " WHERE slot=? AND person=? AND access=? AND refresh IS ?",
+                (
+                    access,
+                    refresh,
+                    until,
+                    *extra,
+                    slot,
+                    account.person,
+                    account.access,
+                    account.refresh,
+                ),
+            )
+            if rows.rowcount != 1:
+                raise CopyChanged()
 
-    def saved_in_cloud(self, slot: str, version: int) -> None:
-        with self._transaction() as db:
-            db.execute("UPDATE id_account SET saved=? WHERE slot=?", (version, slot))
+    def _local_copy(self, db: sqlite3.Connection, slot: str) -> LocalCopy:
+        row = db.execute(
+            "SELECT person, name, saved FROM id_account WHERE slot=?", (slot,)
+        ).fetchone()
+        person, name, base = row or (None, None, None)
+        studio = self._studio(db, slot)
+        local = studio.versions[0] if studio.versions else None
+        # A local save takes the published package even if Studio already has newer edits.
+        source = [local.number, local.saved.isoformat()] if local else studio.revision
+        revision = body_fingerprint(json.dumps([slot, person, base, source]))
+        return LocalCopy(person, name, base, local.number if local else None, revision)
 
-    def forget_account(self, slot: str) -> None:
+    def local_copy(self, slot: str) -> LocalCopy:
         with self._transaction() as db:
+            return self._local_copy(db, slot)
+
+    def saved_in_cloud(self, slot: str, version: int, expected: LocalCopy) -> LocalCopy:
+        """Advance the base only after a successful save, never after a refusal (H71)."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "UPDATE id_account SET saved=? WHERE slot=? AND person=? AND saved IS ?",
+                (version, slot, expected.person, expected.base),
+            )
+            if rows.rowcount != 1:
+                raise CopyChanged()
+            return self._local_copy(db, slot)
+
+    def forget_account(self, slot: str, revision: str | None) -> None:
+        with self._transaction() as db:
+            if revision is not None and self._local_copy(db, slot).revision != revision:
+                raise CopyChanged()
             db.execute("DELETE FROM id_account WHERE slot=?", (slot,))
 
     # --- TKL i molnet with TrainMeet ID (TKL5, TKLMOLN-07, #88): the account and the copy ------
@@ -1292,39 +1744,115 @@ class TklStore:
             return None
         return IdAccount(str(row[0]), str(row[1]), str(row[2]), row[3], float(row[4]), row[5])
 
-    def cloud_tokens(self, slot: str, access: str, refresh: str | None, until: float) -> None:
-        with self._transaction() as db:
-            db.execute(
-                "UPDATE cloud_account SET access=?, refresh=?, access_until=?, used=? WHERE slot=?",
-                (access, refresh, until, now_utc().timestamp(), slot),
-            )
+    def _cloud_copy(self, db: sqlite3.Connection, slot: str) -> CloudCopy:
+        # A browser can reopen the same station and version during a slow call.
+        # Include the time of opening. Neither login tokens nor access times
+        # belong to this review. Read the draft bodies, not just their presence.
+        row = db.execute(
+            "SELECT a.person, a.name, a.base, a.synced, s.station_id, s.created, "
+            "r.body, d.body, l.at "
+            "FROM cloud_account a LEFT JOIN station s USING (slot) "
+            "LEFT JOIN rita r USING (slot) LEFT JOIN dela d USING (slot) "
+            "LEFT JOIN station_lock l USING (slot) WHERE a.slot=?",
+            (slot,),
+        ).fetchone()
+        if row is None:
+            raise CopyChanged()
+        person, name, base, synced, station_id, created, drawing, parts, locked = row
+        instance = body_fingerprint(json.dumps([slot, person, station_id, created, locked]))
+        studio = self._studio(db, slot) if station_id is not None else None
+        latest = studio.versions[0].number if studio and studio.versions else None
+        return CloudCopy(
+            person=person,
+            name=name,
+            locked=locked is not None,
+            instance=instance,
+            revision=body_fingerprint(
+                json.dumps(
+                    [instance, base, synced, studio.revision if studio else None, drawing, parts]
+                )
+            ),
+            base=base,
+            local=latest,
+            changed=studio is not None and (studio.changed or synced is None or latest != synced),
+            drawing=drawing is not None,
+            parts=parts is not None,
+        )
 
-    def cloud_base(self, slot: str, version: int, local: int) -> None:
-        """The working copy's local version `local` is now this version in Synk: saved."""
+    def cloud_copy(self, slot: str) -> CloudCopy:
         with self._transaction() as db:
+            return self._cloud_copy(db, slot)
+
+    def cloud_view(self, slot: str | None) -> tuple[TklStation | None, CloudCopy | None]:
+        """The name in the question and the revision it confirms must be from the same copy."""
+        if not slot:
+            return None, None
+        with self._transaction() as db:
+            station = self._station(db, slot)
+            try:
+                return station, self._cloud_copy(db, slot)
+            except CopyChanged:
+                return station, None
+
+    def package_to_save(
+        self, slot: str, expected: CloudCopy | LocalCopy
+    ) -> tuple[int, StationPackage, CloudCopy | LocalCopy]:
+        """One transaction for the version, model, settings and copy that owns the save.
+        No lock is held while waiting for Synk. Local TKL sends its latest published
+        version, as before. In cloud mode save the active station, never a draft."""
+        with self._transaction() as db:
+            snapshot = self._cloud_copy if isinstance(expected, CloudCopy) else self._local_copy
+            if snapshot(db, slot) != expected:
+                raise CopyChanged()
+            studio = self._studio(db, slot)
+            if isinstance(expected, CloudCopy) or not studio.versions:
+                studio = self._new_version(db, slot)
+            number = studio.versions[0].number
+            outside = StationOutside.model_validate_json(
+                db.execute(
+                    "SELECT body FROM outside_version WHERE slot=? AND number=?", (slot, number)
+                ).fetchone()[0]
+            )
+            model = self._model_of(db, slot, number)
+            inside: dict[str, object] = {}
+            if model is not None:
+                inside["station_model"] = dump(StationModel.model_validate_json(model))
+                manover = self._manover_of(db, slot, number)
+                deck = self._streamdeck_of(db, slot, number)
+                fjarr = self._fjarr_of(db, slot, number)
+                choices = (
+                    ("manover", TklManover.model_validate_json(manover) if manover else None),
+                    ("streamdeck", TklDeckDeviations.model_validate_json(deck) if deck else None),
+                    ("fjarrstyrning", _read_fjarr(fjarr) if fjarr else None),
+                )
+                for key, choice in choices:
+                    if choice is not None:
+                        inside[key] = choice.model_dump(mode="json", exclude_defaults=True)
+            package = StationPackage(station_id=outside.station_id, outside=outside, inside=inside)
+            return number, package, snapshot(db, slot)
+
+    def cloud_base(self, slot: str, version: int, local: int, expected: CloudCopy) -> CloudCopy:
+        """A receipt marks only its own package. Further edits here remain unsaved."""
+        with self._transaction() as db:
+            current = self._cloud_copy(db, slot)
+            if current.instance != expected.instance or current.base != expected.base:
+                raise CopyChanged()
             db.execute(
                 "UPDATE cloud_account SET base=?, synced=?, used=? WHERE slot=?",
                 (version, local, now_utc().timestamp(), slot),
             )
+            return self._cloud_copy(db, slot)
 
-    def cloud_changed(self, slot: str) -> bool:
-        """Has the working copy changes that are not in Synk? Its list or model as it is, or a
-        version made here that was never saved there (a save refused on top of a newer one)."""
-        with self._transaction() as db:
-            row = db.execute("SELECT synced FROM cloud_account WHERE slot=?", (slot,)).fetchone()
-            studio = self._studio(db, slot)
-        synced = row[0] if row is not None else None
-        latest = studio.versions[0].number if studio.versions else None
-        return studio.changed or synced is None or latest != synced
-
-    def forget_cloud(self, slot: str) -> None:
+    def forget_cloud(self, slot: str, revision: str | None) -> None:
         """Logga ut: the login and the working copy go, with everything kept for it here."""
         with self._transaction() as db:
+            if revision is not None and self._cloud_copy(db, slot).revision != revision:
+                raise CopyChanged()
             db.execute("DELETE FROM station WHERE slot=?", (slot,))
             db.execute("DELETE FROM cloud_account WHERE slot=?", (slot,))
             db.execute("DELETE FROM id_login WHERE slot=?", (slot,))
 
-    def open_copy(self, slot: str, package: StationPackage, base: int) -> str:
+    def open_copy(self, slot: str, package: StationPackage, base: int, expected: CloudCopy) -> str:
         """Öppna (TKLMOLN-02): a version from Synk becomes this browser's working copy, the
         outside and the inside, in place of the one it had. Never while the interlocking has
         set routes or train numbers (InterlockingBusy). Returns a session. The inside is read
@@ -1350,6 +1878,8 @@ class TklStore:
         name = " ".join(outside.name.split())
         now = now_utc().timestamp()
         with self._transaction() as db:
+            if self._cloud_copy(db, slot) != expected:
+                raise CopyChanged()
             self._replace_station(db, slot, package.station_id, name, outside)
             if model is not None:
                 kept = model.model_copy(update={"station_id": package.station_id, "name": name})
@@ -1377,10 +1907,12 @@ class TklStore:
             )
             return self._new_session(db, slot)
 
-    def open_remote(self, slot: str, station_id: str, name: str) -> str:
+    def open_remote(self, slot: str, station_id: str, name: str, expected: CloudCopy) -> str:
         """Fjärrställverk in TKL in the cloud (#36 del c, #88): a remote interlocking in place
         of the browser's working copy, opened by the login. Returns a session."""
         with self._transaction() as db:
+            if self._cloud_copy(db, slot) != expected:
+                raise CopyChanged()
             self._replace_station(db, slot, station_id, name, first_outside(station_id, name))
             db.execute(
                 "UPDATE cloud_account SET base=NULL, synced=NULL, used=? WHERE slot=?",

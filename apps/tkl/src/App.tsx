@@ -6,9 +6,9 @@
 // (Fjarr.tsx, #36 del c), and a station's TKL gets the tab Fjärr while it controls a neighbour.
 // TKL in the cloud with TrainMeet ID (#88, Konto.tsx) starts with the login instead, then Dina
 // stationer; the account row stands over the pages, and a preview run is marked PROV.
-import { BottomNav, Header, type NavItem } from "@trainmeet/design";
+import { BottomNav, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type State, type Studio as StudioData, type View } from "./api";
+import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
 import { DelaStationen } from "./DelaStationen";
 import { DelSida } from "./Delar.tsx";
 import { FirstStartChoice, FjarrApp, FjarrSida } from "./Fjarr.tsx";
@@ -68,6 +68,13 @@ export function App() {
   const [path, setPath] = useState(location.pathname);
   const [screen, setScreen] = useState(() => screenNumber(location.search));
   const [message, setMessage] = useState("");
+  const unsaved = useRef<string | null>(null);
+  const position = useRef<number>(history.state?.tklPosition ?? 0);
+  const onDirty = useCallback((dirty: boolean) => {
+    unsaved.current = dirty ? location.href : null;
+  }, []);
+  const mayLeave = useCallback((next: string) => !unsaved.current || unsaved.current === next ||
+    window.confirm("Du har ändrat listan i Utsidan. Vill du lämna sidan utan att spara?"), []);
   // A working copy read in anew from the cloud (#88): every page starts over with it.
   const [copy, setCopy] = useState(0);
   useEffect(() => {
@@ -76,15 +83,26 @@ export function App() {
       .then(setState)
       .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
     const back = () => {
+      // Unlike a tab, Back and Forward move through history before the event.
+      // Return to the draft on cancel without losing entries in either direction.
+      const next = history.state?.tklPosition ?? 0;
+      if (next !== position.current && !mayLeave(location.href)) {
+        history.go(position.current - next);
+        return;
+      }
+      position.current = next;
       setScreen(screenNumber(location.search));
       setPage(pageOf(location.pathname));
       setPath(location.pathname);
     };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
-  }, []);
-  const navigate = (href: string) => {
-    history.pushState(null, "", onScreen(href));
+  }, [mayLeave]);
+  const navigate = (href: string, replace = false) => {
+    const to = onScreen(href);
+    if (!mayLeave(new URL(to, location.origin).href)) return;
+    if (replace) history.replaceState(history.state, "", to);
+    else history.pushState({ tklPosition: ++position.current }, "", to);
     setPage(pageOf(location.pathname));
     setPath(location.pathname);
   };
@@ -102,6 +120,7 @@ export function App() {
       <Frame state={state} page={page} navigate={navigate}>
         <DinaStationer
           state={state}
+          onRefresh={setState}
           onState={(next) => {
             setState(next);
             navigate("/");
@@ -135,7 +154,8 @@ export function App() {
   if (part) return <PartScreen state={state} part={decodeURIComponent(part[1] ?? "")} />;
   return (
     <Unlocked
-      key={JSON.stringify([copy, state.station?.station_id, screen])}
+      key={JSON.stringify([copy, state.station?.station_id, state.account?.instance, screen])}
+      onDirty={onDirty}
       screen={screen}
       state={state}
       page={page}
@@ -198,9 +218,20 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   );
 }
 
-function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
+function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string, replace?: boolean) => void; onDirty: (dirty: boolean) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [studio, setStudio] = useState<StudioData | null>(null);
+  const studioRead = useRef(0);
+  const rememberStudio = useCallback((data: StudioData) => {
+    studioRead.current++;
+    setStudio(data);
+  }, []);
+  const refreshStudio = useCallback(async () => {
+    const request = ++studioRead.current;
+    const next = await api.studio();
+    if (request === studioRead.current) setStudio(next);
+  }, []);
+  const [progress, setProgress] = useState("");
   const [view, setView] = useState<View | null>(null);
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
@@ -231,6 +262,11 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     setNotice(error instanceof Error ? error.message : "Något gick fel.");
   };
 
+  // The clock above ticks every second. It must not restart Studio's reads.
+  const testChanged = useCallback(() => {
+    void api.state().then(onLocked).catch(() => setNotice("Kunde inte läsa stationens läge."));
+  }, [onLocked]);
+
   const show = useCallback((next: View) => {
     setView(next);
     if (next.snapshot && !next.stale) {
@@ -258,7 +294,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
 
   useEffect(() => {
     api.connection().then(setConnection).catch(fail);
-    api.studio().then(setStudio).catch(fail);
+    if (path !== PAGES.studio) void refreshStudio().catch(fail);
     const second = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(second);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -323,6 +359,20 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     }
   };
 
+  const answerTrack = async (at: string, answer: TrackAnswer) => {
+    if (busy || at !== place || view?.stale) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      show(await api.answerTrack(at, answer));
+    } catch (error) {
+      fail(error);
+      await readPlace();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const answerExit = async (section: string, exit: string) => {
     if (!place) return;
     try {
@@ -359,64 +409,74 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const dela = path.startsWith(DELA);
     const prova = path.startsWith(PROVA);
     const installningar = path.startsWith(STUDIO_INSTALLNINGAR);
+    const outside = !(plan || rita || dela || koppla || prova || installningar);
+    const steps = rita || koppla || prova || outside;
     const changedModel = () => {
       void api.state().then(onLocked);
-      void api.studio().then(setStudio);
+      void refreshStudio().catch(fail);
     };
+    const links = [
+      { title: "Utsidan", to: PAGES.studio, here: outside },
+      { title: "Spårplan", to: SPARPLAN, here: plan },
+      { title: "Rita", to: RITA, here: rita, step: 1 },
+      { title: "Dela stationen", to: DELA, here: dela },
+      { title: "Koppla in", to: KOPPLA_IN, here: koppla, step: 2 },
+      { title: "Prova", to: PROVA, here: prova, step: 3 },
+      { title: "Inställningar", to: STUDIO_INSTALLNINGAR + "/stream-deck", here: installningar },
+    ];
+    const tab = ({ title, to, here, step }: typeof links[number]) => (
+      <button key={to} type="button" aria-current={here ? "page" : undefined} onClick={() => navigate(to)}>
+        {steps && step ? <span aria-hidden="true">{step}</span> : null}{title}
+        {outside && here && studio && !studio.station_model ? <span className="steg-antal" aria-hidden="true">nivå 0</span> : null}
+        {outside && step ? <span className="steg-antal" aria-hidden="true">nivå {["", "1–2", "3", "1–3"][step]}</span> : null}
+        {koppla && here && progress ? <span className="steg-antal" title="Gröna objekt av alla" aria-hidden="true">{progress}</span> : null}
+      </button>
+    );
     body = (
       <>
         <nav className="studio-flikar" aria-label="Studio">
-          <button type="button" aria-current={plan || rita || dela || koppla || prova || installningar ? undefined : "page"} onClick={() => navigate(PAGES.studio)}>
-            Utsidan
-          </button>
-          <button type="button" aria-current={plan ? "page" : undefined} onClick={() => navigate(SPARPLAN)}>
-            Spårplan
-          </button>
-          <button type="button" aria-current={rita ? "page" : undefined} onClick={() => navigate(RITA)}>
-            Rita
-          </button>
-          <button type="button" aria-current={dela ? "page" : undefined} onClick={() => navigate(DELA)}>
-            Dela stationen
-          </button>
-          <button type="button" aria-current={koppla ? "page" : undefined} onClick={() => navigate(KOPPLA_IN)}>
-            Koppla in
-          </button>
-          <button type="button" aria-current={prova ? "page" : undefined} onClick={() => navigate(PROVA)}>
-            Prova
-          </button>
-          <button type="button" aria-current={installningar ? "page" : undefined} onClick={() => navigate(`${STUDIO_INSTALLNINGAR}/stream-deck`)}>
-            Inställningar
-          </button>
+          {steps ? (
+            <>
+              <span className="overrad">Stationen</span>
+              {links.filter(link => !link.step && link.to === PAGES.studio).map(tab)}
+              {outside && studio?.versions?.length ? (
+                <button type="button" onClick={() => {
+                  const list = document.querySelector<HTMLDetailsElement>(".utsidan .utsida-versioner");
+                  if (list) {
+                    list.open = true;
+                    list.querySelector("summary")?.focus();
+                    list.scrollIntoView({ block: "center" });
+                  }
+                }}>Versioner <span className="steg-antal" aria-hidden="true">{studio.versions.length}</span></button>
+              ) : null}
+              {links.filter(link => !link.step && link.to !== PAGES.studio).map(tab)}
+              <span className="overrad">Stegen</span>
+              {links.filter(link => link.step).map(tab)}
+              <strong className="studio-station">{state.station?.name}
+                {outside ? <small>{state.software} · {state.mode === "local" ? "lokal" : "i molnet"}</small> : null}
+              </strong>
+            </>
+          ) : links.map(tab)}
         </nav>
         {installningar ? (
           <StudioInstallningar part={path.startsWith(`${STUDIO_INSTALLNINGAR}/fjarrstyrning`) ? "fjarrstyrning" : "stream-deck"} onPart={(to) => navigate(`${STUDIO_INSTALLNINGAR}/${to}`)} />
         ) : rita ? (
-          <Rita onChanged={changedModel} />
+          <Rita onChanged={changedModel} onLeaveSource={() => navigate(RITA, true)}
+            start={path === RITA + "/cad" ? "cad" : path === RITA + "/ritning" ? "upload" : "rita"} />
         ) : dela ? (
           <DelaStationen onChanged={changedModel} />
         ) : prova ? (
-          <Prova onChanged={() => void api.state().then(onLocked)} />
+          <Prova onChanged={testChanged} onOpen={() => navigate(PAGES.stallverket)} />
         ) : koppla ? (
-          <KopplaIn />
+          <KopplaIn onProgress={setProgress} />
         ) : plan ? (
-          <Sparplan
-            onChanged={() => {
-              void api.state().then(onLocked);
-              void api.studio().then(setStudio);
-            }}
-          />
-        ) : studio ? (
-          <Studio
-            key={`${studio.versions?.[0]?.number ?? 0}-${studio.station_model ? "modell" : "lista"}`}
-            studio={studio}
-            onSave={async (outside) => setStudio(await api.saveList(outside))}
-            onVersion={async () => setStudio(await api.newVersion())}
-          />
+          <Sparplan onChanged={changedModel} />
         ) : (
-          <p className="tom">Läser listan …</p>
+          <Studio onChanged={rememberStudio} onLocked={testChanged} onDirty={onDirty} navigate={navigate} />
         )}
       </>
     );
+    if (steps) body = <div className="studio-steg">{body}</div>;
   } else if (page === "installningar") {
     body = (
       <Installningar
@@ -440,7 +500,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         }}
         onConnect={async (address, code) => {
           setConnection(await api.connect(address, code));
-          setStudio(await api.studio());
+          await refreshStudio();
           setJournal([]);
           last.current = null;
         }}
@@ -505,6 +565,14 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
             Stäng
           </button>
         </p>
+      ) : null}
+      {snapshot && place === snapshot.place.place && (page === "stallverket" || (page === "installningar" && part === "anslutning")) ? (
+        <TrackQuestions
+          questions={snapshot.track_questions}
+          placeName={() => snapshot.place.name}
+          busy={busy || view?.stale}
+          onAnswer={(at, answer) => void answerTrack(at, answer)}
+        />
       ) : null}
       {page === "stallverket" && connection?.connected && connection.preview ? <ProvRad hub={connection.hub_name} /> : null}
       {page === "stallverket" && (state.station?.level ?? 0) >= 1 && !state.station?.tried ? <Untried onGo={() => navigate(PROVA)} /> : null}
