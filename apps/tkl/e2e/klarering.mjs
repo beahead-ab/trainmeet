@@ -246,7 +246,106 @@ async function disconnect(remote) {
   await page.close();
 }
 
+// SKARM-13. A clock instead of the local panel, with the same approval
+// and loss of contact as the station. A clock must never keep running on
+// last known time. Display preferences do not send station commands.
+async function screenClock() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "sv-SE", colorScheme: "dark" });
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  const here = structuredClone(values);
+  const old = here["places/eby"];
+  const dial = old.snapshot.clock;
+  const problems = [];
+  let fail = false;
+  page.on("pageerror", e => problems.push(e.message));
+  await page.route("**/api/**", route => {
+    const req = route.request();
+    const key = new URL(req.url()).pathname.slice("/api/tkl/1/".length);
+    if (key === "places/eby/events") return route.fulfill({ status: 204 });
+    if (key === "places/eby" && fail) return route.abort("failed");
+    if (req.method() !== "GET" || !Object.hasOwn(here, key)) problems.push(req.method() + " " + key);
+    return route.fulfill({ json: here[key] ?? {} });
+  });
+  const settings = new URL("/installningar/ljud?skarm=3", url).href;
+  await page.goto(settings);
+  const card = page.getByRole("region", { name: /^Skärm 3/ });
+  const choose = card.getByRole("combobox", { name: "Visar" });
+  assert.equal(await choose.inputValue(), "row");
+  assert.ok(await choose.locator('option[value="panel"]').isDisabled());
+  await choose.selectOption("clock");
+  await card.locator(".skarm-tid", { hasText: dial.time }).waitFor();
+  await page.getByRole("link", { name: "Ställverket", exact: true }).first().press("Enter");
+  const clock = page.getByRole("region", { name: "Klocka" });
+  const time = clock.locator("time");
+  await clock.getByText("Klockan står still").waitFor();
+  await page.clock.fastForward(61000);
+  assert.equal(await time.innerText(), dial.time);
+  dial.running = true;
+  dial.seconds = 52320;
+  dial.time = "14:32";
+  await page.clock.fastForward(10000);
+  await clock.getByText("Klockan går").waitFor();
+  await clock.getByText("14:32").waitFor();
+  await page.reload();
+  await clock.getByText("14:32").waitFor();
+  if (dir) await page.screenshot({path:join(dir,"skarmklocka-390.png"),fullPage:true});
+  fail = true;
+  await page.clock.fastForward(10000);
+  await time.waitFor({ state: "detached" });
+  assert.doesNotMatch(await clock.innerText(), /Klockan går|14:32/);
+  fail = false;
+  old.stale = true;
+  old.message = "Hubben svarar inte.";
+  await page.clock.fastForward(10000);
+  await clock.getByText(old.message).waitFor();
+  assert.equal(await time.count(), 0);
+  old.stale = false;
+  old.message = null;
+  dial.seconds += 600;
+  dial.time = "14:42";
+  await page.clock.fastForward(10000);
+  await clock.getByText("14:42").waitFor();
+  here.connection.status = "waiting";
+  await page.clock.fastForward(15000);
+  await clock.getByText(/Väntar på att trafikledningen/).waitFor();
+  assert.equal(await time.count(), 0);
+  here.connection.status = "rejected";
+  here.connection.message = "Anslutningen nekades.";
+  await page.clock.fastForward(3000);
+  await clock.getByText(here.connection.message).waitFor();
+  assert.equal(await time.count(), 0);
+  await clock.getByRole("button", { name: "Skärm 3 · Skärmar och ljud" }).press("Enter");
+  await page.waitForURL(settings);
+  await choose.selectOption("row");
+  await page.reload();
+  assert.equal(await choose.inputValue(), "row");
+  // Do not replace the panel on a second screen with an unavailable Foto.
+  here.state.station.level = 1;
+  const line = { piece: "1", cells: [[0, 1], [12, 1]] };
+  const panel = { width: 12, height: 2, cell: [12, 12], lines: [line] };
+  here["studio/model"] = { panel };
+  await page.reload();
+  await card.locator('option[value="all"]:enabled').waitFor({ state: "attached" });
+  await choose.selectOption("all");
+  const skin = card.getByRole("combobox", { name: "Skal" });
+  const photo = skin.locator('option[value="foto"]');
+  assert.ok(await photo.isDisabled(), "Foto utan CAD-geometri");
+  assert.match(await photo.innerText(), /geometri/);
+  panel.real_box = [0, 0, 1200, 100];
+  line.real = [[0, 50], [1200, 50]];
+  await page.reload();
+  await card.locator('option[value="all"]:enabled').waitFor({ state: "attached" });
+  await skin.selectOption("foto");
+  await card.locator("svg polyline").waitFor({ state: "attached" });
+  assert.equal(await skin.inputValue(), "foto");
+  assert.deepEqual(problems, []);
+  await page.close();
+  console.log("Skärm 3 på nivå 0, stopp, start, avbrott, återkomst, väntan och nekat godkännande.");
+}
+
 try {
+  await screenClock();
   const page = await browser.newPage({ viewport: { width: 1920, height: 1200 }, locale: "sv-SE", colorScheme: "dark" });
   page.setDefaultTimeout(5000);
   await page.clock.install();

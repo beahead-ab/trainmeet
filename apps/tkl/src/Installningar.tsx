@@ -6,7 +6,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, Problem, type IdState, type Meet, type Meets, type Saved } from "./api";
 import { Anslutning, type ConnectionProps } from "./Anslutning";
-import { SOUND_NAMES, type Sounds } from "./ljud";
+import { Skarmar } from "./Skarmar";
+import type { Screens } from "./useScreens";
 import { ProvChip } from "./Provmarkering";
 import { leaveQuestion } from "./arbetskopia";
 import { newer, Uppdatering, type ProgramInfo } from "./Uppdatering";
@@ -14,11 +15,10 @@ import { newer, Uppdatering, type ProgramInfo } from "./Uppdatering";
 export type Part = "anslutning" | "molnet" | "ljud" | "pin" | "uppdatering";
 type Props = ConnectionProps & {
   program: ProgramInfo;
-  screen: number;
+  screens: Screens;
+  clock?: string;
   part: Part;
-  sounds: Sounds;
   onPart: (part: Part) => void;
-  onSounds: (sounds: Sounds) => void;
   onPin: (old: string, pin: string) => Promise<void>;
 };
 
@@ -55,7 +55,7 @@ export function Installningar(props: Props) {
           </Anslutning>
         ) : null}
         {part === "molnet" ? <Molnet /> : null}
-        {part === "ljud" ? <Ljud screen={props.screen} sounds={props.sounds} onSounds={props.onSounds} /> : null}
+        {part === "ljud" ? <Skarmar screens={props.screens} clock={props.clock} level={state.station?.level ?? 0} /> : null}
         {part === "pin" ? <Pin onPin={props.onPin} /> : null}
         {part === "uppdatering" && !cloud ? <Uppdatering info={props.program} connected={!!connection?.connected} /> : null}
       </div>
@@ -294,21 +294,6 @@ export function Molnet({ initial }: { initial?: IdState }) {
           {message}
         </p>
       ) : null}
-    </section>
-  );
-}
-
-function Ljud({ screen, sounds, onSounds }: Pick<Props, "screen" | "sounds" | "onSounds">) {
-  return (
-    <section className="ruta">
-      <h2>Ljud på skärm {screen}</h2>
-      {(Object.keys(SOUND_NAMES) as (keyof Sounds)[]).map((sound) => (
-        <label key={sound} className="kryss">
-          <input type="checkbox" checked={sounds[sound]} onChange={(e) => onSounds({ ...sounds, [sound]: e.target.checked })} />
-          {SOUND_NAMES[sound]}
-        </label>
-      ))}
-      <p className="liten">Ljudvalen sparas i den här webbläsaren för varje station och skärmnummer. En ny skärm börjar med dina tidigare gemensamma val.</p>
     </section>
   );
 }
