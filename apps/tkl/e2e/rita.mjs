@@ -145,6 +145,72 @@ async function delayedSave(page) {
   await page.getByText("Ny ritning", { exact: true }).waitFor();
 }
 
+/** STUDIO-02. Draw a short track with the keyboard, locate a loose end while
+ * zoomed in and return to the empty grid before the pointer test. */
+async function keyboardTrack(page) {
+  const drawing = grid(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await tool(page, "Spår");
+  await drawing.focus();
+  for (const key of ["ArrowRight", "ArrowDown", "Enter", "ArrowRight", "Escape"]) await drawing.press(key);
+  check(await drawing.locator("polyline.forslag").count() === 0, "Escape avbröt inte spåret.");
+  await drawing.press("Enter");
+  for (let i = 0; i < 24; i++) await drawing.press("ArrowRight");
+  await drawing.press("Enter");
+  await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+  check(await loose(page) === 2, "Det ritade spåret saknar ändarna.");
+  await button("Panelen").press("Enter");
+  await page.getByRole("heading", { name: "Panelen kan inte visas än" }).waitFor();
+  await button("Ritningen").press("Enter");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByLabel("Förstoring", { exact: true }).selectOption("200");
+  const problem = page.getByRole("region", { name: "Kontroller" }).locator('button[data-target^="node:"]').last();
+  const target = await problem.getAttribute("data-target");
+  await problem.press("Enter");
+  const mark = drawing.locator("g.nod.vald");
+  check(await mark.getAttribute("data-ref") === target, "Kontrollen visade fel punkt.");
+  await page.waitForFunction(() => {
+    const r = document.querySelector(".rita-ram").getBoundingClientRect();
+    const m = document.querySelector(".rita-rutnat .vald .ring").getBoundingClientRect();
+    return m.left >= r.left && m.right <= r.right && m.top >= r.top && m.bottom <= r.bottom;
+  });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Rita skjuter ut åt sidan på smal skärm.");
+  await screenshot(page, "visa-anden");
+  await page.getByLabel("Förstoring", { exact: true }).selectOption("0");
+  await drawing.press("Control+z");
+  await page.waitForFunction(() => !document.querySelector("svg.rita-rutnat .spar [data-piece]"));
+  await page.getByRole("button", { name: "Släng utkastet", exact: true, disabled: false }).click();
+  await page.getByText("Ny ritning", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await page.evaluate(() => scrollTo(0, 0));
+}
+
+/** STUDIO-16, STUDIO-30. Two switches share a lever until the owner undoes
+ * the change. A preview must not switch the interlocking to the draft. */
+async function sharedLever(page) {
+  const drawing = grid(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const count = page.locator(".rita-antal dl div").filter({ hasText: "Spakar" }).locator("dd");
+  check(await count.textContent() === "3", "Växlarna och spårspärren ska ha varsin spak.");
+  await tool(page, "Markera");
+  for (const key of ["PageDown", "Enter", "PageDown", "Shift+Enter"]) await drawing.press(key);
+  check(await drawing.locator(".nod.vald .ring").count() === 2, "Båda växlarna ska vara valda.");
+  await page.getByRole("button", { name: /^Lägg tillsammans/ }).press("Enter");
+  await count.filter({ hasText: /^2$/ }).waitFor();
+  await button("Ångra").press("Enter");
+  await count.filter({ hasText: /^3$/ }).waitFor();
+  check(await drawing.locator(".nod.vald .ring").count() === 0, "Ångra lämnade en gammal markering.");
+  await button("Panelen").press("Enter");
+  const preview = page.getByRole("region", { name: "Förhandsvisning av panelen" });
+  await preview.locator("svg.panel").waitFor();
+  await page.getByRole("region", { name: "Vägar" }).getByRole("button", { name: "A1 → 1Ö" }).click();
+  check(await preview.locator(".vag-linje polyline").count() >= 3, "Vägen lyser inte i panelens förhandsvisning.");
+  check(await page.getByText("Utkast, sparat på datorn", { exact: true }).isVisible(), "Förhandsvisningen tog ritningen i bruk.");
+  await button("Ritningen").press("Enter");
+  check(await drawing.locator("polyline[data-lit]").count() >= 3, "Vägen tappades vid växling till ritningen.");
+  console.log("Tangentbordet ritade och ångrade. Kontrollen visade rätt ände vid 200 %. Spakarna blev tre, två, tre. Samma väg syntes på panelen och ritningen.");
+}
+
 /** A valid draft is already on the station. A failed edit must not use that older draft. */
 async function failedSave(page) {
   const url = TKL + "/api/tkl/1/studio/rita";
@@ -354,6 +420,7 @@ try {
   await page.getByText("Ny ritning", { exact: true }).waitFor();
 
   await delayedSave(page);
+  await keyboardTrack(page);
 
   // 2. Linjen från A till B: två röda punkter, en i var ände, tills utfarterna sätts (RS7).
   await drawTrack(page, [2, 4], [30, 4]);
@@ -409,6 +476,7 @@ try {
   await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
   await screenshot(page, "ritad-station");
   await failedSave(page);
+  await sharedLever(page);
 
   // 4. Använd ritningen: den blir stationens modell, och Ställverket kör den.
   await page.getByRole("button", { name: "Använd ritningen" }).click();
