@@ -755,6 +755,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -766,7 +769,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
+          }
+        ]
       },
       "delete": {
         "operationId": "tklForgetDrawing",
@@ -780,8 +793,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/rita/panel": {
@@ -824,6 +850,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "requestBody": {
@@ -835,7 +864,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/ritning": {
@@ -1040,6 +1079,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "parameters": [
@@ -1050,6 +1092,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
           }
         ]
       }
@@ -1084,6 +1134,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
           }
         },
         "parameters": [
@@ -1102,6 +1155,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita. Valfri för äldre klienter."
           }
         ]
       }
@@ -17262,6 +17323,20 @@
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.rita.TklDrawingState"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.",
+            "title": "Revision"
+          },
           "review": {
             "anyOf": [
               {
@@ -24459,6 +24534,20 @@
           },
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.TklDrawingState"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.",
+            "title": "Revision"
           },
           "review": {
             "anyOf": [

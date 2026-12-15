@@ -211,6 +211,82 @@ async function sharedLever(page) {
   console.log("Tangentbordet ritade och ångrade. Kontrollen visade rätt ände vid 200 %. Spakarna blev tre, två, tre. Samma väg syntes på panelen och ritningen.");
 }
 
+/** #779. Each window must see the latest drawing before changing it, even
+ * when there are unsent edits or the read after a conflict fails. */
+async function twoWindows(page) {
+  const url = TKL + "/api/tkl/1/studio/rita";
+  const other = await page.context().newPage();
+  other.on("pageerror", error => errors.push(String(error)));
+  const saved = async () => (await page.request.get(url)).json();
+  const neighbour = async (window) => {
+    await grid(window).locator("g.utfart text").first().click();
+    return window.getByLabel("Grannstation", { exact: true });
+  };
+  const change = async (window, name) => {
+    const field = await neighbour(window);
+    await field.fill(name);
+    await field.press("Enter");
+  };
+  const reply = (window, method) => window.waitForResponse(r =>
+    r.url() === (method === "POST" ? url + "/use" : url) && r.request().method() === method);
+  const write = async (name) => {
+    const [answer] = await Promise.all([reply(page, "PUT"), change(page, name)]);
+    check(answer.ok(), "Det nya namnet sparades inte.");
+    await page.getByText("Utkast, sparat på datorn", { exact: true }).waitFor();
+    return (await answer.json()).revision;
+  };
+  const original = await (await neighbour(page)).inputValue();
+  let release;
+  try {
+    await other.goto(TKL + "/studio/rita");
+    await grid(other).waitFor();
+    for (const [method, name] of [["PUT", "Västby"], ["POST", "Västby västra"], ["DELETE", "Västby skola"]]) {
+      const before = (await saved()).revision;
+      const current = await write(name);
+      check(!!before && current !== before, "Versionen följde inte namnet.");
+      const answer = reply(other, method);
+      if (method === "PUT") {
+        const gate = new Promise(resolve => { release = resolve; });
+        let writes = 0;
+        await other.route(url, async route => {
+          if (route.request().method() === "PUT") {
+            writes++;
+            await gate;
+            return route.continue();
+          }
+          return route.fulfill({ status: 503, json: { detail: "Tillfälligt avbrott" } });
+        });
+        const sent = other.waitForRequest(req => req.method() === "PUT" && req.url() === url);
+        await change(other, "Sydby");
+        await sent;
+        await change(other, "Sydby södra");
+        release();
+        const retry = other.getByRole("button", { name: "Hämta senaste ritningen" });
+        await retry.waitFor();
+        check(writes === 1 && !await grid(other).count(), "Den köade ändringen följde med efter konflikten.");
+        await other.unroute(url);
+        await retry.press("Enter");
+      } else {
+        await other.getByRole("button", { name: method === "POST" ? "Använd ritningen" : "Släng utkastet" }).click();
+      }
+      const stopped = await answer;
+      check(stopped.status() === 412 && stopped.request().headers()["x-trainmeet-drawing"] === before, method + " stoppades inte för den äldre ritningen.");
+      await other.getByRole("alert").filter({ hasText: "Här är det nya underlaget" }).waitFor();
+      await other.waitForFunction(() => document.activeElement?.getAttribute("role") === "alert");
+      const latest = await saved();
+      check(latest.state === "draft" && latest.revision === current, method + " ändrade det nya utkastet.");
+      check(await (await neighbour(other)).inputValue() === name, method + " visade ett tidigare namn.");
+      check(await other.getByRole("button", { name: "Ångra", exact: true }).isDisabled(), "En gammal ångring följde med.");
+    }
+    await screenshot(other, "nyare-utkast");
+    await write(original);
+  } finally {
+    release?.();
+    await other.close();
+  }
+  console.log("Två fönster i Rita. Spara, Använd och Släng stoppades vid ett nytt utkast, även med en köad ändring och avbrott.");
+}
+
 /** A valid draft is already on the station. A failed edit must not use that older draft. */
 async function failedSave(page) {
   const url = TKL + "/api/tkl/1/studio/rita";
@@ -477,6 +553,7 @@ try {
   await screenshot(page, "ritad-station");
   await failedSave(page);
   await sharedLever(page);
+  await twoWindows(page);
 
   // 4. Använd ritningen: den blir stationens modell, och Ställverket kör den.
   await page.getByRole("button", { name: "Använd ritningen" }).click();
