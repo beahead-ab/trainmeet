@@ -63,6 +63,47 @@ it("finds a version by either corrected train without counting it twice", () => 
 });
 
 
+it("keeps a change of track with its own train and does not guess a missing number", () => {
+  const changed = { ...old("a"), kind: "train.track_changed", place: "b", wall_time: "2026-12-15T05:30:00Z",
+    model_time: "06:00", seq: 2, actor: { kind: "dispatcher" }, data: { track: "3b", leg_at_event: leg } } as DriftEvent;
+  const legacy = { ...changed, version: now.version, seq: 1, data: { track: "2" } };
+  const events = [changed, legacy];
+  const journal = { events, refusals: [] };
+  const rows = entries(journal, now, [], null);
+  expect(rows.map(r => r.train)).toEqual(["41", ""]);
+  expect(numbered(rows, "116")).toEqual([]);
+  expect(selectEntries(rows, "spår 3b", "all").selected).toEqual(numbered(rows, "41"));
+  expect(eventRows(events, now, []).slice(1).map(cells => cells.slice(3, 6))).toEqual([
+    ["Spårbyte till spår 2", "", "Mellby"],
+    ["Spårbyte till spår 3b", "41", "Mellby"],
+  ]);
+  expect(JSON.parse(exportText(rows, "json", now, [], null))).toEqual([legacy, changed]);
+  const isolated = { ...changed, place: "h", data: { track: "1", train_number: "122", place_name: "Hamnen" } };
+  const noLine = { events: [isolated], refusals: [] };
+  const options = optionsFor(now, remember(emptyOptions, noLine, false));
+  expect(options.numbers).toContain("122");
+  expect(options.places.get("h")).toBe("Hamnen");
+  expect(entries(noLine, now, [], null)[0]).toMatchObject({ train: "122", place: "Hamnen" });
+});
+
+it("distinguishes retractions and leaves unrecorded numbers blank even in the same version", () => {
+  const base = { ...old("a"), version: now.version, seq: 4, wall_time: "2026-12-15T05:30:00Z",
+    model_time: "06:00", actor: { kind: "dispatcher" } } as DriftEvent;
+  const events: DriftEvent[] = [
+    { ...base, kind: "driver.message", data: { train_number: "830" } },
+    { ...base, seq: 3, kind: "train.positioned", data: { value: false, leg_at_event: leg } },
+    { ...base, seq: 2, kind: "train.crew_ready", data: { value: false, leg_at_event: leg } },
+    { ...base, seq: 1, kind: "clearance.cancelled", data: { clearance_id: "first" } },
+  ];
+  const journal = { events, refusals: [] };
+  const rows = entries(journal, now, [], null);
+  expect(rows.map(row => row.train)).toEqual(["830", "41", "41", ""]);
+  expect(optionsFor(now, remember(emptyOptions, journal, false)).numbers).toEqual(["41", "116", "830"]);
+  expect(numbered(rows, "116")).toEqual([]);
+  expect(selectEntries(rows, "återtaget", "all").selected.map(row => row.detail))
+    .toEqual(["Beskedet ”Uppställt” återtaget", "Beskedet ”Föraren på plats” återtaget"]);
+});
+
 it("keeps the recorded number of a change in the filter, search, column and CSV", () => {
   const change = (seq: number, train: string | null, kind: string, train_number: string | null, number?: string) =>
     ({ meet_id: "m", version: 1, seq, kind: "change.made", train, wall_time: "2026-12-14T05:30:00Z",

@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 
 from contracts import drift as events
+from contracts import station
 from contracts.meet import MeetPackage
 from drift.engine import Drift
 from drift.store import PreviewStore
 from drift.tests.test_reminders import request
+from drift.tests.test_tracks import send
 
 
 @pytest.fixture
@@ -27,6 +29,29 @@ def test_log_does_not_take_a_write_lock_even_on_the_initial_request(store: Previ
         rows, marker, continued = store.log_page(run)
         assert not continued and [e.seq for e in rows] == [1]
         assert store.log_page(run, cursor=marker) == ([], marker, True)
+
+
+def test_track_and_flags_append_without_replaying_the_plan(
+    store: PreviewStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = store.start()
+    query = {"place": "asn", "number": "101"}
+    _, cursor, _ = store.log_page(run, **query)
+
+    def prepare(engine: Drift, now: datetime) -> None:
+        send(engine, "nby", station.Action.TRAIN_POSITION_SET, call="t101-nby", value=True)
+        send(engine, "nby", station.Action.TRAIN_TRACK_CHANGE, call="t101-nby", track="3")
+
+    store.drive(run, prepare)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        pytest.fail("Recorded calls do not need the current plan")
+
+    monkeypatch.setattr(store, "_load", fail)
+    rows, marker, continued = store.log_page(run, cursor=cursor, **query)
+    assert continued and marker != cursor
+    assert [event.kind.value for event in rows] == ["train.track_changed", "train.positioned"]
+    assert store.log_page(run, cursor=marker, **query) == ([], marker, True)
 
 
 def test_only_new_rows_after_reconnect_including_both_ends_and_no_hits(

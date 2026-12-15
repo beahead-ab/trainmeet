@@ -11657,6 +11657,8 @@ export interface components {
          * @description A waiting change that now applies, or a change let go.
          */
         "trainmeet.drift-1.event.ChangeRef": {
+            /** Train Number */
+            train_number?: string | null;
             /** Change Id */
             change_id: string;
             /**
@@ -11816,8 +11818,17 @@ export interface components {
          * @description The call's track now. A train standing there moves with it.
          */
         "trainmeet.drift-1.event.TrackChanged": {
+            /** Train Number */
+            train_number?: string | null;
             /** Track */
             track: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
+            /**
+             * Place Name
+             * @default null
+             */
+            place_name: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -11828,6 +11839,8 @@ export interface components {
         "trainmeet.drift-1.event.FlagSet": {
             /** Value */
             value: boolean;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -12043,6 +12056,8 @@ export interface components {
          *     lokledaren (LOK-18, LOK-30). En tjänst har en förare i taget (LOK-40).
          */
         "trainmeet.drift-1.event.ServiceClaimed": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
@@ -12061,6 +12076,8 @@ export interface components {
          *     förare, och trafikledningen får ett larm direkt (LOK-35).
          */
         "trainmeet.drift-1.event.ServiceReleased": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
@@ -12106,6 +12123,8 @@ export interface components {
          * @description Trafikledningen har tagit hand om tåget utan förare.
          */
         "trainmeet.drift-1.event.AlarmCleared": {
+            /** Train Number */
+            train_number?: string | null;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
         } & {
             [key: string]: unknown;
@@ -12116,6 +12135,8 @@ export interface components {
          *     tågets läge enligt Drift. Platsen och tåget står i händelsen.
          */
         "trainmeet.drift-1.event.DriverCheckedIn": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             /** @default null */
@@ -12139,6 +12160,8 @@ export interface components {
          * @description Ett färdigt meddelande till trafikledningen (LOK-23, DRIFT-38). Tåget står i händelsen.
          */
         "trainmeet.drift-1.event.DriverMessageSent": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             kind: components["schemas"]["trainmeet.drift-1.event.DriverMessageKind"];
@@ -12153,6 +12176,8 @@ export interface components {
          *     Det räknas som ankomst bara när trafikspelet valt det och driftplatsen är obemannad.
          */
         "trainmeet.drift-1.event.DriverArrived": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];

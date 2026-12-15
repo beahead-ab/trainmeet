@@ -34,6 +34,8 @@ Orden står i [ORDLISTA.md](ORDLISTA.md).
 
 Vid `change.made` hämtar Hubben berörda namn ur det paket som gäller innan ändringen görs. Fältet `names` finns vid behov. Där står namnet på en driftplats i `place`, sträckans signaturer i `section` eller extratågets ändpunkter i `origin` och `destination`. Vid en kopia anger `copied_number` det kopierade tågets nummer. Nu och förslaget i Planering får samma uppgifter. Beslut, kopplingar och kommandon använder fortfarande id.
 
+Vid spårbyte, Uppställt och Föraren på plats sparas tågets nummer och sträckans ändpunkter i `leg_at_event`. Vid ett genomgående tågbesök används sträckan som lämnar stationen och vid slutstationen sträckan dit. Besökets id och händelsens driftplats är oförändrade. Ett spårbyte utan anslutande sträcka har i stället `train_number` och `place_name`. Även återtagen och ogiltig klarering har kvar sin sträcka. Vid en förarhändelse, när en väntande ändring går igenom eller när en ändring släpps sparas `train_number` om händelsen gäller ett känt tåg. Det är numret precis innan händelsen får verkan, även vid en omnumrering inom samma planversion.
+
 En äldre händelse kan sakna fälten. Ett senare paket kan ha andra platser på samma id. Logg får bara slå upp en äldre plats i ett paket för samma träff och version. Ett saknat historiskt tågnummer ska inte ersättas med dagens nummer. Planering skriver aldrig ut det nya utkastets namn eller nummer som om de hörde till ett äldre förslag.
 
 ## Lägg in efter granskning av underlag (PLAN-37, PLAN-38)
