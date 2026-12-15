@@ -1,5 +1,17 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
-import { full, type Reply, type View } from "./api";
+import { full, Problem, type Reply, type View } from "./api";
+
+function interrupted(previous: View | null, error: unknown): View {
+  // An old approval may no longer cover this station. Do not retain its
+  // picture while we find out whether we are still allowed to see it.
+  const keep = !(error instanceof Problem && [401, 403, 409].includes(error.status));
+  return {
+    snapshot: keep ? previous?.snapshot ?? null : null,
+    heard: keep ? previous?.heard ?? null : null,
+    stale: true,
+    message: error instanceof Problem ? error.message : "TKL kunde inte läsa stationens läge. Försöker igen …",
+  };
+}
 
 // The hub can hint at a change while it is still answering our command. Keep
 // one fresh read for that case. Never repeat the command. Neither a slow poll
@@ -14,11 +26,12 @@ export function usePlaceView(
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const scope = useMemo(() => ({
-    place, address, open: false, writing: false, refresh: false, started: 0, applied: 0,
+    place, address, open: false, ready: false, writing: false, refresh: false, started: 0, applied: 0,
   }), [place, address]);
 
   useLayoutEffect(() => {
     scope.open = true;
+    scope.ready = false;
     setView(null);
     setBusy(false);
     return () => {
@@ -38,29 +51,39 @@ export function usePlaceView(
       const next = await fetchView(scope.place);
       if (!scope.open || number <= scope.applied) return;
       scope.applied = number;
+      scope.ready = !next.stale && !!next.snapshot;
       setView(next);
       show(scope.place, next);
     } catch (error) {
       if (!scope.open || number <= scope.applied) return;
       scope.applied = number;
+      scope.ready = false;
+      setView(previous => interrupted(previous, error));
       readFailed(error);
     }
   }, [scope, fetchView, show, readFailed]);
 
   async function write(send: () => Promise<View>, problem: (error: unknown) => void) {
-    if (!scope.open || !scope.place || scope.writing) return;
+    if (!scope.open || !scope.place || !scope.ready || scope.writing) return;
     scope.writing = true;
     scope.applied = ++scope.started;
     setBusy(true);
     try {
       const next = await send();
       if (!scope.open) return;
+      scope.ready = !next.stale && !!next.snapshot;
       setView(next);
       show(scope.place, next);
     } catch (error) {
       if (!scope.open) return;
+      // We may have lost the receipt. Hold off on new commands until a
+      // read confirms what the hub did, even if that read fails too.
+      scope.ready = false;
+      setView(previous => interrupted(previous, error));
       scope.refresh = true;
-      problem(error);
+      problem(error instanceof Problem && error.status === 0
+        ? new Error("Svaret försvann. Kontrollera det senaste beskedet innan du gör något mer.")
+        : error);
     } finally {
       scope.writing = false;
       if (scope.open) {
@@ -81,5 +104,5 @@ export function usePlaceView(
     }, problem);
   }
 
-  return { view, busy, read, write, command };
+  return { view, busy: busy || !!view?.stale, read, write, command };
 }
