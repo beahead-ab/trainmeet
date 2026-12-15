@@ -15,7 +15,7 @@
         }
       ],
       "default": null,
-      "description": "Arbetskopian som svaret hör till i TKL i molnet.",
+      "description": "Den lokala versionen eller arbetskopian som svaret hör till.",
       "title": "Revision"
     },
     "version": {
