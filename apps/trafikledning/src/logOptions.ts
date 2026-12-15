@@ -1,5 +1,5 @@
 import type { Now } from "./api";
-import { changeNumberAtEvent, correctedVisits } from "./drift";
+import { numberAtEvent, correctedVisits } from "./drift";
 import type { Journal, LogEntry } from "./logEntries";
 
 // A number can move to another train, or disappear from the active plan altogether.
@@ -22,9 +22,10 @@ export function remember(old: Options, journal: Journal, filtered: boolean): Opt
     } else if (!saved) places.set(id, { name: id, seq: 0 });
   }
   for (const event of journal.events) {
-    station(event.place);
-    const changed = changeNumberAtEvent(event);
-    if (changed) numbers.add(changed);
+    const track = event.kind === "train.track_changed";
+    station(event.place, track ? event.data?.["place_name"] : undefined, event.seq);
+    const number = numberAtEvent(event);
+    if (number) numbers.add(number);
     for (const row of correctedVisits(event)) {
       numbers.add(row.train_number);
       station(row.place, row.place_name, event.seq);

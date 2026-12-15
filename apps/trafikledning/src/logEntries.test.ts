@@ -86,11 +86,12 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
   });
 
   it("counts the matches across categories and recomputes when a new reminder arrives", () => {
+    const numbered = (seq: number, kind: string) => ({ ...event(seq, kind), data: { train_number: "116" } });
     const events = ["clearance.requested", "train.arrived", "change.dropped", "client.approved", "clock.started", "version.switched"]
-      .map((kind, i) => event(9 - i, kind));
+      .map((kind, i) => numbered(9 - i, kind));
     const list = () => entries({ events, refusals: [refusal] }, now, [], null);
     expect(selectEntries(list(), "", "all").counts).toEqual({ all: 7, clearance: 1, train: 1, change: 1, client: 1, clock: 1, version: 1, refused: 1 });
-    events.unshift(event(10, "clearance.reminded"));
+    events.unshift(numbered(10, "clearance.reminded"));
     const result = selectEntries(list(), " öSTbY   116 ", "clearance");
     expect(result.counts).toMatchObject({ all: 7, clearance: 2, refused: 0 });
     expect(result.selected.map((r) => r.event?.seq)).toEqual([10, 9]);
@@ -193,6 +194,6 @@ describe("Historiska sträckor och spår (#373)", () => {
   it("does not guess an old station or track from the current timetable", () => {
     const old = { ...event(1, "train.set_aside"), version: 1 };
     const rows = entries({ events: [old], refusals: [] }, { ...now, version: 2 }, [], null);
-    expect(rows[0]).toMatchObject({ train: "a", place: "oby", detail: "Undanställd" });
+    expect(rows[0]).toMatchObject({ train: "", place: "oby", detail: "Undanställd" });
   });
 });
