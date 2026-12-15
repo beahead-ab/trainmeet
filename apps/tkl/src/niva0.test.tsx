@@ -185,6 +185,11 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
       <Stallverket view={{ snapshot: base, stale: true, heard: null, message: "Ingen kontakt med hubben." }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(html).toContain("Ingen kontakt med hubben. Det här är det senaste TKL fick");
+    expect(html).toContain("Vänta på kontakt innan du klarerar.");
+    for (const label of ["Ge klart", "Neka", "Ankommit"]) {
+      expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}<`));
+    }
+    expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Byt spår för 102"/);
   });
 
   it("shows Hubbens question about an exit with the station's exits (H26)", () => {
