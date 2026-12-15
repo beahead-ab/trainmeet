@@ -92,6 +92,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.tkl-1.new-station": tkl.TklNewStation,
     "trainmeet.tkl-1.meets": tkl.TklMeets,
     "trainmeet.tkl-1.track-plan": tkl.TklTrackPlan,
+    "trainmeet.tkl-1.station-plan": tkl.TklStationPlan,
     "trainmeet.tkl-1.reference": tkl.TklReference,
     "trainmeet.tkl-1.drawing": tkl.TklDrawing,
     "trainmeet.tkl-1.rita": tkl.TklRita,
@@ -2618,12 +2619,29 @@ def tkl_openapi() -> str:
     route("post", k + "/stationer", "tklNewStation", t + "state", t + "new-station")
     route("post", k + "/stationer/{station_id}/oppna", "tklOpenStation", t + "state")
     route("get", k + "/traffar", "tklMeets", t + "meets")
+    route("get", a + "/studio/sparplan", "tklStationPlan", t + "station-plan")
     route("get", a + "/studio/model", "tklStationModel", t + "track-plan")
     route("put", a + "/studio/model", "tklImportModel", t + "track-plan", STATION_MODEL)
     route("delete", a + "/studio/model", "tklForgetModel", t + "studio")
     route("get", a + "/referens", "tklReferences", t + "reference", many=True)
     route("get", a + "/referens/{station_id}", "tklReference", t + "track-plan")
     route("post", a + "/referens/{station_id}/use", "tklUseReference", t + "track-plan")
+    for action, suffix in (
+        ("put", "/studio/model"),
+        ("delete", "/studio/model"),
+        ("post", "/referens/{station_id}/use"),
+    ):
+        replace = paths[a + suffix][action]
+        replace.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Station",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskat underlag från Spårplan. Valfritt för äldre klienter.",
+            }
+        )
+        replace["responses"]["409"] = {"description": "Utkast eller pågående trafik."}
+        replace["responses"]["412"] = {"description": "Granska den ändrade stationen på nytt."}
     # Rita (#85): the drawing on the grid, kept as a draft until it is taken into use.
     route("get", a + "/studio/rita", "tklRita", t + "rita")
     route("put", a + "/studio/rita", "tklSaveDrawing", t + "rita", t + "drawing")

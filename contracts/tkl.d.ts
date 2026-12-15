@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/studio/sparplan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tklStationPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/studio/model": {
         parameters: {
             query?: never;
@@ -7461,6 +7477,680 @@ export interface components {
              * @default null
              */
             turntable: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklStationPlan
+         * @description Spårplan: the owner's plan and everything a change of model could replace.
+         */
+        "trainmeet.tkl-1.station-plan": {
+            /** @description På nivå 0 finns bara listan. */
+            plan: components["schemas"]["trainmeet.tkl-1.station-plan.TklTrackPlan"] | null;
+            /**
+             * Revision
+             * @description Underlaget för att byta modell, även på nivå 0.
+             */
+            revision: string;
+            /**
+             * Blocked
+             * @description Vilka utkast behöver granskas före ett byte?
+             */
+            blocked: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * NodeType
+         * @description What is at a node. A node joins track pieces; how many depends on the type.
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.NodeType": "switch" | "crossing" | "signal_point" | "block_boundary" | "module_joint" | "joint" | "stop_point" | "buffer_stop" | "line_exit" | "turntable";
+        /**
+         * Panel
+         * @description The station on the grid: the engine's proposal or the panel built from the station's
+         *     track plan. Columns grow to the east and rows downwards, in cells; a cell is `cell` wide
+         *     and high in pixels.
+         */
+        "trainmeet.tkl-1.station-plan.Panel": {
+            source: components["schemas"]["trainmeet.tkl-1.station-plan.PanelSource"];
+            /**
+             * Width
+             * @description I rutor.
+             */
+            width: number;
+            /**
+             * Height
+             * @description I rutor.
+             */
+            height: number;
+            /**
+             * Cell
+             * @description Rutans bredd och höjd i bildpunkter.
+             */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * @description Motorns vinkel. Spårplanens: inget.
+             * @default null
+             */
+            angle: components["schemas"]["trainmeet.tkl-1.station-plan.PanelAngle"] | null;
+            /**
+             * Rows
+             * @description Spårraderna, i motorns förslag.
+             * @default 0
+             */
+            rows: number;
+            /**
+             * Shortened
+             * @description Stationsspåren är kortade (STD-03).
+             * @default false
+             */
+            shortened: boolean;
+            /**
+             * Fields
+             * @description Fälten, när stationen inte får plats (STD-03).
+             */
+            fields?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelField"][];
+            /** Lines */
+            lines: components["schemas"]["trainmeet.tkl-1.station-plan.PanelLine"][];
+            /** Nodes */
+            nodes: components["schemas"]["trainmeet.tkl-1.station-plan.PanelNode"][];
+            /** Switches */
+            switches?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelSwitch"][];
+            /**
+             * Derailers
+             * @description Spårspärrarna (TKL129).
+             */
+            derailers?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelDerailer"][];
+            /** Signals */
+            signals?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelSignal"][];
+            /** Labels */
+            labels?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelLabel"][];
+            /** Track Names */
+            track_names?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelTrackName"][];
+            /** Tables */
+            tables?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelTable"][];
+            /** Platforms */
+            platforms?: [
+                number,
+                number,
+                number,
+                number
+            ][];
+            /** @default null */
+            building: components["schemas"]["trainmeet.tkl-1.station-plan.PanelBuilding"] | null;
+            /**
+             * Functions
+             * @description Panelfunktionernas knappar i spårplanen, de som hör till en nod.
+             */
+            functions?: components["schemas"]["trainmeet.tkl-1.station-plan.PanelFunctionButton"][];
+            /**
+             * Real Box
+             * @description Ritningens ram för den mjuka vyn: x, y, bredd, höjd i mm.
+             * @default null
+             */
+            real_box: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelAngle
+         * @description The one transition angle of a panel (TKL6, STD-11).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.PanelAngle": "45" | "1:2";
+        /** PanelBuilding */
+        "trainmeet.tkl-1.station-plan.PanelBuilding": {
+            /** Cells */
+            cells: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelDerailer
+         * @description A derailer (spårspärr, TKL129) at its node on the track, with its number beside it. The
+         *     panel shows it på or av, and yellow when a route has it locked as protection (STV-20).
+         */
+        "trainmeet.tkl-1.station-plan.PanelDerailer": {
+            /** Number */
+            number: string;
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Label
+             * @description Numret, under spåret.
+             */
+            label: [
+                number,
+                number
+            ];
+            /**
+             * Laid
+             * @description TKL lägger den.
+             * @default true
+             */
+            laid: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelField
+         * @description A part of a station too wide for the screen, on the same grid (STD-03).
+         */
+        "trainmeet.tkl-1.station-plan.PanelField": {
+            /** Name */
+            name: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelFunctionButton
+         * @description A panel function's button in the track plan, beside the node it belongs to: on the side
+         *     the plan's `function_sides` says, else under the track (STV-04, STV-53).
+         */
+        "trainmeet.tkl-1.station-plan.PanelFunctionButton": {
+            /** Name */
+            name: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.PanelFunctionType"];
+            /** Node */
+            node: string;
+            /**
+             * Cell
+             * @description Knappens mitt.
+             */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "over" | "under";
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelFunctionType
+         * @description The panel functions' catalogue. New functions are added here for all (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.PanelFunctionType": "signal_stop" | "local_release" | "traction_current" | "out_of_service" | "emergency_release" | "turntable" | "programming_track";
+        /**
+         * PanelLabel
+         * @description A text in a fixed place: an exit at its row's end, a stop point, a buffer stop.
+         */
+        "trainmeet.tkl-1.station-plan.PanelLabel": {
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "exit" | "point";
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Anchor
+             * @default middle
+             * @enum {string}
+             */
+            anchor: "start" | "middle" | "end";
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelLine
+         * @description A track piece on the panel: its way over the grid, and its real shape for the soft view.
+         */
+        "trainmeet.tkl-1.station-plan.PanelLine": {
+            /** Piece */
+            piece: string;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Cells
+             * @description Från spårbitens början till slutet.
+             */
+            cells: [
+                number,
+                number
+            ][];
+            /**
+             * Real
+             * @description Ritningens form (TKL42).
+             */
+            real?: [
+                number,
+                number
+            ][];
+            /**
+             * Free
+             * @description Vid vändskivan: i vilken vinkel som helst.
+             * @default false
+             */
+            free: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** PanelNode */
+        "trainmeet.tkl-1.station-plan.PanelNode": {
+            /** Id */
+            id: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.NodeType"];
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelSignal
+         * @description A signal: its symbol in the track line, or beside it for a stop lamp (TKL45), and its id
+         *     over the track for a signal towards the east and under for one towards the west, outside
+         *     the pair on a double-track line (TKL43).
+         */
+        "trainmeet.tkl-1.station-plan.PanelSignal": {
+            /** Name */
+            name: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.SignalType"];
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Toward
+             * @description Färdriktningen som signalen gäller, i rutor.
+             */
+            toward: [
+                number,
+                number
+            ];
+            /** Symbol */
+            symbol: [
+                number,
+                number
+            ];
+            /** Label */
+            label: [
+                number,
+                number
+            ];
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "over" | "under";
+            /**
+             * Planned
+             * @default false
+             */
+            planned: boolean;
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Real Toward
+             * @default null
+             */
+            real_toward: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelSource
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.PanelSource": "engine" | "plan";
+        /**
+         * PanelSwitch
+         * @description A switch, slip or crossing, with its legs and where its number stands (§3.4).
+         */
+        "trainmeet.tkl-1.station-plan.PanelSwitch": {
+            /** Number */
+            number: string;
+            type: components["schemas"]["trainmeet.tkl-1.station-plan.SwitchType"];
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Trunk
+             * @default null
+             */
+            trunk: string | null;
+            /**
+             * Straight
+             * @default null
+             */
+            straight: string | null;
+            /**
+             * Diverging
+             * @default null
+             */
+            diverging: string | null;
+            /**
+             * Pieces
+             * @description Korsningens fyra spårbitar.
+             */
+            pieces?: string[];
+            /**
+             * Paths
+             * @description Vägarna genom korsningsväxeln, med delarnas lägen (STV-22).
+             */
+            paths?: components["schemas"]["trainmeet.tkl-1.station-plan.SwitchPath"][];
+            /**
+             * Label
+             * @description Växelnumret, vid knuten.
+             */
+            label: [
+                number,
+                number
+            ];
+            /**
+             * Laid
+             * @description TKL lägger den.
+             * @default true
+             */
+            laid: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelTable
+         * @description The turntable: its centre and radius on the grid and in the drawing.
+         */
+        "trainmeet.tkl-1.station-plan.PanelTable": {
+            /** Id */
+            id: string;
+            /** Node */
+            node: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /**
+             * Radius
+             * @description I rutor, vågrätt.
+             */
+            radius: number;
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+            /**
+             * Real Radius
+             * @default null
+             */
+            real_radius: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelTrackName
+         * @description The track number mid-track, with the train number's box right after it (§3.4).
+         */
+        "trainmeet.tkl-1.station-plan.PanelTrackName": {
+            /** Name */
+            name: string;
+            /** Cell */
+            cell: [
+                number,
+                number
+            ];
+            /** Train Number */
+            train_number: [
+                number,
+                number
+            ];
+            /**
+             * Real
+             * @default null
+             */
+            real: [
+                number,
+                number
+            ] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Position
+         * @description A switch's two positions. + is straight (rakt), - is diverging (avvikande).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.Position": "+" | "-";
+        /**
+         * RouteKind
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.RouteKind": "train" | "shunting";
+        /**
+         * SignalType
+         * @description The signal catalogue (§2). New types are added here for all stations (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.SignalType": "hsi" | "hdvsi" | "dvsi" | "fsi" | "stop_lamp";
+        /**
+         * SwitchPath
+         * @description A way through a slip or a crossing: two of its pieces, and the positions it needs.
+         */
+        "trainmeet.tkl-1.station-plan.SwitchPath": {
+            /** Between */
+            between: [
+                string,
+                string
+            ];
+            /**
+             * Positions
+             * @description Delarnas lägen. Tomt för en korsning utan växel.
+             */
+            positions?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.station-plan.Position"];
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SwitchType
+         * @description Växeltyp (RS1).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.station-plan.SwitchType": "ordinary" | "y" | "single_slip" | "double_slip" | "crossing";
+        /**
+         * TklChecks
+         * @description The checks before the model may run (§6, STD-04).
+         */
+        "trainmeet.tkl-1.station-plan.TklChecks": {
+            /**
+             * Problems
+             * @description Stoppar körningen.
+             */
+            problems?: string[];
+            /**
+             * Notes
+             * @description Visas men stoppar inte.
+             */
+            notes?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** TklModelSummary */
+        "trainmeet.tkl-1.station-plan.TklModelSummary": {
+            /** Station Id */
+            station_id: string;
+            /** Name */
+            name: string;
+            /** Level */
+            level: number;
+            /** Pieces */
+            pieces: number;
+            /** Switches */
+            switches: number;
+            /** Levers */
+            levers: number;
+            /** Signals */
+            signals: number;
+            /** Track Circuits */
+            track_circuits: number;
+            /** Station Tracks */
+            station_tracks?: string[];
+            /** Line Exits */
+            line_exits?: string[];
+            /**
+             * Turntables
+             * @default 0
+             */
+            turntables: number;
+            /**
+             * Plan
+             * @description Stationen har en egen spårplan (STD-25).
+             */
+            plan: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklRoute
+         * @description A route the engine derived: read-only, for showing on the panel (STD-07).
+         */
+        "trainmeet.tkl-1.station-plan.TklRoute": {
+            kind: components["schemas"]["trainmeet.tkl-1.station-plan.RouteKind"];
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Pieces */
+            pieces: string[];
+            /** Positions */
+            positions?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.station-plan.Position"];
+            };
+            /**
+             * Turntable
+             * @default null
+             */
+            turntable: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklTrackPlan
+         * @description Spårplan i Studio: the model's summary, the checks, the routes and the panel.
+         */
+        "trainmeet.tkl-1.station-plan.TklTrackPlan": {
+            summary: components["schemas"]["trainmeet.tkl-1.station-plan.TklModelSummary"];
+            /**
+             * Model Revision
+             * @description Samma stationsmodell som i Koppla in när värdena stämmer.
+             * @default null
+             */
+            model_revision: string | null;
+            /**
+             * Circuits
+             * @description Spårbitarna per spårledning i panelen.
+             */
+            circuits?: {
+                [key: string]: string[];
+            };
+            checks: components["schemas"]["trainmeet.tkl-1.station-plan.TklChecks"];
+            /**
+             * Routes
+             * @description Vägarna per slag.
+             */
+            routes: {
+                [key: string]: number;
+            };
+            /** Route List */
+            route_list?: components["schemas"]["trainmeet.tkl-1.station-plan.TklRoute"][];
+            /**
+             * @description Inget när panelen inte går att bygga.
+             * @default null
+             */
+            panel: components["schemas"]["trainmeet.tkl-1.station-plan.Panel"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -22740,6 +23430,26 @@ export interface operations {
             };
         };
     };
+    tklStationPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.station-plan"];
+                };
+            };
+        };
+    };
     tklStationModel: {
         parameters: {
             query?: never;
@@ -22763,7 +23473,10 @@ export interface operations {
     tklImportModel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Spårplan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Station"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22782,12 +23495,29 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.track-plan"];
                 };
             };
+            /** @description Utkast eller pågående trafik. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Granska den ändrade stationen på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetModel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Spårplan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Station"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22801,6 +23531,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.studio"];
                 };
+            };
+            /** @description Utkast eller pågående trafik. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Granska den ändrade stationen på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22849,7 +23593,10 @@ export interface operations {
     tklUseReference: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Spårplan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Station"?: string;
+            };
             path: {
                 station_id: string;
             };
@@ -22865,6 +23612,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.track-plan"];
                 };
+            };
+            /** @description Utkast eller pågående trafik. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Granska den ändrade stationen på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
