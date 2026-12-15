@@ -151,6 +151,12 @@
 .rita-listor > [aria-label="Vägar"] { grid-column: span 2; }
 .rita-listor > [aria-label="Vägar"]:only-child { grid-column: 1 / -1; }
 .rita-status { padding: 8px 0; }
+.rita .rita-granskning { flex-wrap: wrap; max-width: 100%; }
+.rita button.gul-knapp { color: #281c08; border-color: var(--rita-yellow); background: var(--rita-yellow); }
+.rita-granska { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.rita-granska select { width: 15em; }
+.rita :is(.rita-granska, .rita-inspektor .gul-rad) :is(select, button) { scroll-margin-block: 86px; }
+.rita .rita-inspektor .gul-rad { overflow-wrap: anywhere; }
 .rita-tips { margin: 8px 0 20px; color: var(--tm-mute); }
 .rita-tips summary { width: fit-content; color: var(--tm-blue-text); cursor: pointer; }
 .rita .rita-felantal { color: var(--rita-red); font-family: var(--tm-mono); margin-left: 6px; }
