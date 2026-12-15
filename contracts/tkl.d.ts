@@ -23338,7 +23338,10 @@ export interface operations {
     tklSaveParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23357,12 +23360,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
             };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23377,12 +23390,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
             };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklUseParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23396,6 +23419,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
+            };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
