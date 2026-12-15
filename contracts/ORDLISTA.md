@@ -263,6 +263,7 @@ Studio › Koppla in och ställverket på nivå 3 (#85), i `tkl/loconet/`, och S
 
 | Svenska | I kontrakten | Betyder |
 | --- | --- | --- |
+| Spårledning på panelen | `TklTrackPlan.circuits`, `TklTrackPlan.model_revision`, `TklKopplaIn.model_revision` | Varje spårledning omfattar de angivna spårbitarna. Koppla in visar läget på panelen när båda vyerna har samma kontrollsumma för stationsmodellen. |
 | Stationsmodell i Koppla in | `TklKopplaIn.model_revision`, `X-TrainMeet-Model` | Ägaren granskar en version av modellen. Adress, inlärning, svar och nivåbyte gäller den versionen. En äldre version ger 412. Ett utkast i Rita behöver granskas före en ny koppling. |
 | LocoNet | `TklLoconet`, `LoconetType`, `/api/tkl/1/studio/koppla-in/connect` | Bussen som banans kort sitter på, nivå 3 (STV-11). TKL ansluter genom en LocoBuffer USB på en serieport, 57600 baud med RTS/CTS, eller en BTLocoBridge över Bluetooth, med adressen eller den parade serieporten (STUDIO-22). LocoNet ej ansluten är låtsas-LocoNet, `LoconetType.pretend`: TKL:s egen simulator på meddelandenivå, som Prova använder (STUDIO-21, STUDIO-24). |
 | Givare | `Address` på `TrackCircuit.detection`, `SwitchFeedback.straight`, `SwitchFeedback.diverging` | En ingång på ett kort som slår till (aktiv) eller släpper (passiv), OPC_INPUT_REP. En spårledning har en givare, eller utan. En omvänd givare (`Address.reversed`) är belagd när den släpper. |
