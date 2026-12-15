@@ -2,7 +2,7 @@
 // types generated from the contracts (contracts/tkl.py). The key from the approval stays in TKL's
 // server (H31); Hubben decides which places TKL may read and act on.
 import type { components } from "../../../contracts/tkl";
-import { call, full, TKL, type Command, type Connection, type Reply, type State, type View } from "./api";
+import { call, readPlace, TKL, type Command, type Connection, type Reply, type State } from "./api";
 
 type Schemas = components["schemas"];
 export type Remote = Schemas["trainmeet.tkl-1.state.TklRemote"];
@@ -32,9 +32,6 @@ export const fjarrApi = {
   areas: (address: string) => call<RemoteAreas>(`${TKL}/fjarr/areas?address=${encodeURIComponent(address)}`),
   connect: (given: RemoteConnect) => call<Connection>(`${TKL}/fjarr/connection`, "POST", given),
   picture: () => call<Fjarr>(`${TKL}/fjarr`),
-  place: async (place: string): Promise<View> => {
-    const view = await call<View>(`${TKL}/fjarr/places/${encodeURIComponent(place)}`);
-    return { ...view, snapshot: view.snapshot ? full(view.snapshot) : null };
-  },
+  place: (place: string) => readPlace(`${TKL}/fjarr/places/${encodeURIComponent(place)}`),
   command: (command: Command) => call<Reply>(`${TKL}/fjarr/commands`, "POST", command),
 };

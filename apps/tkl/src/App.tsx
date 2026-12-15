@@ -296,10 +296,9 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   }, []);
 
   const readFailed = useCallback((error: unknown) => {
-    if (error instanceof Problem && (error.status === 401 || error.status === 409)) {
+    if (error instanceof Problem && [401, 403, 409].includes(error.status)) {
       void readConnection().catch(() => undefined);
     }
-    if (!(error instanceof Problem && error.status === 0)) setNotice(error instanceof Error ? error.message : "");
   }, [readConnection]);
   const { view, busy, read: readPlace, write, command } = usePlaceView(place, api.place, show, readFailed, connection?.address);
 
@@ -326,7 +325,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
 
   // An unanswered request rings again every 30 seconds (old TKL).
   useEffect(() => {
-    const waiting = view?.snapshot?.clearances.some((c) => c.to_place === view.snapshot?.place.place && c.status === "waiting");
+    const waiting = !view?.stale && view?.snapshot?.clearances.some((c) => c.to_place === view.snapshot?.place.place && c.status === "waiting");
     if (!waiting) return;
     const again = setInterval(() => play("request", soundsRef.current), REQUEST_AGAIN_MS);
     return () => clearInterval(again);
@@ -380,7 +379,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   };
 
   const snapshot = view?.snapshot ?? null;
-  const clock = snapshot ? clockAt(snapshot, heardAt, Date.now()) : undefined;
+  const clock = snapshot && !view?.stale ? clockAt(snapshot, heardAt, Date.now()) : undefined;
   let body;
   if (page === "fjarr") {
     const klarering = path.startsWith(FJARR_KLARERING);
