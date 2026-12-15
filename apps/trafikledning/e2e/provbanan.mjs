@@ -40,6 +40,8 @@ try {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await page.locator("#join-code").innerText(), code);
   assert.equal(await page.locator("#cases .vem").count(), 0);
+  // The same hub is reached over HTTP from phones on the meet's network.
+  await page.evaluate(() => { delete Crypto.prototype.randomUUID; });
   for (const step of ["Begär klarering", "Åsen: Ge klart", "Norrby: Avgå", "Åsen: Ankom"]) await click(step);
   await page.getByText("Ankommen", { exact: true }).waitFor();
   assert.equal(await page.locator("#join-code").innerText(), code);
