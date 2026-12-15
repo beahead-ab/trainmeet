@@ -201,6 +201,16 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
 function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [studio, setStudio] = useState<StudioData | null>(null);
+  const studioRead = useRef(0);
+  const rememberStudio = useCallback((data: StudioData) => {
+    studioRead.current++;
+    setStudio(data);
+  }, []);
+  const refreshStudio = useCallback(async () => {
+    const request = ++studioRead.current;
+    const next = await api.studio();
+    if (request === studioRead.current) setStudio(next);
+  }, []);
   const [progress, setProgress] = useState("");
   const [view, setView] = useState<View | null>(null);
   const [heardAt, setHeardAt] = useState(0);
@@ -264,7 +274,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
 
   useEffect(() => {
     api.connection().then(setConnection).catch(fail);
-    api.studio().then(setStudio).catch(fail);
+    if (path !== PAGES.studio) void refreshStudio().catch(fail);
     const second = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(second);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -382,7 +392,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const installningar = path.startsWith(STUDIO_INSTALLNINGAR);
     const changedModel = () => {
       void api.state().then(onLocked);
-      void api.studio().then(setStudio);
+      void refreshStudio().catch(fail);
     };
     const links = [
       { title: "Utsidan", to: PAGES.studio, here: !(plan || rita || dela || koppla || prova || installningar) },
@@ -423,21 +433,9 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         ) : koppla ? (
           <KopplaIn onProgress={setProgress} />
         ) : plan ? (
-          <Sparplan
-            onChanged={() => {
-              void api.state().then(onLocked);
-              void api.studio().then(setStudio);
-            }}
-          />
-        ) : studio ? (
-          <Studio
-            key={`${studio.versions?.[0]?.number ?? 0}-${studio.station_model ? "modell" : "lista"}`}
-            studio={studio}
-            onSave={async (outside) => setStudio(await api.saveList(outside))}
-            onVersion={async () => setStudio(await api.newVersion())}
-          />
+          <Sparplan onChanged={changedModel} />
         ) : (
-          <p className="tom">Läser listan …</p>
+          <Studio onChanged={rememberStudio} onLocked={testChanged} />
         )}
       </>
     );
@@ -465,7 +463,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         }}
         onConnect={async (address, code) => {
           setConnection(await api.connect(address, code));
-          setStudio(await api.studio());
+          await refreshStudio();
           setJournal([]);
           last.current = null;
         }}

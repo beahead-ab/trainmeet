@@ -279,6 +279,10 @@ class PartsChanged(Exception):
     """The proposal or the model underneath Dela stationen has changed."""
 
 
+class OutsideChanged(Exception):
+    """The owner saw another outside, package or version when choosing the action."""
+
+
 class PlanChanged(Exception):
     """The owner needs to review a changed station or a pending draft."""
 
@@ -650,8 +654,17 @@ class TklStore:
         latest_deck = self._streamdeck_of(db, slot, versions[0][0]) if versions else None
         fjarr = self._fjarr(db, slot)
         latest_fjarr = self._fjarr_of(db, slot, versions[0][0]) if versions else None
+        # A model, its panel settings and the two consoles can change even
+        # when the tracks and exits look the same. A new version also ends
+        # the previous review. Pending drawings are not part of this package.
+        revision = body_fingerprint(
+            json.dumps(
+                [slot, row[0], model, manover, deck, fjarr, versions[0][:2] if versions else None]
+            )
+        )
         return TklStudio(
             draft=draft,
+            revision=revision,
             versions=[
                 OutsideVersion(number=number, saved=datetime.fromtimestamp(saved, UTC))
                 for number, saved, _ in versions
@@ -1429,10 +1442,14 @@ class TklStore:
                 (slot, json.dumps(settings, ensure_ascii=False, sort_keys=True)),
             )
 
-    def save_draft(self, slot: str, outside: StationOutside) -> TklStudio:
+    def save_draft(
+        self, slot: str, outside: StationOutside, *, expected: str | None = None
+    ) -> TklStudio:
         """The list as it stands, saved on the computer. Its id and name are the station's.
         A station with a model has no list to write: HasModel."""
         with self._transaction() as db:
+            if expected is not None and self._studio(db, slot).revision != expected:
+                raise OutsideChanged()
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
@@ -1444,14 +1461,18 @@ class TklStore:
             db.execute("UPDATE station SET draft=? WHERE slot=?", (kept.model_dump_json(), slot))
             return self._studio(db, slot)
 
-    def new_version(self, slot: str) -> TklStudio:
+    def new_version(self, slot: str, *, expected: str | None = None) -> TklStudio:
         """Ny version av utsidan: the list as it is becomes the next version. The same list
         again makes no new one."""
         with self._transaction() as db:
-            return self._new_version(db, slot)
+            return self._new_version(db, slot, expected=expected)
 
-    def _new_version(self, db: sqlite3.Connection, slot: str) -> TklStudio:
+    def _new_version(
+        self, db: sqlite3.Connection, slot: str, *, expected: str | None = None
+    ) -> TklStudio:
         studio = self._studio(db, slot)
+        if expected is not None and expected != studio.revision:
+            raise OutsideChanged()
         if studio.changed:
             number = (studio.versions[0].number if studio.versions else 0) + 1
             if number > MAX_VERSIONS:

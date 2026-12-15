@@ -183,6 +183,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade utsidan."
           }
         },
         "requestBody": {
@@ -194,7 +197,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Outside",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Utsidan. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/version": {
@@ -210,8 +223,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade utsidan."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Outside",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag från Utsidan. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/hubs": {
@@ -9837,6 +9863,19 @@
         "properties": {
           "draft": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.studio.StationOutside"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Underlaget för Spara på datorn och Ny version av utsidan. Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.",
+            "title": "Revision"
           },
           "versions": {
             "description": "Senaste först.",

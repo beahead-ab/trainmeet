@@ -680,6 +680,19 @@
     "draft": {
       "$ref": "#/$defs/StationOutside"
     },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Underlaget för Spara på datorn och Ny version av utsidan. Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.",
+      "title": "Revision"
+    },
     "versions": {
       "description": "Senaste först.",
       "items": {
