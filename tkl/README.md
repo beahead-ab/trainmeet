@@ -28,6 +28,14 @@ TKL:s egen fil (`tkl.sqlite3`) håller i molnet bara det som behövs medan någo
 
 LocoNet, nivå 3, finns bara i en lokal TKL (TKLMOLN-08). En lokal TKL har kvar sin egen station, PIN och *Spara i molnet* under Inställningar, och kan köra samtidigt (TKLMOLN-04). Utan `TKL_ID_ISSUER`, eller utan `TKL_KONTO=on`, har TKL i molnet en station per webbläsare, som före #88. Testmiljön slår på `TKL_KONTO` när TrainMeet ID kan skicka sina koder där, alltså när mejlnyckeln finns på servern, samtidigt som Catalog och CAD slutar med provinloggningen. Utan mejlnyckeln står den av, så att ingen blir utelåst.
 
+## En ändring i taget i Koppla in
+
+Lär in en växel eller en signal på den adress du tänker använda. Om någon ändrar stationen innan du svarar behöver du prova kopplingen på nytt. En äldre fråga kan aldrig bekräfta den nya adressen. Ett utkast i Rita måste du först granska där. Ett påbörjat arbete i Dela stationen finns kvar efter en adressändring.
+
+Webbappen skickar den granskade stationsmodellen med adressändringar, inlärning, svar och nivåbyten. En äldre modell ger 412 och sidan hämtar det nya underlaget. Vid ett utkast i Rita svarar TKL med 409. Äldre klienter utan `X-TrainMeet-Model` får kontrollen vid lagring och vid svar på inlärningsfrågor. Ladda om sidan för kontroll även mellan Ändra och Spara.
+
+I [webbläsarprovet](../apps/tkl/e2e/koppla-in.mjs) får växel 1 först adress 51 och sedan 57. Ett äldre svar får inte göra 57 grön. Provet körs med Rita på en lokal TKL med låtsas-LocoNet.
+
 ## Ladda upp ritning
 
 I Studio › Rita är *Ladda upp ritning* den andra vägen in (STUDIO-01, STUDIO-03). Ägaren väljer stationens signalplan, panelritning eller spårplan som PDF, SVG eller bild, ser priset, läser den och svarar på frågorna, teckenförklaringen först. TKL:s server skickar ritningen till TrainMeet CAD:s bildkedja med personens egen token från TrainMeet ID (CAD6), och Studio gör ett förslag av CAD:s ritningsavläsning: Ritas utkast med allt gult och panelen som motorn lägger ut. *Använd ritningen* väntar tills ägaren har bekräftat förslaget, en sak i taget eller med *Bekräfta förslaget* (TKL27).
