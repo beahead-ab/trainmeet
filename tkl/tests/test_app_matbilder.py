@@ -22,7 +22,8 @@ from fastapi.testclient import TestClient
 
 from contracts.tkl import TklCadImport, TklImageUnder
 from tkl import matbilder
-from tkl.store import LOCAL
+from tkl.store import LOCAL, TklStore
+from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API
 from tkl.tests.test_app_fran_cad import F, PretendStudio, confirm_and_use, propose
 from tkl.tests.test_app_ritning import ACCESS, studio
@@ -181,6 +182,36 @@ def test_the_images_follow_the_proposal_and_are_kept_with_the_station(
     for x, y in real:
         assert (y - f) / d == pytest.approx(14.0, abs=0.01)
         assert -0.01 <= (x - e) / a <= line.width + 0.01
+
+
+def test_refused_proposal_cannot_replace_the_stations_photos(
+    tmp_path: Path, cad: PretendImages, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = studio(tmp_path, cad)
+    used = confirm_and_use(client, propose(client, cad).rita)
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    saved = store.cad_images(LOCAL)
+    old = under(client)
+    cad.jobs_of[old.images[0].module] = uuid.uuid4()
+    handle = cad.handle
+
+    def during(request: httpx.Request) -> httpx.Response:
+        if "/images/" in request.url.path:
+            store.save_drawing(LOCAL, drawing())
+        return handle(request)
+
+    monkeypatch.setattr(cad, "handle", during)
+    assert used.revision
+    refused = client.post(
+        f"{F}/assembly/{cad.graph.source.id}/forslag",
+        headers={"X-TrainMeet-Drawing": used.revision},
+    )
+    assert refused.status_code == 412
+    assert store.drawing(LOCAL) == drawing()
+    assert store.cad_images(LOCAL) == saved
+    assert under(client) == old
+    for image in old.images:
+        assert client.get(image.url or "").content == jpeg(f"{image.module}:{image.job}")
 
 
 def test_read_again_fetches_only_what_changed(tmp_path: Path, cad: PretendImages) -> None:

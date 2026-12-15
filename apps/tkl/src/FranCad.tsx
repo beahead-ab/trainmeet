@@ -5,7 +5,7 @@
 // owner confirms here, and TKL then tells CAD which station uses it. The modules' measuring
 // images for Foto come with the proposal (#89 del d4); how many the station keeps is said here.
 import { useCallback, useEffect, useState } from "react";
-import { api, Problem, type CadDiff, type CadImport, type CadSource, type FromCad } from "./api";
+import { api, Problem, type CadDiff, type CadSource, type FromCad } from "./api";
 
 const KIND: Record<string, string> = { assembly: "Anläggning", module: "Modul" };
 
@@ -29,7 +29,7 @@ export function FromCadView({ fromCad, busy, message, problems, onPropose, onClo
       <div className="rad">
         <h2>Från CAD</h2>
         <span className="tm-fyll" />
-        <button type="button" className="lank" onClick={onClose}>
+        <button type="button" className="lank" disabled={busy} onClick={onClose}>
           Tillbaka till Rita
         </button>
       </div>
@@ -174,7 +174,10 @@ export function DiffView({ diff, onClose }: { diff: CadDiff; onClose?: () => voi
 }
 
 /** The panel with TKL behind it: the list from CAD, and the proposal handed to Rita. */
-export function FranCad({ onProposal, onClose }: { onProposal: (made: CadImport) => void; onClose: () => void }) {
+export function FranCad({ onProposal, onClose }: {
+  onProposal: (source: CadSource) => Promise<void>;
+  onClose: () => void;
+}) {
   const [fromCad, setFromCad] = useState<FromCad | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -204,7 +207,7 @@ export function FranCad({ onProposal, onClose }: { onProposal: (made: CadImport)
       busy={busy}
       message={message}
       problems={problems}
-      onPropose={(source) => void act(async () => onProposal(await api.fromCadProposal(source.kind, source.id)))}
+      onPropose={(source) => void act(() => onProposal(source))}
       onClose={onClose}
     />
   );

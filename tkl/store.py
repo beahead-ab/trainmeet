@@ -89,7 +89,7 @@ import hmac
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -348,6 +348,29 @@ class IdAccount:
     refresh: str | None = field(repr=False)
     access_until: float
     saved: int | None
+
+
+@dataclass(frozen=True)
+class CadPhoto:
+    """Downloaded alongside a proposal. Persist only if the station accepts it."""
+
+    module: str
+    version: int
+    job: str
+    data: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
+class DrawingSource:
+    """Everything the station owner saw before an edit in Rita (one SQLite read)."""
+
+    station_id: str
+    name: str
+    model: StationModel | None
+    draft: TklDrawing | None
+    in_use: TklCadLink | None
+    pending: TklCadLink | None
+    revision: str
 
 
 @dataclass(frozen=True)
@@ -632,15 +655,29 @@ class TklStore:
         return None if body is None else StationModel.model_validate_json(body)
 
     def save_model(
-        self, slot: str, model: StationModel, *, expected_drawing: TklDrawing | None = None
+        self,
+        slot: str,
+        model: StationModel,
+        *,
+        expected_drawing: TklDrawing | None = None,
+        expected_revision: str | None = None,
     ) -> StationModel:
         """The station's model, with the station's own id and name, and the outside derived
         from it as the draft (STD-08). The station's level follows the model: 1, 2, or 3 once
         the owner has turned it on in Koppla in (#85). The model must give an outside
         (tkl.standard.checks), else OutsideError."""
         with self._transaction() as db:
-            if expected_drawing is not None:
-                self._check_drawing(db, slot, expected_drawing)
+            if expected_revision is not None:
+                source = self._current_drawing(db, slot, expected_revision)
+                if source.pending is not None:
+                    self._save_cad_links(db, slot, source.pending, None)
+            else:
+                if expected_drawing is not None:
+                    self._check_drawing(db, slot, expected_drawing)
+                # Importing a model discards Rita's draft and its pending link together.
+                active, pending = self._cad_links(db, slot)
+                if pending is not None:
+                    self._save_cad_links(db, slot, active, None)
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
@@ -679,14 +716,54 @@ class TklStore:
     def drawing(self, slot: str) -> TklDrawing | None:
         """The owner's draft, if there is one. A draft TKL can no longer read is dropped."""
         with self._transaction() as db:
-            row = db.execute("SELECT body FROM rita WHERE slot=?", (slot,)).fetchone()
+            return self._draft(db, slot)
+
+    @staticmethod
+    def _draft(db: sqlite3.Connection, slot: str) -> TklDrawing | None:
+        row = db.execute("SELECT body FROM rita WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None
         try:
             return TklDrawing.model_validate_json(row[0])
         except ValueError:
-            self.forget_drawing(slot)
+            db.execute("DELETE FROM rita WHERE slot=?", (slot,))
             return None
+
+    def drawing_source(self, slot: str) -> DrawingSource:
+        with self._transaction() as db:
+            return self._current_drawing(db, slot)
+
+    def _current_drawing(
+        self, db: sqlite3.Connection, slot: str, expected: str | None = None
+    ) -> DrawingSource:
+        """Check inside the same transaction that writes. A draft can be absent
+        both before and after the other screen replaced the station model."""
+        row = db.execute("SELECT station_id, name FROM station WHERE slot=?", (slot,)).fetchone()
+        if row is None:
+            raise NotSetUp()
+        body = self._model(db, slot)
+        draft = self._draft(db, slot)
+        in_use, pending = self._cad_links(db, slot)
+        # A retry reporting the use to CAD may change registered without changing
+        # the drawing. A new measurement photo can have the same source revision.
+        links = [
+            link.model_dump_json(exclude={"registered"}) if link else None
+            for link in (in_use, pending)
+        ]
+        revision = body_fingerprint(
+            json.dumps([slot, *row, body, draft.model_dump_json() if draft else None, links])
+        )
+        if expected is not None and revision != expected:
+            raise DrawingChanged()
+        return DrawingSource(
+            row[0],
+            row[1],
+            StationModel.model_validate_json(body) if body else None,
+            draft,
+            in_use,
+            pending,
+            revision,
+        )
 
     @staticmethod
     def _check_drawing(db: sqlite3.Connection, slot: str, expected: TklDrawing | None) -> None:
@@ -697,29 +774,62 @@ class TklStore:
             raise DrawingChanged()
 
     def save_drawing(
-        self, slot: str, drawing: TklDrawing | None, *, previous: TklDrawing | None = None
-    ) -> None:
+        self,
+        slot: str,
+        drawing: TklDrawing | None,
+        *,
+        previous: TklDrawing | None = None,
+        expected_revision: str | None = None,
+        links: tuple[TklCadLink | None, TklCadLink | None] | None = None,
+        photos: Sequence[CadPhoto] = (),
+    ) -> str:
         with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            self._check_drawing(db, slot, previous)
+            source = self._current_drawing(db, slot, expected_revision)
+            if expected_revision is None and source.draft != previous:
+                raise DrawingChanged()
             if drawing is None:
                 db.execute("DELETE FROM rita WHERE slot=?", (slot,))
             else:
                 db.execute(
                     "INSERT OR REPLACE INTO rita VALUES (?, ?)", (slot, drawing.model_dump_json())
                 )
+            if links is not None:
+                active, pending = links
+                db.executemany(
+                    "INSERT OR REPLACE INTO cad_image VALUES (?, ?, ?, ?, ?)",
+                    ((slot, p.module, p.version, p.job, p.data) for p in photos),
+                )
+                if (
+                    source.in_use
+                    and source.in_use.registered
+                    and active
+                    and source.in_use == active.model_copy(update={"registered": True})
+                ):
+                    active = source.in_use
+                self._save_cad_links(db, slot, active, pending)
+            elif drawing is None and source.pending is not None:
+                self._save_cad_links(db, slot, source.in_use, None)
+            return self._current_drawing(db, slot).revision
 
-    def forget_drawing(self, slot: str) -> None:
+    def forget_drawing(self, slot: str, *, expected_revision: str | None = None) -> None:
         with self._transaction() as db:
+            source = self._current_drawing(db, slot, expected_revision)
             db.execute("DELETE FROM rita WHERE slot=?", (slot,))
+            if source.pending is not None:
+                self._save_cad_links(db, slot, source.in_use, None)
 
     # --- Från CAD (#89 del d2): the assembly or module the track plan comes from -----------
 
     def cad_links(self, slot: str) -> tuple[TklCadLink | None, TklCadLink | None]:
         """The link the station's model is from, and the one Rita's draft is from."""
         with self._transaction() as db:
-            row = db.execute("SELECT body FROM cad_link WHERE slot=?", (slot,)).fetchone()
+            return self._cad_links(db, slot)
+
+    @staticmethod
+    def _cad_links(
+        db: sqlite3.Connection, slot: str
+    ) -> tuple[TklCadLink | None, TklCadLink | None]:
+        row = db.execute("SELECT body FROM cad_link WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None, None
         try:
@@ -735,6 +845,21 @@ class TklStore:
     def save_cad_links(
         self, slot: str, in_use: TklCadLink | None, pending: TklCadLink | None
     ) -> None:
+        with self._transaction() as db:
+            self._save_cad_links(db, slot, in_use, pending)
+
+    def confirm_cad_use(self, slot: str, link: TklCadLink) -> None:
+        """A delayed CAD receipt belongs to this link, never to a later proposal."""
+        if link.registered:
+            with self._transaction() as db:
+                active, pending = self._cad_links(db, slot)
+                if active and active.model_copy(update={"registered": True}) == link:
+                    self._save_cad_links(db, slot, link, pending)
+
+    @staticmethod
+    def _save_cad_links(
+        db: sqlite3.Connection, slot: str, in_use: TklCadLink | None, pending: TklCadLink | None
+    ) -> None:
         body = json.dumps(
             {
                 "in_use": in_use.model_dump(mode="json") if in_use else None,
@@ -747,18 +872,17 @@ class TklStore:
             if link is not None
             for image in link.images
         }
-        with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            db.execute("INSERT OR REPLACE INTO cad_link VALUES (?, ?)", (slot, body))
-            # The measuring images go with the last link that shows them.
-            kept = db.execute("SELECT module, version FROM cad_image WHERE slot=?", (slot,))
-            for module, version in kept.fetchall():
-                if (module, version) not in used:
-                    db.execute(
-                        "DELETE FROM cad_image WHERE slot=? AND module=? AND version=?",
-                        (slot, module, version),
-                    )
+        if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
+            raise NotSetUp()
+        db.execute("INSERT OR REPLACE INTO cad_link VALUES (?, ?)", (slot, body))
+        # The measuring images go with the last link that shows them.
+        kept = db.execute("SELECT module, version FROM cad_image WHERE slot=?", (slot,))
+        for module, version in kept.fetchall():
+            if (module, version) not in used:
+                db.execute(
+                    "DELETE FROM cad_image WHERE slot=? AND module=? AND version=?",
+                    (slot, module, version),
+                )
 
     # --- Mätbilden under i Foto (#89 del d4): the images kept with the station --------------
 
@@ -769,15 +893,6 @@ class TklStore:
                 "SELECT module, version, job, length(data) FROM cad_image WHERE slot=?", (slot,)
             ).fetchall()
         return {(r[0], int(r[1])): (r[2], int(r[3])) for r in rows}
-
-    def keep_cad_image(self, slot: str, module: str, version: int, job: str, data: bytes) -> None:
-        with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            db.execute(
-                "INSERT OR REPLACE INTO cad_image VALUES (?, ?, ?, ?, ?)",
-                (slot, module, version, job, data),
-            )
 
     def cad_image(self, slot: str, module: str, version: int) -> bytes | None:
         with self._transaction() as db:

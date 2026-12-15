@@ -728,6 +728,12 @@ class TklRita(Contract):
 
     drawing: TklDrawing
     state: TklDrawingState
+    revision: Id | None = Field(
+        default=None,
+        description=(
+            "Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar."
+        ),
+    )
     review: Id | None = Field(
         default=None, description="Den ritning som ägaren tar ställning till vid bortfall."
     )
