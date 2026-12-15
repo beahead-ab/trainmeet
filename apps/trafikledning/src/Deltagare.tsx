@@ -2,6 +2,7 @@ import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, tr
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
+import { HelaBanan } from "./HelaBanan";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
 // two columns on a computer. The clock, the line and the next happenings come from Drift's open
@@ -279,7 +280,7 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
         )}
       </section>
 
-      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} />}
+      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={nowStatus !== "ready"} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} />}
 
@@ -316,14 +317,20 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
   );
 }
 
-function Line({ now, pkg, t, language }: { now: Now; pkg: Package; t: Text; language: Language }) {
+function Line({ now, pkg, t, language, elapsedMs, stale }: {
+  now: Now; pkg: Package; t: Text; language: Language; elapsedMs: number; stale: boolean;
+}) {
   const traffic = trafficOf(pkg, now);
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
-      <h2 id="deltagare-bana">
-        {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
-      </h2>
+      <div className="banrubrik">
+        <h2 id="deltagare-bana">
+          {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
+        </h2>
+        <HelaBanan label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
+          now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
+      </div>
       <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
