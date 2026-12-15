@@ -1,0 +1,283 @@
+/* TKLAPP, Första start. Keep ordinary inputs, including two whole PIN fields.
+   The role switch also works when the computer has no station of its own. */
+#root:has(> main.tkl > .startvalj) {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.startplats { font: 600 18px/1.3 Inter, system-ui, sans-serif; color: var(--tm-head-text); }
+.startdator { color: var(--tm-head-mute); font-size: 18px; }
+main.tkl:has(> .startvalj) {
+  --kant: clamp(14px, 3vw, 48px);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  max-width: calc(1664px + 2 * var(--kant));
+  padding: 32px var(--kant) 68px;
+}
+.startvalj {
+  --mellan: clamp(14px, 1.15vw, 22px);
+  --hogd: clamp(44px, 2.4vw, 46px);
+  --gron: #166334;
+  --klar: #e7f7ed;
+  --fel: #ad211b;
+  --ram: color-mix(in srgb, var(--tm-mute) 35%, var(--tm-line));
+  margin-block: auto;
+  overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+  .startvalj { --gron: #6de897; --klar: #10291d; --fel: #ff958d; }
+}
+.startvalj .fj-roll {
+  float: right;
+  font-size: .94rem;
+  margin: 0 0 10px 24px;
+  max-width: 46%;
+  gap: 6px;
+}
+.startvalj .fj-roll button, .fjarrvalj .fj-roll button {
+  min-height: 44px;
+  padding-inline: 14px;
+  overflow-wrap: anywhere;
+}
+.startvalj .fj-roll button[aria-checked="true"] {
+  color: var(--tm-blue-text);
+  background: var(--tm-blue-soft);
+  border-color: var(--tm-blue);
+}
+.stationsstart { font-size: clamp(1rem, .97vw, 1.125rem); line-height: 1.4; }
+.stationsstart .overrad { font-size: .875rem; font-weight: 600; }
+.stationsstart h1 {
+  margin: 7px 0 6px;
+  font-size: clamp(1.45rem, 1.5vw, 1.75rem);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.stationsstart .starttext {
+  clear: both;
+  text-wrap: pretty;
+  max-width: 1200px;
+  margin: 0 0 30px;
+  color: color-mix(in srgb, var(--tm-mute), var(--tm-text));
+  font-size: 1.08em;
+}
+.startrutor {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mellan);
+}
+.startrutor fieldset {
+  margin: 0;
+  padding: calc(var(--mellan) - 1px);
+  border-radius: 18px;
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+.startrutor :disabled { opacity: .7; }
+.startrutor fieldset:focus-within { border-color: var(--tm-blue); }
+.startrutor legend { padding: 0; float: left; width: 100%; margin-bottom: 4px; }
+.startrutor .steg {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+  font-size: 1.05em;
+  font-weight: 650;
+}
+.startrutor .ordning {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  background: var(--tm-panel-2);
+  border: 1px solid var(--ram);
+  font: .9em/1 var(--tm-mono);
+}
+.startrutor .valfritt, .startrutor .lika {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--tm-panel-2);
+  color: var(--tm-mute);
+  font: .875rem/1.4 var(--tm-mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  border-radius: 6px;
+  margin-inline-start: auto;
+}
+.startrutor :is(.bekraftat, .aktiv) {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  border-radius: 50px;
+  padding: 4px 11px;
+  gap: 7px;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.startrutor :is(.bekraftat, .aktiv)::before {
+  content: "";
+  background: currentColor;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.startrutor .lika, .startrutor .bekraftat, .startrutor .steg:has(.bekraftat) .ordning {
+  color: var(--gron);
+  background: var(--klar);
+  border-color: transparent;
+}
+.startrutor .lika { margin: 0 8px 0 0; }
+.startrutor fieldset:focus-within .bock, .startrutor fieldset:not(:focus-within) .bock + span { display: none; }
+.startrutor fieldset:focus-within .steg:has(.aktiv) .ordning {
+  color: var(--tm-on-blue);
+  background: var(--tm-blue);
+  border-color: transparent;
+}
+.startrutor .aktiv { color: var(--tm-blue-text); background: var(--tm-blue-soft); }
+.startrutor fieldset:not(:focus-within) .aktiv, .startrutor fieldset:focus-within .bekraftat { display: none; }
+.startrutor label {
+  font-size: 1em;
+  font-weight: 500;
+  margin: 0;
+  gap: 7px;
+  color: color-mix(in srgb, var(--tm-mute) 30%, var(--tm-text));
+}
+.startrutor input, .startvalj button:where(:not(.primar)) {
+  min-width: 0;
+  border: 1px solid var(--ram);
+  border-radius: 10px;
+  background: var(--tm-panel-2);
+  padding: 9px 14px;
+  min-height: var(--hogd);
+}
+.startrutor input { font-weight: 450; }
+.startrutor p { margin: 0; color: var(--tm-mute); font-size: .95em; }
+.startrutor legend + p { color: inherit; }
+.startvalj .startfel { color: var(--fel); }
+.startrutor input[aria-invalid="true"] { border-color: var(--fel); }
+.startrutor .startrad {
+  padding-top: 15px;
+  margin-top: auto;
+  border-top: 1px solid var(--tm-line);
+}
+.pinrad {
+  position: relative;
+  display: block;
+  width: min(100%, 374px);
+  --lucka: min(3cqi, 10px);
+  --steg: calc((100cqi + var(--lucka)) / 6);
+  --ruta: calc(var(--steg) - var(--lucka));
+  container-type: inline-size;
+}
+.pinrutor {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--lucka);
+}
+.pinrutor span { background: var(--tm-panel-2); border: 1px solid var(--ram); border-radius: 10px; }
+.startrutor .pinrad input {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: clamp(48px, 3.13vw, 60px);
+  font: 20px/1.2 monospace;
+}
+.pinrad:has(.pinrutor) {
+  overflow: clip;
+  border-radius: 10px;
+}
+.pinrad:has(.pinrutor + input:focus-visible) {
+  outline: 3px solid var(--tm-focus);
+  outline-offset: 2px;
+}
+.startrutor .pinrutor + input {
+  /* The browser reserves the spacing after the sixth dot too. Let that
+     trailing gap extend past the last cell so the row never scrolls. */
+  --inset: calc((var(--ruta) - 1ch) / 2);
+  width: calc(100% + var(--inset) + var(--lucka) + 2px);
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: 0 0 0 var(--inset);
+  font-size: clamp(26px, 10cqi, 36px);
+  letter-spacing: calc(var(--steg) - 1ch);
+}
+.startrutor .pinrad:has([aria-invalid]) .pinrutor span { border-color: var(--fel); }
+.startrutor ul { list-style: none; padding: 0; margin: -4px 0 0; }
+.startrutor li { display: flex; align-items: baseline; gap: 16px; padding: 12px 0; }
+.startrutor li + li { border-top: 1px solid var(--tm-line); }
+.startrutor li::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--tm-blue);
+  box-shadow: 0 0 0 5px var(--tm-blue-soft);
+}
+.startval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+}
+.startval button { font-weight: 550; }
+.startval button[aria-pressed="true"] {
+  color: var(--tm-blue-text);
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+}
+.stationsstart footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 32px;
+  gap: 14px 22px;
+  font-size: .94em;
+  color: var(--tm-mute);
+}
+.stationsstart footer p {
+  margin: 0;
+  flex: 1 1 30em;
+  background: color-mix(in srgb, var(--tm-panel-2) 85%, var(--tm-line));
+  padding: 13px 18px;
+  border-radius: 10px;
+  color: color-mix(in srgb, var(--tm-mute), var(--tm-text));
+}
+.stationsstart footer strong { color: var(--tm-text); }
+.stationsstart footer button.primar { font-size: 1.05em; min-height: 52px; padding-inline: 24px; }
+@supports not (width: 1cqi) {
+  .startrutor .pinrutor { display: none; }
+  .startrutor .pinrutor + input { border: 1px solid var(--ram); padding-left: 12px; }
+}
+@media (max-width: 1180px) {
+  .startvalj .fj-roll { float: none; max-width: none; margin: 0 0 20px; }
+  .stationsstart footer p { flex-basis: 100%; }
+  .stationsstart footer { justify-content: space-between; }
+}
+@media (max-width: 960px) {
+  main.tkl:has(> .startvalj) { max-width: 680px; padding-block: 20px 36px; }
+  .startrutor { grid-template-columns: minmax(0, 1fr); }
+  .stationsstart .starttext, .stationsstart footer { margin-block: 16px; }
+}
+@media (max-width: 600px) {
+  .startdator { font-size: .875rem; }
+  .startvalj .fj-roll, .fjarrvalj .fj-roll { display: grid; }
+  .startvalj .fj-roll button, .stationsstart footer button { width: 100%; }
+  .startrutor .ordning { width: 30px; height: 30px; }
+}
+@media (forced-colors: active) {
+  .startrutor .pinrutor { display: none; }
+  .startrutor .pinrutor + input { width: 100%; border: 1px solid; font-size: 20px; letter-spacing: normal; padding-left: 12px; }
+  .startvalj button:is([aria-pressed="true"], [aria-checked="true"]) { border: 3px double; }
+}
