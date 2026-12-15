@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { visits } from "./besok.mjs";
+import { filterColumns } from "./kolumnfilter.mjs";
 
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -10,6 +11,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   await visits(browser, server.resolvedUrls.local[0]);
+  await filterColumns(browser, server.resolvedUrls.local[0]);
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);
