@@ -331,6 +331,8 @@ async function main() {
     const { hub, code } = await provbanan(browser);
     const context = await browser.newContext({ locale: "sv-SE", viewport: { width: 1600, height: 1000 } });
     const page = await context.newPage();
+    // The remote panel can also be opened over HTTP on the meet's network.
+    await page.addInitScript(() => { delete Crypto.prototype.randomUUID; });
     await firstStartRemote(page);
     await connectRemote(page, code);
     await approve(hub, "remote", [PLACE]);

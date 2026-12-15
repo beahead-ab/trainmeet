@@ -1,4 +1,4 @@
-import { TrackQuestions } from "@trainmeet/design";
+import { commandId, TrackQuestions } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Problem, provbanan, type Client, type Command, type CoupleTrack, type Preview, type PreviewCase, type PreviewClients, type PreviewLeg } from "./api";
 import { LANGUAGES, SIDES } from "./drift";
@@ -181,7 +181,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
     if (!state) return;
     const body = {
       protocol: "trainmeet.station/1",
-      message_id: crypto.randomUUID(),
+      message_id: commandId(),
       client_id: `prov-${place}`,
       place,
       context: state.context,
@@ -249,7 +249,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
                 id="request"
                 type="button"
                 disabled={!selected || Boolean(selected.blocked)}
-                onClick={() => selected && command(selected.departure.place, "clearance.request", { call: selected.departure.id, section: selected.section, clearance_id: crypto.randomUUID() })}
+                onClick={() => selected && command(selected.departure.place, "clearance.request", { call: selected.departure.id, section: selected.section, clearance_id: commandId() })}
               >
                 Begär klarering
               </button>
