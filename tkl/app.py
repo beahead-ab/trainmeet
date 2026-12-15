@@ -7,6 +7,7 @@
     GET  /api/tkl/1/studio                TklStudio
     PUT  /api/tkl/1/studio                StationOutside -> TklStudio (sparad; 409 med modell)
     POST /api/tkl/1/studio/version        TklStudio (Ny version av utsidan, med stationsmodellen)
+    GET  /api/tkl/1/studio/sparplan       TklStationPlan: planen och underlaget för att byta modell
     GET  /api/tkl/1/studio/model          TklTrackPlan: stationens modell som Spårplan visar den
     PUT  /api/tkl/1/studio/model          StationModel -> TklTrackPlan (importera, nivå 1–2)
     DELETE /api/tkl/1/studio/model        TklStudio (tillbaka till nivå 0, med listan)
@@ -409,6 +410,7 @@ from contracts.tkl import (
     TklSetUp,
     TklState,
     TklStation,
+    TklStationPlan,
     TklTrainPut,
     TklTrainRef,
     TklUnlock,
@@ -475,6 +477,7 @@ from tkl.store import (
     NotSetUp,
     PartsChanged,
     PartsSource,
+    PlanChanged,
     TklStore,
     TooManyAttempts,
     WiringChanged,
@@ -882,8 +885,39 @@ def create_app(
     def refuse_model(message: str, found: list[str]) -> NoReturn:
         raise HTTPException(422, {"message": message, "problems": found})
 
+    @routes.get("/studio/sparplan")
+    def station_plan(
+        response: Response, slot: SlotCookie = None, session: SessionCookie = None
+    ) -> dict[str, Any]:
+        no_store(response)
+        base = store.plan_source(unlocked(slot, session))
+        model = StationModel.model_validate_json(base.body) if base.body else None
+        return TklStationPlan(
+            plan=track_plan.view(model) if model else None,
+            revision=base.revision,
+            blocked=base.blocked,
+        ).model_dump(mode="json")
+
+    def plan_source(request: Request, found: str) -> str:
+        expected = request.headers.get("X-TrainMeet-Station")
+        base = store.plan_source(found)
+        # Older clients could start at level 0 by choosing a reference
+        # instead of finishing the first drawing. Never lose a CAD proposal.
+        legacy = request.method == "POST" and expected is None and base.legacy_first_reference
+        if base.blocked and not legacy:
+            raise HTTPException(409, base.blocked)
+        try:
+            base.check_revision(expected)
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
+        return base.revision
+
     def keep_model(
-        found: str, model: StationModel, *, wiring_from: StationModel | None = None
+        found: str,
+        model: StationModel,
+        *,
+        wiring_from: StationModel | None = None,
+        expected_plan: str | None = None,
     ) -> dict[str, Any]:
         """Kept with the station only when it may run: no problems, notes are fine. The
         checks include that the outside can be derived, which the station then gets."""
@@ -891,7 +925,11 @@ def create_app(
         if wrong:
             refuse_model("Stationsmodellen kan inte köras. Rätta den och importera igen.", wrong)
         try:
-            kept = store.save_model(found, model, wiring_from=wiring_from)
+            kept = store.save_model(
+                found, model, wiring_from=wiring_from, expected_plan=expected_plan
+            )
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
         return track_plan.view(kept).model_dump(mode="json")
@@ -917,7 +955,8 @@ def create_app(
         and the station's level follows it."""
         same_site(request)
         no_store(response)
-        found = unlocked(slot, session)
+        found = await run_in_threadpool(unlocked, slot, session)
+        base = await run_in_threadpool(plan_source, request, found)
         body = await request.body()
         if len(body) > MODEL_LIMIT:
             raise HTTPException(413, "Filen är för stor för en stationsmodell.")
@@ -929,7 +968,7 @@ def create_app(
                 for e in error.errors()[:5]
             ]
             refuse_model("Filen är inte en stationsmodell (trainmeet.station-model/1).", said)
-        return keep_model(found, model)
+        return await run_in_threadpool(keep_model, found, model, expected_plan=base)
 
     @routes.delete("/studio/model")
     def forget_model(
@@ -942,7 +981,9 @@ def create_app(
         no_store(response)
         found = unlocked(slot, session)
         try:
-            store.forget_model(found)
+            store.forget_model(found, expected_plan=plan_source(request, found))
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
         return store.studio(found).model_dump(mode="json")
@@ -978,10 +1019,11 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
+        base = plan_source(request, found)
         model = track_plan.reference(station_id)
         if model is None:
             raise HTTPException(404, "Ingen referensstation med det id:t.")
-        return keep_model(found, model)
+        return keep_model(found, model, expected_plan=base)
 
     # --- Rita (#85): the station drawn on the grid, kept as a draft until it is used ------------
 
@@ -1134,6 +1176,8 @@ def create_app(
             refuse_model("Ritningen kan inte användas än. Rätta problemen först.", wrong)
         try:
             store.save_model(found, made, expected_revision=base.revision)
+        except PlanChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except DrawingChanged as error:
             raise HTTPException(412, changed_drawing) from error
         except InterlockingBusy as error:
