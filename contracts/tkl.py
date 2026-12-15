@@ -732,6 +732,9 @@ class TklRita(Contract):
         default=None, description="Den ritning som ägaren tar ställning till vid bortfall."
     )
     model: StationModel = Field(description="Stationsmodellen som ritningen blir.")
+    lever_count: int | None = Field(
+        default=None, ge=0, description="Spakar med både gemensamma och egna spakar medräknade."
+    )
     loose: list[Name] = Field(
         default_factory=list,
         description="Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",
