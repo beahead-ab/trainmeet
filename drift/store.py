@@ -2633,28 +2633,24 @@ class PreviewStore:
                 for e in batch
             )
             plan = None
-            ids: set[str] = set()
 
             def needs_plan(event: events.DriftEvent) -> bool:
-                leg = event.data.get("leg_at_event")
-                if (
-                    number is not None
-                    and event.train is not None
-                    and event.kind != events.EventKind.CHANGE_MADE
-                    and (not isinstance(leg, dict) or not leg.get("train_number"))
-                ):
-                    return True
-                return place is not None and event.call is not None and not isinstance(leg, dict)
+                # Only to find the other end of an old call. A train's current
+                # number cannot prove its number at the time, even in one plan.
+                return (
+                    place is not None
+                    and event.call is not None
+                    and event.kind not in events.ON_A_CALL
+                    and not isinstance(event.data.get("leg_at_event"), dict)
+                )
 
-            if reset or train is not None or any(needs_plan(e) for e in batch):
+            if reset or any(needs_plan(e) for e in batch):
                 plan = self._load(db, run_id, now, restart=False)
-                if number:
-                    ids = {t.id for t in plan.package.trains if t.number == number}
                 if reset:
                     after = 0
                     batch = list(reversed(plan.history))
             found = [
-                event for event in batch if self.matches_log(plan, event, place, train, number, ids)
+                event for event in batch if self.matches_log(plan, event, place, train, number)
             ]
             return found, marker, bool(after)
 
@@ -2666,7 +2662,6 @@ class PreviewStore:
         place: str | None,
         train: str | None,
         number: str | None,
-        ids: set[str],
     ) -> bool:
         """Match a whole event. All filters must refer to the same corrected visit (F5)."""
         if not (place or train or number):
@@ -2680,14 +2675,12 @@ class PreviewStore:
             )
         return (
             (not place or event.place == place or cls._touches(plan, event, place))
-            and (not train or event.train == train or cls._numbered(plan, event, train))
-            and (not number or cls._matches_number(plan, event, number, ids))
+            and (not train or event.train == train or cls._matches_number(event, train))
+            and (not number or cls._matches_number(event, number))
         )
 
     @staticmethod
-    def _matches_number(
-        drift: Drift | None, event: events.DriftEvent, number: str, ids: set[str]
-    ) -> bool:
+    def _matches_number(event: events.DriftEvent, number: str) -> bool:
         leg = event.data.get("leg_at_event")
         if isinstance(leg, dict) and leg.get("train_number"):
             return bool(leg["train_number"] == number)
@@ -2698,23 +2691,19 @@ class PreviewStore:
             change = event.data.get("change")
             if isinstance(change, dict) and change.get("kind") == "extra":
                 return bool(change.get("number") == number)
-            return bool(event.data.get("train_number") == number)
-        return drift is not None and event.version == drift.version and event.train in ids
+        return bool(event.data.get("train_number") == number)
 
     @staticmethod
     def _touches(drift: Drift | None, event: events.DriftEvent, place: str) -> bool:
         snapshot = event.data.get("leg_at_event")
         if isinstance(snapshot, dict):
             return place in (snapshot.get("from_place"), snapshot.get("to_place"))
+        if event.kind in events.ON_A_CALL:
+            return False
         if drift is None or event.call is None or event.version != drift.version:
             return False
         leg = drift.legs.get(event.call) or drift.by_arrival.get(event.call)
         return leg is not None and place in {leg.departure.place, leg.arrival.place}
-
-    @staticmethod
-    def _numbered(drift: Drift | None, event: events.DriftEvent, number: str) -> bool:
-        found = drift.calls.get(event.call or "") if drift else None
-        return found is not None and found[0].number == number
 
     # --- Refused commands, for Logg (B15) -------------------------------------------------
 
