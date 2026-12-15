@@ -234,6 +234,7 @@ class TklCloudStation(Contract):
 class TklCloudStations(Contract):
     """Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk."""
 
+    instance: Id | None = Field(default=None, description="Arbetskopian som listan gäller.")
     stations: list[TklCloudStation] = Field(default_factory=list)
     open: Id | None = Field(
         default=None, description="Stationen som är öppen i den här webbläsaren."
@@ -398,7 +399,10 @@ class TklIdState(Contract):
     person: Text | None = Field(default=None, description="Den som är inloggad: namnet.")
     cloud: Text | None = Field(default=None, description="Molnhubben där stationspaketen sparas.")
     saved: int | None = Field(
-        default=None, description="Den senaste versionen i molnet som TKL har sparat eller sett."
+        default=None, description="Versionen som TKL har öppnat eller själv sparat i molnet."
+    )
+    revision: Id | None = Field(
+        default=None, description="Granskat konto och lokal version för X-TrainMeet-Copy."
     )
     local: int | None = Field(default=None, description="Utsidans senaste version på datorn.")
     bound: bool = Field(
@@ -419,7 +423,7 @@ class TklSave(Contract):
 
 class TklSaved(Contract):
     revision: Id | None = Field(
-        default=None, description="Arbetskopian som svaret hör till i TKL i molnet."
+        default=None, description="Den lokala versionen eller arbetskopian som svaret hör till."
     )
     version: int | None = Field(default=None, description="Sparad som den versionen i molnet.")
     behind: int | None = Field(

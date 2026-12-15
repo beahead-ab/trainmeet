@@ -637,6 +637,37 @@ def test_nothing_lives_only_in_tkls_store(
     assert labels == ["Spår 1", "Spår 2", "Spår 3"]
 
 
+@pytest.mark.parametrize("kind", ["stations", "meets"])
+@pytest.mark.parametrize("leave", ["logout", "change"])
+def test_a_list_cannot_follow_a_person_out_of_tkl(
+    tkl: TestClient,
+    pretend: PretendIdWithApi,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    leave: str,
+) -> None:
+    """If the owner changes in the meantime, the previous list must be discarded."""
+    log_in(tkl, pretend)
+    opened = new_station(tkl)
+    assert opened.account is not None
+    assert stations_of(tkl).instance == opened.account.instance
+    original = getattr(moln.Synk, kind)
+
+    def late(self: moln.Synk) -> Any:
+        result = original(self)
+        if leave == "logout":
+            assert tkl.post(TKL_API + "/id/logout").status_code == 200
+        else:
+            log_in(tkl, pretend, str(uuid.uuid4()))
+        return result
+
+    monkeypatch.setattr(moln.Synk, kind, late)
+    path = "/konto/stationer" if kind == "stations" else "/konto/traffar"
+    answer = tkl.get(TKL_API + path)
+    assert answer.status_code == 412 and set(answer.json()) == {"detail"}
+    assert state_of(tkl).station is None
+
+
 def test_another_person_in_the_same_browser_starts_over(
     tkl: TestClient, pretend: PretendIdWithApi
 ) -> None:
@@ -649,7 +680,7 @@ def test_another_person_in_the_same_browser_starts_over(
 
 
 def test_local_tkl_is_unchanged(
-    tmp_path: Path, cloud: TestClient, pretend: PretendIdWithApi
+    tmp_path: Path, cloud: TestClient, pretend: PretendIdWithApi, tkl: TestClient
 ) -> None:
     """TKLMOLN-04: a local TKL keeps its own store, first start and PIN, and Spara i molnet as
     before, beside TKL in the cloud."""
@@ -685,6 +716,21 @@ def test_local_tkl_is_unchanged(
     assert save(local).version == 1
     assert save(local).version == 2, "a local save goes on top of the one it knows"
     assert TklIdState.model_validate(local.get(TKL_API + "/id").json()).bound is False
+    # Same station and owner, one open copy in the cloud and another on the station computer.
+    log_in(tkl, pretend)
+    open_station(tkl)
+    a_track_more(tkl, "Plattans spår")
+    a_track_more(local, "Datorns spår")
+    assert local.post(TKL_API + "/studio/version").status_code == 200
+    assert save(tkl).version == 3
+    assert save(local).behind == 3
+    assert save(local).behind == 3, "a retry is not the owner's choice (H71)"
+    assert save(local, on_top=3).version == 4
+    a_track_more(tkl, "Spår 4")
+    assert save(tkl).behind == 4
+    assert in_synk(cloud, pretend) == [1, 2, 3, 4]
+    assert package_in_synk(cloud, pretend, 3).outside.tracks[-1].label == "Plattans spår"
+    assert package_in_synk(cloud, pretend, 4).outside.tracks[-1].label == "Datorns spår"
 
 
 def test_without_id_tkl_in_the_cloud_keeps_a_station_per_browser(tmp_path: Path) -> None:

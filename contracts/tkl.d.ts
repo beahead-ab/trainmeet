@@ -6731,10 +6731,16 @@ export interface components {
             cloud: string | null;
             /**
              * Saved
-             * @description Den senaste versionen i molnet som TKL har sparat eller sett.
+             * @description Versionen som TKL har öppnat eller själv sparat i molnet.
              * @default null
              */
             saved: number | null;
+            /**
+             * Revision
+             * @description Granskat konto och lokal version för X-TrainMeet-Copy.
+             * @default null
+             */
+            revision: string | null;
             /**
              * Local
              * @description Utsidans senaste version på datorn.
@@ -6775,7 +6781,7 @@ export interface components {
         "trainmeet.tkl-1.saved": {
             /**
              * Revision
-             * @description Arbetskopian som svaret hör till i TKL i molnet.
+             * @description Den lokala versionen eller arbetskopian som svaret hör till.
              * @default null
              */
             revision: string | null;
@@ -6804,6 +6810,12 @@ export interface components {
          * @description Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.
          */
         "trainmeet.tkl-1.cloud-stations": {
+            /**
+             * Instance
+             * @description Arbetskopian som listan gäller.
+             * @default null
+             */
+            instance: string | null;
             /** Stations */
             stations?: components["schemas"]["trainmeet.tkl-1.cloud-stations.TklCloudStation"][];
             /**
@@ -23460,7 +23472,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
                 "X-TrainMeet-Copy"?: string;
             };
             path?: never;
@@ -23490,7 +23502,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
                 "X-TrainMeet-Copy"?: string;
             };
             path?: never;
@@ -23544,7 +23556,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
                 "X-TrainMeet-Copy"?: string;
             };
             path?: never;
@@ -23578,7 +23590,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
                 "X-TrainMeet-Copy"?: string;
             };
             path: {
@@ -23610,7 +23622,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
+                /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
                 "X-TrainMeet-Copy"?: string;
             };
             path?: never;

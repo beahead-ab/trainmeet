@@ -392,6 +392,17 @@ class IdAccount:
 
 
 @dataclass(frozen=True)
+class LocalCopy:
+    """Local TKL saves the latest published version for the signed-in owner (H71)."""
+
+    person: str | None
+    name: str | None
+    base: int | None
+    local: int | None
+    revision: str
+
+
+@dataclass(frozen=True)
 class CloudCopy:
     """One browser's open station. Drafts are local to this copy, outside its package."""
 
@@ -1601,19 +1612,71 @@ class TklStore:
             return None
         return IdAccount(str(row[0]), str(row[1]), str(row[2]), row[3], float(row[4]), row[5])
 
-    def new_tokens(self, slot: str, access: str, refresh: str | None, until: float) -> None:
+    def new_tokens(
+        self,
+        slot: str,
+        account: IdAccount,
+        access: str,
+        refresh: str | None,
+        until: float,
+        *,
+        bound: bool,
+    ) -> None:
+        """A refresh that was in flight at logout or login cannot replace the new login."""
         with self._transaction() as db:
-            db.execute(
-                "UPDATE id_account SET access=?, refresh=?, access_until=? WHERE slot=?",
-                (access, refresh, until, slot),
+            update = (
+                "UPDATE cloud_account SET access=?, refresh=?, access_until=?, used=?"
+                if bound
+                else "UPDATE id_account SET access=?, refresh=?, access_until=?"
             )
+            extra = (now_utc().timestamp(),) if bound else ()
+            rows = db.execute(
+                update + " WHERE slot=? AND person=? AND access=? AND refresh IS ?",
+                (
+                    access,
+                    refresh,
+                    until,
+                    *extra,
+                    slot,
+                    account.person,
+                    account.access,
+                    account.refresh,
+                ),
+            )
+            if rows.rowcount != 1:
+                raise CopyChanged()
 
-    def saved_in_cloud(self, slot: str, version: int) -> None:
-        with self._transaction() as db:
-            db.execute("UPDATE id_account SET saved=? WHERE slot=?", (version, slot))
+    def _local_copy(self, db: sqlite3.Connection, slot: str) -> LocalCopy:
+        row = db.execute(
+            "SELECT person, name, saved FROM id_account WHERE slot=?", (slot,)
+        ).fetchone()
+        person, name, base = row or (None, None, None)
+        studio = self._studio(db, slot)
+        local = studio.versions[0] if studio.versions else None
+        # A local save takes the published package even if Studio already has newer edits.
+        source = [local.number, local.saved.isoformat()] if local else studio.revision
+        revision = body_fingerprint(json.dumps([slot, person, base, source]))
+        return LocalCopy(person, name, base, local.number if local else None, revision)
 
-    def forget_account(self, slot: str) -> None:
+    def local_copy(self, slot: str) -> LocalCopy:
         with self._transaction() as db:
+            return self._local_copy(db, slot)
+
+    def saved_in_cloud(self, slot: str, version: int, expected: LocalCopy) -> LocalCopy:
+        """Advance the base only after a successful save, never after a refusal (H71)."""
+        with self._transaction() as db:
+            rows = db.execute(
+                "UPDATE id_account SET saved=? WHERE slot=? AND person=? AND saved IS ?",
+                (version, slot, expected.person, expected.base),
+            )
+            if rows.rowcount != 1:
+                raise CopyChanged()
+            return self._local_copy(db, slot)
+
+    def forget_account(self, slot: str, revision: str | None) -> None:
+        with self._transaction() as db:
+            if revision is not None and self._local_copy(db, slot).revision != revision:
+                raise CopyChanged()
             db.execute("DELETE FROM id_account WHERE slot=?", (slot,))
 
     # --- TKL i molnet with TrainMeet ID (TKL5, TKLMOLN-07, #88): the account and the copy ------
@@ -1681,13 +1744,6 @@ class TklStore:
             return None
         return IdAccount(str(row[0]), str(row[1]), str(row[2]), row[3], float(row[4]), row[5])
 
-    def cloud_tokens(self, slot: str, access: str, refresh: str | None, until: float) -> None:
-        with self._transaction() as db:
-            db.execute(
-                "UPDATE cloud_account SET access=?, refresh=?, access_until=?, used=? WHERE slot=?",
-                (access, refresh, until, now_utc().timestamp(), slot),
-            )
-
     def _cloud_copy(self, db: sqlite3.Connection, slot: str) -> CloudCopy:
         # A browser can reopen the same station and version during a slow call.
         # Include the time of opening. Neither login tokens nor access times
@@ -1739,16 +1795,17 @@ class TklStore:
                 return station, None
 
     def package_to_save(
-        self, slot: str, expected: CloudCopy | None
-    ) -> tuple[int, StationPackage, CloudCopy | None]:
+        self, slot: str, expected: CloudCopy | LocalCopy
+    ) -> tuple[int, StationPackage, CloudCopy | LocalCopy]:
         """One transaction for the version, model, settings and copy that owns the save.
         No lock is held while waiting for Synk. Local TKL sends its latest published
         version, as before. In cloud mode save the active station, never a draft."""
         with self._transaction() as db:
-            if expected is not None and self._cloud_copy(db, slot) != expected:
+            snapshot = self._cloud_copy if isinstance(expected, CloudCopy) else self._local_copy
+            if snapshot(db, slot) != expected:
                 raise CopyChanged()
             studio = self._studio(db, slot)
-            if expected is not None or not studio.versions:
+            if isinstance(expected, CloudCopy) or not studio.versions:
                 studio = self._new_version(db, slot)
             number = studio.versions[0].number
             outside = StationOutside.model_validate_json(
@@ -1772,7 +1829,7 @@ class TklStore:
                     if choice is not None:
                         inside[key] = choice.model_dump(mode="json", exclude_defaults=True)
             package = StationPackage(station_id=outside.station_id, outside=outside, inside=inside)
-            return number, package, self._cloud_copy(db, slot) if expected is not None else None
+            return number, package, snapshot(db, slot)
 
     def cloud_base(self, slot: str, version: int, local: int, expected: CloudCopy) -> CloudCopy:
         """A receipt marks only its own package. Further edits here remain unsaved."""
