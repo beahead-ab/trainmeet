@@ -31,9 +31,14 @@ def router(matbilder: Matbilder, studio_asker: Callable[..., Who]) -> APIRouter:
 
     @routes.get("/{module}/{version}", response_model=None)
     def image(
-        kind: StudioSourceKind, source: UUID, module: UUID, version: int, asker: Asker
+        kind: StudioSourceKind,
+        source: UUID,
+        module: UUID,
+        version: int,
+        asker: Asker,
+        bild: UUID | None = None,
     ) -> Response:
-        data = matbilder.image(asker, kind, source, module, version)
+        data = matbilder.image(asker, kind, source, module, version, bild)
         return Response(
             data, media_type=STUDIO_IMAGE_TYPE, headers={"Cache-Control": "private, no-store"}
         )
