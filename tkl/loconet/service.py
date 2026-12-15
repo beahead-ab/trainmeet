@@ -92,10 +92,10 @@ from tkl.loconet.transports import (
     open_port,
     ports,
 )
-from tkl.stallverk import Interlocking, Outcome, load, plant_of
+from tkl.stallverk import Interlocking, Outcome, fingerprint, load, plant_of
 from tkl.stallverk.interlocking import Order
 from tkl.standard import problems
-from tkl.store import InterlockingBusy, TklStore
+from tkl.store import InterlockingBusy, NoModel, TklStore, WiringChanged
 
 T = TypeVar("T")
 TICK_SECONDS: Final = 0.5
@@ -548,6 +548,7 @@ class Service:
     def view(self) -> TklKopplaIn:
         with self._lock:
             model = self.store.station_model(self.slot)
+            self.learning.review(model)
             kept = self.store.loconet(self.slot)
             return shown(
                 model,
@@ -559,30 +560,36 @@ class Service:
                 discovered=_when(kept.get("discovered")),
             )
 
-    def _model(self) -> StationModel:
-        model = self.store.station_model(self.slot)
-        if model is None:
-            raise Refused(NO_MODEL, 404)
-        return model
+    def _model(self, expected: str | None) -> StationModel:
+        try:
+            return self.store.wiring_model(self.slot, expected)
+        except NoModel as error:
+            raise Refused(NO_MODEL, 404) from error
+        except WiringChanged as error:
+            raise Refused(str(error), error.status) from error
 
-    def _save(self, model: StationModel) -> None:
+    def _save(self, model: StationModel, previous: StationModel) -> None:
         wrong = problems(model)
         if wrong:
             raise Refused("Ändringen gör att stationsmodellen inte kan köras.", 422, wrong)
         try:
-            kept = self.store.save_model(self.slot, model)
+            kept = self.store.save_model(self.slot, model, wiring_from=previous)
+        except NoModel as error:
+            raise Refused(NO_MODEL, 404) from error
+        except WiringChanged as error:
+            raise Refused(str(error), error.status) from error
         except InterlockingBusy as error:
             raise Refused(BUSY) from error
         if self.link is not None:
             self._take_field(kept)
 
-    def learn(self, kind: ObjectKind, name: str) -> None:
+    def learn(self, kind: ObjectKind, name: str, expected: str | None = None) -> None:
         """Lär in: Lägg om, Skicka kör, or wait for a wagon."""
         with self._lock:
             link = self.link
             if link is None:
                 raise Refused(NOT_CONNECTED)
-            model = self._model()
+            model = self._model(expected)
             if kind != ObjectKind.TRACK_CIRCUIT and self._routes_set():
                 raise Refused(ROUTES_SET)
             self.message = None
@@ -606,15 +613,15 @@ class Service:
         except ValueError:
             return True
 
-    def answer(self, ask: TklLearnAnswer) -> None:
+    def answer(self, ask: TklLearnAnswer, expected: str | None = None) -> None:
         with self._lock:
-            model = self._model()
+            model = self._model(expected)
             try:
                 learnt = self.learning.answer(model, ask.question, ask.answer, ask.object)
             except LearnError as error:
                 raise Refused(str(error)) from error
             if learnt.model is not None:
-                self._save(learnt.model)
+                self._save(learnt.model, model)
             self.learning.message = None
             self.message = learnt.message
             if self.link is not None:
@@ -625,16 +632,16 @@ class Service:
                     self._close(str(error))
         self.pump()
 
-    def change(self, ask: TklObjectChange) -> None:
+    def change(self, ask: TklObjectChange, expected: str | None = None) -> None:
         """The owner's own address, polarity, feedback, or Utan adress."""
         with self._lock:
-            model = self._model()
-            self._save(object_changed(model, ask))
+            model = self._model(expected)
+            self._save(object_changed(model, ask), model)
             self.message = f"{_cap(_said(ask.kind, ask.name))} är ändrad."
 
-    def set_level(self, level: int) -> None:
+    def set_level(self, level: int, expected: str | None = None) -> None:
         with self._lock:
-            model = self._model()
+            model = self._model(expected)
             if level == 3:
                 trial = model.model_copy(update={"level": 3})
                 if not explicit(model):
@@ -645,10 +652,10 @@ class Service:
                 wrong = problems(trial)
                 if wrong:
                     raise Refused("Nivå 3 kan inte slås på än.", 422, wrong)
-                self._save(trial)
+                self._save(trial, model)
                 self.message = "Nivå 3 är på: med LocoNet styr spårledningarna ställverket."
             else:
-                self._save(model.model_copy(update={"level": min(model.level, 2)}))
+                self._save(model.model_copy(update={"level": min(model.level, 2)}), model)
                 self.message = "Nivå 3 är av: ställverket går med knapparna som på nivå 1–2."
 
     def discover(self) -> None:
@@ -807,6 +814,7 @@ def shown(
     rows = [_row(o, shown_cards) for o in found]
     return TklKopplaIn(
         loconet=loconet,
+        model_revision=fingerprint(model),
         level=model.level,
         level_3=_level_3(model, loconet),
         cards=shown_cards,

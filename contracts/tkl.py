@@ -2055,6 +2055,9 @@ class TklKopplaIn(Contract):
     learning question as it comes."""
 
     loconet: TklLoconet
+    model_revision: str | None = Field(
+        default=None, description="Visa objektens lägen på Spårplan bara för den här modellen."
+    )
     level: int = Field(ge=0, le=3)
     level_3: TklLevel3
     cards: list[TklCard] = Field(default_factory=list)
