@@ -148,14 +148,18 @@ if (window.graphTrial) {
   planning.draft = async () => draft;
   planning.check = async () => check;
 }
-if (list) {
+if (list && location.search.includes("empty")) {
+  hub.info = async () => ({ name: "Hubben", logged_in: false });
+  const initial = hub.now;
+  hub.now = async () => ({ ...await initial(), meet_id: "provbanan", name: "Provbanan", version: 1 });
+} else if (list) {
   const summaries = [
     ["grimslov", "Grimslöv 2027", "2027-03-27", "2027-03-29", 4, 64, 4, null],
     ["varnamo", "Värnamo 2026", "2026-11-13", "2026-11-15", 4, 212, 6, "Pi Värnamo"],
     ["mellby", "Höstträff Mellby", "2026-12-06", "2026-12-07", 2, 38, null, null],
     ["alby", "Vårträff 2026", "2026-04-04", "2026-04-05", 3, 96, 9, null],
-  ].map(([id, name, first_date, last_date, level, trains, number, home]) => ({
-    meet: { id, name, first_date, last_date, country: "se" }, home, level, trains,
+  ].map(([id, name, first_date, last_date, level, trains, number, home], index) => ({
+    meet: { id, name, first_date, last_date, country: "se" }, home, level, trains, places: [8, 17, 5, 12][index],
     questions: number ? 0 : 3, versions: number ? [{ number, published: first_date + "T14:32:00Z" }] : [],
   }));
   hub.meets = planning.meets = async () => summaries;

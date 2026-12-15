@@ -444,7 +444,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
           </p>
         )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
-        {route.page === "traffar" && <TraffarPage admin={owner} person={person} idMeets={idMeets} meets={meets} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
+        {route.page === "traffar" && <TraffarPage key={scope} admin={owner} person={person} idMeets={idMeets}
+          meets={meets} now={hubState.nowStatus === "ready" ? hubState.now : null} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
         {route.page === "data" && (
           <DataPage
             onPending={onPending}
