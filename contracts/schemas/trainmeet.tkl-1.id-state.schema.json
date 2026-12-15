@@ -50,8 +50,22 @@
         }
       ],
       "default": null,
-      "description": "Den senaste versionen i molnet som TKL har sparat eller sett.",
+      "description": "Versionen som TKL har öppnat eller själv sparat i molnet.",
       "title": "Saved"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Granskat konto och lokal version för X-TrainMeet-Copy.",
+      "title": "Revision"
     },
     "local": {
       "anyOf": [

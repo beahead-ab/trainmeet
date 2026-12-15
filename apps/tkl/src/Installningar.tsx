@@ -4,7 +4,7 @@
 // with TrainMeet ID (#88) lists the meets the account may join instead, each directly or
 // through the cloud hub's relay, and Provbanan with its code; it has no PIN.
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type Connection, type FoundHub, type IdState, type Meet, type Meets, type Question, type Saved, type State } from "./api";
+import { api, Problem, type Connection, type FoundHub, type IdState, type Meet, type Meets, type Question, type Saved, type State } from "./api";
 import { SOUND_NAMES, type Sounds } from "./ljud";
 import { SIDE } from "./niva0";
 import { ProvChip } from "./Provmarkering";
@@ -325,23 +325,49 @@ export function Molnet({ initial }: { initial?: IdState }) {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     if (initial) return;
-    void api.idState().then(setState, (error: unknown) => setMessage(error instanceof Error ? error.message : ""));
-  }, [initial]);
-  const save = async (onTop: number | null) => {
+    let active = true;
+    void api.idState().then(
+      next => { if (active) setState(next); },
+      (error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : "Det gick inte att hämta kontot."); },
+    );
+    return () => { active = false; };
+  }, [initial, reload]);
+  const local = async (onTop: number | null | "logout") => {
+    if (working || !state) return;
     setWorking(true);
     setMessage("");
+    setSaved(null);
     try {
-      setSaved(await api.saveInCloud(onTop));
-      setState(await api.idState());
+      if (onTop === "logout") {
+        setState(await api.idLogOut(state.revision));
+        return;
+      }
+      const result = await api.saveInCloud(onTop, state.revision);
+      const latest = await api.idState();
+      setState(latest);
+      if (result.revision && result.revision !== latest.revision) {
+        setMessage("Kontot eller versionen har ändrats. Granska uppgifterna innan du väljer igen.");
+      } else {
+        setSaved(result);
+      }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att spara i molnet.");
+      if (error instanceof Problem && error.status === 412) {
+        setState(await api.idState().catch(() => null));
+      }
+      setMessage(error instanceof Error ? error.message : "Kontrollera kontot och försök igen.");
     } finally {
       setWorking(false);
     }
   };
-  if (!state) return <p className="liten">Hämtar …</p>;
+  if (!state) return message ? (
+    <section className="ruta">
+      <p className="fel" role="alert">{message}</p>
+      <button type="button" onClick={() => { setMessage(""); setReload(n => n + 1); }}>Hämta kontot igen</button>
+    </section>
+  ) : <p className="liten">Hämtar …</p>;
   if (state.bound) {
     return (
       <section className="ruta" id="molnet">
@@ -388,22 +414,23 @@ export function Molnet({ initial }: { initial?: IdState }) {
             Inloggad som <b>{state.person}</b>.
           </p>
           <p className="liten">
-            {`Utsidan på datorn: ${state.local ? `version ${state.local}` : "ingen version än"}. I molnet: ${state.saved ? `version ${state.saved}` : "inget sparat än"}.`}
+            {state.local ? `Utsidan på datorn har version ${state.local}. ` : "Utsidan på datorn har ingen version än. "}
+            {state.saved ? `Den här datorn sparade senast version ${state.saved} i molnet.` : "Den här datorn har ännu inte sparat i molnet."}
             {state.cloud ? ` Molnhubben: ${state.cloud}.` : ""}
           </p>
           <div className="knappar">
-            <button id="spara-i-molnet" type="button" className="primar" disabled={working || !state.cloud} onClick={() => void save(null)}>
+            <button id="spara-i-molnet" type="button" className="primar" disabled={working || !state.cloud} onClick={() => void local(null)}>
               Spara i molnet
             </button>
-            <button type="button" onClick={() => void api.idLogOut().then(setState)}>
+            <button type="button" disabled={working} onClick={() => void local("logout")}>
               Logga ut från ID
             </button>
           </div>
-          {saved?.version ? <p id="sparad">{`Sparad som version ${saved.version} i molnet.`}</p> : null}
+          {saved?.version ? <p role="status" id="sparad">{`Sparad som version ${saved.version} i molnet.`}</p> : null}
           {saved?.behind ? (
-            <div className="varning" role="alert">
+            <div className="notis" role="alert">
               <p>{saved.message}</p>
-              <button id="spara-ovanpa" type="button" disabled={working} onClick={() => void save(saved.behind ?? null)}>
+              <button id="spara-ovanpa" type="button" disabled={working} onClick={() => void local(saved.behind ?? null)}>
                 {`Spara ovanpå version ${saved.behind}`}
               </button>
             </div>
