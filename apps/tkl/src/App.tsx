@@ -382,30 +382,32 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
       void api.state().then(onLocked);
       void api.studio().then(setStudio);
     };
+    const links = [
+      { title: "Utsidan", to: PAGES.studio, here: !(plan || rita || dela || koppla || prova || installningar) },
+      { title: "Spårplan", to: SPARPLAN, here: plan },
+      { title: "Rita", to: RITA, here: rita, step: 1 },
+      { title: "Dela stationen", to: DELA, here: dela },
+      { title: "Koppla in", to: KOPPLA_IN, here: koppla, step: 2 },
+      { title: "Prova", to: PROVA, here: prova, step: 3 },
+      { title: "Inställningar", to: STUDIO_INSTALLNINGAR + "/stream-deck", here: installningar },
+    ];
+    const tab = ({ title, to, here, step }: typeof links[number]) => (
+      <button key={to} type="button" aria-current={here ? "page" : undefined} onClick={() => navigate(to)}>
+        {prova && step ? <span aria-hidden="true">{step}</span> : null}{title}
+      </button>
+    );
     body = (
       <>
         <nav className="studio-flikar" aria-label="Studio">
-          <button type="button" aria-current={plan || rita || dela || koppla || prova || installningar ? undefined : "page"} onClick={() => navigate(PAGES.studio)}>
-            Utsidan
-          </button>
-          <button type="button" aria-current={plan ? "page" : undefined} onClick={() => navigate(SPARPLAN)}>
-            Spårplan
-          </button>
-          <button type="button" aria-current={rita ? "page" : undefined} onClick={() => navigate(RITA)}>
-            Rita
-          </button>
-          <button type="button" aria-current={dela ? "page" : undefined} onClick={() => navigate(DELA)}>
-            Dela stationen
-          </button>
-          <button type="button" aria-current={koppla ? "page" : undefined} onClick={() => navigate(KOPPLA_IN)}>
-            Koppla in
-          </button>
-          <button type="button" aria-current={prova ? "page" : undefined} onClick={() => navigate(PROVA)}>
-            Prova
-          </button>
-          <button type="button" aria-current={installningar ? "page" : undefined} onClick={() => navigate(`${STUDIO_INSTALLNINGAR}/stream-deck`)}>
-            Inställningar
-          </button>
+          {prova ? (
+            <>
+              <span className="overrad">Stationen</span>
+              {links.filter(link => !link.step).map(tab)}
+              <span className="overrad">Stegen</span>
+              {links.filter(link => link.step).map(tab)}
+              <strong className="prov-station">{state.station?.name}</strong>
+            </>
+          ) : links.map(tab)}
         </nav>
         {installningar ? (
           <StudioInstallningar part={path.startsWith(`${STUDIO_INSTALLNINGAR}/fjarrstyrning`) ? "fjarrstyrning" : "stream-deck"} onPart={(to) => navigate(`${STUDIO_INSTALLNINGAR}/${to}`)} />
@@ -414,7 +416,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         ) : dela ? (
           <DelaStationen onChanged={changedModel} />
         ) : prova ? (
-          <Prova onChanged={testChanged} />
+          <Prova onChanged={testChanged} onOpen={() => navigate(PAGES.stallverket)} />
         ) : koppla ? (
           <KopplaIn />
         ) : plan ? (
@@ -436,6 +438,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         )}
       </>
     );
+    if (prova) body = <div className="prov-sida">{body}</div>;
   } else if (page === "installningar") {
     body = (
       <Installningar

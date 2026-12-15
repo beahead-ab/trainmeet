@@ -13,6 +13,20 @@
       ],
       "title": "Answer",
       "type": "string"
+    },
+    "step_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Skicka step_id från visad väg. Saknat eller inaktuellt id ger 409.",
+      "title": "Step Id"
     }
   },
   "required": [
