@@ -24,6 +24,7 @@ export function example() {
     if (kind === "refused") {
       refusals.push({ ...stamp, what:"Avgång", message:"Klarering saknas.", client_id:"TMBOX-B5720A" });
     } else {
+      if (train && !data.leg_at_event) data = { ...data, train_number:train };
       events.push({ ...stamp, meet_id:"test", version:2, game_day:1, train, kind, data, actor:{kind:"system"} });
     }
   }

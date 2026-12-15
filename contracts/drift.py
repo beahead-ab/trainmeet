@@ -777,7 +777,15 @@ class ChangeMade(Contract):
     )
 
 
-class ChangeRef(Contract):
+class NumberAtEvent(Contract):
+    """When no leg is involved, keep the train's number before the event is applied."""
+
+    train_number: Text | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+
+
+class ChangeRef(NumberAtEvent):
     """A waiting change that now applies, or a change let go."""
 
     change_id: Id
@@ -848,16 +856,20 @@ class TrainSetAside(Contract):
     leg_at_event: LogLeg | None = None
 
 
-class TrackChanged(Contract):
+class TrackChanged(NumberAtEvent):
     """The call's track now. A train standing there moves with it."""
 
     track: Text
+    leg_at_event: LogLeg | None = None
+    # A visit without a section still has a train number and a station.
+    place_name: Text | None = None
 
 
 class FlagSet(Contract):
     """Uppställt or föraren på plats, set or taken back. REDO is both, never set itself."""
 
     value: bool
+    leg_at_event: LogLeg | None = None
 
 
 class LineAvailableSent(Contract):
@@ -914,7 +926,7 @@ class ServiceRef(Contract):
 ClaimedBy = Literal["driver", "dispatcher", "loco_lead"]
 
 
-class ServiceClaimed(Contract):
+class ServiceClaimed(NumberAtEvent):
     """En förare har tjänsten: tog den själv, eller fick den av trafikledningen eller
     lokledaren (LOK-18, LOK-30). En tjänst har en förare i taget (LOK-40)."""
 
@@ -923,7 +935,7 @@ class ServiceClaimed(Contract):
     by: ClaimedBy = "driver"
 
 
-class ServiceReleased(Contract):
+class ServiceReleased(NumberAtEvent):
     """Tjänsten är släppt och ledig för nästa (LOK-25). Släppt på linjen står tåget utan
     förare, och trafikledningen får ett larm direkt (LOK-35)."""
 
@@ -937,13 +949,13 @@ class ServiceReleased(Contract):
     done: bool = Field(default=False, description="Framme vid tjänstens slut.")
 
 
-class AlarmCleared(Contract):
+class AlarmCleared(NumberAtEvent):
     """Trafikledningen har tagit hand om tåget utan förare."""
 
     service: ServiceRef
 
 
-class DriverCheckedIn(Contract):
+class DriverCheckedIn(NumberAtEvent):
     """Förarens egen incheckning på en driftplats (LOK-22). Den styr ingenting; den visas bredvid
     tågets läge enligt Drift. Platsen och tåget står i händelsen."""
 
@@ -952,7 +964,7 @@ class DriverCheckedIn(Contract):
     track: Text | None = None
 
 
-class DriverMessageSent(Contract):
+class DriverMessageSent(NumberAtEvent):
     """Ett färdigt meddelande till trafikledningen (LOK-23, DRIFT-38). Tåget står i händelsen."""
 
     driver: Id
@@ -960,7 +972,7 @@ class DriverMessageSent(Contract):
     service: ServiceRef | None = None
 
 
-class DriverArrived(Contract):
+class DriverArrived(NumberAtEvent):
     """Framme (LOK-11, LOK-39): föraren säger att tåget är framme vid tågbesöket i händelsen.
     Det räknas som ankomst bara när trafikspelet valt det och driftplatsen är obemannad."""
 
@@ -1410,7 +1422,7 @@ EVENT_PAYLOADS: dict[EventKind, type[Contract]] = {
 }
 
 
-_ON_A_CALL: Final = frozenset(
+ON_A_CALL: Final = frozenset(
     {EventKind.TRAIN_TRACK_CHANGED, EventKind.TRAIN_POSITIONED, EventKind.TRAIN_CREW_READY}
 )
 _ON_A_PLACE: Final = frozenset(
@@ -1483,7 +1495,7 @@ class DriftEvent(Contract):
             raise ValueError("Klareringsbegäran måste ange avgångens tågbesök.")
         if self.kind in (EventKind.TRAIN_MOVED_HERE, EventKind.TRAIN_SET_ASIDE) and not self.call:
             raise ValueError("Händelsen måste ange ankomstens tågbesök.")
-        if (self.kind in _ON_A_CALL or self.kind == EventKind.DRIVER_ARRIVED) and not self.call:
+        if (self.kind in ON_A_CALL or self.kind == EventKind.DRIVER_ARRIVED) and not self.call:
             raise ValueError("Händelsen måste ange tågbesöket.")
         if self.kind in _ON_A_PLACE and not self.place:
             raise ValueError("Händelsen måste ange driftplatsen.")
