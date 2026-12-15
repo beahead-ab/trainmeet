@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
 import { Klockkort } from "./Klockkort";
+import { HelaBanan } from "./HelaBanan";
 import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
@@ -269,14 +270,15 @@ export function FastClock({ now }: { now: Now }) {
 }
 
 /** SKARM-21: the same live track fields as Deltagarna and the room screens. */
-function Banan({ pkg, now }: { pkg: Package; now: Now }) {
+function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsedMs: number; stale: boolean }) {
   const traffic = trafficOf(pkg, now);
   const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
   return (
     <section className="kort nu-bana" aria-labelledby="nu-bana-title">
-      <div className="rad">
+      <div className="banrubrik">
         <h2 id="nu-bana-title">Banan just nu</h2>
         <span className="liten">{summary}</span>
+        <HelaBanan label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
       </div>
       <BanaSvep sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
     </section>
@@ -368,7 +370,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
-      {pkg && <Banan pkg={pkg} now={now} />}
+      {pkg && <Banan pkg={pkg} now={now} elapsedMs={props.elapsedMs ?? 0} stale={!!props.stale} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
           {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}

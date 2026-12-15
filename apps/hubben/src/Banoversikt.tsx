@@ -1,6 +1,6 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
-import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections between them with a field per part,
@@ -22,10 +22,10 @@ function route(a: Box, b: Box, gaps: number[]): Point[] {
     const gap = gaps[first.band] ?? first.y + first.h + 20;
     const out: Point[] = [
       [first.x + first.w, y1],
-      [first.x + first.w + 24, y1],
-      [first.x + first.w + 24, gap],
-      [second.x - 24, gap],
-      [second.x - 24, y2],
+      [first.x + first.w + FOLD_EDGE, y1],
+      [first.x + first.w + FOLD_EDGE, gap],
+      [second.x - FOLD_EDGE, gap],
+      [second.x - FOLD_EDGE, y2],
       [second.x, y2],
     ];
     return a.band < b.band ? out : out.reverse();
@@ -85,10 +85,11 @@ const STATE_ORDER: OnSection["state"][] = ["occupied", "cleared", "requested"];
 const SECTION_CLASS: Record<OnSection["state"], string> = { occupied: "belagd", cleared: "klar", requested: "begard" };
 const TRACK_CLASS: Record<OnTrack["state"], string> = { here: "inne", requested: "begard", cleared: "klar", coming: "kommer", ends: "slutar" };
 
-// In a scrolling view the picture and its edge buttons need the same unwrapped coordinates.
-export function lineStrip(pkg: Package) {
-  const drawn = drawing(pkg);
-  return { drawn, margin: MARGIN, width: drawn.width + 2 * MARGIN };
+// In a scrolling view the picture and its edge buttons need the same unwrapped
+// coordinates. The large view can use the screen's folded line when it fits better.
+export function lineStrip(pkg: Package, aspect?: number) {
+  const drawn = drawing(pkg, aspect ? bestBands(pkg, aspect, 2 * MARGIN + CALLOUT) : 1);
+  return { drawn, margin: MARGIN, width: drawn.width + 2 * MARGIN, height: drawn.height + 2 * MARGIN + CALLOUT };
 }
 
 export type BanoversiktProps = {
@@ -135,7 +136,10 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         const forward = link.a === section.place_a;
         const parts = section.parts?.length ? section.parts : [{ from_place: section.place_a, to_place: section.place_b }];
         const count = parts.length;
-        const [mx, my] = along(points, 0.5);
+        // Across a fold the two vertical legs pass close to stations. Place
+        // the fields, stops and label along the free return track instead.
+        const fields = a.band === b.band ? points : points.slice(2, 4);
+        const [mx, my] = along(fields, 0.5);
         const requested = on.find((entry) => entry.state === "requested");
         const asked = requested?.leg.clearance_id ? clearances.get(requested.leg.clearance_id) : undefined;
         const waited = reminderMinutes(asked?.reminders);
@@ -146,7 +150,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
           <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className={`strecka ${state ? SECTION_CLASS[state] : ""}`}>
             <polyline points={path} className={`spar ${section.tracks === "double" ? "dubbel" : "enkel"}`} />
             {section.tracks === "double" && <polyline points={path} className="spar mellan" />}
-            {upright(points, 0.5) ? (
+            {upright(fields, 0.5) ? (
               <>
                 <text x={mx + FIELD_W / 2 + 10} y={my - 4} className="strecka-namn">
                   {sectionLabel(section)}
@@ -166,7 +170,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
               </>
             )}
             {parts.map((_, k) => {
-              const [x, y] = along(points, (k + 0.5) / count);
+              const [x, y] = along(fields, (k + 0.5) / count);
               const here = on.filter((entry) => {
                 const fraction = entry.from === link.a ? entry.progress : 1 - entry.progress;
                 return entry.state === "occupied" && Math.min(count - 1, Math.floor(fraction * count)) === k;
@@ -174,19 +178,20 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
               const shown = here[0];
               return (
                 <g key={k}>
-                  <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3} className={`falt ${shown ? "belagt" : ""}`} />
+                  <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3}
+                    data-leg={sectionPrefix && shown?.leg.leg} className={`falt ${shown ? "belagt" : ""}`} />
                   {shown && (
                     <text x={x} y={y + 6} className="tagnummer" textAnchor="middle">
-                      {directed(shown.number, points, (k + 0.5) / count, shown.from !== link.a)}
+                      {directed(shown.number, fields, (k + 0.5) / count, shown.from !== link.a)}
                     </text>
                   )}
                 </g>
               );
             })}
             {parts.slice(0, -1).map((part, k) => {
-              const [x, y] = along(points, (k + 1) / count);
+              const [x, y] = along(fields, (k + 1) / count);
               const stop = forward ? part.to_place : (parts[count - 2 - k] ?? part).to_place;
-              const side = upright(points, (k + 1) / count);
+              const side = upright(fields, (k + 1) / count);
               return (
                 <g key={`h${k}`} className="hallplats">
                   {side ? <line x1={x - 14} y1={y} x2={x + 14} y2={y} /> : <line x1={x} y1={y - 14} x2={x} y2={y + 14} />}

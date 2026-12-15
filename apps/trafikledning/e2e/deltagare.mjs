@@ -116,6 +116,37 @@ try {
         return field.left <= label.left && label.right <= field.right;
       }));
     }
+    // #835. Keep the line live, but never the previous run or version.
+    const whole = page.getByRole("button", { name: "Hela banan", exact: true });
+    if (width > 1000) {
+      await whole.press("Enter");
+      const line = sheet.locator(".strecka text.tagnummer").filter({ hasText: "8042" });
+      const position = () => line.evaluate(el => el.getBoundingClientRect().x);
+      await line.waitFor();
+      await sheet.getByText("14:37", { exact: true }).waitFor();
+      const before = await position();
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 32));
+      await sheet.getByText("14:32", { exact: true }).waitFor();
+      assert.notEqual(await position(), before);
+      await sheet.getByRole("button", { name: /Visa tåg 8042/ }).press("Enter");
+      await sheet.getByRole("button", { name: "Visa hela banan" }).press("Enter");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      assert.ok(await whole.evaluate(el => el === document.activeElement));
+      await whole.click();
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 32, "a", "stale"));
+      await sheet.getByText(/senast bekräftad/i).waitFor();
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 32, "b"));
+      await sheet.waitFor({ state: "detached" });
+      await whole.press("Enter");
+      await page.evaluate(() => window.visa("grimslov", false, "en", 1, 32, "b"));
+      await sheet.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Whole layout" }).click();
+      await sheet.getByRole("button", { name: /Show train 8042/ }).waitFor();
+      assert.equal(await sheet.locator("img, a").count(), 0);
+      await page.evaluate(() => window.visa("grimslov", false, "en", 2, 32, "b"));
+      await sheet.waitFor({ state: "detached" });
+    } else assert.equal(await whole.count(), 0);
     await page.evaluate(() => window.visa());
     await divided.locator("text.tagnummer").waitFor({ state: "detached" });
     const left = page.locator(".bana-vanster button");
@@ -293,6 +324,23 @@ try {
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.ok(await fits());
     await shot("grimslov");
+    if (width === 1440) {
+      await whole.press("Enter");
+      const torp = sheet.locator(".strecka").filter({ hasText: "Torp" });
+      await page.setViewportSize({ width: 800, height: 920 });
+      // Grimslöv fits best in two rows here. Both train fields must fit
+      // between the rows, clear of the branch from Mellby to Sjöhagen.
+      await page.waitForFunction(() => {
+        const stops = document.querySelectorAll("dialog .driftplats .ruta");
+        return stops.length && new Set([...stops].map(s => s.getAttribute("y"))).size >= 3;
+      });
+      const fields = await torp.locator("rect.falt").evaluateAll(items => items.map(r => Number(r.getAttribute("y"))));
+      assert.equal(fields.length, 2);
+      assert.equal(fields[0], fields[1], "Båda fälten vid Torp ska ligga på den vågräta linjen");
+      await page.setViewportSize({ width: 320, height: 760 });
+      assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Skärmen efter byte till stående");
+      await sheet.getByRole("button", { name: "Stäng" }).click();
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
     console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy OK");
