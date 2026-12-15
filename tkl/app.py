@@ -287,7 +287,7 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1003,7 +1003,7 @@ def create_app(
     changed_drawing = "Ritningen har ändrats. Granska det nya underlaget innan du fortsätter."
 
     def keep_drawing(
-        found: str, given: TklDrawing, previous: TklDrawing | None, lost: Sequence[str] = ()
+        found: str, given: TklDrawing, previous: TklDrawing | None, lost: list[str] | None = None
     ) -> dict[str, Any]:
         """Kept as a draft, with the station's own id and name. A drawing that is the
         station's model as it is is no draft."""
@@ -1012,7 +1012,7 @@ def create_app(
         model = given.model.model_copy(update={"station_id": own.station_id, "name": own.name})
         # Only a CAD diff may add to this list. An autosave, even from an older screen
         # without the field, cannot clear it. Only a reviewed use or a discard can.
-        missing = list(dict.fromkeys([*(previous.missing if previous else ()), *lost]))
+        missing = list(dict.fromkeys((previous.missing if previous else []) + (lost or [])))
         drawing = given.model_copy(update={"model": model, "missing": missing})
         made = rita.model_of(drawing)
         same = not missing and made == store.station_model(found)
