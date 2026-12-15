@@ -505,8 +505,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
       }
     },
     "/api/tkl/1/id/save": {
@@ -522,6 +535,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
         },
         "requestBody": {
@@ -533,7 +549,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
       }
     },
     "/api/tkl/1/konto/stationer": {
@@ -555,7 +581,7 @@
       "post": {
         "operationId": "tklNewStation",
         "responses": {
-          "200": {
+          "201": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -564,6 +590,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
         },
         "requestBody": {
@@ -575,7 +604,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
       }
     },
     "/api/tkl/1/konto/stationer/{station_id}/oppna": {
@@ -591,6 +630,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
           }
         },
         "parameters": [
@@ -601,6 +643,54 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+          }
+        ]
+      }
+    },
+    "/api/tkl/1/fjarr/setup": {
+      "post": {
+        "operationId": "tklRemoteSetUp",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.state"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Granska den aktuella arbetskopian igen."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.remote-setup"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Copy",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
           }
         ]
       }
@@ -9681,6 +9771,46 @@
             "description": "Arbetskopian har ändringar som inte är sparade i molnet.",
             "title": "Changed",
             "type": "boolean"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vilken öppnad arbetskopia sidan visar.",
+            "title": "Instance"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy.",
+            "title": "Revision"
+          },
+          "drawing_draft": {
+            "default": false,
+            "description": "Ritning som inte ingår i Synk.",
+            "title": "Drawing Draft",
+            "type": "boolean"
+          },
+          "parts_draft": {
+            "default": false,
+            "description": "Utkast till delar utanför Synk.",
+            "title": "Parts Draft",
+            "type": "boolean"
           }
         },
         "required": [
@@ -13489,6 +13619,20 @@
       "trainmeet.tkl-1.saved": {
         "additionalProperties": true,
         "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Arbetskopian som svaret hör till i TKL i molnet.",
+            "title": "Revision"
+          },
           "version": {
             "anyOf": [
               {

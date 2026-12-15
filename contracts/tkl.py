@@ -214,6 +214,12 @@ class TklAccount(Contract):
     changed: bool = Field(
         default=False, description="Arbetskopian har ändringar som inte är sparade i molnet."
     )
+    instance: Id | None = Field(default=None, description="Vilken öppnad arbetskopia sidan visar.")
+    revision: Id | None = Field(
+        default=None, description="Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy."
+    )
+    drawing_draft: bool = Field(default=False, description="Ritning som inte ingår i Synk.")
+    parts_draft: bool = Field(default=False, description="Utkast till delar utanför Synk.")
 
 
 class TklCloudStation(Contract):
@@ -412,6 +418,9 @@ class TklSave(Contract):
 
 
 class TklSaved(Contract):
+    revision: Id | None = Field(
+        default=None, description="Arbetskopian som svaret hör till i TKL i molnet."
+    )
     version: int | None = Field(default=None, description="Sparad som den versionen i molnet.")
     behind: int | None = Field(
         default=None, description="Molnet har en nyare version, sparad från en annan dator."
