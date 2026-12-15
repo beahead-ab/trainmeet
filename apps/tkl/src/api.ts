@@ -18,6 +18,7 @@ export type IdState = Schemas["trainmeet.tkl-1.id-state"];
 export type Account = Schemas["trainmeet.tkl-1.state.TklAccount"];
 export type CloudStations = Schemas["trainmeet.tkl-1.cloud-stations"];
 export type CloudStation = Schemas["trainmeet.tkl-1.cloud-stations.TklCloudStation"];
+export type StationCard = Schemas["trainmeet.tkl-1.station-card"];
 export type Meets = Schemas["trainmeet.tkl-1.meets"];
 export type Meet = Schemas["trainmeet.tkl-1.meets.TklMeet"];
 // Spårplan (#83): the station's model, the reference stations and the panel.
@@ -223,10 +224,11 @@ export class Problem extends Error {
 
 export async function call<T>(
   path: string, method = "GET", body?: unknown, raw?: string | Blob, rawType = "application/json",
-  headers: Record<string, string> = {},
+  headers: Record<string, string> = {}, signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(path, {
     method,
+    signal,
     headers: body === undefined && raw === undefined ? headers : { ...headers, "Content-Type": raw instanceof Blob ? rawType : "application/json" },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     credentials: "same-origin",
@@ -290,10 +292,12 @@ export const api = {
     changeCopy<Saved>(`${TKL}/id/save`, revision, onTop === null ? {} : { on_top: onTop }),
   // TKL i molnet (#88): Dina stationer from Synk, a working copy opened from it, and the meets.
   cloudStations: () => call<CloudStations>(`${TKL}/konto/stationer`),
+  stationCard: (stationId: string, version: number, signal: AbortSignal) =>
+    call<StationCard>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/kort?version=${version}`, "GET", undefined, undefined, undefined, {}, signal),
   newStation: (name: string, station_id: string, revision: string | null | undefined) =>
     changeCopy<State>(`${TKL}/konto/stationer`, revision, { name, station_id }),
-  openStation: (stationId: string, revision: string | null | undefined) =>
-    changeCopy<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna`, revision),
+  openStation: (stationId: string, revision: string | null | undefined, version?: number | null) =>
+    changeCopy<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna${version ? `?version=${version}` : ""}`, revision),
   meets: () => call<Meets>(`${TKL}/konto/traffar`),
   remoteSetUpInCloud: (name: string, area: string | null, places: string[], revision: string | null | undefined) =>
     changeCopy<State>(`${TKL}/fjarr/setup`, revision, { name, area, places }),
