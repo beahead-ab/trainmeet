@@ -1908,7 +1908,9 @@ def create_app(
                 409, f"Motorn kan inte lägga ut förslaget ur CAD. {error}"
             ) from error
         # The modules' measuring images for Foto (part d4), those that changed since the last.
-        fetched = matbilder.fetch(cad_for(found), store, found, kind, source)
+        fetched = matbilder.fetch(
+            cad_for(found), store, found, kind, source, studio.source.revision
+        )
         link = fetched.on(
             TklCadLink(
                 kind=kind,
@@ -1929,9 +1931,7 @@ def create_app(
     # --- Mätbilden under i Foto (#89 del d4, CAD-13, CAD-33) --------------------------------
 
     def image_under(found: str) -> dict[str, Any]:
-        in_use, _ = store.cad_links(found)
-        shown = matbilder.under(in_use, store.station_model(found), store.image_under(found))
-        return shown.model_dump(mode="json")
+        return matbilder.under(store.photo_source(found)).model_dump(mode="json")
 
     @routes.get("/matbilden")
     def image_under_now(
@@ -1964,17 +1964,20 @@ def create_app(
 
     @routes.get("/matbilden/{module}/{version}", response_model=None)
     def image_under_image(
-        module: UUID, version: int, slot: SlotCookie = None, session: SessionCookie = None
+        module: UUID,
+        version: int,
+        bild: UUID | None = None,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
     ) -> Response:
         """A measuring image kept with the station, as CAD sent it: JPEG at 1 px per mm. The
         address carries the photo, so the browser may keep it."""
         found = unlocked(slot, session)
-        data = store.cad_image(found, str(module), version)
+        data = store.cad_image(found, str(module), version, str(bild) if bild else None)
         if data is None:
             raise HTTPException(404, "Mätbilden finns inte här.")
-        return Response(
-            data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
-        )
+        cache = "private, max-age=86400" if bild else "no-store"
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": cache})
 
     # --- TKL i molnet: the station belongs to the account (#88, TKL5, TKLMOLN-02) -------------
 

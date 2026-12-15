@@ -213,11 +213,6 @@ CREATE TABLE IF NOT EXISTS rita (
 CREATE TABLE IF NOT EXISTS cad_link (
     slot TEXT PRIMARY KEY REFERENCES station(slot) ON DELETE CASCADE, body TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS cad_image (
-    slot TEXT NOT NULL REFERENCES station(slot) ON DELETE CASCADE,
-    module TEXT NOT NULL, version INTEGER NOT NULL, job TEXT NOT NULL, data BLOB NOT NULL,
-    PRIMARY KEY (slot, module, version)
-);
 CREATE TABLE IF NOT EXISTS image_under (
     slot TEXT PRIMARY KEY REFERENCES station(slot) ON DELETE CASCADE, chosen INTEGER NOT NULL
 );
@@ -297,8 +292,17 @@ def body_fingerprint(body: str) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+_CAD_IMAGE = """
+CREATE TABLE cad_image (
+    slot TEXT NOT NULL REFERENCES station(slot) ON DELETE CASCADE,
+    module TEXT NOT NULL, version INTEGER NOT NULL, job TEXT NOT NULL, data BLOB NOT NULL,
+    PRIMARY KEY (slot, module, version, job)
+)
+"""
+
+
 def _migrate(db: sqlite3.Connection) -> None:
-    """Columns that came after a table was first made."""
+    """Upgrade the station under the same write lock as on first start."""
     columns = {str(row[1]) for row in db.execute("PRAGMA table_info(connection)")}
     if "preview" not in columns:
         db.execute("ALTER TABLE connection ADD COLUMN preview INTEGER NOT NULL DEFAULT 0")
@@ -306,6 +310,19 @@ def _migrate(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE connection ADD COLUMN wanted TEXT NOT NULL DEFAULT '[]'")
     if "asked" not in columns:
         db.execute("ALTER TABLE connection ADD COLUMN asked REAL NOT NULL DEFAULT 0")
+    keys = [row[1] for row in db.execute("PRAGMA table_info(cad_image)") if row[5]]
+    if not keys:
+        db.execute(_CAD_IMAGE)
+    elif keys == ["slot", "module", "version"]:
+        # A new photo can arrive before the next revision of its module.
+        # SQLite needs a new table for the wider key. Preserve the offline JPEGs.
+        db.execute("ALTER TABLE cad_image RENAME TO cad_image_before_job")
+        db.execute(_CAD_IMAGE)
+        db.execute(
+            "INSERT INTO cad_image SELECT slot, module, version, job, data "
+            "FROM cad_image_before_job"
+        )
+        db.execute("DROP TABLE cad_image_before_job")
 
 
 def _read_fjarr(body: str) -> TklFjarrChoice | None:
@@ -358,6 +375,16 @@ class CadPhoto:
     version: int
     job: str
     data: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
+class PhotoSource:
+    """A consistent view of the model, its measuring images, and the saved choice."""
+
+    link: TklCadLink | None
+    model: StationModel | None
+    on: bool
+    sizes: dict[tuple[str, int, str], int]
 
 
 @dataclass(frozen=True)
@@ -867,7 +894,7 @@ class TklStore:
             }
         )
         used = {
-            (str(image.module), image.version)
+            (str(image.module), image.version, str(image.job))
             for link in (in_use, pending)
             if link is not None
             for image in link.images
@@ -876,37 +903,62 @@ class TklStore:
             raise NotSetUp()
         db.execute("INSERT OR REPLACE INTO cad_link VALUES (?, ?)", (slot, body))
         # The measuring images go with the last link that shows them.
-        kept = db.execute("SELECT module, version FROM cad_image WHERE slot=?", (slot,))
-        for module, version in kept.fetchall():
-            if (module, version) not in used:
+        kept = db.execute("SELECT module, version, job FROM cad_image WHERE slot=?", (slot,))
+        for module, version, job in kept.fetchall():
+            if (module, version, job) not in used:
                 db.execute(
-                    "DELETE FROM cad_image WHERE slot=? AND module=? AND version=?",
-                    (slot, module, version),
+                    "DELETE FROM cad_image WHERE slot=? AND module=? AND version=? AND job=?",
+                    (slot, module, version, job),
                 )
 
     # --- Mätbilden under i Foto (#89 del d4): the images kept with the station --------------
 
-    def cad_images(self, slot: str) -> dict[tuple[str, int], tuple[str, int]]:
-        """The kept images by module and version: the photo each is from, and its size."""
+    def cad_images(self, slot: str) -> dict[tuple[str, int, str], int]:
+        """Size of each photo retained for the model or Rita's draft."""
         with self._transaction() as db:
-            rows = db.execute(
-                "SELECT module, version, job, length(data) FROM cad_image WHERE slot=?", (slot,)
-            ).fetchall()
-        return {(r[0], int(r[1])): (r[2], int(r[3])) for r in rows}
+            return self._cad_images(db, slot)
 
-    def cad_image(self, slot: str, module: str, version: int) -> bytes | None:
+    @staticmethod
+    def _cad_images(db: sqlite3.Connection, slot: str) -> dict[tuple[str, int, str], int]:
+        rows = db.execute(
+            "SELECT module, version, job, length(data) FROM cad_image WHERE slot=?", (slot,)
+        ).fetchall()
+        return {(r[0], int(r[1]), r[2]): int(r[3]) for r in rows}
+
+    def cad_image(
+        self, slot: str, module: str, version: int, job: str | None = None
+    ) -> bytes | None:
+        """Foto shows the station's current image. Never substitute another
+        job for the one in a cacheable URL, even while a proposal is pending."""
         with self._transaction() as db:
+            active, _ = self._cad_links(db, slot)
+            if active is None:
+                return None
+            current = next(
+                (
+                    str(i.job)
+                    for i in active.images
+                    if str(i.module) == module and i.version == version
+                ),
+                None,
+            )
+            if current is None or (job is not None and job != current):
+                return None
             row = db.execute(
-                "SELECT data FROM cad_image WHERE slot=? AND module=? AND version=?",
-                (slot, module, version),
+                "SELECT data FROM cad_image WHERE slot=? AND module=? AND version=? AND job=?",
+                (slot, module, version, current),
             ).fetchone()
         return None if row is None else bytes(row[0])
 
-    def image_under(self, slot: str) -> bool:
-        """The station's choice: Mätbilden under in Foto. Off until the owner turns it on."""
+    def photo_source(self, slot: str) -> PhotoSource:
+        """Only describe the images that belong to this model, even during a new import."""
         with self._transaction() as db:
             row = db.execute("SELECT chosen FROM image_under WHERE slot=?", (slot,)).fetchone()
-        return row is not None and bool(row[0])
+            active, _ = self._cad_links(db, slot)
+            body = self._model(db, slot)
+            sizes = self._cad_images(db, slot)
+        model = None if body is None else StationModel.model_validate_json(body)
+        return PhotoSource(active, model, row is not None and bool(row[0]), sizes)
 
     def choose_image_under(self, slot: str, on: bool) -> None:
         with self._transaction() as db:
