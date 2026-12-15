@@ -370,17 +370,27 @@ def test_a_press_and_a_hold_reach_the_interlocking_and_only_changed_keys_are_dra
     rig.step()
 
 
+@pytest.mark.parametrize("second", [15, 57, 58, 59])
 def test_a_change_elsewhere_is_drawn_and_a_reason_stands_three_seconds(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, second: int
 ) -> None:
     """The deck follows the interlocking without a press (the wait's signature), and the
     interlocking's no stands on the key for three seconds, then goes (SD17, SD18)."""
+
+    start = rig.driver.clock()
 
     @dataclass
     class TimedWorld(logic.World):
         # Use the USB driver's clock for the answer too. Rendering the XL's
         # keys can take an arbitrary amount of wall time on a busy runner.
         now: float = field(default_factory=rig.driver.clock)
+
+        def __post_init__(self) -> None:
+            # The computer clock also schedules a read (SD15). Cross a minute
+            # on the very same timeline, regardless of the runner's wall clock.
+            elapsed = self.now - start + second
+            self.time = "09:01" if elapsed >= 60 else "09:00"
+            self.minute_in = 60 - elapsed % 60
 
     monkeypatch.setattr(logic, "World", TimedWorld)
     deck = xl()
@@ -403,8 +413,15 @@ def test_a_change_elsewhere_is_drawn_and_a_reason_stands_three_seconds(
     red = picture(view.keys[goal], (96, 96))
     assert deck.images[goal] == red
     deck.writes.clear()
-    rig.step(2.99)
+    clock = rig.key("XL0001", "Klockan 09:00")
+    # Let the driver service a scheduled clock redraw before the last 10 ms.
+    # Otherwise jumping to 2.99 s can move its next read by the 200 ms minimum.
+    for _ in range(11):
+        rig.step(0.25)
+    rig.step(0.24)
     before = rig.view("XL0001")
+    assert before.keys[clock].text == ("09:01" if second >= 57 else "09:00")
+    assert (clock in deck.writes) == (second >= 57)
     assert before.keys[goal] == view.keys[goal]
     assert deck.images[goal] == red
     rig.step(0.01)
