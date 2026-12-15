@@ -42,6 +42,155 @@ const values = {
 const request = { clearance_id: "to-eby", call: "9715-oby", train_number: "9715", from_place: "oby", to_place: "eby", section: "b", status: "waiting", requested_at: "14:29", revision: 1, reminders: 0 };
 const ask = { ...request, clearance_id: "to-vby", call: "41", train_number: "41", from_place: "eby", to_place: "vby", section: "a", requested_at: "14:31" };
 
+// KLAR-04/05, FR17. Delay a real fetch in the browser and release it after
+// another event. Each scenario starts with a single request to clear 9715.
+async function latePicture(remote, scenario) {
+  const page = await browser.newPage({ locale: "sv-SE" });
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  const problems = [], sent = [];
+  page.on("pageerror", e => problems.push(e.message));
+  const prefix = remote ? "fjarr/" : "";
+  const resource = prefix + "places/eby";
+  const sample = { ...snapshot, clearances: [{ ...request }], on_the_way: [], have_left: [], calls: [], driver_messages: [] };
+  const here = {
+    ...values, state: remote ? { ...values.state, remote: { name: "Väster" } } : values.state,
+    fjarr: { controls: ["eby", "vby"], offers: [], overview: null },
+    [resource]: { ...view, snapshot: sample },
+    "fjarr/places/vby": { ...view, snapshot: { ...sample, place: west, sections: [], clearances: [], neighbours: [place] } },
+  };
+  let delay, release, reads = 0;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/**", async route => {
+    const req = route.request();
+    const key = new URL(req.url()).pathname.slice("/api/tkl/1/".length);
+    if (key.endsWith("/events")) return route.fulfill({ status: 204 });
+    if (key === prefix + "commands" && req.method() === "POST") {
+      const command = req.postDataJSON();
+      sent.push([command.place, command.action, command.payload.approved]);
+      sample.clearances[0].status = "approved";
+      sample.place_revision++;
+      if (scenario === "lost") return route.fulfill({ status: 503, json: { detail: "Svaret försvann." } });
+      const json = { status: "accepted", snapshot: structuredClone(sample) };
+      if (delay === key) await held;
+      return route.fulfill({ json });
+    }
+    if (!Object.hasOwn(here, key) || req.method() !== "GET") problems.push(req.method() + " " + key);
+    if (key === resource) reads++;
+    const json = structuredClone(here[key] ?? {});
+    if (delay === key) {
+      delay = null;
+      await held;
+      if (scenario === "oldError") return route.fulfill({ status: 409, json: { detail: "Föråldrat fel." } });
+    }
+    return route.fulfill({ json });
+  });
+  const approve = page.getByRole("button", { name: "Ge klart", exact: true });
+  const step = () => page.clock.fastForward(remote ? 5000 : 10000);
+  const tab = name => page.getByRole("navigation", { name: "Stationerna" }).getByRole("button", { name, exact: true });
+  const depart = () => {
+    sample.clearances[0].departed = true;
+    sample.on_the_way.push({ call: "9715", train_number: "9715", section: "b", other_place: "oby", planned_track: "4", departed_at: "14:34" });
+    sample.place_revision++;
+  };
+  await page.goto(new URL(remote ? "/klarering" : "/", url).href);
+  await approve.waitFor();
+  const newerRead = scenario === "newer" || scenario === "oldError";
+  const slowRead = newerRead || scenario === "poll" || scenario === "lost";
+  const delayed = slowRead ? resource : prefix + "commands";
+  const started = page.waitForRequest(r => r.url().endsWith("/" + delayed));
+  delay = delayed;
+  if (slowRead) await step();
+  else await approve.press("Enter");
+  const pending = await started;
+  if (slowRead) {
+    if (newerRead) {
+      sample.clearances[0].status = "approved";
+      sample.place_revision++;
+      await step();
+    } else await approve.press("Enter");
+    await page.locator(".handelser").getByText("Du gav klart för 9715").waitFor();
+    await approve.waitFor({ state: "detached" });
+    if (scenario === "lost") await page.getByText("Svaret försvann.").waitFor();
+  } else if (scenario === "switch") {
+    await tab("vby").press("Enter");
+    await page.locator(".telefon").getByText(/Västbys grannar/).waitFor();
+  } else {
+    assert.equal(await approve.isDisabled(), true);
+    const before = reads;
+    depart();
+    await step();
+    await step();
+    assert.equal(reads, before, "Vänta med omläsningen tills kommandot fått svar");
+  }
+  release();
+  await (await pending.response()).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await approve.count(), 0, "Sent svar visade Ge klart igen");
+  assert.doesNotMatch(await page.locator("body").innerText(), /Föråldrat fel/);
+  if (scenario === "switch") {
+    assert.match(await page.locator(".telefon").innerText(), /Västbys grannar/);
+    assert.doesNotMatch(await page.locator(".kolumner").innerText(), /9715/);
+    await tab("eby").press("Enter");
+    await page.getByText(/har klart för 9715/).waitFor();
+  }
+  if (scenario !== "during") {
+    depart();
+    await step();
+  }
+  await page.locator(".kort.kommer").getByText("9715", { exact: true }).waitFor();
+  assert.equal(await page.locator(".handelser li").filter({ hasText: "Du gav klart" }).count(), 1);
+  assert.deepEqual(sent, newerRead ? [] : [["eby", "clearance.response", true]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+}
+
+// A slow status poll must not reconnect an operator who just disconnected.
+async function disconnect(remote) {
+  const page = await browser.newPage({ locale: "sv-SE" });
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  const problems = [];
+  page.on("pageerror", e => problems.push(e.message));
+  let release, hold = false, disconnects = 0;
+  const held = new Promise(resolve => { release = resolve; });
+  const here = {
+    ...values, state: remote ? { ...values.state, remote: { name: "Väster" } } : values.state,
+    hubs: [],
+  };
+  await page.route("**/api/**", async route => {
+    const req = route.request();
+    const key = new URL(req.url()).pathname.slice("/api/tkl/1/".length);
+    if (key.endsWith("/events")) return route.fulfill({ status: 204 });
+    if (key === "connection" && req.method() === "DELETE") {
+      disconnects++;
+      here.connection = { connected: false };
+      return route.fulfill({ json: here.connection });
+    }
+    if (!Object.hasOwn(here, key) || req.method() !== "GET") problems.push(req.method() + " " + key);
+    const json = structuredClone(here[key] ?? {});
+    if (hold && key === "connection") await held;
+    return route.fulfill({ json });
+  });
+  const leave = page.getByRole("button", { name: "Koppla från", exact: true });
+  await page.goto(new URL("/installningar", url).href);
+  await leave.waitFor();
+  const started = page.waitForRequest(r => r.url().endsWith("/connection") && r.method() === "GET");
+  hold = true;
+  await page.clock.fastForward(15000);
+  const pending = await started;
+  await leave.press("Enter");
+  await leave.waitFor({ state: "detached" });
+  release();
+  await (await pending.response()).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await leave.count(), 0, "Sent svar kopplade tillbaka " + (remote ? "Fjärr" : "stationen"));
+  assert.doesNotMatch(await page.locator("main").innerText(), /Grimslöv 2027/);
+  assert.equal(disconnects, 1);
+  assert.deepEqual(problems, []);
+  await page.close();
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1200 }, locale: "sv-SE", colorScheme: "dark" });
   page.setDefaultTimeout(5000);
@@ -142,6 +291,13 @@ try {
   assert.ok(await heading.evaluate(el => el === document.activeElement));
   assert.ok((await heading.boundingBox()).y >= (await page.locator("header.tm-sidhuvud").boundingBox()).height);
   assert.deepEqual(errors, []);
+  await page.close();
+  for (const remote of [false, true]) {
+    await disconnect(remote);
+    for (const test of ["poll", "lost", "during", "newer", "oldError"]) await latePicture(remote, test);
+  }
+  await latePicture(true, "switch");
+  console.log("Sen läsning, tappat svar, avgång under klarering, frånkoppling och stationsbyte i Fjärr.");
   console.log("Nivå 0: tåg, klarering, påminnelse, spårval, telefon och meddelande från föraren.");
 } finally {
   await browser.close();
