@@ -641,39 +641,34 @@ def _named(text: str, at: int, name: str) -> bool:
     return text.startswith(name, at) and (end == len(text) or text[end] in " .,:;)–")
 
 
-def unconfirmed(model: StationModel) -> int:
-    """How many of the things proposed from an uploaded drawing or from TrainMeet CAD the owner
-    has not confirmed: a station is never made from them without the owner's yes (TKL27, CAD6,
-    CAD-15)."""
-    items: list[Any] = [
-        *model.pieces,
-        *model.switches,
-        *model.signals,
-        *model.line_exits,
-    ]
-    return sum(
-        1
+def _unconfirmed(model: StationModel) -> list[Origin]:
+    """The owner must accept every proposal before use (TKL27, TKL41, CAD-15)."""
+    return [
+        origin
+        for items in (model.pieces, model.switches, model.signals, model.line_exits)
         for item in items
-        if item.origin is not None and item.origin.note in PROPOSED and not item.origin.confirmed
-    )
+        if (origin := item.origin) is not None and origin.note in PROPOSED and not origin.confirmed
+    ]
+
+
+def unconfirmed(model: StationModel) -> int:
+    return len(_unconfirmed(model))
 
 
 def unconfirmed_problems(model: StationModel) -> list[str]:
-    left = unconfirmed(model)
-    if not left:
+    origins = _unconfirmed(model)
+    if not origins:
         return []
-    where = (
-        "ur TrainMeet CAD"
-        if any(
-            i.origin is not None and i.origin.note == FROM_CAD
-            for items in (model.pieces, model.switches, model.line_exits)
-            for i in items
-        )
-        else "ur den uppladdade ritningen"
-    )
+    where = "ur den uppladdade ritningen"
+    if any(origin.note == FROM_CAD for origin in origins):
+        where = "ur TrainMeet CAD"
+    elif any(origin.source == Source.JMRI for origin in origins):
+        where = "ur spårplanen från JMRI"
+    if len(origins) == 1:
+        return [f"1 sak {where} är inte bekräftad. Bekräfta den i Rita."]
     return [
-        f"{left} {'sak' if left == 1 else 'saker'} {where} är inte "
-        "bekräftade. Bekräfta dem en och en, eller alla med Bekräfta förslaget."
+        f"{len(origins)} saker {where} är inte bekräftade. "
+        "Bekräfta dem en och en, eller alla med Bekräfta förslaget."
     ]
 
 

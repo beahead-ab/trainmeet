@@ -564,6 +564,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/studio/rita/jmri": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklJmriPanels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tkl/1/studio/rita/jmri/{panel}/forslag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklJmriProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/studio/fran-cad": {
         parameters: {
             query?: never;
@@ -10736,6 +10768,58 @@ export interface components {
              * @description Strålens vinkel i grader, moturs från öster.
              */
             angle: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklJmri
+         * @description Layout Editor panels in file order. TKL does not keep the file (TKL41).
+         */
+        "trainmeet.tkl-1.jmri": {
+            /** Panels */
+            panels: components["schemas"]["trainmeet.tkl-1.jmri.TklJmriPanel"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklJmriPanel
+         * @description One Layout Editor drawing in an owner's file, before making a draft.
+         */
+        "trainmeet.tkl-1.jmri.TklJmriPanel": {
+            /**
+             * Key
+             * @description Identifierar panelen i just det granskade underlaget.
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /** Pieces */
+            pieces: number;
+            /** Switches */
+            switches: number;
+            /** Signals */
+            signals: number;
+            /** Tracks */
+            tracks: string[];
+            /** Exits */
+            exits: string[];
+            /** Manual */
+            manual?: string[];
+            /**
+             * Levers
+             * @description Förslag från växelnamnen. Kräver ägarens val.
+             */
+            levers?: {
+                [key: string]: string[];
+            };
+            /** Notes */
+            notes?: string[];
+            /**
+             * Problem
+             * @description Varför panelen inte kan bli ett förslag.
+             * @default null
+             */
+            problem: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -23954,6 +24038,70 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
+                };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tklJmriPanels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description En XML-fil från JMRI Layout Editor, även i zip. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.jmri"];
+                };
+            };
+        };
+    };
+    tklJmriProposal: {
+        parameters: {
+            query?: {
+                spakar?: boolean;
+            };
+            header: {
+                /** @description Granskad revision från Rita. */
+                "X-TrainMeet-Drawing": string;
+            };
+            path: {
+                panel: string;
+            };
+            cookie?: never;
+        };
+        /** @description En XML-fil från JMRI Layout Editor, även i zip. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
         responses: {
             /** @description OK */
             200: {
