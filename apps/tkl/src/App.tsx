@@ -6,7 +6,7 @@
 // (Fjarr.tsx, #36 del c), and a station's TKL gets the tab Fjärr while it controls a neighbour.
 // TKL in the cloud with TrainMeet ID (#88, Konto.tsx) starts with the login instead, then Dina
 // stationer; the account row stands over the pages, and a preview run is marked PROV.
-import { BottomNav, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
+import { BottomNav, commandId, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
 import { DelaStationen } from "./DelaStationen";
@@ -352,7 +352,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     setNotice("");
     try {
       const reply = await api.command({
-        message_id: `tkl-${crypto.randomUUID()}`,
+        message_id: `tkl-${commandId()}`,
         place,
         context: snapshot.context,
         action,
