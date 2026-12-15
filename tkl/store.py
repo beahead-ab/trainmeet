@@ -276,6 +276,10 @@ class InterlockingBusy(Exception):
     """Routes are set or train numbers stand in the interlocking: the model stays as it is."""
 
 
+class DrawingChanged(Exception):
+    """Another editor saved, discarded or took the drawing into use."""
+
+
 class Full(Exception):
     """TKL in the cloud has as many stations as it takes."""
 
@@ -627,12 +631,16 @@ class TklStore:
             body = self._model(db, slot)
         return None if body is None else StationModel.model_validate_json(body)
 
-    def save_model(self, slot: str, model: StationModel) -> StationModel:
+    def save_model(
+        self, slot: str, model: StationModel, *, expected_drawing: TklDrawing | None = None
+    ) -> StationModel:
         """The station's model, with the station's own id and name, and the outside derived
         from it as the draft (STD-08). The station's level follows the model: 1, 2, or 3 once
         the owner has turned it on in Koppla in (#85). The model must give an outside
         (tkl.standard.checks), else OutsideError."""
         with self._transaction() as db:
+            if expected_drawing is not None:
+                self._check_drawing(db, slot, expected_drawing)
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
@@ -680,13 +688,27 @@ class TklStore:
             self.forget_drawing(slot)
             return None
 
-    def save_drawing(self, slot: str, drawing: TklDrawing) -> None:
+    @staticmethod
+    def _check_drawing(db: sqlite3.Connection, slot: str, expected: TklDrawing | None) -> None:
+        """Compare inside the write transaction, including a draft saved before TKL94."""
+        row = db.execute("SELECT body FROM rita WHERE slot=?", (slot,)).fetchone()
+        actual = TklDrawing.model_validate_json(row[0]) if row is not None else None
+        if actual != expected:
+            raise DrawingChanged()
+
+    def save_drawing(
+        self, slot: str, drawing: TklDrawing | None, *, previous: TklDrawing | None = None
+    ) -> None:
         with self._transaction() as db:
             if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
                 raise NotSetUp()
-            db.execute(
-                "INSERT OR REPLACE INTO rita VALUES (?, ?)", (slot, drawing.model_dump_json())
-            )
+            self._check_drawing(db, slot, previous)
+            if drawing is None:
+                db.execute("DELETE FROM rita WHERE slot=?", (slot,))
+            else:
+                db.execute(
+                    "INSERT OR REPLACE INTO rita VALUES (?, ?)", (slot, drawing.model_dump_json())
+                )
 
     def forget_drawing(self, slot: str) -> None:
         with self._transaction() as db:

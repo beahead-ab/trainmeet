@@ -45,6 +45,7 @@ from contracts.cad import ArcSegment, GraphPiece, StudioGraph, StudioSourceKind
 from contracts.station_model import (
     Lever,
     LineExit,
+    LinePlaceKind,
     Node,
     NodeType,
     Origin,
@@ -54,6 +55,7 @@ from contracts.station_model import (
     StationModel,
     StationTrack,
     Switch,
+    SwitchControl,
     SwitchPath,
     SwitchType,
     TrackPiece,
@@ -61,6 +63,7 @@ from contracts.station_model import (
     TurntableTrack,
 )
 from contracts.tkl import TklCadDiff, TklCadPiece
+from tkl.standard.graph import parts as switch_parts
 from tkl.studio.rita import FROM_CAD
 
 SAMPLE_MM: Final = 20.0
@@ -563,7 +566,7 @@ def reimport(
                 for path in s.paths
             ],
         }
-        had = old_switches.get(s.origin.ref if s.origin and s.origin.ref else "")
+        had = old_switches.pop(s.origin.ref if s.origin and s.origin.ref else "", None)
         if had is None:
             switches.append(s.model_copy(update=legs))
             continue
@@ -589,6 +592,11 @@ def reimport(
             switches.append(s)
         else:
             lost.append(f"Växel {s.number}")
+    # A switch supplied by CAD may have been wired or changed by the owner.
+    # Reusing its number on another CAD id must not reconnect an old lever to it.
+    for s in old_switches.values():
+        if s.address or s.feedback or s.parts or s.note or s.control != SwitchControl.TKL:
+            lost.append(f"Växel {s.number}")
     # Numbers stay unique: the station's own first, new ones get the next free.
     taken_numbers = [s.number for s in switches]
     duplicate = {n for n, c in Counter(taken_numbers).items() if c > 1}
@@ -598,7 +606,22 @@ def reimport(
         if s.number in duplicate and s.number in seen:
             switches[k] = s.model_copy(update={"number": next(free)})
         seen.add(switches[k].number)
-    switch_numbers = {s.number for s in switches}
+    removed_numbers = {n for s in old_switches.values() for n in (s.number, *switch_parts(s))}
+    switch_numbers = {n for s in switches for n in (s.number, *switch_parts(s))} - removed_numbers
+    derailers = [d for d in old.derailers if d.node in node_ids]
+    lost += [f"Spårspärr {d.number}" for d in old.derailers if d.node not in node_ids]
+    line_places = []
+    for line_place in old.line_places:
+        if line_place.kind == LinePlaceKind.HALT:
+            if line_place.node not in node_ids or line_place.approach not in piece_ids:
+                lost.append(f"Hållplats {line_place.name}")
+                continue
+        elif line_place.switch not in switch_numbers or any(
+            leg.node not in node_ids or leg.approach not in piece_ids for leg in line_place.legs
+        ):
+            lost.append(f"Förgrening {line_place.name}")
+            continue
+        line_places.append(line_place)
     signals: list[Signal] = []
     for signal in old.signals:
         if signal.node in node_ids and signal.approach in piece_ids:
@@ -676,10 +699,27 @@ def reimport(
         for c in old.track_circuits
         if any(p in piece_ids for p in c.pieces)
     ]
-    functions = [
-        f.model_copy(update={"pieces": [p for p in f.pieces if p in piece_ids]})
-        for f in old.functions
-    ]
+    circuit_names = {c.name for c in circuits}
+    for circuit in old.track_circuits:
+        if set(circuit.pieces) - piece_ids:
+            lost.append(f"Spårledning {circuit.name}")
+    # An empty selection can mean the whole station. Never turn a local panel
+    # function into a wider one by silently stripping its missing references.
+    signal_names = {s.name for s in signals}
+    controls = {lever.id for lever in levers} | switch_numbers | {d.number for d in derailers}
+    functions = []
+    for function in old.functions:
+        if (
+            (set(function.pieces) - piece_ids)
+            or (set(function.track_circuits) - circuit_names)
+            or (set(function.switches) - switch_numbers)
+            or (set(function.locked) - controls)
+            or (set(function.signals) - signal_names)
+            or (function.at is not None and function.at not in node_ids)
+        ):
+            lost.append(f"Panelfunktion {function.name}")
+        else:
+            functions.append(function)
     # A turntable keeps the station's name for it and gets CAD's diameter; its tracks are the
     # pieces at its node now, the owner's splits and own tracks there too.
     fresh_tables = {t.node: t for t in fresh.turntables}
@@ -713,6 +753,8 @@ def reimport(
             "pieces": pieces,
             "switches": switches,
             "levers": levers,
+            "derailers": derailers,
+            "line_places": line_places,
             "signals": signals,
             "track_circuits": circuits,
             "station_tracks": station_tracks,

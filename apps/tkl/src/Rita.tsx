@@ -151,6 +151,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const pending = useRef<FullDrawing | null>(null);
   const [way, setWay] = useState<Way>("rita");
   const [cadDiff, setCadDiff] = useState<CadDiff | null>(null);
+  const [resolved, setResolved] = useState<string[]>([]);
   const [upload, setUpload] = useState<Upload | null>(null);
   const [underlay, setUnderlay] = useState<string | null>(null);
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
@@ -158,6 +159,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const load = useCallback((found: RitaView) => {
     setView(found);
     setState(editor(full(found.drawing)));
+    setResolved([]);
     setSelected([]);
     setRoute(null);
   }, []);
@@ -212,6 +214,7 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const commit = (next: Editor) => {
     if (locked || !state || next === state) return;
     setState(next);
+    setResolved([]);
     later(next.drawing);
   };
 
@@ -234,13 +237,25 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
     setMessage("");
     setProblems([]);
     try {
-      const answer = await api.useDrawing();
+      const answer = await api.useDrawing(view?.review ? { revision: view.review, resolved: missing.filter((item) => resolved.includes(item)) } : undefined);
       setView(answer);
+      setResolved([]);
+      setCadDiff(null);
       onChanged();
       setMessage("Ritningen är stationens modell. Ställverket kör den, och utsidan räknas fram ur den.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Det gick inte.");
       setProblems(error instanceof Problem ? error.problems : []);
+      if (error instanceof Problem && (error.status === 409 || error.status === 422)) {
+        const latest = await api.rita().catch(() => null);
+        if (latest && latest.review !== view?.review) {
+          load(latest);
+          setUnderlay(null);
+          setCadDiff(null);
+          setProblems([]);
+          setMessage("Ritningen har ändrats. Här är det nya underlaget. Granska det innan du fortsätter.");
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -283,7 +298,10 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
 
   if (!state || !view) return <p className="tom">{message || "Hämtar ritningen …"}</p>;
   const drawing = state.drawing;
-  const findings = view.findings ?? [];
+  const missing = view.drawing.missing ?? [];
+  const findings = [...(view.findings ?? []), ...missing
+    .filter((item) => !view.review || !resolved.includes(item))
+    .map((item) => ({ problem: true, target: null, text: `${item} saknar koppling. Ta ställning till den i Saknade kopplingar.` }))];
   const blocking = findings.filter((f) => f.problem).length;
   const circuits = view.model.track_circuits ?? [];
   const tip = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
@@ -323,6 +341,14 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
             setCadDiff(null);
             setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
           }}
+        />
+      ) : null}
+      {missing.length > 0 && way === "rita" ? (
+        <MissingLinks
+          missing={missing}
+          resolved={resolved}
+          disabled={locked || saving || saveError !== null || !view.review}
+          onChange={setResolved}
         />
       ) : null}
       <div inert={locked} className="rad rita-status">
@@ -524,6 +550,31 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
         <RoutesView routes={view.route_list ?? []} counts={view.routes} chosen={route} onChoose={setRoute} />
       </div>
     </div>
+  );
+}
+
+/** TKL94. A yellow suggestion can be confirmed in bulk. A lost connection cannot. */
+export function MissingLinks({ missing, resolved, disabled, onChange }: {
+  missing: string[];
+  resolved: string[];
+  disabled: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <fieldset className="ruta rita-saknas" disabled={disabled}>
+      <legend>Saknade kopplingar</legend>
+      <p>Spår har försvunnit ur CAD. Rita in det som ska vara kvar och granska sedan varje rad. Släng utkastet om du vill behålla den tidigare ritningen.</p>
+      {missing.map((item) => (
+        <label key={item}>
+          <input
+            type="checkbox"
+            checked={resolved.includes(item)}
+            onChange={(event) => onChange(event.target.checked ? [...resolved, item] : resolved.filter((r) => r !== item))}
+          />
+          <span><strong>{item}</strong> · Jag har ersatt kopplingen eller godtar att den tas bort.</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
