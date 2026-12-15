@@ -1,7 +1,7 @@
 // STV-05, STV-18, TKL33. Identify numbered windows, not physical connectors.
 // Only the number and window size travel over the same-origin channel. It
 // never carries a station command, a key, a login or traffic information.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readScreen, saveScreen, screenKey, SCREEN_NUMBERS as numbers, type Screen } from "./skal";
 import { browserStorage } from "./browserStorage";
 import { readSounds, saveSounds, soundKey, type Sounds } from "./ljud";
@@ -38,6 +38,14 @@ export function useScreens(station: string, current: number, instance?: string |
     () => Object.fromEntries(numbers.map(n => [n, read(station, n)])),
   );
   const [message, setMessage] = useState("");
+  const theme = choices[current]?.screen.theme;
+  useLayoutEffect(() => {
+    // Menus and the row use the screen's palette. The diagram continues
+    // to use the station's colours, independently of the menu theme.
+    const root = document.documentElement;
+    if (theme && theme !== "system") root.dataset.tklTheme = theme;
+    return () => { delete root.dataset.tklTheme; };
+  }, [theme]);
   const channel = useRef<BroadcastChannel | null>(null);
   const hide = useRef<number | undefined>(undefined);
 
@@ -137,10 +145,11 @@ export function useScreens(station: string, current: number, instance?: string |
     }
     if (!ok && n !== current) {
       setMessage("Kunde inte spara för den andra skärmen. Gör valet i det fönstret.");
-      return;
+      return false;
     }
     setMessage(ok ? "" : "Webbläsaren kan inte spara. Valet gäller tills du stänger det här fönstret.");
     setChoices(old => ({ ...old, [n]: next }));
+    return ok;
   }
 
   const search = () => {

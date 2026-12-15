@@ -127,6 +127,75 @@ async function useGardsjo(page) {
   await page.locator(".ruta .overrad", { hasText: "Min station" }).waitFor();
 }
 
+// TKL85, TKL86, STV-05. Five read-only samples. A menu theme belongs to
+// this window number even when the station uses one skin on several screens.
+async function appearance(page) {
+  const context = page.context();
+  const writes = [];
+  const record = req => {
+    if (req.method() !== "GET" && req.url().startsWith(TKL + "/api/")) writes.push(new URL(req.url()).pathname);
+  };
+  context.on("request", record);
+  const radio = (p, name) => p.getByRole("radio", { name, exact: true });
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
+  const both = button(page, "Alla skärmar med spårplan (2)");
+  const url = TKL + "/installningar/utseende";
+  await page.setViewportSize({ width: 1440, height: 1354 });
+  await page.goto(url);
+  await radio(page, "85").waitFor();
+  check(await radio(page, "85").isChecked(), "85 ska vara valt från början.");
+  check(await page.locator(".skalprov-bild[inert] svg.stv-panel").count() === 5, "Gårdsjö saknar en förhandsbild.");
+  const colours = () => page.locator(".skalprov-bild svg.stv-panel").evaluateAll(els => els.map(el => el.innerHTML).join(""));
+  const before = await colours();
+  await radio(page, "85").press("ArrowRight");
+  check(await radio(page, "95").isChecked(), "Piltangenten valde inte 95.");
+  await button(page, "Avbryt").click();
+  check(await radio(page, "85").isChecked() && await button(page, "Spara").isDisabled(), "Avbryt behöll ändringen.");
+
+  const other = await context.newPage();
+  other.on("pageerror", e => errors.push("Utseende 2: " + e.message));
+  await other.goto(url + "?skarm=2");
+  await both.click();
+  await radio(page, "95").click();
+  await radio(other, "59").click();
+  await button(other, "Spara").click();
+  await page.getByRole("alert").filter({ hasText: "annat fönster" }).waitFor();
+  check(await button(page, "Spara").isDisabled(), "Ett gammalt val kan skriva över den andra skärmen.");
+  await button(page, "Avbryt").click();
+  check(await radio(other, "59").isChecked() && !await page.locator(".skalprov input:checked").count(), "Två olika skal visas som ett.");
+  await button(page, "Skärm 1 · Ställverket").click();
+  await button(page, "Mörkt").click();
+  await radio(page, "95").click();
+  await both.click();
+  await button(page, "Spara").press("Enter");
+  await other.locator('.skalprov input[value="95"]:checked').waitFor();
+  check(!await other.locator("html").getAttribute("data-tkl-theme"), "Mörkt slog igenom på skärm 2.");
+  await page.reload();
+  await radio(page, "95").waitFor();
+  check(await radio(page, "95").isChecked() && await page.locator("html[data-tkl-theme=dark]").count(), "Valen tappades vid omladdning.");
+  check(await colours() === before, "Menyernas färgtema ändrade spårplanen.");
+  await page.setViewportSize({ width: 320, height: 702 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Utseende är för brett.");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await button(page, "Ljust").click();
+  await button(page, "Spara").click();
+  await page.locator("html[data-tkl-theme=light]").waitFor();
+  check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === "light", "Ljust förlorade mot datorns färgtema.");
+
+  await both.click();
+  await radio(page, "85").click();
+  await button(page, "Följ datorn").click();
+  await button(page, "Spara").click();
+  await other.locator('.skalprov input[value="85"]:checked').waitFor();
+  check(!await page.locator("html").getAttribute("data-tkl-theme"), "Följ datorn behöll föregående färgtema.");
+  await other.close();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  context.off("request", record);
+  check(!writes.length, "Utseende skrev till " + writes.join(", "));
+  console.log("Fem miniatyrer, två fönster, samtidiga val, ljus och mörk meny utan order.");
+}
+
 /** Studio › Prova (STUDIO-05, STUDIO-27): Ställverket says the station is not tried; Prova runs a
  * train through every route in the background, every one passes, and the station is Klart. A
  * click on a route lights it on the panel. Returns how many routes passed. */
@@ -466,6 +535,7 @@ try {
   await firstStart(page);
   await useGardsjo(page);
   await screenshot(page, "sparplan-gardsjo");
+  await appearance(page);
   const tried = await prova(page);
   await studioDeck(page);
   const catalogue = await fjarrStudio(page);

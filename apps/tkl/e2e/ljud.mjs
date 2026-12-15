@@ -84,6 +84,19 @@ try {
   await a.goto(url.origin + "/installningar");
   await settings(a);
   await verify(a, [false, false, true]);
+  // Level zero has no track plan. It can still set a menu theme and keep
+  // both the window number and its sound settings through a reload.
+  await b.getByRole("button", { name: "Utseende" }).click();
+  await b.getByText(/ingen spårplan/).waitFor();
+  assert.equal(await b.getByRole("radio").count(), 0);
+  assert.equal(new URL(b.url()).search, "?skarm=2");
+  await b.getByRole("button", { name: "Mörkt" }).press("Enter");
+  await b.getByRole("button", { name: "Spara", exact: true }).click();
+  await b.reload();
+  await b.locator("html[data-tkl-theme=dark]").waitFor();
+  assert.equal(await a.locator("html").getAttribute("data-tkl-theme"), null);
+  await settings(b);
+  await verify(b, [true, true, false]);
   assert.deepEqual(errors, []);
   console.log("Ljudval per station och skärm, äldre inställning, två flikar och omladdning OK.");
 } finally {

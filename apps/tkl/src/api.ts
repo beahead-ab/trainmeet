@@ -320,9 +320,9 @@ export const api = {
     changeCopy<State>(`${TKL}/fjarr/setup`, revision, { name, area, places }),
   // Spårplan (#83): the station's model, imported or copied from a reference station.
   stationPlan: () => call<StationPlan>(`${TKL}/studio/sparplan`),
-  stationModel: async () => {
+  stationModel: async (signal?: AbortSignal) => {
     try {
-      return await call<TrackPlan>(`${TKL}/studio/model`);
+      return await call<TrackPlan>(`${TKL}/studio/model`, "GET", undefined, undefined, undefined, {}, signal);
     } catch (error) {
       if (error instanceof Problem && error.status === 404) return null;
       throw error;
@@ -371,14 +371,14 @@ export const api = {
   fjarr: () => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`),
   saveFjarr: (settings: Fjarr) => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`, "PUT", settings),
   stationAutomat: (code: string, on: boolean) => call<InterlockingAnswer>(`${TKL}/stallverk/automat`, "POST", { code, on }),
-  manover: () => call<Manover>(`${TKL}/studio/manover`),
+  manover: (signal?: AbortSignal) => call<Manover>(`${TKL}/studio/manover`, "GET", undefined, undefined, undefined, {}, signal),
   saveManover: (settings: Manover) => call<Manover>(`${TKL}/studio/manover`, "PUT", settings),
   answerTrack: async (place: string, answer: TrackAnswer) =>
     viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/tracks`, "POST", answer)),
   answerExit: async (place: string, section: string, exit: string) =>
     viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/exits`, "POST", { section, exit })),
   // Ställverket (#84): every operation answers yes, or no with the reason, and the state.
-  interlocking: () => call<Interlocking>(`${TKL}/stallverk`),
+  interlocking: (signal?: AbortSignal) => call<Interlocking>(`${TKL}/stallverk`, "GET", undefined, undefined, undefined, {}, signal),
   interlockingWait: (after: number, seconds = 25) =>
     call<InterlockingWait>(`${TKL}/stallverk/wait?after=${after}&seconds=${seconds}`),
   targets: (start: string) => call<Targets>(`${TKL}/stallverk/targets?start=${encodeURIComponent(start)}`),
