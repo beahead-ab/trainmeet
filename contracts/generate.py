@@ -2630,6 +2630,28 @@ def tkl_openapi() -> str:
     route("get", k + "/stationer", "tklCloudStations", t + "cloud-stations")
     route("post", k + "/stationer", "tklNewStation", t + "state", t + "new-station")
     route("post", k + "/stationer/{station_id}/oppna", "tklOpenStation", t + "state")
+    route("post", a + "/fjarr/setup", "tklRemoteSetUp", t + "state", t + "remote-setup")
+    for path in (
+        a + "/id/save",
+        a + "/id/logout",
+        k + "/stationer",
+        k + "/stationer/{station_id}/oppna",
+        a + "/fjarr/setup",
+    ):
+        copy = paths[path]["post"]
+        if path in (k + "/stationer", a + "/fjarr/setup"):
+            copy["responses"]["201"] = copy["responses"].pop("200")
+        copy.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Copy",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": (
+                    "Granskad arbetskopia i molnet. Krävs vid stationsbyte med utkast."
+                ),
+            }
+        )
+        copy["responses"]["412"] = {"description": "Granska den aktuella arbetskopian igen."}
     route("get", k + "/traffar", "tklMeets", t + "meets")
     route("get", a + "/studio/sparplan", "tklStationPlan", t + "station-plan")
     route("get", a + "/studio/model", "tklStationModel", t + "track-plan")

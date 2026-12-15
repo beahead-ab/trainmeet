@@ -100,7 +100,7 @@ from typing import Final, TypeVar
 
 from contracts import station
 from contracts.common import Side
-from contracts.station_model import StationModel, StationPart, to_json
+from contracts.station_model import StationModel, StationPart, dump, to_json
 from contracts.station_outside import Exit, StationOutside, StationTrack
 from contracts.sync import StationPackage
 from contracts.tkl import (
@@ -283,6 +283,10 @@ class OutsideChanged(Exception):
     """The owner saw another outside, package or version when choosing the action."""
 
 
+class CopyChanged(Exception):
+    """A delayed request no longer belongs to the reviewed working copy in Synk."""
+
+
 class PlanChanged(Exception):
     """The owner needs to review a changed station or a pending draft."""
 
@@ -385,6 +389,22 @@ class IdAccount:
     refresh: str | None = field(repr=False)
     access_until: float
     saved: int | None
+
+
+@dataclass(frozen=True)
+class CloudCopy:
+    """One browser's open station. Drafts are local to this copy, outside its package."""
+
+    person: str
+    name: str
+    locked: bool
+    instance: str
+    revision: str
+    base: int | None
+    local: int | None
+    changed: bool
+    drawing: bool
+    parts: bool
 
 
 @dataclass(frozen=True)
@@ -501,13 +521,15 @@ class TklStore:
         if not slot:
             return None
         with self._transaction() as db:
-            row = db.execute(
-                "SELECT station_id, name, level FROM station WHERE slot=?", (slot,)
-            ).fetchone()
-            tried = row is not None and self._tried(db, slot)
+            return self._station(db, slot)
+
+    def _station(self, db: sqlite3.Connection, slot: str) -> TklStation | None:
+        row = db.execute(
+            "SELECT station_id, name, level FROM station WHERE slot=?", (slot,)
+        ).fetchone()
         if row is None:
             return None
-        return TklStation(station_id=row[0], name=row[1], level=row[2], tried=tried)
+        return TklStation(station_id=row[0], name=row[1], level=row[2], tried=self._tried(db, slot))
 
     def set_up(self, slot: str, station_id: str, name: str, pin: str) -> str:
         """Första start: the station and the PIN. Returns a session for the one who did it."""
@@ -1666,32 +1688,114 @@ class TklStore:
                 (access, refresh, until, now_utc().timestamp(), slot),
             )
 
-    def cloud_base(self, slot: str, version: int, local: int) -> None:
-        """The working copy's local version `local` is now this version in Synk: saved."""
+    def _cloud_copy(self, db: sqlite3.Connection, slot: str) -> CloudCopy:
+        # A browser can reopen the same station and version during a slow call.
+        # Include the time of opening. Neither login tokens nor access times
+        # belong to this review. Read the draft bodies, not just their presence.
+        row = db.execute(
+            "SELECT a.person, a.name, a.base, a.synced, s.station_id, s.created, "
+            "r.body, d.body, l.at "
+            "FROM cloud_account a LEFT JOIN station s USING (slot) "
+            "LEFT JOIN rita r USING (slot) LEFT JOIN dela d USING (slot) "
+            "LEFT JOIN station_lock l USING (slot) WHERE a.slot=?",
+            (slot,),
+        ).fetchone()
+        if row is None:
+            raise CopyChanged()
+        person, name, base, synced, station_id, created, drawing, parts, locked = row
+        instance = body_fingerprint(json.dumps([slot, person, station_id, created, locked]))
+        studio = self._studio(db, slot) if station_id is not None else None
+        latest = studio.versions[0].number if studio and studio.versions else None
+        return CloudCopy(
+            person=person,
+            name=name,
+            locked=locked is not None,
+            instance=instance,
+            revision=body_fingerprint(
+                json.dumps(
+                    [instance, base, synced, studio.revision if studio else None, drawing, parts]
+                )
+            ),
+            base=base,
+            local=latest,
+            changed=studio is not None and (studio.changed or synced is None or latest != synced),
+            drawing=drawing is not None,
+            parts=parts is not None,
+        )
+
+    def cloud_copy(self, slot: str) -> CloudCopy:
         with self._transaction() as db:
+            return self._cloud_copy(db, slot)
+
+    def cloud_view(self, slot: str | None) -> tuple[TklStation | None, CloudCopy | None]:
+        """The name in the question and the revision it confirms must be from the same copy."""
+        if not slot:
+            return None, None
+        with self._transaction() as db:
+            station = self._station(db, slot)
+            try:
+                return station, self._cloud_copy(db, slot)
+            except CopyChanged:
+                return station, None
+
+    def package_to_save(
+        self, slot: str, expected: CloudCopy | None
+    ) -> tuple[int, StationPackage, CloudCopy | None]:
+        """One transaction for the version, model, settings and copy that owns the save.
+        No lock is held while waiting for Synk. Local TKL sends its latest published
+        version, as before. In cloud mode save the active station, never a draft."""
+        with self._transaction() as db:
+            if expected is not None and self._cloud_copy(db, slot) != expected:
+                raise CopyChanged()
+            studio = self._studio(db, slot)
+            if expected is not None or not studio.versions:
+                studio = self._new_version(db, slot)
+            number = studio.versions[0].number
+            outside = StationOutside.model_validate_json(
+                db.execute(
+                    "SELECT body FROM outside_version WHERE slot=? AND number=?", (slot, number)
+                ).fetchone()[0]
+            )
+            model = self._model_of(db, slot, number)
+            inside: dict[str, object] = {}
+            if model is not None:
+                inside["station_model"] = dump(StationModel.model_validate_json(model))
+                manover = self._manover_of(db, slot, number)
+                deck = self._streamdeck_of(db, slot, number)
+                fjarr = self._fjarr_of(db, slot, number)
+                choices = (
+                    ("manover", TklManover.model_validate_json(manover) if manover else None),
+                    ("streamdeck", TklDeckDeviations.model_validate_json(deck) if deck else None),
+                    ("fjarrstyrning", _read_fjarr(fjarr) if fjarr else None),
+                )
+                for key, choice in choices:
+                    if choice is not None:
+                        inside[key] = choice.model_dump(mode="json", exclude_defaults=True)
+            package = StationPackage(station_id=outside.station_id, outside=outside, inside=inside)
+            return number, package, self._cloud_copy(db, slot) if expected is not None else None
+
+    def cloud_base(self, slot: str, version: int, local: int, expected: CloudCopy) -> CloudCopy:
+        """A receipt marks only its own package. Further edits here remain unsaved."""
+        with self._transaction() as db:
+            current = self._cloud_copy(db, slot)
+            if current.instance != expected.instance or current.base != expected.base:
+                raise CopyChanged()
             db.execute(
                 "UPDATE cloud_account SET base=?, synced=?, used=? WHERE slot=?",
                 (version, local, now_utc().timestamp(), slot),
             )
+            return self._cloud_copy(db, slot)
 
-    def cloud_changed(self, slot: str) -> bool:
-        """Has the working copy changes that are not in Synk? Its list or model as it is, or a
-        version made here that was never saved there (a save refused on top of a newer one)."""
-        with self._transaction() as db:
-            row = db.execute("SELECT synced FROM cloud_account WHERE slot=?", (slot,)).fetchone()
-            studio = self._studio(db, slot)
-        synced = row[0] if row is not None else None
-        latest = studio.versions[0].number if studio.versions else None
-        return studio.changed or synced is None or latest != synced
-
-    def forget_cloud(self, slot: str) -> None:
+    def forget_cloud(self, slot: str, revision: str | None) -> None:
         """Logga ut: the login and the working copy go, with everything kept for it here."""
         with self._transaction() as db:
+            if revision is not None and self._cloud_copy(db, slot).revision != revision:
+                raise CopyChanged()
             db.execute("DELETE FROM station WHERE slot=?", (slot,))
             db.execute("DELETE FROM cloud_account WHERE slot=?", (slot,))
             db.execute("DELETE FROM id_login WHERE slot=?", (slot,))
 
-    def open_copy(self, slot: str, package: StationPackage, base: int) -> str:
+    def open_copy(self, slot: str, package: StationPackage, base: int, expected: CloudCopy) -> str:
         """Öppna (TKLMOLN-02): a version from Synk becomes this browser's working copy, the
         outside and the inside, in place of the one it had. Never while the interlocking has
         set routes or train numbers (InterlockingBusy). Returns a session. The inside is read
@@ -1717,6 +1821,8 @@ class TklStore:
         name = " ".join(outside.name.split())
         now = now_utc().timestamp()
         with self._transaction() as db:
+            if self._cloud_copy(db, slot) != expected:
+                raise CopyChanged()
             self._replace_station(db, slot, package.station_id, name, outside)
             if model is not None:
                 kept = model.model_copy(update={"station_id": package.station_id, "name": name})
@@ -1744,10 +1850,12 @@ class TklStore:
             )
             return self._new_session(db, slot)
 
-    def open_remote(self, slot: str, station_id: str, name: str) -> str:
+    def open_remote(self, slot: str, station_id: str, name: str, expected: CloudCopy) -> str:
         """Fjärrställverk in TKL in the cloud (#36 del c, #88): a remote interlocking in place
         of the browser's working copy, opened by the login. Returns a session."""
         with self._transaction() as db:
+            if self._cloud_copy(db, slot) != expected:
+                raise CopyChanged()
             self._replace_station(db, slot, station_id, name, first_outside(station_id, name))
             db.execute(
                 "UPDATE cloud_account SET base=NULL, synced=NULL, used=? WHERE slot=?",

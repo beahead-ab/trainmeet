@@ -4,6 +4,20 @@
   "title": "trainmeet.tkl-1.saved",
   "additionalProperties": true,
   "properties": {
+    "revision": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Arbetskopian som svaret hör till i TKL i molnet.",
+      "title": "Revision"
+    },
     "version": {
       "anyOf": [
         {
