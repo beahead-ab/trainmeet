@@ -28,6 +28,7 @@
 // PROV_BILDER är en mapp för skärmbilderna; PROV_UNDERLAG en PNG som den låtsade CAD:en ger som
 // den uträtade ritningen.
 import { chromium } from "playwright-core";
+import { reviewOneByOne, reviewThroughLast } from "./granska-ett.mjs";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -88,10 +89,10 @@ function check(condition, message) {
 }
 
 let shot = 0;
-async function screenshot(page, name) {
+async function screenshot(page, name, fullPage = true) {
   if (!SHOTS) return;
   shot += 1;
-  await page.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage: true });
+  await page.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage });
 }
 
 // --- The pretend TrainMeet ID: the public client tkl, its code for tokens, and the keys -------
@@ -336,6 +337,7 @@ async function franCad(page) {
   check(await page.getByRole("button", { name: "Använd ritningen" }).isDisabled(), "Förslaget ur CAD kunde användas utan ägarens ja.");
   check(stationUses.length === 0, "CAD fick veta stationen före ägarens ja.");
   await screenshot(page, "fran-cad-forslag-gult");
+  await reviewThroughLast(page, TKL);
   await page.getByRole("button", { name: /Bekräfta förslaget \(\d+\)/ }).click();
   await page.waitForFunction(() => document.querySelectorAll("svg.rita-rutnat .antagen").length === 0);
   await page.waitForFunction(() => {
@@ -457,6 +459,7 @@ async function main() {
     check(await way.isDisabled(), "Ladda upp ritning är öppen utan inloggning med TrainMeet ID.");
     await page.getByText("kräver inloggning med TrainMeet ID").first().waitFor();
     await page.locator('nav.rita-vagar button[aria-pressed=true]').filter({ hasText: /^Rita$/ }).waitFor();
+    await page.waitForURL(TKL + "/studio/rita");
     await screenshot(page, "gra-utan-inloggning");
     // Logga in med TrainMeet ID under Inställningar: through the pretend ID and back.
     await page.goto(`${TKL}/installningar`);
@@ -464,14 +467,19 @@ async function main() {
     await page.locator("#id-login").click();
     await page.waitForURL((url) => url.toString().startsWith(TKL), { timeout: 20000 });
     // Directly from Utsidan (#796). Opening a source must never apply a proposal.
-    await page.goto(`${TKL}/studio`);
+    await page.goto(`${TKL}/studio?skarm=2`);
     const from = (name) => page.getByRole("button", { name, exact: true, disabled: false });
     await from("Hämta från CAD").waitFor();
     await screenshot(page, "utsidan-med-cad");
     await from("Hämta från CAD").press("Enter");
     await page.getByRole("region", { name: "Från CAD" }).waitFor();
     check(new URL(page.url()).pathname === "/studio/rita/cad", "Fel väg från Utsidan till CAD.");
-    await from("Utsidan").press("Enter");
+    await from("Tillbaka till Rita").press("Enter");
+    await page.waitForURL(TKL + "/studio/rita?skarm=2");
+    await page.reload();
+    await page.locator('nav.rita-vagar button[aria-pressed=true]').filter({ hasText: /^Rita$/ }).waitFor();
+    await page.goBack();
+    await page.waitForURL(TKL + "/studio?skarm=2");
     await from("Välj fil för att ladda upp ritning").waitFor();
     await from("Välj fil för att ladda upp ritning").press("Enter");
     await way.waitFor();
@@ -503,6 +511,7 @@ async function main() {
       return button && !button.disabled;
     });
     await competingProposals(page, panel, "Ladda upp ritning");
+    await page.waitForURL(TKL + "/studio/rita?skarm=2");
     // Rita: the proposal yellow, the engine's panel, and Använd ritningen waiting for the yes.
     await page.getByText("Förslaget ur ritningen är gult").waitFor();
     await page.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });
@@ -511,6 +520,7 @@ async function main() {
     check(await page.getByRole("button", { name: "Använd ritningen" }).isDisabled(), "Förslaget kunde användas utan ägarens ja.");
     await page.getByText("inte bekräftade").first().waitFor();
     await screenshot(page, "forslaget-gult");
+    await reviewOneByOne(page, TKL, screenshot);
     await confirm.click();
     await page.waitForFunction(() => document.querySelectorAll("svg.rita-rutnat .antagen").length === 0);
     await page.waitForFunction(() => {

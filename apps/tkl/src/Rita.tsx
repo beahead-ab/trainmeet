@@ -40,7 +40,7 @@ import {
   placeLineExit,
   placeSignal,
   placeSwitch,
-  proposed,
+  proposals,
   redo,
   refOf,
   removeAt,
@@ -132,7 +132,9 @@ type Drag =
   | { kind: "node"; node: string; to: Cell; moved: boolean }
   | { kind: "bend"; piece: string; from: Cell; to: Cell; moved: boolean };
 
-export function Rita({ onChanged, start = "rita" }: { onChanged: () => void; start?: Way }) {
+export function Rita({ onChanged, start = "rita", onLeaveSource }: {
+  onChanged: () => void; start?: Way; onLeaveSource: () => void;
+}) {
   const [view, setView] = useState<RitaView | null>(null);
   const [state, setState] = useState<Editor | null>(null);
   const [tool, setTool] = useState<Tool>("select");
@@ -162,6 +164,11 @@ export function Rita({ onChanged, start = "rita" }: { onChanged: () => void; sta
   const writing = useRef(false);
   const pending = useRef<FullDrawing | null>(null);
   const [way, setWay] = useState<Way>(start);
+  // The shortcut belongs to this visit. After leaving the source, Reload must
+  // return to the drawing and Back must still lead to Utsidan (#801).
+  useEffect(() => {
+    if (start !== "rita" && way !== start) onLeaveSource();
+  }, [onLeaveSource, start, way]);
   const [opening, setOpening] = useState(start !== "rita");
   const [cadDiff, setCadDiff] = useState<CadDiff | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
@@ -431,7 +438,8 @@ export function Rita({ onChanged, start = "rita" }: { onChanged: () => void; sta
   const tip = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
   const sourcesOpen = showSources || way !== "rita";
   const cad = cadWay(entry);
-  const unconfirmed = proposed(drawing.model);
+  const remaining = proposals(drawing.model);
+  const unconfirmed = remaining.length;
   const pick = (ref: Ref | null) => {
     setPanel(false);
     setPan(false);
@@ -712,16 +720,19 @@ export function Rita({ onChanged, start = "rita" }: { onChanged: () => void; sta
         </section>
       </div>
       <div inert={locked} className="rad rita-status">
-        <span role="status" className={`chip ${!saving && saveError === null && view.state === "in_use" ? "gron" : ""}`}>
+        <span role="status" tabIndex={-1} className={`chip ${!saving && saveError === null && view.state === "in_use" ? "gron" : ""}`}>
           {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
         </span>
         {saveError !== null ? <button type="button" onClick={() => void save()}>Spara igen</button> : null}
         {drawing.proposal ? <span className="liten">Rita om motorns förslag för att spara det som stationens spårplan.</span> : null}
         <span className="tm-fyll" />
         {unconfirmed ? (
-          <button type="button" className="gul-knapp" onClick={() => commit(changed(state, confirmAll(drawing)))}>
-            Bekräfta förslaget ({unconfirmed})
-          </button>
+          <div className="rad rita-granskning">
+            <ReviewOne items={remaining} pick={pick} />
+            <button type="button" className="gul-knapp" onClick={() => commit(changed(state, confirmAll(drawing)))}>
+              Bekräfta förslaget ({unconfirmed})
+            </button>
+          </div>
         ) : null}
         <button type="button" className="lank" disabled={busy || saving || (view.state !== "draft" && saveError === null)} onClick={() => void forget()}>
           Släng utkastet
@@ -1070,7 +1081,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan
           const sw = model.switches.find((s) => s.node === node.id);
           const derailer = model.derailers.find((x) => x.node === node.id);
           const exit = model.line_exits.find((e) => e.node === node.id);
-          const yellow = assumed(sw?.origin);
+          const yellow = assumed(sw?.origin) || assumed(exit?.origin);
           return (
             <g key={node.id} data-ref={`node:${node.id}`} data-node={node.id} className={`nod ${node.type}${chosen.nodes.has(node.id) ? " vald" : ""}${yellow ? " antagen" : ""}`}>
               {node.type === "block_boundary" ? <line className="streck" x1={x - across[0] * 0.3 * u} y1={y - across[1] * 0.3 * u} x2={x + across[0] * 0.3 * u} y2={y + across[1] * 0.3 * u} strokeWidth={0.08 * u} /> : null}
@@ -1248,6 +1259,29 @@ function SignalMark({ name, type, at, toward, u, chosen, yellow }: { name: strin
 
 type Act = (change: (d: FullDrawing) => FullDrawing, select?: (d: FullDrawing) => Ref[]) => void;
 
+/** Some short pieces have no free grid cell for the keyboard cursor. */
+function ReviewOne({ items, pick }: { items: Ref[]; pick: (ref: Ref) => void }) {
+  const [selected, setSelected] = useState("");
+  const key = (item: Ref) => `${item.kind}:${item.id}`;
+  const target = items.find(item => key(item) === selected) ?? items[0]!;
+  const show = () => {
+    pick(target);
+    requestAnimationFrame(() => {
+      const confirm = document.querySelector<HTMLButtonElement>(".rita-inspektor .gul-rad button");
+      confirm?.focus({ preventScroll: true });
+      confirm?.scrollIntoView({ block: "center" });
+    });
+  };
+  return (
+    <div className="rita-granska">
+      <select aria-label="Välj förslag att granska" value={key(target)} onChange={event => setSelected(event.target.value)}>
+        {items.map(item => <option key={key(item)} value={key(item)}>{objectLabel(item)}</option>)}
+      </select>
+      <button type="button" onClick={show}>Visa förslaget</button>
+    </div>
+  );
+}
+
 /** A text field that changes the drawing when it is left or Enter is pressed. */
 function Field({ label, value, onSave, mono = false }: { label: string; value: string; onSave: (value: string) => void; mono?: boolean }) {
   const [text, setText] = useState(value);
@@ -1305,6 +1339,24 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
       </section>
     );
   }
+  const approve = (
+    <p className="gul-rad">
+      Granska {objectLabel(ref)}.{" "}
+      <button type="button" onClick={event => {
+        const status = event.currentTarget.closest(".rita")?.querySelector(".rita-status");
+        act(d => confirm(d, ref));
+        // The button disappears after approval. Keep the keyboard in the review.
+        if (event.detail === 0) requestAnimationFrame(() => {
+          const next = status?.querySelector<HTMLElement>(".rita-granska select") ??
+            status?.querySelector<HTMLElement>('[role="status"]');
+          next?.focus({ preventScroll: true });
+          next?.scrollIntoView({ block: "center" });
+        });
+      }}>
+        Bekräfta
+      </button>
+    </p>
+  );
   const remove = (
     <button type="button" className="fara" onClick={() => act((d) => removeAt(d, ref), () => [])}>
       Ta bort
@@ -1355,14 +1407,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Växel {sw.number}</h2>
-        {assumed(sw.origin) ? (
-          <p className="gul-rad">
-            Antagen ur underlaget.{" "}
-            <button type="button" onClick={() => act((d) => confirm(d, ref))}>
-              Bekräfta
-            </button>
-          </p>
-        ) : null}
+        {assumed(sw.origin) ? approve : null}
         <Field label="Nummer" value={sw.number} mono onSave={(v) => act((d) => renameSwitch(d, sw.node, v), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? v }])} />
         {plain ? (
           <Field
@@ -1418,6 +1463,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Signal {signal.name}</h2>
+        {assumed(signal.origin) ? approve : null}
         <Field label="Namn" value={signal.name} mono onSave={(v) => act((d) => renameSignal(d, signal.name, v), () => [{ kind: "signal", id: v.trim() }])} />
         <label>
           Typ
@@ -1460,6 +1506,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Linjeutfart {line.id}</h2>
+        {assumed(line.origin) ? approve : null}
         <Field label="Id" value={line.id} mono onSave={(v) => act((d) => renameExit(d, line.id, v), () => [{ kind: "exit", id: v.trim() }])} />
         <Field label="Grannstation" value={line.neighbour ?? ""} onSave={(v) => act((d) => renameExit(d, line.id, line.id, v))} />
         <p className="liten">Grannen behövs inte: utfarten kopplas till en sträcka per träff (H26).</p>
@@ -1487,6 +1534,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     return (
       <section className="ruta rita-inspektor" aria-label="Valt">
         <h2>Spår{track ? ` ${track.id}` : ""}</h2>
+        {assumed(piece.origin) ? approve : null}
         {track ? (
           <>
             <Field label="Stationsspår, id" value={track.id} mono onSave={(v) => act((d) => renameStationTrack(d, track.id, v, track.label === `Spår ${track.id}` ? `Spår ${v.trim()}` : track.label))} />
