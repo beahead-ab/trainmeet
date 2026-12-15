@@ -1039,6 +1039,8 @@ svg.rita-rutnat .utfart text {
   fill: var(--rita-rail);
   font-weight: 600;
 }
+svg.rita-rutnat .nod.antagen .utfart text { fill: var(--rita-yellow); }
+svg.rita-rutnat .nod.antagen .utfart :is(rect, line) { stroke: var(--rita-yellow); }
 svg.rita-rutnat .linjeplats rect {
   fill: var(--tm-bg);
   stroke: var(--rita-rail);
