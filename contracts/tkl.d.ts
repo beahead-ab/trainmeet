@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/studio/rita/panel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklPreviewDrawing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/studio/rita/use": {
         parameters: {
             query?: never;
@@ -8693,6 +8709,12 @@ export interface components {
             /** @description Stationsmodellen som ritningen blir. */
             model: components["schemas"]["trainmeet.tkl-1.rita.StationModel"];
             /**
+             * Lever Count
+             * @description Spakar med både gemensamma och egna spakar medräknade.
+             * @default null
+             */
+            lever_count: number | null;
+            /**
              * Loose
              * @description Noderna där ett spår slutar utan att nå något: röda punkter (RS7).
              */
@@ -12308,6 +12330,12 @@ export interface components {
             review: string | null;
             /** @description Stationsmodellen som ritningen blir. */
             model: components["schemas"]["trainmeet.tkl-1.cad-import.StationModel"];
+            /**
+             * Lever Count
+             * @description Spakar med både gemensamma och egna spakar medräknade.
+             * @default null
+             */
+            lever_count: number | null;
             /**
              * Loose
              * @description Noderna där ett spår slutar utan att nå något: röda punkter (RS7).
@@ -22857,6 +22885,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
+                };
+            };
+        };
+    };
+    tklPreviewDrawing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.drawing"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.track-plan"];
                 };
             };
         };

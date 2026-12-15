@@ -40,6 +40,7 @@ def proposal() -> StationModel:
 
 def test_the_read_becomes_the_station_model_by_the_standard() -> None:
     model = proposal()
+    assert model.name == "Exempelby"
     assert model.level == 2
     kinds = [n.type for n in model.nodes]
     assert kinds.count(NodeType.SWITCH) == 5

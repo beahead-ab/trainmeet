@@ -250,11 +250,11 @@ def proposal(read: DrawingRead, station_id: str, name: str, file: str) -> Statio
         west = before if geometry[before][0][0] <= geometry[after][-1][0] else after
         east = after if west == before else before
         approach = west if symbol.facing != "west" else east
-        name = symbol.name if symbol.name and symbol.name not in used_names else next(spare)
-        used_names.add(name)
+        signal_name = symbol.name if symbol.name and symbol.name not in used_names else next(spare)
+        used_names.add(signal_name)
         model_signals.append(
             Signal(
-                name=name,
+                name=signal_name,
                 type=symbol.signal,
                 lamps=symbol.lamps if symbol.signal == SignalType.HSI else None,
                 node=node,
