@@ -231,6 +231,22 @@ class TklCloudStation(Contract):
     saved: datetime
 
 
+class TklStationCard(Contract):
+    """En privat version från Synk. Inga adresser eller driftbesked från den lokala stationen."""
+
+    station_id: Id
+    version: int = Field(ge=1)
+    instance: Id
+    level: Literal[0, 1, 2, 3]
+    tracks: int = Field(ge=0)
+    exits: int = Field(ge=0)
+    switches: int = Field(ge=0)
+    lines: list[list[Cell]] = Field(
+        default_factory=list,
+        description="Miniatyrens spårlinjer i bildpunkter när planen är tillräckligt liten.",
+    )
+
+
 class TklCloudStations(Contract):
     """Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk."""
 

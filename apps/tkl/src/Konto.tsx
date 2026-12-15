@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, Problem, type CloudStation, type CloudStations, type Saved, type State } from "./api";
 import { FirstStartRemote } from "./Fjarr.tsx";
 import { shortId } from "./Forsta";
+import { Stationslista } from "./Stationskort";
 import { draftNote, leaveQuestion } from "./arbetskopia";
 import "./konto.css";
 
@@ -17,11 +18,6 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 export const LOGIN = "/api/tkl/1/id/login";
 /** Dina stationer, also while a station is open: a path of its own in the web app. */
 export const STATIONER = "/stationer";
-
-/** When a station was saved, as the owner reads it. */
-export function savedAt(iso: string): string {
-  return new Date(iso).toLocaleString("sv-SE", { dateStyle: "medium", timeStyle: "short" });
-}
 
 /** The account row's words about the working copy (TKLMOLN-07). */
 export function copySaid(base: number | null | undefined, changed: boolean): string {
@@ -64,78 +60,82 @@ export function Inloggning({ state, failed = false }: { state: State; failed?: b
 type ListProps = {
   person: string;
   stations: CloudStation[] | null;
+  instance?: string | null;
   open: string | null;
   openName: string | null;
+  currentLevel?: number | null;
   drafts?: string;
   changed: boolean;
   busy: boolean;
   message: string;
-  onOpen: (stationId: string) => void;
+  creating: boolean;
+  onCreate: () => void;
+  onLogout: () => void;
+  onContinue: (path: string) => void;
+  onOpen: (station: CloudStation, path?: string) => void;
   onNew: (name: string, stationId: string) => void;
   onRemote: () => void;
   onBack: (() => void) | null;
 };
 
-/** Dina stationer (TKLMOLN-02): the account's station packages in Synk, the latest version of
- * each, with Öppna, and Ny station. Pure, for the tests. */
-export function DinaStationerVy({ person, stations, open, openName, changed, drafts, busy, message, onOpen, onNew, onRemote, onBack }: ListProps) {
+/** Mina stationer (TKLMOLN-02): the account's latest saved versions, separate from the
+ * working copy. A new owner can start typing the first station's name right away. */
+export function DinaStationerVy({
+  person, stations, instance, open, openName, currentLevel, changed, drafts, busy, message,
+  creating, onCreate, onContinue, onOpen, onNew, onRemote, onBack, onLogout,
+}: ListProps) {
   return (
     <div className="dina-stationer">
-      <div className="sidrubrik">
-        <p className="overrad">TKL i molnet · {person}</p>
-        <h1>Dina stationer</h1>
-        <p className="liten">Stationerna ligger i Hubbens Synk. Öppna läser in den senaste versionen här. Spara i molnet gör nästa.</p>
+      <div className="stationsrubrik">
+        <div>
+          <p className="overrad">TKL i molnet<span className="kontonamn"> · {person}</span></p>
+          <h1>Mina stationer</h1>
+          <p>Inloggad med TrainMeet ID. Stationerna ligger i Hubbens Synk som dina privata versioner. Bara utsidan går in i en träff.</p>
+        </div>
+        {stations?.length ? (
+          <button type="button" className="primar" disabled={busy} aria-expanded={creating} aria-controls="ny-station-form" onClick={onCreate}>
+            {creating ? "Stäng formuläret" : "Ny station"}
+          </button>
+        ) : null}
       </div>
       {drafts ? <p className="notis varning" role="alert">{drafts}</p> : null}
       {changed && openName ? (
         <p className="notis varning" role="alert">
-          {`${openName} har ändringar som inte är sparade i molnet. De försvinner om du öppnar en station här. Spara dem först.`}
+          {`${openName} har ändringar som inte är sparade i molnet. Spara dem innan du byter station eller läser in den igen.`}
         </p>
       ) : null}
-      {message ? (
-        <p className="fel" role="alert">
-          {message}
-        </p>
-      ) : null}
-      <section className="ruta">
-        {stations === null ? (
-          <p className="tom">Hämtar dina stationer …</p>
-        ) : stations.length ? (
-          <ul className="stationslista">
-            {stations.map((s) => (
-              <li key={s.station_id} className={s.station_id === open ? "oppen" : undefined}>
-                <div>
-                  <b>{s.name}</b> <span className="tm-mono liten">{s.station_id}</span>
-                  <span className="liten">{` · version ${s.version} · sparad ${savedAt(s.saved)}`}</span>
-                  {s.station_id === open ? <span className="tm-chip gron">Öppen här</span> : null}
-                </div>
-                <button type="button" className={s.station_id === open ? undefined : "primar"} disabled={busy} onClick={() => onOpen(s.station_id)}>
-                  {s.station_id === open ? "Läs in igen" : "Öppna"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="tom">Du har inga stationer i molnet än. Skapa en nedan.</p>
-        )}
-      </section>
-      <NyStation busy={busy} onNew={onNew} />
-      <p className="liten">
-        Eller{" "}
-        <button type="button" className="lank" disabled={busy} onClick={onRemote}>
-          gör den här webbläsaren till ett fjärrställverk (ingen egen station)
-        </button>
-        .
-      </p>
+      {message ? <p className="fel" role="alert">{message}</p> : null}
       {onBack ? (
-        <button type="button" disabled={busy && stations !== null} onClick={onBack}>
+        <button type="button" className="tillbaka" disabled={busy && stations !== null} onClick={onBack}>
           Tillbaka till {openName ?? "stationen"}
         </button>
       ) : null}
+      {stations === null ? (
+        <p className="tom" role="status">Hämtar dina stationer …</p>
+      ) : (
+        <>
+          {!stations.length ? <p className="tom">Du har inga stationer i molnet än. Skapa en nedan.</p> : null}
+          <div id="ny-station-form" hidden={!!stations.length && !creating}>
+            <NyStation busy={busy} onNew={onNew} />
+          </div>
+          {stations.length ? <Stationslista stations={stations} instance={instance} open={open} currentLevel={currentLevel}
+            busy={busy} onOpen={onOpen} onContinue={onContinue} /> : null}
+        </>
+      )}
+      <aside className="molninfo" aria-label="Så fungerar TKL i molnet">
+        <div><h2>Ett lager</h2><p>Hubbens Synk lagrar hela stationen. Lokal TKL och molnet läser samma versioner. Du får välja om någon sparat en nyare version.</p></div>
+        <div><h2>Bara utsidan går vidare</h2><p>Spår, utfarter, sidor och namn går in i en träff eller till en Pi. Spårplan och adresser stannar hos dig.</p></div>
+        <div><h2>Koppla in görs lokalt</h2><p>Nivå 3 visar sparade inställningar för LocoNet. Anslutningen ser du i lokal TKL. I molnet ritar du och provar i simulatorn.</p></div>
+      </aside>
+      <div className="kontoval">
+        <button type="button" className="lank" disabled={busy} onClick={onRemote}>
+          Använd webbläsaren som fjärrställverk
+        </button>
+        <button type="button" className="lank" disabled={busy} onClick={onLogout}>Logga ut från TKL i molnet</button>
+      </div>
     </div>
   );
 }
-
 function NyStation({ busy, onNew }: { busy: boolean; onNew: (name: string, stationId: string) => void }) {
   const [name, setName] = useState("");
   const [stationId, setStationId] = useState("");
@@ -177,12 +177,16 @@ function NyStation({ busy, onNew }: { busy: boolean; onNew: (name: string, stati
 
 /** Dina stationer with its calls; a new state when a station is opened or made. */
 export function DinaStationer({ state, onState, onRefresh, onBack }: {
-  state: State; onState: (state: State) => void; onRefresh: (state: State) => void; onBack: (() => void) | null;
+  state: State; onState: (state: State, path?: string) => void; onRefresh: (state: State) => void; onBack: (() => void) | null;
 }) {
   const [listed, setListed] = useState<CloudStations | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [remote, setRemote] = useState(false);
+  const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (creating) document.getElementById("ny-station-namn")?.focus();
+  }, [creating]);
   const [lookup, setLookup] = useState(0);
   const revision = state.account?.revision;
   useEffect(() => {
@@ -204,12 +208,41 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
     );
     return () => { active = false; };
   }, [lookup, onRefresh]);
-  const doing = async (work: () => Promise<State>) => {
-    if (busy || !listed || !mayReplace(state)) return;
+  // Locking or changing accounts in another tab must cover the old station cards,
+  // also when there is no station open (and thus no Kontorad polling for changes).
+  useEffect(() => {
+    if (!listed || busy) return;
+    let active = true;
+    const review = () => {
+      if (document.hidden) return;
+      void api.state().then(latest => {
+        if (!active || (latest.account && latest.account.instance === listed.instance && !latest.locked)) return;
+        active = false;
+        setRemote(false);
+        setCreating(false);
+        setListed(null);
+        setMessage("Kontot eller stationen har ändrats. Hämta listan igen.");
+        onRefresh(latest);
+      }, () => undefined);
+    };
+    const timer = setInterval(review, 15_000);
+    addEventListener("focus", review);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      removeEventListener("focus", review);
+    };
+  }, [busy, listed, onRefresh]);
+  const doing = async (work: () => Promise<State>, path = "/", replace = true) => {
+    if (busy || !listed || (replace && !mayReplace(state))) return;
     setBusy(true);
     setMessage("");
     try {
-      onState(await work());
+      const next = await work();
+      if (!replace && next.account?.instance !== listed.instance) {
+        throw new Problem("Den öppna stationen har ändrats. Granska den innan du fortsätter.", 412);
+      }
+      onState(next, path);
     } catch (error) {
       if (error instanceof Problem && error.status === 412) {
         setRemote(false);
@@ -222,7 +255,7 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
   };
   if (!listed && message) return (
     <div className="dina-stationer">
-      <h1>Dina stationer</h1>
+      <h1>Mina stationer</h1>
       <p className="fel" role="alert">{message}</p>
       <button type="button" onClick={() => { setMessage(""); setLookup(n => n + 1); }}>Hämta stationerna igen</button>
       {onBack ? <button type="button" onClick={onBack}>Tillbaka till stationen</button> : null}
@@ -243,13 +276,19 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
     <DinaStationerVy
       person={state.account?.person ?? ""}
       stations={listed ? (listed.stations ?? []) : message ? [] : null}
+      instance={listed?.instance}
+      currentLevel={state.station?.level}
       open={listed?.open ?? null}
       openName={state.station?.name ?? null}
       changed={!!state.account?.changed}
       drafts={draftNote(state.account)}
       busy={busy || !listed}
       message={message}
-      onOpen={(stationId) => void doing(() => api.openStation(stationId, revision))}
+      creating={creating}
+      onCreate={() => setCreating(show => !show)}
+      onLogout={() => void doing(async () => { await api.idLogOut(revision); return api.state(); })}
+      onContinue={path => void doing(api.state, path, false)}
+      onOpen={(station, path) => void doing(() => api.openStation(station.station_id, revision, station.version), path)}
       onNew={(name, stationId) => void doing(() => api.newStation(name, stationId, revision))}
       onRemote={() => setRemote(true)}
       onBack={onBack}
@@ -387,7 +426,7 @@ export function Kontorad({ state, onState, onOpened, onStations }: { state: Stat
     setBusy(true);
     setMessage("");
     try {
-      onOpened(await api.openStation(id, revision));
+      onOpened(await api.openStation(id, revision, saved?.behind));
     } catch (error) {
       await failed(error, "Det gick inte att läsa in den nya.");
     } finally {

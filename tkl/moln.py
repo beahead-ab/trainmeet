@@ -107,12 +107,21 @@ class Synk:
             raise SynkError(502, "Molnhubben svarade inte som väntat.") from error
         if not versions:
             raise SynkError(404, "Stationen finns inte i molnet.")
+        if versions[-1].station_id != station_id:
+            raise SynkError(502, "Versionslistan hör till en annan station.")
         number = versions[-1].version
+        return number, self.package(station_id, number)
+
+    def package(self, station_id: str, number: int) -> StationPackage:
+        """One private version, also for the owner's station card. No change to a working copy."""
         body = self._call("GET", f"{STATIONS}/{station_id}/versions/{number}")
         try:
-            return number, StationPackage.model_validate_json(body.content)
+            package = StationPackage.model_validate_json(body.content)
         except ValidationError as error:
             raise SynkError(502, "Stationspaketet i molnet gick inte att läsa.") from error
+        if package.station_id != station_id:
+            raise SynkError(502, "Paketet hör till en annan station.")
+        return package
 
     def save(self, package: StationPackage, base: int) -> int:
         """A new version on top of base; Behind when Synk has a newer one (H71)."""
