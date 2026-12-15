@@ -39,7 +39,7 @@ main.tkl:has(> .nollvy) > .prov-rad { margin: 8px 0; }
   overflow-wrap: anywhere;
 }
 @media (prefers-color-scheme: dark) {
-  .nollvy {
+  :root:not([data-tkl-theme]) .nollvy {
     --gul: #ffbf3c;
     --gul-yta: #292211;
     --gul-kant: #d89e27;
