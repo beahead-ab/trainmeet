@@ -68,6 +68,13 @@ export function App() {
   const [path, setPath] = useState(location.pathname);
   const [screen, setScreen] = useState(() => screenNumber(location.search));
   const [message, setMessage] = useState("");
+  const unsaved = useRef<string | null>(null);
+  const position = useRef<number>(history.state?.tklPosition ?? 0);
+  const onDirty = useCallback((dirty: boolean) => {
+    unsaved.current = dirty ? location.href : null;
+  }, []);
+  const mayLeave = useCallback((next: string) => !unsaved.current || unsaved.current === next ||
+    window.confirm("Du har ändrat listan i Utsidan. Vill du lämna sidan utan att spara?"), []);
   // A working copy read in anew from the cloud (#88): every page starts over with it.
   const [copy, setCopy] = useState(0);
   useEffect(() => {
@@ -76,15 +83,25 @@ export function App() {
       .then(setState)
       .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
     const back = () => {
+      // Unlike a tab, Back and Forward move through history before the event.
+      // Return to the draft on cancel without losing entries in either direction.
+      const next = history.state?.tklPosition ?? 0;
+      if (next !== position.current && !mayLeave(location.href)) {
+        history.go(position.current - next);
+        return;
+      }
+      position.current = next;
       setScreen(screenNumber(location.search));
       setPage(pageOf(location.pathname));
       setPath(location.pathname);
     };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
-  }, []);
+  }, [mayLeave]);
   const navigate = (href: string) => {
-    history.pushState(null, "", onScreen(href));
+    const to = onScreen(href);
+    if (!mayLeave(new URL(to, location.origin).href)) return;
+    history.pushState({ tklPosition: ++position.current }, "", to);
     setPage(pageOf(location.pathname));
     setPath(location.pathname);
   };
@@ -136,6 +153,7 @@ export function App() {
   return (
     <Unlocked
       key={JSON.stringify([copy, state.station?.station_id, screen])}
+      onDirty={onDirty}
       screen={screen}
       state={state}
       page={page}
@@ -198,7 +216,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   );
 }
 
-function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
+function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onDirty: (dirty: boolean) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [studio, setStudio] = useState<StudioData | null>(null);
   const studioRead = useRef(0);
@@ -388,14 +406,15 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const rita = path.startsWith(RITA);
     const dela = path.startsWith(DELA);
     const prova = path.startsWith(PROVA);
-    const steps = rita || koppla || prova;
     const installningar = path.startsWith(STUDIO_INSTALLNINGAR);
+    const outside = !(plan || rita || dela || koppla || prova || installningar);
+    const steps = rita || koppla || prova || outside;
     const changedModel = () => {
       void api.state().then(onLocked);
       void refreshStudio().catch(fail);
     };
     const links = [
-      { title: "Utsidan", to: PAGES.studio, here: !(plan || rita || dela || koppla || prova || installningar) },
+      { title: "Utsidan", to: PAGES.studio, here: outside },
       { title: "Spårplan", to: SPARPLAN, here: plan },
       { title: "Rita", to: RITA, here: rita, step: 1 },
       { title: "Dela stationen", to: DELA, here: dela },
@@ -406,6 +425,8 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const tab = ({ title, to, here, step }: typeof links[number]) => (
       <button key={to} type="button" aria-current={here ? "page" : undefined} onClick={() => navigate(to)}>
         {steps && step ? <span aria-hidden="true">{step}</span> : null}{title}
+        {outside && here && studio && !studio.station_model ? <span className="steg-antal" aria-hidden="true">nivå 0</span> : null}
+        {outside && step ? <span className="steg-antal" aria-hidden="true">nivå {["", "1–2", "3", "1–3"][step]}</span> : null}
         {koppla && here && progress ? <span className="steg-antal" title="Gröna objekt av alla" aria-hidden="true">{progress}</span> : null}
       </button>
     );
@@ -415,17 +436,30 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
           {steps ? (
             <>
               <span className="overrad">Stationen</span>
-              {links.filter(link => !link.step).map(tab)}
+              {links.filter(link => !link.step && link.to === PAGES.studio).map(tab)}
+              {outside && studio?.versions?.length ? (
+                <button type="button" onClick={() => {
+                  const list = document.querySelector<HTMLDetailsElement>(".utsidan .utsida-versioner");
+                  if (list) {
+                    list.open = true;
+                    list.querySelector("summary")?.focus();
+                    list.scrollIntoView({ block: "center" });
+                  }
+                }}>Versioner <span className="steg-antal" aria-hidden="true">{studio.versions.length}</span></button>
+              ) : null}
+              {links.filter(link => !link.step && link.to !== PAGES.studio).map(tab)}
               <span className="overrad">Stegen</span>
               {links.filter(link => link.step).map(tab)}
-              <strong className="studio-station">{state.station?.name}</strong>
+              <strong className="studio-station">{state.station?.name}
+                {outside ? <small>{state.software} · {state.mode === "local" ? "lokal" : "i molnet"}</small> : null}
+              </strong>
             </>
           ) : links.map(tab)}
         </nav>
         {installningar ? (
           <StudioInstallningar part={path.startsWith(`${STUDIO_INSTALLNINGAR}/fjarrstyrning`) ? "fjarrstyrning" : "stream-deck"} onPart={(to) => navigate(`${STUDIO_INSTALLNINGAR}/${to}`)} />
         ) : rita ? (
-          <Rita onChanged={changedModel} />
+          <Rita onChanged={changedModel} start={path === RITA + "/cad" ? "cad" : path === RITA + "/ritning" ? "upload" : "rita"} />
         ) : dela ? (
           <DelaStationen onChanged={changedModel} />
         ) : prova ? (
@@ -435,7 +469,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         ) : plan ? (
           <Sparplan onChanged={changedModel} />
         ) : (
-          <Studio onChanged={rememberStudio} onLocked={testChanged} />
+          <Studio onChanged={rememberStudio} onLocked={testChanged} onDirty={onDirty} navigate={navigate} />
         )}
       </>
     );
