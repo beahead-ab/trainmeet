@@ -377,6 +377,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     const rita = path.startsWith(RITA);
     const dela = path.startsWith(DELA);
     const prova = path.startsWith(PROVA);
+    const steps = rita || prova;
     const installningar = path.startsWith(STUDIO_INSTALLNINGAR);
     const changedModel = () => {
       void api.state().then(onLocked);
@@ -393,19 +394,19 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
     ];
     const tab = ({ title, to, here, step }: typeof links[number]) => (
       <button key={to} type="button" aria-current={here ? "page" : undefined} onClick={() => navigate(to)}>
-        {prova && step ? <span aria-hidden="true">{step}</span> : null}{title}
+        {steps && step ? <span aria-hidden="true">{step}</span> : null}{title}
       </button>
     );
     body = (
       <>
         <nav className="studio-flikar" aria-label="Studio">
-          {prova ? (
+          {steps ? (
             <>
               <span className="overrad">Stationen</span>
               {links.filter(link => !link.step).map(tab)}
               <span className="overrad">Stegen</span>
               {links.filter(link => link.step).map(tab)}
-              <strong className="prov-station">{state.station?.name}</strong>
+              <strong className="studio-station">{state.station?.name}</strong>
             </>
           ) : links.map(tab)}
         </nav>
@@ -438,7 +439,7 @@ function Unlocked({ state, screen, page, path, navigate, onLocked, onOpened }: {
         )}
       </>
     );
-    if (prova) body = <div className="prov-sida">{body}</div>;
+    if (steps) body = <div className="studio-steg">{body}</div>;
   } else if (page === "installningar") {
     body = (
       <Installningar

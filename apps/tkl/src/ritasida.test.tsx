@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Finding, Route } from "./api";
 import { Canvas, FindingsView, TOOLS } from "./Rita.tsx";
-import { addTrack, geometry, placeDerailer, placeJunction, placeLineExit, placeSignal, placeSwitch } from "./rita";
+import { addTrack, extent, geometry, placeDerailer, placeJunction, placeLineExit, placeSignal, placeSwitch, renameExit } from "./rita";
 import { blank, provby } from "./ritaprov";
 
 /** Every element in a tree a component returned, to find a button and press it. */
@@ -15,6 +15,20 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 }
 
 describe("Rita, the page", () => {
+  it("fits the grid unless the owner chooses a scale, and separates moving the view from editing", () => {
+    const props = { drawing: blank(), circuits: [], selected: [], route: null, tool: "track" as const };
+    const fit = renderToStaticMarkup(<Canvas {...props} />);
+    expect(fit).toMatch(/<svg [^>]+width="100%"/);
+    expect(fit).toContain('role="application"');
+    expect(fit).toContain('tabindex="0"');
+    const zoom = renderToStaticMarkup(<Canvas {...props} zoom={150} />);
+    expect(zoom).toContain('width="1332" height="468"');
+    const pan = renderToStaticMarkup(<Canvas {...props} zoom={150} pan />);
+    expect(pan).toContain('role="region"');
+    expect(pan).not.toContain('role="application"');
+    expect(pan).toContain('role="img"');
+  });
+
   it("has the drawing tools, including a junction and a halt (STUDIO-02, STUDIO-28, TKL129)", () => {
     expect(TOOLS.map((t) => t.label)).toEqual(["Markera", "Spår", "Växel", "Spårspärr", "Signal", "Spårledningsgräns", "Stoppbock", "Linjeutfart", "Förgrening", "Hållplats"]);
   });
@@ -61,6 +75,17 @@ describe("Rita, the page", () => {
     expect(fewer).toContain(">A</text>");
     const done = renderToStaticMarkup(<Canvas drawing={provby()} circuits={[]} selected={[]} route={null} tool="select" />);
     expect(done).not.toContain('data-loose="ja"');
+  });
+
+  it("allows room for the name of the actual neighbour at the edge and keeps long names available", () => {
+    const drawn = addTrack(blank(), [0, 0], [15, 0]);
+    const exit = placeLineExit(drawn, [0, 0]).drawing;
+    const named = renameExit(exit, "A", "A", "Västby");
+    const props = { circuits: [], selected: [], route: null, tool: "select" as const };
+    expect(extent(named.model).x).toBeLessThanOrEqual(-6);
+    expect(renderToStaticMarkup(<Canvas {...props} drawing={named} />)).toContain(">A · Västby</text>");
+    const long = renameExit(named, "A", "A", "Västby Östra Station");
+    expect(renderToStaticMarkup(<Canvas {...props} drawing={long} />)).toContain("<title>A · Västby Östra Station</title>");
   });
 
   it("draws the template's symbols: switch numbers, signals, buffer stops, station tracks and block labels", () => {
