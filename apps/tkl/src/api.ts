@@ -266,8 +266,10 @@ export const api = {
   lock: () => call<State>(`${TKL}/lock`, "POST"),
   changePin: (old: string, pin: string) => call<void>(`${TKL}/pin`, "POST", { old, new: pin }),
   studio: () => call<Studio>(`${TKL}/studio`),
-  saveList: (outside: Outside) => call<Studio>(`${TKL}/studio`, "PUT", outside),
-  newVersion: () => call<Studio>(`${TKL}/studio/version`, "POST"),
+  saveList: (outside: Outside, revision: string) =>
+    call<Studio>(`${TKL}/studio`, "PUT", outside, undefined, undefined, { "X-TrainMeet-Outside": revision }),
+  newVersion: (revision: string) =>
+    call<Studio>(`${TKL}/studio/version`, "POST", undefined, undefined, undefined, { "X-TrainMeet-Outside": revision }),
   hubs: () => call<FoundHub[]>(`${TKL}/hubs`),
   connection: () => call<Connection>(`${TKL}/connection`),
   connect: (address: string, code: string | null) => call<Connection>(`${TKL}/connection`, "POST", { address, code }),
