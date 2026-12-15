@@ -15,7 +15,10 @@ const events = Array.from({ length: 30 }, (_, i) => ({
   data: i ? { count: 1, interval_seconds: 195, leg_at_event: {
     train_number: "41", departure: "Västby", from_place: "vb", arrival: "Mellby", to_place: "mb",
     section: "s1", label: "B", ends_here: false,
-  } } : { count: 1 }, actor: { kind: "system" },
+  } } : { count: 1, leg_at_event: {
+    train_number: "116", departure: "Mellby", from_place: "mb", arrival: "Östby", to_place: "ob",
+    section: "s2", ends_here: true,
+  } }, actor: { kind: "system" },
 }));
 const refusal = { place: "mb", what: "Avgång", message: "Klarering saknas.", client_id: "box",
   model_time: "14:31", model_second: 52, wall_time: "2026-12-12T16:41:00Z" };
@@ -198,7 +201,7 @@ try {
       const denied = url.pathname.endsWith("/refusals");
       if (deny && denied) return route.fulfill({ status: 403, json: { detail: "Åtkomst nekad." } });
       const number = url.searchParams.get("number");
-      const json = denied ? [refusal] : empty ? [] : events.filter((e) => !number || (e.data.leg_at_event?.train_number ?? "116") === number);
+      const json = denied ? [refusal] : empty ? [] : events.filter((e) => !number || e.data.leg_at_event.train_number === number);
       const headers = { "X-TrainMeet-Run": denied ? refusalRun : run };
       if (denied && revokeAfterRead) deny = true;
       await route.fulfill({ json, headers });
@@ -440,14 +443,18 @@ try {
     await page.getByRole("combobox",{name:"Driftplats"}).selectOption("mb");
     await page.getByText("Visar 13 av 30").waitFor();
     await page.getByRole("combobox",{name:"Tåg"}).selectOption("73");
-    await page.getByText("Visar 13 av 29").waitFor();
+    // The older response even includes a clock jump with the same train id.
+    // Only the 28 arrivals have a recorded number.
+    await page.getByText("Visar 13 av 28").waitFor();
+    await page.getByRole("searchbox").fill("okänd station");
+    await page.getByText("Visar 0 av 0").waitFor();
     await page.getByRole("searchbox").fill("Udden");
     await page.getByText("Visar 13 av 28").waitFor();
     await page.getByText("Exportera urvalet",{exact:true}).click();
     const csv=(await download("Exportera CSV")).toString();
     assert.match(csv,/Alvik/);
     assert.doesNotMatch(csv,/Grimslöv|Mellby|116|Stopp i Alvik/);
-    assert.equal(JSON.parse(await download("Exportera JSON")).length,28);
+    assert.deepEqual(JSON.parse(await download("Exportera JSON")),past.events.slice(1).reverse());
     await page.getByText("PDF per driftplats",{exact:true}).click();
     assert.match((await PDFDocument.load(await download("Hämta PDF"))).getTitle(),/Alvik/);
     // Permission lost at download, before the next list refresh.

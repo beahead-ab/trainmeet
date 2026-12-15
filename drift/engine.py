@@ -585,17 +585,19 @@ class Drift:
         elif train is None and leg is not None:
             train = leg.train.id
             call = leg.arrival.id if kind in _AT_ARRIVAL else leg.departure.id
-        if leg is not None and (
-            kind in _AT_ARRIVAL
-            or kind
-            in {
-                events.EventKind.CLEARANCE_REQUESTED,
-                events.EventKind.CLEARANCE_ANSWERED,
-                events.EventKind.CLEARANCE_REMINDED,
-                events.EventKind.TRAIN_DEPARTED,
-            }
-        ):
+        if kind in events.ON_A_CALL and call is not None:
+            # Use the same end points as the station filter. At the last
+            # stop, keep the arrival call even though the leg starts elsewhere.
+            leg = self.legs.get(call) or self.by_arrival.get(call)
+            if leg is None:
+                _, stop = self.calls[call]
+                name = next(p.name for p in self.package.places if p.id == stop.place)
+                data = {**data, "place_name": name}
+        if leg is not None:
             data = {**data, "leg_at_event": self._log_leg(leg)}
+        elif train and not data.get("train_number") and (number := self._number(train)):
+            # Driver reports, deferred changes and visits without a section.
+            data = {**data, "train_number": number}
         stamp = self.clock.at(now) if seconds is None else seconds
         self._apply(
             events.DriftEvent(
