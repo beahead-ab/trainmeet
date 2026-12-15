@@ -50,7 +50,6 @@ const STUDIO_INSTALLNINGAR = "/studio/installningar";
 /** A part's own screen (TKL102): /del/<id>, behind the same PIN as TKL. */
 const PART = /^\/del\/([^/?#]+)/;
 const REFRESH_MS = 10_000;
-const REQUEST_AGAIN_MS = 30_000;
 
 // A visit to Inställningar and a reload must keep the same numbered screen.
 function onScreen(href: string) {
@@ -286,6 +285,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const show = useCallback((_at: string, next: View) => {
     if (next.snapshot && !next.stale) {
       setHeardAt(Date.now());
+      // Drift alone schedules reminders (H39). A sleeping tab must not
+      // send its own second signal when the browser wakes up.
       const found = happenings(last.current, next.snapshot);
       last.current = next.snapshot;
       if (found.length) {
@@ -322,14 +323,6 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
       hints?.close();
     };
   }, [place, readPlace]);
-
-  // An unanswered request rings again every 30 seconds (old TKL).
-  useEffect(() => {
-    const waiting = !view?.stale && view?.snapshot?.clearances.some((c) => c.to_place === view.snapshot?.place.place && c.status === "waiting");
-    if (!waiting) return;
-    const again = setInterval(() => play("request", soundsRef.current), REQUEST_AGAIN_MS);
-    return () => clearInterval(again);
-  }, [view]);
 
   // Keep the guard above the settings tabs. Switching tabs and returning must
   // not send a second request while the first one is still being processed.
