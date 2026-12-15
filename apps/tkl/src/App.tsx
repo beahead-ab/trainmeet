@@ -98,10 +98,11 @@ export function App() {
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, [mayLeave]);
-  const navigate = (href: string) => {
+  const navigate = (href: string, replace = false) => {
     const to = onScreen(href);
     if (!mayLeave(new URL(to, location.origin).href)) return;
-    history.pushState({ tklPosition: ++position.current }, "", to);
+    if (replace) history.replaceState(history.state, "", to);
+    else history.pushState({ tklPosition: ++position.current }, "", to);
     setPage(pageOf(location.pathname));
     setPath(location.pathname);
   };
@@ -216,7 +217,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   );
 }
 
-function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string) => void; onDirty: (dirty: boolean) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
+function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string, replace?: boolean) => void; onDirty: (dirty: boolean) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [studio, setStudio] = useState<StudioData | null>(null);
   const studioRead = useRef(0);
@@ -459,7 +460,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         {installningar ? (
           <StudioInstallningar part={path.startsWith(`${STUDIO_INSTALLNINGAR}/fjarrstyrning`) ? "fjarrstyrning" : "stream-deck"} onPart={(to) => navigate(`${STUDIO_INSTALLNINGAR}/${to}`)} />
         ) : rita ? (
-          <Rita onChanged={changedModel} start={path === RITA + "/cad" ? "cad" : path === RITA + "/ritning" ? "upload" : "rita"} />
+          <Rita onChanged={changedModel} onLeaveSource={() => navigate(RITA, true)}
+            start={path === RITA + "/cad" ? "cad" : path === RITA + "/ritning" ? "upload" : "rita"} />
         ) : dela ? (
           <DelaStationen onChanged={changedModel} />
         ) : prova ? (

@@ -8,7 +8,7 @@ import type { DrawingJob, DrawingQuestion, DrawingRead, Upload } from "./api";
 import { UploadView, type UploadProps } from "./LaddaUpp.tsx";
 import { inOrder, OFFLINE, open, priceText, summaryText, wayIn } from "./laddaupp";
 import { Canvas, WaysIn } from "./Rita.tsx";
-import { confirmAll, proposed, READ, type FullDrawing } from "./rita";
+import { changed, confirm, confirmAll, editor, proposals, proposed, READ, undo, type FullDrawing } from "./rita";
 import { provby } from "./ritaprov";
 
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
@@ -146,12 +146,21 @@ describe("Ladda upp ritning", () => {
         pieces: d.model.pieces.map((p) => ({ ...p, origin })),
         switches: d.model.switches.map((s) => ({ ...s, origin })),
         signals: d.model.signals.map((s) => ({ ...s, origin })),
+        line_exits: d.model.line_exits.map(e => ({ ...e, origin })),
       },
     };
-    const count = d.model.pieces.length + d.model.switches.length + d.model.signals.length;
+    const count = d.model.pieces.length + d.model.switches.length + d.model.signals.length + d.model.line_exits.length;
     expect(proposed(proposal.model)).toBe(count);
     const yellow = renderToStaticMarkup(<Canvas drawing={proposal} circuits={[]} selected={[]} route={null} tool="select" />);
-    expect(yellow.match(/antagen/g)?.length).toBeGreaterThanOrEqual(count);
+    expect(yellow.match(/antagen/g)?.length).toBe(count);
+    expect(new Set(proposals(proposal.model).map(item => item.kind))).toEqual(new Set(["switch", "piece", "signal", "exit"]));
+    for (const item of proposals(proposal.model)) {
+      const after = confirm(proposal, item);
+      expect(proposals(after.model)).toEqual(proposals(proposal.model).filter(row => row.kind !== item.kind || row.id !== item.id));
+      expect(confirm(after, item)).toEqual(after);
+      expect(undo(changed(editor(proposal), after)).drawing).toEqual(proposal);
+      expect(confirmAll(after)).toEqual(confirmAll(proposal));
+    }
     const confirmed = confirmAll(proposal);
     expect(proposed(confirmed.model)).toBe(0);
     expect(renderToStaticMarkup(<Canvas drawing={confirmed} circuits={[]} selected={[]} route={null} tool="select" />)).not.toContain("antagen");
