@@ -17,7 +17,7 @@ import { FirstStartChoice, FjarrApp, FjarrSida } from "./Fjarr.tsx";
 import { fjarrApi } from "./fjarrapi";
 import { Locked } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
-import { Installningar, type Part } from "./Installningar";
+import { Installningar, settingsPart } from "./Installningar";
 import { newer, useProgram } from "./Uppdatering";
 import { DinaStationer, Inloggning, Kontorad, STATIONER } from "./Konto";
 import { KopplaIn } from "./KopplaIn.tsx";
@@ -251,14 +251,10 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const changingConnection = useRef(false);
   const screens = useScreens(state.station?.station_id ?? "", screen, state.account?.instance);
   const { screen: settings, sounds } = screens.get(screen);
-  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : path === "/installningar/molnet" ? "molnet" : path === "/installningar/ljud" ? "ljud" : "anslutning");
+  const selectedPart = settingsPart(path);
+  const part = (selectedPart === "pin" && state.login) || (selectedPart === "uppdatering" && state.mode !== "local")
+    ? "anslutning" : selectedPart;
   const program = useProgram(state.mode === "local", !!connection?.connected, page === "installningar" && part === "uppdatering");
-  useEffect(() => {
-    if (path === "/installningar/uppdatering") setPart("uppdatering");
-    else if (path === "/installningar/molnet") setPart("molnet");
-    else if (path === "/installningar/ljud") setPart("ljud");
-    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" || previous === "molnet" || previous === "ljud" ? "anslutning" : previous);
-  }, [path]);
   const [notice, setNotice] = useState("");
   const [, tick] = useState(0);
   const last = useRef<Snapshot | null>(null);
@@ -491,11 +487,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         onRead={() => void readConnection().catch(fail)}
         onTrack={(at, answer) => void answerTrack(at, answer)}
         version={studio?.versions?.[0]?.number ?? null}
-        onPart={(next) => {
-          setPart(next);
-          if (next === "uppdatering" || next === "molnet" || next === "ljud") navigate(`/installningar/${next}`);
-          else if (part === "uppdatering" || part === "molnet" || part === "ljud") navigate(PAGES.installningar);
-        }}
+        onPart={next => navigate(next === "anslutning" ? PAGES.installningar : `/installningar/${next}`)}
+        onPlan={() => navigate(SPARPLAN)}
         onConnect={async (address, code) => {
           await changeConnection(() => api.connect(address, code));
           void refreshStudio().catch(fail);
