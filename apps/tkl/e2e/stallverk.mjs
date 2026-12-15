@@ -432,6 +432,9 @@ try {
   await request.waitFor();
   const line = page.locator(".stv-linjer li", { hasText: "Mellanå" });
   await line.getByText("Begäran för tåg 102").waitFor();
+  // A tablet on the meet's HTTP network can receive this request but
+  // cannot use the secure-context-only crypto.randomUUID to answer it.
+  await page.evaluate(() => { delete Crypto.prototype.randomUUID; });
   await request.getByRole("button", { name: "Ge klart" }).click();
   await request.waitFor({ state: "detached" });
   await line.getByText("Klart för tåg 102").waitFor();

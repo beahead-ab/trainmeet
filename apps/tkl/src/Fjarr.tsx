@@ -19,7 +19,7 @@
 // for its answer, and every ten while the page is hidden: Hubben's overview has no revision
 // counter yet, and reading it keeps the one who remote-controls heard (FR28). Every button sends a station
 // command; Hubben's answer and the stations' reports are what the screen shows (FR13).
-import { BottomNav, Header, type NavItem } from "@trainmeet/design";
+import { BottomNav, commandId, Header, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, full, Problem, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type State, type View } from "./api";
 import { choose, drawPicture, fjarrHappenings, myRoutes, partAsks, partRings, readyLists, reasonText, routeLabel, routeOf, sentState, type Choice, type FjarrHappening, type Hit, type Sent } from "./fjarr";
@@ -53,8 +53,7 @@ export function clockOf(clock: { seconds: number; running: boolean; speed: numbe
   return `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-const requestId = () => `fj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-const messageId = () => `fj-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : requestId()}`;
+const remoteId = () => `fj-${commandId()}`;
 
 // --- Första start ------------------------------------------------------------------------------
 
@@ -493,7 +492,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     if (!context) return null;
     setBusy(true);
     try {
-      return await fjarrApi.command({ message_id: messageId(), place, context, action, expected_revision: revisionOf(action, call, clearance), payload });
+      return await fjarrApi.command({ message_id: remoteId(), place, context, action, expected_revision: revisionOf(action, call, clearance), payload });
     } catch (error) {
       onProblem(error);
       return null;
@@ -505,7 +504,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   /** Lägg tågvägen: route.request with TKL's own id (FR11). Hubben's no comes back at once;
    * out of contact it may be tried again (FR28). */
   const lay = async (place: string, route: string) => {
-    const id = requestId();
+    const id = remoteId();
     const reply = await command(place, "route.request", { request_id: id, route });
     if (!reply) return;
     setChoice(null);
@@ -722,7 +721,7 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
     if (!snapshot) return;
     setBusy(true);
     try {
-      const reply = await fjarrApi.command({ message_id: messageId(), place, context: snapshot.context, action, expected_revision: revisionOf(action, call, clearance), payload });
+      const reply = await fjarrApi.command({ message_id: remoteId(), place, context: snapshot.context, action, expected_revision: revisionOf(action, call, clearance), payload });
       take(place, { snapshot: full(reply.snapshot), stale: false, heard: new Date().toISOString(), message: null });
       if (reply.status === "rejected") onProblem(new Error(reply.message ?? "Hubben sa nej."));
     } catch (error) {
