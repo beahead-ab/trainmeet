@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { api, Problem, type CadDiff, type Finding, type Position, type Rita as RitaView, type Route, type SignalType, type SwitchControl, type SwitchType, type TrackCircuit } from "./api";
 import { DiffView, FranCad } from "./FranCad";
+import { Jmri } from "./Jmri";
 import { LaddaUpp } from "./LaddaUpp.tsx";
 import { AnyRailLink, useEntry } from "./LaggTillPlan";
 import {
@@ -326,7 +327,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
     }
   };
 
-  // The actual proposal is a write. Keep both ways in closed to new edits until
+  // The actual proposal is a write. Keep all ways in closed to new edits until
   // it returns, including the time spent fetching a delayed CAD response.
   const propose = async (make: () => Promise<void>) => {
     setBusy(true);
@@ -476,7 +477,21 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
       </header>
       {/* Keep the file and review open during a brief outage. Never enable
           the form again until TKL has checked access to CAD. */}
-      {way !== "rita" && !opening ? (
+      {way === "jmri" ? (
+        <Jmri
+          draft={view.state === "draft"}
+          onClose={() => setWay("rita")}
+          onProposal={(file, key, group) => propose(async () => {
+            if (!view.revision) throw new Error("Uppdatera TKL och läs in ritningen igen.");
+            const result = await api.jmriProposal(file, key, group, view.revision);
+            load(result);
+            setUnderlay(null);
+            setCadDiff(null);
+            reviewLatest.current = true;
+            setMessage("Granska det gula förslaget från JMRI. Kontrollera särskilt signalernas riktning och vilka växlar som följs åt innan du bekräftar.");
+          })}
+        />
+      ) : way !== "rita" && !opening ? (
         <fieldset className="rita-import" disabled={!entry.open}>
           {way === "cad" ? (
             <FranCad
@@ -796,7 +811,7 @@ export function MissingLinks({ missing, resolved, disabled, onChange }: {
   );
 }
 
-export type Way = "rita" | "upload" | "cad";
+export type Way = "rita" | "upload" | "cad" | "jmri";
 type Entry = { open: boolean; reason: string | null };
 
 /** Från CAD is open where Ladda upp ritning is: the same TrainMeet CAD and the same login. */
@@ -820,6 +835,9 @@ export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay
           Från CAD
         </button>
         <AnyRailLink available={entry.open} />
+        <button type="button" aria-pressed={way === "jmri"} disabled={blocked} onClick={() => onWay("jmri")}>
+          JMRI
+        </button>
       </nav>
       {!entry.open && entry.reason ? <p className="liten ladda-gra">{entry.reason}</p> : null}
     </>

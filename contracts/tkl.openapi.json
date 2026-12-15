@@ -1193,6 +1193,95 @@
         ]
       }
     },
+    "/api/tkl/1/studio/rita/jmri": {
+      "post": {
+        "operationId": "tklJmriPanels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.jmri"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "En XML-fil från JMRI Layout Editor, även i zip.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tkl/1/studio/rita/jmri/{panel}/forslag": {
+      "post": {
+        "operationId": "tklJmriProposal",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.rita"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Ritningen har ändrats. Granska den på nytt."
+          }
+        },
+        "parameters": [
+          {
+            "name": "panel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "spakar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "X-TrainMeet-Drawing",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskad revision från Rita."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "En XML-fil från JMRI Layout Editor, även i zip.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tkl/1/studio/fran-cad": {
       "get": {
         "operationId": "tklFromCad",
@@ -21680,6 +21769,136 @@
           "angle"
         ],
         "title": "TurntableTrack",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.jmri": {
+        "additionalProperties": true,
+        "description": "Layout Editor panels in file order. TKL does not keep the file (TKL41).",
+        "properties": {
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.jmri.TklJmriPanel"
+            },
+            "title": "Panels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "panels"
+        ],
+        "title": "TklJmri",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.jmri.TklJmriPanel": {
+        "additionalProperties": true,
+        "description": "One Layout Editor drawing in an owner's file, before making a draft.",
+        "properties": {
+          "key": {
+            "description": "Identifierar panelen i just det granskade underlaget.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pieces": {
+            "minimum": 0,
+            "title": "Pieces",
+            "type": "integer"
+          },
+          "switches": {
+            "minimum": 0,
+            "title": "Switches",
+            "type": "integer"
+          },
+          "signals": {
+            "minimum": 0,
+            "title": "Signals",
+            "type": "integer"
+          },
+          "tracks": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Tracks",
+            "type": "array"
+          },
+          "exits": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Exits",
+            "type": "array"
+          },
+          "manual": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Manual",
+            "type": "array"
+          },
+          "levers": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Förslag från växelnamnen. Kräver ägarens val.",
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Levers",
+            "type": "object"
+          },
+          "notes": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Varför panelen inte kan bli ett förslag.",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "pieces",
+          "switches",
+          "signals",
+          "tracks",
+          "exits"
+        ],
+        "title": "TklJmriPanel",
         "type": "object"
       },
       "trainmeet.tkl-1.upload": {

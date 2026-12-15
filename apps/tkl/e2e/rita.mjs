@@ -20,6 +20,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
 import { planWays, versionList, versionOfModel } from "./utsidan.mjs";
+import { layoutEditor } from "./jmri.mjs";
 import { concurrentParts } from "./dela-samtidigt.mjs";
 import { changePlan, waitingParts } from "./sparplan-byte.mjs";
 import { borderView } from "./dela-vy.mjs";
@@ -493,7 +494,7 @@ try {
   await page.clock.install();
   page.on("pageerror", (error) => errors.push(String(error)));
 
-  // 1. Första start, och Studio › Rita med de fyra vägarna in (STUDIO-01). Utan TrainMeet CAD är
+  // 1. Första start, och Studio › Rita med vägarna in (STUDIO-01). Utan TrainMeet CAD är
   //    Ladda upp ritning grå med skälet, och Rita fungerar ändå (CAD6).
   await firstStart(page);
   await versionList(page, TKL, screenshot);
@@ -503,6 +504,7 @@ try {
   await page.locator("p.ladda-gra").waitFor();
   await page.getByText("Ny ritning", { exact: true }).waitFor();
 
+  await layoutEditor(page, TKL);
   await delayedSave(page);
   await keyboardTrack(page);
 
