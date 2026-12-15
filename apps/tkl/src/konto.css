@@ -60,6 +60,17 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.kontorad .valet .liten {
+  color: inherit;
+}
+.kontorad, .dina-stationer, #molnet {
+  overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+  #molnet .fel, .kontorad .fel, .dina-stationer .fel {
+    color: #ff958e;
+  }
+}
 .tm-chip.prov,
 .prov-markering {
   background: #7a3fb3;

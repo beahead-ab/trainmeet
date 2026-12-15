@@ -192,6 +192,10 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
       ([stations, latest]) => {
         if (!active) return;
         onRefresh(latest);
+        if (stations.instance && stations.instance !== latest.account?.instance) {
+          setMessage("Kontot eller stationen har ändrats. Hämta listan igen.");
+          return;
+        }
         setListed(stations);
       },
       (error: unknown) => {
