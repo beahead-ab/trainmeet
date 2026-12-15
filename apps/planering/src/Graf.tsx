@@ -8,8 +8,14 @@ import { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, traf
 // left and the day scrolls sideways; drag it with the mouse. Print as PDF on A3, the whole day.
 
 const DAY_FULL: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
-const ZOOM = [1, 2, 3, 4, 6, 8];
+const ZOOM = [1, 2, 3, 4, 6, 7, 8];
 const endTime = (minute: number) => minute >= DAY ? "24:00" : clock(minute);
+const findingNames = new Map([
+  ["single_track_conflict", "Möte på enkelspår"],
+  ["track_conflict", "Två tåg på samma spår"],
+  ["close_following", "Tågen följer tätt"],
+  ["no_section", "Sträcka saknas"],
+]);
 
 function VisiblePeriod({ area, scale }: { area: RefObject<HTMLDivElement | null>; scale: number }) {
   const [period, setPeriod] = useState("");
@@ -17,9 +23,19 @@ function VisiblePeriod({ area, scale }: { area: RefObject<HTMLDivElement | null>
   useEffect(() => {
     const node = area.current;
     if (!node) return;
+    const ticks = Array.from(node.querySelectorAll<SVGGElement>("[data-minute]"),
+      group => ({ group, x: Number(group.dataset.minute) * scale }));
     const show = () => {
-      const start = Math.max(0, node.scrollLeft / scale);
-      setPeriod(`${clock(Math.floor(start))}–${endTime(Math.ceil(start + node.clientWidth / scale))}`);
+      const left = Math.max(0, node.scrollLeft);
+      const right = left + node.clientWidth;
+      setPeriod(`${clock(Math.floor(left / scale))}–${endTime(Math.ceil(right / scale))}`);
+      // Place captions just inside the visible edges. A tick just outside
+      // must not leave half its caption on the sheet. Keep the grid fixed.
+      for (const { group, x } of ticks) {
+        const edge = x < left - 2 || x > right + 2 ? "outside" :
+          x < left + 24 ? "start" : x > right - 24 ? "end" : "middle";
+        if (group.dataset.edge !== edge) group.dataset.edge = edge;
+      }
     };
     const observer = new ResizeObserver(show);
     observer.observe(node);
@@ -65,11 +81,27 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
 export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> }) {
   const { line, marks, perMinute, compact = false } = props;
   const { names, top, inner, height, rows, rowY, left, width, x, trains } = sheet(props);
+  const paper = useRef<SVGSVGElement>(null);
+  // A clipped train number can read as a different train. Do not move the
+  // line or the number. Show the number when every digit is on the sheet.
+  useEffect(() => {
+    const area = paper.current?.parentElement;
+    if (compact || !area) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, intersectionRatio } of entries)
+        target.toggleAttribute("data-cut", intersectionRatio < 1);
+    }, { root: area, threshold: 1 });
+    area.querySelectorAll(".tagg .nr").forEach(label => observer.observe(label));
+    return () => observer.disconnect();
+  }, [compact, line.id, perMinute, props.day, props.pkg]);
   // Place the number alongside its own run. If two departures are close, try the
   // opposite side or move on along the path. Do not move either train's times.
   const occupied: { x: number; y: number; width: number }[] = [];
   function labelAt(points: [number, number][], number: string) {
-    const w = Math.max(10, number.length * 8 + 4);
+    // The full-day printout keeps its smaller type. The screen needs more
+    // space between labels at every zoom, including after a change of line.
+    const w = number.length * (compact ? 8 : 10) + 4;
+    const gap = compact ? 15 : 19;
     for (let i = 1; i < points.length; i++) {
       const [x0, y0] = points[i - 1]!;
       const [x1, y1] = points[i]!;
@@ -81,11 +113,11 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
         const py = y0 + t * (y1 - y0);
         if (px < left || px > left + width) continue;
         const down = y1 >= y0;
-        for (const dy of down ? [14, -5] : [-5, 14]) {
+        for (const dy of down ? [gap - 1, -5] : [-5, gap - 1]) {
           for (const dx of [4, -w]) {
             const x = px + dx, y = py + dy;
             if (x < left || x + w > left + width || y < top + 8 || y > top + inner + 4) continue;
-            if (occupied.some((b) => Math.abs(b.y - y) < 15 && b.x < x + w && x < b.x + b.width)) continue;
+            if (occupied.some((b) => Math.abs(b.y - y) < gap && b.x < x + w && x < b.x + b.width)) continue;
             occupied.push({ x, y, width: w });
             return { x, y };
           }
@@ -150,20 +182,25 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
     </g>
   );
   const blad = (
-    <svg className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={`Tågdiagram ${line.name}`}>
+    <svg ref={paper} className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={`Tågdiagram ${line.name}`}>
       <g className="rutnat">
         {ticks.map((minute) => {
           const hour = minute % 60 === 0;
+          const half = minute % 30 === 0;
+          const caption = hour || (half && perMinute >= 3 && !compact);
+          // The first and last captions must stay inside the sheet. The
+          // timeline ends at 24:00, even though clock() wraps to 00:00.
+          const anchor = minute === 0 ? "start" : minute === DAY ? "end" : "middle";
           return (
-            <g key={minute}>
-              <line x1={x(minute)} x2={x(minute)} y1={top} y2={top + inner} className={hour ? "timme" : "tiominut"} />
-              {hour && (
+            <g key={minute} textAnchor={anchor} data-minute={caption && !compact ? minute : undefined}>
+              <line x1={x(minute)} x2={x(minute)} y1={top} y2={top + inner} className={hour ? "timme" : half ? "halvtimme" : "tiominut"} />
+              {caption && (
                 <>
                   <text x={x(minute)} y={top - 12} className="tid">
-                    {clock(minute)}
+                    {endTime(minute)}
                   </text>
                   <text x={x(minute)} y={top + inner + 20} className="tid">
-                    {clock(minute)}
+                    {endTime(minute)}
                   </text>
                 </>
               )}
@@ -222,7 +259,11 @@ export function GrafPage({ draft, findings }: GrafProps) {
   const days = pkg ? trafficDays(pkg) : [];
   const [lineId, setLineId] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(() => typeof window === "undefined" ? 3 : window.innerWidth >= 1600 ? 4 : window.innerWidth < 700 ? 2 : 3);
+  const [zoom, setZoom] = useState(() => {
+    // Roughly three hours at the reference size of 1920 × 1004.
+    const width = typeof window === "undefined" ? 1280 : window.innerWidth;
+    return width >= 1800 ? 5 : width >= 1600 ? 4 : width < 700 ? 2 : 3;
+  });
   const [printing, setPrinting] = useState<Line[] | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const drawnZoom = useRef<number | null>(null);
@@ -291,7 +332,8 @@ export function GrafPage({ draft, findings }: GrafProps) {
       .map((el) => el.getBoundingClientRect()).find((r) => r.right > view.left && r.left < view.right);
     // Keep the selected finding below the sticky Hub header, including phones where
     // the whole sheet cannot fit. Leave room for the visible hours above the grid.
-    const top = view.top - header - 54;
+    const period = document.querySelector(".graf-tid")?.getBoundingClientRect();
+    const top = Math.min(view.top - 54, (period?.top ?? view.top) - 12) - header;
     window.scrollBy(0, badge ? Math.max(top, badge.bottom - window.innerHeight + 20) : top);
   };
 
@@ -366,25 +408,32 @@ export function GrafPage({ draft, findings }: GrafProps) {
           <h2 id="i-grafen">
             I grafen <span className="liten">trafikkontrollen</span>
           </h2>
-          <ol id="graph-findings" className="numrerade">
+          <ol id="graph-findings" className="numrerade" role="list">
             {findings === null ? (
               <li className="tom">Trafikkontroll saknas för den här revisionen.</li>
             ) : marks.length ? (
-              marks.map((mark) => (
-                <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
-                  <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
-                  <p>{mark.message}</p>
-                  {!mark.place && !(mark.from && mark.to) ? <p className="liten">Platsen i grafen är okänd.</p> :
-                    !onLine(mark, line) ? <p className="liten">Inte på den här linjen.</p> :
-                    mark.intervals?.length === 0 ? <p className="liten">Tid saknas i kontrollsvaret. Kör trafikkontrollen igen.</p> : null}
-                  {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">Inte den här dagen.</p>}
-                  {onLine(mark, line) && mark.intervals?.filter((p) => p.day === shownDay).map(({ start, end }, i) => (
-                    <button className="lank" key={i} type="button" onClick={() => pointTo((start + end) / 2, mark.number)}>
-                      Visa {clock(start)}–{endTime(end)}
-                    </button>
-                  ))}
-                </li>
-              ))
+              marks.map((mark) => {
+                const title = findingNames.get(findings[mark.number - 1]?.code ?? "");
+                return (
+                  <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
+                    <div className="fyndrubrik">
+                      <span className={`fyndnummer ${mark.severity}`}>{mark.number}</span>
+                      {title && <strong>{title}</strong>}
+                      <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
+                    </div>
+                    <p>{mark.message}</p>
+                    {!mark.place && !(mark.from && mark.to) ? <p className="liten">Platsen i grafen är okänd.</p> :
+                      !onLine(mark, line) ? <p className="liten">Inte på den här linjen.</p> :
+                      mark.intervals?.length === 0 ? <p className="liten">Tid saknas i kontrollsvaret. Kör trafikkontrollen igen.</p> : null}
+                    {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">Inte den här dagen.</p>}
+                    {onLine(mark, line) && mark.intervals?.filter((p) => p.day === shownDay).map(({ start, end }, i) => (
+                      <button className="lank" key={i} type="button" onClick={() => pointTo((start + end) / 2, mark.number)}>
+                        Visa {clock(start)}–{endTime(end)}
+                      </button>
+                    ))}
+                  </li>
+                );
+              })
             ) : (
               <li className="tom">Inga fynd.</li>
             )}
