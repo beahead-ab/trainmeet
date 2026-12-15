@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from contracts import drift
+from core.sqlite import connect
 from drift import store as storage
 from drift.engine import Drift, now_utc
 from drift.store import PreviewStore
@@ -119,6 +120,109 @@ def test_waiting_boxes_only_share_the_clock_for_an_identical_history(
     assert b.frame()["revision"] == after["revision"]
     assert calls[-1] == after["revision"]
     assert store.current() == run
+
+
+def test_unchanged_polls_do_not_read_the_log_again_even_across_writes_to_other_tables(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, key = station(running)
+    code = code_of(running)
+    box = Tab(running, "Tilldelad", code)
+    assert running.post(
+        API + "/clients/assign", json={"client_id": box.client_id, "places": ["nby"]}
+    ).is_success
+    waiting = Tab(running, "Väntande", code)
+    store.place_snapshot(key, "nby")
+    store.place_snapshot(key, "nby")
+    assert not box.frame().get("waiting")
+    before = waiting.frame()
+    scans: list[str] = []
+
+    def counted(path: Any) -> sqlite3.Connection:
+        db = connect(path)
+
+        def trace(sql: str) -> None:
+            if "FROM preview_event " in sql:
+                scans.append("event")
+
+        db.set_trace_callback(trace)
+        return db
+
+    monkeypatch.setattr(storage, "connect", counted)
+    # Updating other tables must not trigger another scan. Polls still use
+    # the current client rows and must not reuse a revoked assignment.
+    with sqlite3.connect(store.path) as db:
+        db.execute("UPDATE station_client SET status=status")
+    assert store.place_snapshot(key, "nby").clock.time == "06:00"
+    assert not box.frame().get("waiting")
+    assert waiting.frame()["revision"] == before["revision"]
+    assert not scans
+    assert running.post(API + "/clock", json={"action": "speed", "speed": 5}).is_success
+    scans.clear()
+    assert store.place_snapshot(key, "nby").clock.speed == 5
+    assert waiting.frame()["revision"] > before["revision"]
+    assert len(scans) == 1
+
+
+def test_polls_observe_a_committed_replacement_but_not_uncommitted_or_rolled_back_events(
+    running: TestClient,
+) -> None:
+    store, key = station(running)
+    run = store.current()
+    box = Tab(running, "Väntande", code_of(running))
+    store.place_snapshot(key, "nby")
+    assert store.place_snapshot(key, "nby").clock.time == "06:00"
+    first = box.frame()
+    assert first["entry"]["lines"][-1].endswith("06:00")
+    with sqlite3.connect(store.path) as db:
+        db.execute("DELETE FROM preview_event WHERE run_id=? AND seq=1", (run,))
+        assert box.frame()["revision"] == first["revision"]
+        db.rollback()
+        assert box.frame()["entry"]["lines"][-1].endswith("06:00")
+        body = db.execute(
+            "SELECT json_set(body,'$.model_time','07:13') FROM preview_event "
+            "WHERE run_id=? AND seq=1",
+            (run,),
+        ).fetchone()[0]
+        db.execute("DELETE FROM preview_event WHERE run_id=? AND seq=1", (run,))
+        db.execute("INSERT INTO preview_event VALUES (?, 1, ?)", (run, body))
+    # The last event and event count have not changed.
+    assert store.place_snapshot(key, "nby").clock.time == "07:13"
+    after = box.frame()
+    assert after["revision"] == first["revision"]
+    assert after["entry"]["lines"][-1].endswith("07:13")
+
+
+def test_open_a_log_without_stamps_and_pick_up_a_deletion_from_another_process(
+    running: TestClient,
+) -> None:
+    store, _ = station(running)
+    run = store.current()
+    store.clock(run, drift.ClockControl(action=drift.ClockAction.START))
+    assert store.now_picture(run).clock.running
+    with sqlite3.connect(store.path) as db:
+        rows = db.execute("SELECT body FROM preview_event ORDER BY seq").fetchall()
+        db.executescript(
+            "DROP TRIGGER picture_log_INSERT;"
+            "DROP TRIGGER picture_log_UPDATE;"
+            "DROP TRIGGER picture_log_DELETE;"
+            "DROP TABLE picture_log;"
+        )
+
+    again = PreviewStore(store.path, store.package, package_key=store.package_key)
+    # The first poll after a restart pauses the clock and keeps the original log.
+    before = again.now_picture(run).clock
+    assert not before.running
+    with sqlite3.connect(store.path) as db:
+        saved = db.execute("SELECT body FROM preview_event ORDER BY seq").fetchall()
+        assert saved[: len(rows)] == rows
+        assert len(saved) > len(rows)
+
+    again.clock(run, drift.ClockControl(action=drift.ClockAction.SPEED, speed=7))
+    assert again.now_picture(run).clock.speed == 7
+    with sqlite3.connect(store.path) as db:
+        db.execute("DELETE FROM preview_event WHERE run_id=? AND seq>?", (run, len(saved)))
+    assert again.now_picture(run).clock.speed == before.speed
 
 
 def test_a_replacement_with_the_same_length_and_last_event_is_not_the_same_history(
