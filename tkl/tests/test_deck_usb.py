@@ -374,9 +374,15 @@ def test_a_change_elsewhere_is_drawn_and_a_reason_stands_three_seconds(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The deck follows the interlocking without a press (the wait's signature), and the
-    interlocking's no stands on the key for three seconds, then goes (SD17, SD18). Here the
-    three seconds are made short."""
-    monkeypatch.setattr(logic, "FLASH_SECONDS", 0.3)
+    interlocking's no stands on the key for three seconds, then goes (SD17, SD18)."""
+
+    @dataclass
+    class TimedWorld(logic.World):
+        # Use the USB driver's clock for the answer too. Rendering the XL's
+        # keys can take an arbitrary amount of wall time on a busy runner.
+        now: float = field(default_factory=rig.driver.clock)
+
+    monkeypatch.setattr(logic, "World", TimedWorld)
     deck = xl()
     rig.plugged.append(deck)
     rig.step()
@@ -394,11 +400,19 @@ def test_a_change_elsewhere_is_drawn_and_a_reason_stands_three_seconds(
     view = rig.view("XL0001")
     assert view.accepted is False and rig.routes() == []
     assert view.keys[goal].type == "answer" and view.keys[goal].bg == look.RED
-    assert deck.images[goal] == picture(view.keys[goal], (96, 96))
+    red = picture(view.keys[goal], (96, 96))
+    assert deck.images[goal] == red
     deck.writes.clear()
-    time.sleep(0.35)
-    rig.step(0.35)
-    assert goal in deck.writes and rig.view("XL0001").keys[goal].type != "answer"
+    rig.step(2.99)
+    before = rig.view("XL0001")
+    assert before.keys[goal] == view.keys[goal]
+    assert deck.images[goal] == red
+    rig.step(0.01)
+    after = rig.view("XL0001")
+    assert after.keys[goal].type == "place"
+    # The driver paints on the scheduled refresh, just after the deadline.
+    rig.step(0.06)
+    assert goal in deck.writes and deck.images[goal] == picture(after.keys[goal], (96, 96))
 
 
 def test_ingen_kontakt_when_the_interlocking_does_not_answer(rig: Rig) -> None:
