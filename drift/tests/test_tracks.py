@@ -17,6 +17,7 @@ from contracts import station
 from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from drift.engine import Drift, Refused
+from drift.store import PreviewStore
 
 NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
@@ -173,6 +174,14 @@ def test_log_records_the_track_actually_freed_even_after_a_change(drift: Drift) 
     assert arrival.data["track"] == "2"
     assert drift.history[-1].data["track"] == "3"
     assert arrival.data["leg_at_event"] == drift.history[-1].data["leg_at_event"]
+    # The intervening track change is part of the same visit, including
+    # in a log opened after the train has gone from the plan (#524).
+    change = drift.history[-2]
+    assert change.call == "t102-nby"
+    assert change.data["leg_at_event"] == arrival.data["leg_at_event"]
+    assert PreviewStore.matches_log(None, change, "asn", None, "102")
+    assert PreviewStore.matches_log(None, change, "nby", None, "102")
+    assert not PreviewStore.matches_log(None, change, "sjv", None, "102")
     assert Drift(drift.package, drift.history, now=NOW).history[-1].data["track"] == "3"
 
 
@@ -199,6 +208,28 @@ def test_the_track_picker_starts_on_the_plan_then_standard_tracks(drift: Drift) 
     assert set(drift.track_choices(leg)) == {"1", "2", "3"}
 
 
+def test_call_labels_at_departure_survive_a_new_number(drift: Drift) -> None:
+    send(drift, "nby", station.Action.TRAIN_POSITION_SET, call="t101-nby", value=True)
+    send(drift, "nby", station.Action.TRAIN_CREW_READY_SET, call="t101-nby", value=True)
+    request(drift, "nby", "t101-nby", "s-nby-asn")
+    send(drift, "nby", station.Action.TRAIN_TRACK_CHANGE, call="t101-nby", track="3")
+    assert kinds(drift) == [
+        "train.positioned",
+        "train.crew_ready",
+        "clearance.requested",
+        "train.track_changed",
+        "clearance.invalidated",
+    ]
+    for row in drift.history[1:]:
+        assert PreviewStore.matches_log(None, row, "asn", None, "101")
+        assert not PreviewStore.matches_log(drift, row, "nby", None, "901")
+    # A legacy track change is still found by id but does not acquire
+    # the train's current number, even within the same plan version.
+    old = drift.history[-2].model_copy(update={"data": {"track": "3"}})
+    assert PreviewStore.matches_log(drift, old, "nby", "t101", None)
+    assert not PreviewStore.matches_log(drift, old, None, None, "901")
+
+
 def test_the_put_away_survives_a_replay(drift: Drift) -> None:
     send(drift, "nby", station.Action.TRAIN_ARRIVED, call="t102-nby", track="3")
     send(drift, "nby", station.Action.TRAIN_SET_ASIDE, call="t102-nby")
@@ -206,3 +237,14 @@ def test_the_put_away_survives_a_replay(drift: Drift) -> None:
     assert replayed.tracks["t102-asn"] == "3"
     assert "t102-asn" in replayed.set_aside
     assert replayed.occupant("nby", "3") is None
+
+
+def test_change_of_track_without_a_section_keeps_the_local_visit(drift: Drift) -> None:
+    no_section = drift.package.model_copy(update={"sections": []})
+    here = Drift(no_section, [], now=NOW)
+    here.start(NOW)
+    send(here, "nby", station.Action.TRAIN_TRACK_CHANGE, call="t101-nby", track="2")
+    row = here.history[-1]
+    assert row.data == {"track": "2", "train_number": "101", "place_name": "Norrby"}
+    assert PreviewStore.matches_log(None, row, "nby", None, "101")
+    assert not PreviewStore.matches_log(drift, row, "asn", None, "101")
