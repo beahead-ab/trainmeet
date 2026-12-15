@@ -373,6 +373,27 @@ main.planering :is(#add-source, #fjarromraden button) {
 .block:last-child { border-bottom: 0; }
 .block .blockrubrik { margin: 0; padding: 16px 20px 6px; color: var(--tm-text); font-size: 16px; }
 .block .blockrubrik .liten { font-weight: 400; margin-left: 6px; }
+.blockhuvud { display: flex; align-items: baseline; flex-wrap: wrap; }
+.blockhuvud .blockrubrik { flex: 1 1 22rem; }
+.blockhuvud .kolumnval { margin: 0 18px 4px auto; font-size: 14px; min-height: 32px; }
+.kolumnfilter:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  align-items: end;
+  gap: 10px;
+  padding: 10px 20px 16px;
+}
+.kolumnfilter label { display: grid; gap: 4px; min-width: 0; font-size: 14px; }
+.kolumnfilter input, .kolumnfilter select { width: 100%; min-width: 0; }
+.kolumnfilter .lank { min-width: 0; white-space: normal; }
+@media (max-width: 520px) {
+  .kolumnfilter:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline: 12px;
+    overflow-wrap: anywhere;
+  }
+}
+
 .rulla { overflow-x: auto; }
 .block .tabell th { text-transform: uppercase; letter-spacing: 0.04em; font-size: 11.5px;
   background: #fbfaf9; }
