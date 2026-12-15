@@ -1,0 +1,251 @@
+/* TKLAPP, Inställningar › Träffen. The station, Studio and the remote
+   interlocking each have their own settings. These are the station's. */
+main.tkl:has(> .stationens-val) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 64px);
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+main.tkl:has(> .stationens-val) > :is(.notis, .kontorad) { margin: 10px 20px; }
+.tm-sidhuvud:has(+ main.tkl > .stationens-val) .tm-plats {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm-sidhuvud:has(+ main.tkl > .stationens-val) .tm-chip {
+  max-width: 18vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stationens-val :is(button, input, select, a) { scroll-margin-block: 84px; }
+.installningar.stationens-val {
+  --kant: clamp(16px, 1.57vw, 30px);
+  --mellan: clamp(14px, 1.15vw, 22px);
+  --gron: #166334;
+  --klar: #e7f7ed;
+  --gul: #7a4800;
+  --vantar: #fff3cc;
+  --fel: #ad211b;
+  --ram: color-mix(in srgb, var(--tm-mute) 35%, var(--tm-line));
+  display: grid;
+  grid-template-columns: clamp(215px, 13.75vw, 264px) minmax(0, 1fr);
+  flex: 1;
+  gap: var(--kant);
+  align-items: stretch;
+  overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+  .installningar.stationens-val {
+    --gron: #6de897;
+    --klar: #10291d;
+    --gul: #ffce58;
+    --vantar: #2e250f;
+    --fel: #ff9a91;
+  }
+}
+.stationens-val .sidomeny {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 14px;
+  background: var(--tm-panel);
+  border-right: 1px solid var(--tm-line);
+  min-width: 0;
+}
+.stationens-val .meny-rubrik {
+  margin: 12px 12px 5px;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--tm-mute);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.stationens-val .meny-rubrik:first-child { margin-top: 0; }
+.stationens-val .sidomeny button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 11px;
+  border-color: transparent;
+  background: none;
+  font-size: clamp(1rem, .95vw, 1.125rem);
+}
+.stationens-val .sidomeny button:is(:hover, [aria-current]) {
+  background: color-mix(in srgb, var(--tm-mute) 14%, var(--tm-panel));
+}
+.stationens-val .sidomeny button[aria-current] { font-weight: 650; }
+.meny-station {
+  color: var(--tm-mute);
+  font-size: .95rem;
+  margin: auto 12px 0;
+  padding-top: 20px;
+}
+.meny-station strong { color: var(--tm-text); display: block; }
+.meny-vantar, .meny-ny { color: var(--gul); font: .9rem var(--tm-mono); }
+.meny-ny { color: var(--fel); }
+.stationens-val > .innehall {
+  padding: 25px var(--kant) 26px 0;
+  min-width: 0;
+}
+.stationens-val > .innehall:not(:has(.anslutning)) { max-width: 1240px; }
+.anslutning {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  line-height: 1.45;
+  font-size: clamp(1rem, .94vw, 1.125rem);
+}
+.anslut-rubrik {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: end;
+  margin-bottom: var(--mellan);
+}
+.anslutning :is(h1, h2, h3, p, dl, dd, ul, ol) { margin: 0; }
+.anslutning h1 { font-size: 1.55em; line-height: 1.25; margin: 6px 0 4px; letter-spacing: -.025em; }
+.anslutning .overrad { font-size: .875rem; font-weight: 600; }
+.anslutning button, .anslutning input { min-height: 44px; min-width: 0; max-width: 100%; }
+.anslutning button:not(.primar, .lank, .tm-track-question button) {
+  background: var(--tm-panel-2);
+  border-color: var(--ram);
+}
+.anslutning input { background: var(--tm-panel-2); border-color: var(--ram); }
+.anslutning label { font-size: 1rem; margin: 0; }
+.anslutning [role="alert"] { color: var(--fel); }
+.anslutning > [role="alert"] { margin-bottom: 12px; }
+.anslut-rutor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(min-content, 35.4%) minmax(min-content, 1fr);
+  gap: var(--mellan);
+  flex: 1;
+}
+.anslut-kort {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  min-width: 0;
+  padding: calc(var(--mellan) - 1px);
+  border: 1px solid var(--tm-line);
+  border-radius: 18px;
+  background: var(--tm-panel);
+}
+.anslut-kort .ruta { border: 0; padding: 0; margin: 0; }
+.anslut-kort h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 1.1em;
+  font-weight: 650;
+}
+.anslut-kort h3 { font-size: 1em; }
+.anslut-kort h2 .anslut-lage[data-state="approved"] { margin-left: auto; font-size: .8em; }
+.anslut-kort :is(p, .liten) { color: var(--tm-mute); font-size: .95em; }
+.anslut-kort > .lank { align-self: start; }
+.anslut-nr {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--tm-mute);
+  background: var(--tm-panel-2);
+  border-radius: 50%;
+  font: .875em var(--tm-mono);
+}
+.anslut-nr[data-current="true"] { color: var(--tm-on-blue); background: var(--tm-blue); }
+.anslut-lage, .anslut-kort .anslut-gammal {
+  display: inline-block;
+  background: var(--vantar);
+  color: var(--gul);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: .9em;
+  font-weight: 600;
+}
+.anslut-nr[data-done="true"], .anslut-lage[data-state="approved"] { color: var(--gron); background: var(--klar); }
+.anslut-lage:is([data-state="refused"], [data-state="revoked"]) { color: var(--fel); background: var(--tm-panel-2); }
+.anslut-kort .anslut-fot { margin-top: auto; padding-top: 6px; }
+.anslut-hubbar, .anslut-steg { padding: 0; list-style: none; }
+.anslut-hubbar { display: grid; gap: 10px; }
+.anslut-hubbar li, .anslut-hubb {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 18px;
+  background: var(--tm-blue-soft);
+  border: 1px solid var(--tm-blue);
+  border-radius: 14px;
+}
+.anslut-hubb p { flex: 1 0 100%; }
+.anslut-kort .anslut-hubbar button { color: var(--tm-blue-text); border-color: var(--tm-blue); }
+.anslut-kort > form { display: grid; gap: 8px; border-top: 1px solid var(--tm-line); padding-top: 14px; }
+.anslut-adress { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.anslut-adress label { flex: 1 1 7em; min-width: 0; }
+.anslut-adress label:first-child { flex: 3 1 12em; }
+.anslut-kort dl > div, .anslut-steg li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 11px 0;
+  gap: 6px 14px;
+  border-bottom: 1px solid var(--tm-line);
+}
+.anslut-kort dt { flex: 0 1 9rem; color: var(--tm-mute); }
+.anslut-kort dl > div { padding-block: 7px; }
+.anslut-kort dd { flex: 1 1 12em; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.anslut-kort dd .tm-mono { color: var(--tm-mute); font-size: .94em; }
+.anslut-kort .anslut-steg li { justify-content: flex-start; }
+.anslut-steg li::before { content: "○"; color: var(--tm-mute); }
+.anslut-steg [data-done="true"]::before { content: "✓"; color: var(--gron); }
+.anslut-steg .anslut-lage { margin-left: auto; }
+.anslut-fragor :is(.fragor, .tm-track-questions) {
+  flex: none;
+  min-width: 0;
+  padding: 14px 16px;
+  margin: 0;
+  color: var(--tm-text);
+  background: var(--vantar);
+  border: 0;
+  border-radius: var(--tm-radius);
+}
+.anslut-fragor :is(.fragor p, .tm-track-questions p, .tm-track-question small, .fragor .liten) { color: inherit; }
+.anslut-fragor :is(.fraga b, .tm-track-question strong) { color: var(--gul); }
+.anslut-fragor .knappar { margin-block: 12px; }
+@media (max-width: 1120px) {
+  .anslut-rutor { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .tm-sidhuvud:has(+ main.tkl > .stationens-val) { gap: 8px; padding-inline: 12px; }
+  .tm-sidhuvud:has(+ main.tkl > .stationens-val) .tm-flikar { gap: 2px; margin-left: 0; }
+  .tm-sidhuvud:has(+ main.tkl > .stationens-val) .tm-flikar a { padding-inline: 7px; }
+}
+@media (max-width: 760px) {
+  main.tkl:has(> .stationens-val) + .tm-bottenmeny:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow-wrap: anywhere;
+  }
+  .installningar.stationens-val { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .stationens-val .sidomeny { padding: 12px; display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; border: 0; }
+  .stationens-val .sidomeny button { padding: 6px 9px; border: 1px solid var(--tm-line); }
+  .stationens-val .sidomeny button[aria-current] { border-color: var(--tm-blue); }
+  .stationens-val .sidomeny .meny-rubrik { display: none; }
+  .stationens-val .meny-station { width: 100%; margin: 4px; padding: 0; }
+  .stationens-val .meny-station strong { display: inline; margin-right: 10px; }
+  .stationens-val > .innehall { padding: 16px 14px 96px; }
+  .anslut-kort { border-radius: 14px; }
+  .anslut-kort .traffar form { flex-direction: column; align-items: stretch; }
+}
+@media (forced-colors: active) {
+  .stationens-val .sidomeny button[aria-current] { border: 3px double; }
+}
