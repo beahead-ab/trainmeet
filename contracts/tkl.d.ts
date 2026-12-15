@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/konto/stationer/{station_id}/kort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tklStationCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/konto/stationer/{station_id}/oppna": {
         parameters: {
             query?: never;
@@ -6843,6 +6859,39 @@ export interface components {
              * Format: date-time
              */
             saved: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklStationCard
+         * @description En privat version från Synk. Inga adresser eller driftbesked från den lokala stationen.
+         */
+        "trainmeet.tkl-1.station-card": {
+            /** Station Id */
+            station_id: string;
+            /** Version */
+            version: number;
+            /** Instance */
+            instance: string;
+            /**
+             * Level
+             * @enum {integer}
+             */
+            level: 0 | 1 | 2 | 3;
+            /** Tracks */
+            tracks: number;
+            /** Exits */
+            exits: number;
+            /** Switches */
+            switches: number;
+            /**
+             * Lines
+             * @description Miniatyrens spårlinjer i bildpunkter när planen är tillräckligt liten.
+             */
+            lines?: [
+                number,
+                number
+            ][][];
         } & {
             [key: string]: unknown;
         };
@@ -23586,9 +23635,35 @@ export interface operations {
             };
         };
     };
+    tklStationCard: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                station_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.station-card"];
+                };
+            };
+        };
+    };
     tklOpenStation: {
         parameters: {
-            query?: never;
+            query?: {
+                version?: number | null;
+            };
             header?: {
                 /** @description Granskad version i lokal TKL eller arbetskopia i molnet. Krävs vid stationsbyte med utkast. */
                 "X-TrainMeet-Copy"?: string;

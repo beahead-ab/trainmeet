@@ -33,6 +33,7 @@ from contracts.tkl import (
     TklMode,
     TklSaved,
     TklState,
+    TklStationCard,
     TklTrackPlan,
 )
 from hub import id_login as hub_id
@@ -44,9 +45,10 @@ from hub.tests.test_relay import relaying
 from hub.tests.test_synk import follower, link, wire
 from hub.tests.test_tmbox_web import started
 from tests.test_tkl_id import CLOUD, INTERNAL, ISSUER, PretendId
-from tkl import moln
+from tkl import moln, track_plan
 from tkl.app import create_app as create_tkl
 from tkl.id_login import TklIdSettings
+from tkl.tests.niva3 import level_3
 from tkl.tests.ritning import drawing
 
 TKL_API = "/api/tkl/1"
@@ -325,6 +327,129 @@ def test_dina_stationer_lists_the_account_s_packages_and_not_others(
         "/api/sync/1/stations", headers={"Authorization": "Bearer " + pretend.token()}
     ).json()
     assert [s["station_id"] for s in listed["stations"]] == ["oby"]
+
+
+def test_station_cards_show_one_saved_version_without_opening_it(
+    tkl: TestClient,
+    pretend: PretendIdWithApi,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    card = TKL_API + "/konto/stationer/exb/kort"
+    assert tkl.get(card, params={"version": 1}).status_code == 401
+    log_in(tkl, pretend)
+    new_station(tkl)
+    ref = next(r for r in track_plan.references() if r.level == 1)
+    assert tkl.post(f"{TKL_API}/referens/{ref.id}/use").status_code == 200
+    assert save(tkl).version == 2
+    new_station(tkl, "Österby", "oby")
+    a_track_more(tkl)
+    before = state_of(tkl)
+    assert before.account is not None and before.account.changed
+    calls: list[str] = []
+    original = moln.Synk._call
+
+    def counted(self: moln.Synk, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        calls.append(path)
+        return original(self, method, path, **kwargs)
+
+    monkeypatch.setattr(moln.Synk, "_call", counted)
+    assert stations_of(tkl).open == "oby"
+    assert calls == [moln.STATIONS], "listing alone does not look up any packages"
+    assert tkl.get(card).status_code == 422
+    assert tkl.get(card, params={"version": 0}).status_code == 422
+    assert tkl.get(card, params={"version": 2**64}).status_code == 422
+    first = tkl.get(card, params={"version": 1})
+    assert first.status_code == 200 and first.headers["cache-control"] == "no-store"
+    old = TklStationCard.model_validate(first.json())
+    assert old.instance == before.account.instance
+    assert (old.level, old.tracks, old.exits, old.lines) == (0, 2, 2, [])
+    second = tkl.get(card, params={"version": 2})
+    assert second.status_code == 200
+    seen = TklStationCard.model_validate(second.json())
+    assert (seen.station_id, seen.version, seen.level) == ("exb", 2, 1)
+    assert seen.lines and seen.switches > 0
+    assert calls[1:] == [f"{moln.STATIONS}/exb/versions/{v}" for v in (1, 2)]
+    assert state_of(tkl) == before
+    open_path = TKL_API + "/konto/stationer/exb/oppna"
+    review = copy_header(tkl)
+    stale = tkl.post(open_path, params={"version": 1}, headers=review)
+    assert stale.status_code == 412 and "version 2" in stale.text
+    assert state_of(tkl) == before, "the owner has not chosen version 2"
+    assert tkl.post(open_path, params={"version": 2}, headers=review).status_code == 200
+    assert stations_of(tkl).open == "exb"
+    assert tkl.post(TKL_API + "/lock").status_code == 200
+    assert tkl.get(card, params={"version": 2}).status_code == 401
+
+
+def test_an_unreadable_plan_does_not_appear_as_an_empty_station_card(
+    tkl: TestClient, pretend: PretendIdWithApi, cloud: TestClient
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+    before = state_of(tkl)
+    package = package_in_synk(cloud, pretend, 1)
+    package.inside["station_model"] = {"level": 1, "private": "okänd ritning"}
+    saved = cloud.post(
+        "/api/sync/1/stations/exb/versions?base=1",
+        content=package.model_dump_json(),
+        headers={"Authorization": "Bearer " + pretend.token()},
+    )
+    assert saved.status_code == 201
+    url = TKL_API + "/konto/stationer/exb/kort"
+    response = tkl.get(url, params={"version": 2})
+    assert response.status_code == 502 and "okänd ritning" not in response.text
+    assert tkl.get(url, params={"version": 1}).status_code == 200
+    assert state_of(tkl) == before
+
+
+def test_a_large_station_card_shows_the_count_without_the_inside(
+    tkl: TestClient, pretend: PretendIdWithApi, cloud: TestClient
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+    largest = max(
+        (m for ref in track_plan.references() if (m := track_plan.reference(ref.id))),
+        key=lambda m: len(m.switches),
+    )
+    outside = package_in_synk(cloud, pretend, 1).outside
+    model = level_3(largest).model_copy(update={"station_id": "exb", "name": outside.name})
+    package = StationPackage(
+        station_id="exb",
+        outside=outside,
+        inside={"station_model": model.model_dump(mode="json"), "private": "egen uppgift"},
+    )
+    saved = cloud.post(
+        "/api/sync/1/stations/exb/versions?base=1",
+        content=package.model_dump_json(),
+        headers={"Authorization": "Bearer " + pretend.token()},
+    )
+    assert saved.status_code == 201
+    url = TKL_API + "/konto/stationer/exb/kort?version=2"
+    data = tkl.get(url)
+    assert data.status_code == 200
+    card = TklStationCard.model_validate(data.json())
+    assert (card.level, card.switches, card.lines) == (3, len(model.switches), [])
+    assert "address" not in data.text and "egen uppgift" not in data.text
+    log_in(tkl, pretend, str(uuid.uuid4()))
+    assert tkl.get(url).status_code == 403
+
+
+def test_a_slow_card_is_set_aside_when_the_open_station_changes(
+    tkl: TestClient, pretend: PretendIdWithApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+    original = moln.Synk.package
+
+    def delayed(self: moln.Synk, station_id: str, number: int) -> StationPackage:
+        version = original(self, station_id, number)
+        new_station(tkl, "Österby", "oby")
+        return version
+
+    monkeypatch.setattr(moln.Synk, "package", delayed)
+    result = tkl.get(TKL_API + "/konto/stationer/exb/kort?version=1")
+    assert result.status_code == 412 and set(result.json()) == {"detail"}
+    assert stations_of(tkl).open == "oby"
 
 
 def test_open_edit_and_save_gives_a_new_version(
