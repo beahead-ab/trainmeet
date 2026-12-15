@@ -78,6 +78,7 @@ export type Model = Schemas["trainmeet.tkl-1.drawing.StationModel"];
 // Ladda upp ritning (#89 del c4): TrainMeet CAD reads the drawing through TKL, and Förslaget is
 // Rita's draft, everything yellow until the owner confirms it.
 export type Upload = Schemas["trainmeet.tkl-1.upload"];
+export type JmriPanel = Schemas["trainmeet.tkl-1.jmri.TklJmriPanel"];
 export type DrawingJob = Schemas["trainmeet.tkl-1.upload.DrawingJob"];
 export type DrawingRead = Schemas["trainmeet.tkl-1.upload.DrawingRead"];
 export type DrawingPage = Schemas["trainmeet.tkl-1.upload.DrawingPage"];
@@ -314,6 +315,11 @@ export const api = {
   // Ladda upp ritning (#89 del c4): the file goes to TrainMeet CAD through TKL, with the person's
   // login with TrainMeet ID; the price comes before anything is read.
   upload: () => call<Upload>(`${TKL}/studio/ritning`),
+  jmriPanels: (file: File) =>
+    call<Schemas["trainmeet.tkl-1.jmri"]>(`${TKL}/studio/rita/jmri`, "POST", undefined, file, "application/octet-stream"),
+  jmriProposal: (file: File, panel: string, group: boolean, revision: string) =>
+    call<Rita>(`${TKL}/studio/rita/jmri/${encodeURIComponent(panel)}/forslag?spakar=${group}`,
+      "POST", undefined, file, "application/octet-stream", { "X-TrainMeet-Drawing": revision }),
   uploadDrawing: (file: File) => call<Upload>(`${TKL}/studio/ritning?namn=${encodeURIComponent(file.name)}`, "POST", undefined, file, file.type || "application/octet-stream"),
   uploadJob: (job: string) => call<Upload>(`${TKL}/studio/ritning/${job}`),
   readDrawing: (job: string, page: number, ai: boolean, consent: boolean) => call<Upload>(`${TKL}/studio/ritning/${job}/read`, "POST", { page, ai, consent }),
