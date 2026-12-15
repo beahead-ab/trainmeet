@@ -22,6 +22,7 @@ export type Meets = Schemas["trainmeet.tkl-1.meets"];
 export type Meet = Schemas["trainmeet.tkl-1.meets.TklMeet"];
 // Spårplan (#83): the station's model, the reference stations and the panel.
 export type TrackPlan = Schemas["trainmeet.tkl-1.track-plan"];
+export type StationPlan = Schemas["trainmeet.tkl-1.station-plan"];
 export type Reference = Schemas["trainmeet.tkl-1.reference"];
 export type Panel = Schemas["trainmeet.tkl-1.track-plan.Panel"];
 export type PanelLine = Schemas["trainmeet.tkl-1.track-plan.PanelLine"];
@@ -284,6 +285,7 @@ export const api = {
   meets: () => call<Meets>(`${TKL}/konto/traffar`),
   remoteSetUpInCloud: (name: string, area: string | null, places: string[]) => call<State>(`${TKL}/fjarr/setup`, "POST", { name, area, places }),
   // Spårplan (#83): the station's model, imported or copied from a reference station.
+  stationPlan: () => call<StationPlan>(`${TKL}/studio/sparplan`),
   stationModel: async () => {
     try {
       return await call<TrackPlan>(`${TKL}/studio/model`);
@@ -292,11 +294,14 @@ export const api = {
       throw error;
     }
   },
-  importModel: (text: string) => call<TrackPlan>(`${TKL}/studio/model`, "PUT", undefined, text),
-  forgetModel: () => call<Studio>(`${TKL}/studio/model`, "DELETE"),
+  importModel: (text: string, revision: string) =>
+    call<TrackPlan>(`${TKL}/studio/model`, "PUT", undefined, text, undefined, { "X-TrainMeet-Station": revision }),
+  forgetModel: (revision: string) =>
+    call<Studio>(`${TKL}/studio/model`, "DELETE", undefined, undefined, undefined, { "X-TrainMeet-Station": revision }),
   references: () => call<Reference[]>(`${TKL}/referens`),
   reference: (id: string) => call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}`),
-  useReference: (id: string) => call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}/use`, "POST"),
+  useReference: (id: string, revision: string) =>
+    call<TrackPlan>(`${TKL}/referens/${encodeURIComponent(id)}/use`, "POST", undefined, undefined, undefined, { "X-TrainMeet-Station": revision }),
   // Rita (#85): the drawing is saved as a draft, problems and all, until it is taken into use.
   rita: () => call<Rita>(`${TKL}/studio/rita`),
   saveDrawing: (drawing: Drawing, revision: Rita["revision"]) => changeDrawing<Rita>(`${TKL}/studio/rita`, "PUT", revision, drawing),

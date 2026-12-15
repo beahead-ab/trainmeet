@@ -279,12 +279,16 @@ class PartsChanged(Exception):
     """The proposal or the model underneath Dela stationen has changed."""
 
 
-class WiringChanged(Exception):
-    """The owner needs to review a different model or a pending drawing in Rita."""
+class PlanChanged(Exception):
+    """The owner needs to review a changed station or a pending draft."""
 
     def __init__(self, message: str, status: int = 409) -> None:
         super().__init__(message)
         self.status = status
+
+
+class WiringChanged(PlanChanged):
+    """Koppla in needs the owner to check the station's wiring again."""
 
 
 class Full(Exception):
@@ -397,6 +401,20 @@ class PhotoSource:
     model: StationModel | None
     on: bool
     sizes: dict[tuple[str, int, str], int]
+
+
+@dataclass(frozen=True)
+class PlanSource:
+    """One view of what importing a model or returning to level 0 can replace."""
+
+    body: str | None
+    revision: str
+    blocked: str | None
+    legacy_first_reference: bool
+
+    def check_revision(self, expected: str | None) -> None:
+        if expected is not None and self.revision != expected:
+            raise PlanChanged("Stationen har ändrats. Granska Min station och välj igen.", 412)
 
 
 @dataclass(frozen=True)
@@ -710,6 +728,48 @@ class TklStore:
             body = self._model(db, slot)
         return None if body is None else StationModel.model_validate_json(body)
 
+    def plan_source(self, slot: str) -> PlanSource:
+        with self._transaction() as db:
+            return self._plan_source(db, slot)
+
+    def _plan_source(self, db: sqlite3.Connection, slot: str) -> PlanSource:
+        # Removing the model also removes the owner's settings. A changed
+        # level-0 list counts even though there is no model to compare yet.
+        row = db.execute("SELECT draft FROM station WHERE slot=?", (slot,)).fetchone()
+        if row is None:
+            raise NotSetUp()
+        body = self._model(db, slot)
+        draft = self._draft(db, slot)
+        parts = self._parts_draft(db, slot)
+        active, pending = self._cad_links(db, slot)
+        included = [
+            slot,
+            row[0],
+            body,
+            self._manover(db, slot),
+            self._streamdeck(db, slot),
+            self._fjarr(db, slot),
+            draft.model_dump_json() if draft else None,
+            TklDelaEdit(parts=parts).model_dump_json() if parts is not None else None,
+            *(
+                link.model_dump_json(exclude={"registered"}) if link else None
+                for link in (active, pending)
+            ),
+        ]
+        blocked = None
+        if parts is not None:
+            blocked = (
+                "Det finns ett utkast i Dela stationen. Granska och använd eller släng det där."
+            )
+        elif draft is not None or pending is not None:
+            blocked = "Det finns ett utkast i Rita. Granska och använd eller släng det där."
+        return PlanSource(
+            body,
+            body_fingerprint(json.dumps(included)),
+            blocked,
+            legacy_first_reference=body is None and parts is None and pending is None,
+        )
+
     def wiring_model(self, slot: str, expected: str | None = None) -> StationModel:
         """Check before a learning order as well as when saving the answer."""
         with self._transaction() as db:
@@ -740,6 +800,7 @@ class TklStore:
         *,
         expected_drawing: TklDrawing | None = None,
         expected_revision: str | None = None,
+        expected_plan: str | None = None,
         wiring_from: StationModel | None = None,
     ) -> StationModel:
         """The station's model, with the station's own id and name, and the outside derived
@@ -753,9 +814,16 @@ class TklStore:
                 self._wiring_model(db, slot, fingerprint(wiring_from))
             elif expected_revision is not None:
                 source = self._current_drawing(db, slot, expected_revision)
+                if self._parts_draft(db, slot) is not None:
+                    raise PlanChanged(
+                        "Det finns ett utkast i Dela stationen. Granska och använd eller släng "
+                        "det där innan du använder ritningen."
+                    )
                 if source.pending is not None:
                     self._save_cad_links(db, slot, source.pending, None)
             else:
+                if expected_plan is not None:
+                    self._plan_source(db, slot).check_revision(expected_plan)
                 if expected_drawing is not None:
                     self._check_drawing(db, slot, expected_drawing)
                 # Importing a model discards Rita's draft and its pending link together.
@@ -780,11 +848,13 @@ class TklStore:
             )
         return kept
 
-    def forget_model(self, slot: str) -> None:
+    def forget_model(self, slot: str, *, expected_plan: str | None = None) -> None:
         """Back to level 0: the last outside, derived from the model, is the list again. The
         Manöver settings and the Stream Deck deviations go with the model; the versions keep
         theirs."""
         with self._transaction() as db:
+            if expected_plan is not None:
+                self._plan_source(db, slot).check_revision(expected_plan)
             self._new_interlocking(db, slot, None)
             db.execute("DELETE FROM station_model WHERE slot=?", (slot,))
             db.execute("DELETE FROM rita WHERE slot=?", (slot,))
