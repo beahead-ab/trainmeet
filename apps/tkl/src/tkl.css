@@ -364,26 +364,6 @@ label.kryss input {
   background: var(--tm-blue-soft);
   border-color: var(--tm-blue);
 }
-.program { overflow-wrap: anywhere; }
-.program > h2, .program h3 { margin: 0 0 8px; }
-.programkort { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
-.programkort .ruta { padding: 18px; }
-.programkort dl div { display: flex; flex-wrap: wrap; gap: 8px 18px; border-bottom: 1px solid var(--tm-line); padding: 12px 0; }
-.programkort dt { min-width: 9em; color: var(--tm-mute); }
-.programkort dd { margin: 0; }
-.programkort button { margin: 4px 8px 4px 0; }
-.programkort ol { padding-left: 1.4em; }
-.programkort li { padding: 8px 0; }
-@media (max-width: 760px) {
-  .installningar:has(.program) .sidomeny { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .installningar:has(.program) .sidomeny button { padding: 7px 9px; overflow-wrap: anywhere; }
-  .installningar:has(.program) .sidomeny p { margin: 0; align-self: center; padding-inline: 8px; }
-  .programkort .ruta { padding: 14px; }
-  .programkort dl div { display: grid; gap: 3px; padding: 8px 0; }
-}
-@media (max-width: 1040px) {
-  .programkort { grid-template-columns: minmax(0, 1fr); gap: 0; }
-}
 .steg li {
   margin: 4px 0;
 }

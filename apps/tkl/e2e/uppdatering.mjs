@@ -12,8 +12,134 @@ const server = process.env.PROV_TKL ? null : await preview({
 const url = new URL(process.env.PROV_TKL ?? server.resolvedUrls.local[0]);
 assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+// Simulate failure after the launcher accepted an update, a hanging status
+// read and an interrupted installation. Never touch a real installation.
+async function interruptions(scenario) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "sv-SE", colorScheme: "dark" });
+  page.setDefaultTimeout(5200);
+  await page.clock.install();
+  const build = "123456abcdef", latest = "abcdef123456";
+  const info = { installation: "managed", build, latest, version: "0.1.0", connected: false, state: "idle", message: null };
+  let posts = 0, reads = 0, release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.route("**/api/**", async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/api/tkl/1/", "");
+    if (path === "program" && req.method() === "POST") {
+      posts++;
+      assert.deepEqual(req.postDataJSON(), { build, latest });
+      info.state = "installing";
+      info.message = "Hämtar det nya programmet.";
+      if (scenario === "lost") return route.abort("failed");
+      if (scenario === "missed") {
+        info.state = "idle";
+        info.message = null;
+        return route.abort("failed");
+      }
+      if (scenario === "pending") {
+        await hold;
+        return route.fulfill({ json: { ...info, state: "requested", build } });
+      }
+      return route.fulfill({ json: info });
+    }
+    const values = {
+      state: { mode: "local", software: "TKL", set_up: true, unlocked: true, station: { name: "Exempelby", station_id: "exb", level: 0 } },
+      studio: { versions: [] }, connection: { connected: false }, program: info, hubs: [],
+    };
+    if (req.method() !== "GET" || !(path in values)) errors.push(req.method() + " " + path);
+    if (path === "program") {
+      reads++;
+      if (scenario === "locked" && posts) return route.fulfill({ status: 401, json: { detail: "Lås upp med PIN." } });
+      if (scenario === "manual") return route.fulfill({ json: { ...info, installation: "manual", build: null } });
+      if (scenario === "slow" && reads === 1) {
+        await hold;
+        return route.fulfill({ json: { ...info, latest: build } });
+      }
+    }
+    return route.fulfill({ json: values[path] ?? {} });
+  });
+  const box = page.locator(".program");
+  const button = name => box.getByRole("button", { name, exact: true });
+  const update = button("Uppdatera nu");
+  const request = page.waitForRequest(r => r.url().endsWith("/program"));
+  try {
+    await page.goto(url.origin + "/installningar/uppdatering?skarm=2");
+    await request;
+    if (scenario === "slow") {
+      await page.clock.fastForward(16000);
+      await box.getByRole("alert").waitFor();
+      await button("Läs om").waitFor();
+      assert.ok(await update.isDisabled());
+      await button("Läs om").press("Enter");
+      await box.getByText(latest, { exact: true }).waitFor();
+      release();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await update.isEnabled());
+      assert.equal(posts, 0);
+    } else if (scenario === "manual") {
+      await box.getByRole("heading", { name: "Lokal installation" }).waitFor();
+      await box.getByText(/Kör du TKL i en egen container/).waitFor();
+      assert.equal(await update.count(), 0);
+      assert.equal(posts, 0);
+    } else if (scenario === "locked" || scenario === "missed") {
+      await box.getByText(latest, { exact: true }).waitFor();
+      await update.press("Enter");
+      const message = scenario === "locked" ? /Lås upp TKL igen/ : /inte bekräftat uppdateringen/;
+      await box.getByRole("alert").filter({hasText: message}).waitFor();
+      assert.ok(await box.getByRole("button", { name: /Uppdatera/ }).isDisabled());
+      if (scenario === "missed") {
+        await button("Läs om").press("Enter");
+        await box.getByText(latest, { exact: true }).waitFor();
+        assert.ok(await update.isEnabled());
+      } else {
+        await button("Till inloggningen").waitFor();
+      }
+      assert.equal(posts, 1);
+    } else {
+      await box.getByText(latest, { exact: true }).waitFor();
+      const made = page.waitForRequest(r => r.url().endsWith("/program") && r.method() === "POST");
+      await update.press("Enter");
+      await made;
+      if (scenario === "pending") await page.clock.fastForward(16000);
+      await box.getByText("Hämtar det nya programmet.").waitFor();
+      assert.equal(await box.getByRole("alert").count(), 0, "Ett gammalt nätfel döljer hur uppdateringen går");
+      if (scenario === "rollback") {
+        info.state = "failed";
+        info.message = "Den förra versionen har startat igen.";
+        await page.clock.fastForward(2000);
+        await box.getByText(info.message).waitFor();
+        await box.getByRole("heading", { name: "Uppdateringen avbröts" }).waitFor();
+        assert.ok(await update.isEnabled());
+        assert.match(await box.innerText(), /123456abcdef/);
+        assert.equal(await button("Läs in den nya versionen").count(), 0);
+      } else {
+        info.state = "done";
+        info.message = "TKL har startat med den nya versionen.";
+        info.build = latest;
+        await page.clock.fastForward(2000);
+        await box.getByText(info.message).waitFor();
+        await button("Läs in den nya versionen").waitFor();
+        release();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.ok(await update.isDisabled());
+        assert.equal(await box.getByRole("alert").count(), 0);
+      }
+      assert.equal(posts, 1, "En osäker kvittens skickade en ny beställning");
+    }
+    assert.deepEqual(errors, []);
+    if (process.env.PROV_BILDER) await page.screenshot({path: process.env.PROV_BILDER + "/program-" + scenario + ".png", fullPage: true});
+    console.log("Uppdatering", scenario, { reads, posts });
+  } finally {
+    release();
+    await page.close();
+  }
+}
+
 try {
   if (process.env.PROV_BILDER) await mkdir(process.env.PROV_BILDER, {recursive:true});
+  for (const scenario of ["lost", "pending", "slow", "rollback", "manual", "missed", "locked"]) await interruptions(scenario);
   for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ colorScheme: width === 320 ? "light" : "dark", viewport: { width, height: width === 1920 ? 1200 : 844 } });
     page.setDefaultTimeout(7500);
@@ -58,6 +184,7 @@ try {
     await page.reload();
     await page.getByText("Koppla från träffen innan du uppdaterar TKL.").waitFor();
     assert.ok(await update.isDisabled());
+    if (process.env.PROV_BILDER) await page.screenshot({path: process.env.PROV_BILDER + "/program-traff-" + width + ".png", fullPage: true});
     assert.equal(posts.length, 1);
     info.connected = false;
     await page.reload();
