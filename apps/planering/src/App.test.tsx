@@ -50,6 +50,43 @@ describe("Träffar (S6)", () => {
     expect(html).toContain('<option value="dk">Danmark</option>');
   });
 
+  it("offers the same six destinations to a reader without starting or creating a meet", () => {
+    const html = renderToStaticMarkup(<TraffarPage admin={false} meets={[summary]} navigate={go}
+      now={{ meet_id: "varnamo", version: 3 }} />);
+    for (const tab of ["data", "bana", "graf", "versioner", "forarna", "klockan"]) {
+      expect(html).toContain(`href="/planering/varnamo/${tab}"`);
+    }
+    expect(html).toContain("I Drift här · v3");
+    expect(html).toContain("Version 1");
+    expect(html).not.toContain('aria-controls="ny"');
+    expect(html).not.toContain("Byt träff");
+  });
+
+  it("only offers pictures after confirming there are no plans, without fetching remote images", () => {
+    const render = (meets: MeetSummary[] | null) => renderToStaticMarkup(
+      <TraffarPage admin={false} meets={meets} navigate={go} />,
+    );
+    expect(render(null)).not.toContain("platform.trainmeet.app");
+    expect(render([summary])).not.toContain("platform.trainmeet.app");
+    const empty = render([]);
+    expect(empty).toContain("Det finns ingen planerad träff här ännu.");
+    expect(empty).not.toContain("<img");
+    for (const key of ["nuprov", "dataprov", "grafprov", "versionerprov", "skarmprov"]) {
+      expect(empty).toContain(`href="https://platform.trainmeet.app/spec#doc-${key}" target="_blank" rel="noreferrer"`);
+    }
+  });
+
+  it("keeps copies and Provbanan separate and never guesses what runs elsewhere", () => {
+    const html = renderToStaticMarkup(<TraffarPage admin={false} navigate={go} meets={[{ ...summary, home: "Molnet" }]} />);
+    expect(html).toContain("Planeras i Molnet");
+    expect(html).not.toContain("/planering/varnamo");
+    expect(html).not.toContain("/planering/provbanan");
+    expect(html).not.toContain("I Drift här");
+    const trial = renderToStaticMarkup(<TraffarPage admin={false} navigate={go} meets={[]} now={{ meet_id: "provbanan", version: 1 }} />);
+    expect(trial).toContain("Prov · I Drift här");
+    expect(trial).toContain("ingen plan med egna flikar");
+  });
+
   it("says the dates and the level as before", () => {
     expect(dates(summary.meet)).toMatch(/13 nov\. 2026 – 15 nov\. 2026|13 nov 2026 – 15 nov 2026/);
     expect(dates({ ...summary.meet, first_date: null, last_date: null })).toBe("Inget datum");

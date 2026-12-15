@@ -666,6 +666,24 @@ try {
     assert.equal(await field.inputValue(), "English notes");
     await page.close();
   }
+  // S6. No plan is not the same as a filter with no matches.
+  {
+    const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+    page.setDefaultTimeout(7500);
+    const external = [];
+    page.on("request", r => { if (r.url().startsWith("https://")) external.push(r.url()); });
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?list&empty");
+    const examples = page.getByRole("navigation", { name: "Provbilder i specifikationen" });
+    await examples.waitFor();
+    assert.equal(await examples.locator("a").count(), 5);
+    assert.equal(await page.getByRole("searchbox").count(), 0);
+    assert.equal(await page.locator("#ny").count(), 0);
+    assert.deepEqual(await page.locator("#meets a").allTextContents(), ["Provbanan"]);
+    await examples.getByRole("link", { name: "Klockorna och tågdiagrammet" }).focus();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(external, []);
+    await page.close();
+  }
   // S2, H40. A restart is a confirmation of the displayed meet, version and day.
   for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 779 : 844 } });
@@ -677,7 +695,43 @@ try {
     const shot = async name => {
       if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,name+"-"+width+".png")});
     };
+    const rows = page.locator("#meets tr");
+    const plan = rows.first().getByRole("navigation", { name: "Planering för Grimslöv 2027" });
+    const search = page.getByRole("searchbox", { name: "Sök träff" });
+    await plan.waitFor();
+    await page.evaluate(() => document.fonts.ready);
     await shot("traffar");
+    assert.equal(await rows.count(), 5);
+    assert.equal(await rows.nth(1).locator("a").count(), 0, "Ingen egen plan för kopian");
+    assert.deepEqual(await rows.last().locator("a").allTextContents(), ["Provbanan"]);
+    assert.ok(await page.locator(".traffkort").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    for (const tab of ["data", "bana", "graf", "versioner", "forarna", "klockan"]) {
+      const link = plan.locator(`[href="/planering/grimslov/${tab}"]`);
+      await link.focus();
+      assert.ok(await link.evaluate(a => {
+        const r = a.getBoundingClientRect();
+        const header = document.querySelector(".hubbhuvud").getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.top >= header.bottom && r.bottom <= innerHeight;
+      }), tab + " går inte att nå på " + width);
+    }
+    await search.fill("  HÖSTtrÄFF ");
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.innerText(), /Höstträff Mellby/);
+    const filters = page.getByRole("group", { name: "Visa träffar" });
+    await filters.getByRole("button", { name: "Med version 0" }).press("Enter");
+    await rows.getByText(/Ingen träff passar/).waitFor();
+    assert.equal(await page.locator(".traffexempel").count(), 0);
+    await page.getByRole("button", { name: "Visa alla", exact: true }).press("Enter");
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    assert.equal(await rows.count(), 5);
+    await filters.getByRole("button", { name: "Prov 1" }).click();
+    assert.equal(await rows.count(), 1);
+    assert.deepEqual(await rows.locator("a").allTextContents(), ["Provbanan"]);
+    await filters.getByRole("button", { name: "Alla 5" }).click();
+    await page.getByRole("button", { name: "Träffar i ID" }).click();
+    assert.ok(await page.locator("#ny-rubrik").evaluate(el => el === document.activeElement));
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+    await page.evaluate(() => window.scrollTo(0, 0));
     const toggle = page.locator("#change-meet");
     await toggle.click();
     const menu = page.locator("#byt-traff");
