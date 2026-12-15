@@ -134,7 +134,10 @@ export function App() {
       <Frame state={state} page={page} navigate={navigate}>
         <FirstStartChoice
           cloud={state.mode === "cloud"}
-          onSetUp={async (name, station_id, pin) => setState(await api.setUp({ name, station_id, pin }))}
+          onSetUp={async (name, station_id, pin, showId) => {
+            setState(await api.setUp({ name, station_id, pin }));
+            if (showId) navigate("/installningar/molnet");
+          }}
           onRemote={async (name, area, places, pin) => setState(await fjarrApi.setUp({ name, area, places, pin }))}
         />
       </Frame>
@@ -187,11 +190,12 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   clock?: string; onLock?: () => void; onUpdate?: () => void; remote?: boolean; stations?: boolean; children: React.ReactNode;
 }) {
   const open = state.set_up && state.unlocked;
+  const first = !state.set_up && !state.login;
   const person = stations ? state.account?.person : null;
   const initials = person?.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join("").toLocaleUpperCase("sv");
   const place = stations ? (
     <span className="molnplats">Mina stationer {!open ? <span>{location.host}</span> : null}</span>
-  ) : state.station?.name ?? "Ny station";
+  ) : first ? <span className="startplats">Första start</span> : state.station?.name ?? "Ny station";
   const tabs: NavItem[] = open
     ? [
         { href: PAGES.stallverket, label: "Ställverket", current: !stations && page === "stallverket" },
@@ -205,6 +209,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   return (
     <>
       <Header product="TKL" productLabel="TKL" place={place} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
+        {first ? <span className="startdator">{state.mode === "cloud" ? "Den här webbläsaren" : "Den här datorn"}</span> : null}
         {person ? <span className="molnagare"><span>{person}</span><b aria-hidden="true">{initials}</b></span> : null}
         {onUpdate ? <button type="button" className="tm-chip gul" onClick={onUpdate}>Ny version finns</button> : null}
         {connection?.connected ? (
@@ -246,11 +251,12 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const key = soundKey(state.station?.station_id ?? "", screen);
   const [sounds, setSounds] = useState<Sounds>(() => readSounds(key));
   useEffect(() => saveSounds(key, sounds), [key, sounds]);
-  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : "anslutning");
+  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : path === "/installningar/molnet" ? "molnet" : "anslutning");
   const program = useProgram(state.mode === "local", !!connection?.connected, page === "installningar" && part === "uppdatering");
   useEffect(() => {
     if (path === "/installningar/uppdatering") setPart("uppdatering");
-    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" ? "anslutning" : previous);
+    else if (path === "/installningar/molnet") setPart("molnet");
+    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" || previous === "molnet" ? "anslutning" : previous);
   }, [path]);
   const [notice, setNotice] = useState("");
   const [, tick] = useState(0);
@@ -462,8 +468,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         version={studio?.versions?.[0]?.number ?? null}
         onPart={(next) => {
           setPart(next);
-          if (next === "uppdatering") navigate("/installningar/uppdatering");
-          else if (part === "uppdatering") navigate(PAGES.installningar);
+          if (next === "uppdatering" || next === "molnet") navigate(`/installningar/${next}`);
+          else if (part === "uppdatering" || part === "molnet") navigate(PAGES.installningar);
         }}
         onFind={() => {
           setHubs(null);

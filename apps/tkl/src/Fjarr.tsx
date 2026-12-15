@@ -27,7 +27,7 @@ import { useConnection } from "./useConnection";
 import { choose, drawPicture, fjarrHappenings, myRoutes, partAsks, partRings, readyLists, reasonText, routeLabel, routeOf, sentState, type Choice, type FjarrHappening, type Hit, type Sent } from "./fjarr";
 import { fjarrApi, type Fjarr, type RemoteAreas } from "./fjarrapi";
 import { FjarrbildView, KlaraAttSkicka, Lagda, Teckenforklaring, Vantar, type Notice } from "./Fjarrbild";
-import { FirstStart } from "./Forsta";
+import { FirstStart, type SetUpStation } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
 import { Pin } from "./Installningar";
 import { Uppdatering, useProgram } from "./Uppdatering";
@@ -60,20 +60,34 @@ const remoteId = () => `fj-${commandId()}`;
 // --- Första start ------------------------------------------------------------------------------
 
 /** Första start: the station's interlocking, or a remote interlocking with no station (FR1). */
-export function FirstStartChoice({ cloud, onSetUp, onRemote }: { cloud: boolean; onSetUp: (name: string, stationId: string, pin: string) => Promise<void>; onRemote: (name: string, area: string | null, places: string[], pin: string) => Promise<void> }) {
+export function FirstStartChoice({ cloud, onSetUp, onRemote }: { cloud: boolean; onSetUp: SetUpStation; onRemote: (name: string, area: string | null, places: string[], pin: string) => Promise<void> }) {
   const [role, setRole] = useState<"station" | "remote">("station");
+  const [starting, setStarting] = useState(false);
+  const once = async (start: () => Promise<void>) => {
+    if (starting) return;
+    setStarting(true);
+    try { await start(); } finally { setStarting(false); }
+  };
   return (
-    <>
-      <div className="fj-roll" role="radiogroup" aria-label="Vad den här datorn blir">
-        <button type="button" role="radio" aria-checked={role === "station"} onClick={() => setRole("station")}>
-          Stationens ställverk
-        </button>
-        <button type="button" role="radio" aria-checked={role === "remote"} onClick={() => setRole("remote")}>
-          Fjärrställverk (ingen egen station)
-        </button>
+    <div className={role === "station" ? "startvalj" : "fjarrvalj"}>
+      <div className="fj-roll" role="radiogroup" aria-label="Välj ställverk" onKeyDown={event => {
+        if (starting || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const first = event.key === "Home" || (event.key !== "End" && role === "remote");
+        setRole(first ? "station" : "remote");
+        event.currentTarget.querySelectorAll("button")[first ? 0 : 1]?.focus();
+      }}>
+        {(["station", "remote"] as const).map(value => (
+          <button key={value} type="button" role="radio" disabled={starting} tabIndex={role === value ? 0 : -1}
+            aria-checked={role === value} onClick={() => setRole(value)}>
+            {value === "station" ? "Stationens ställverk" : "Fjärrställverk (ingen egen station)"}
+          </button>
+        ))}
       </div>
-      {role === "station" ? <FirstStart cloud={cloud} onSetUp={onSetUp} /> : <FirstStartRemote cloud={cloud} onSetUp={onRemote} />}
-    </>
+      {role === "station"
+        ? <FirstStart cloud={cloud} onSetUp={(...args) => once(() => onSetUp(...args))} />
+        : <FirstStartRemote cloud={cloud} onSetUp={(...args) => once(() => onRemote(...args))} />}
+    </div>
   );
 }
 
