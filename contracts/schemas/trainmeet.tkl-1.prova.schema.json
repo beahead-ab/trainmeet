@@ -176,6 +176,20 @@
           "default": null,
           "description": "Vägen som provas nu."
         },
+        "step_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Identifierar just det här steget i Provkör, även under väntan.",
+          "title": "Step Id"
+        },
         "waiting": {
           "anyOf": [
             {
@@ -260,6 +274,26 @@
       "default": false,
       "title": "Running",
       "type": "boolean"
+    },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TklProvaWay"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Vägen som simulatorn provar nu. Ingen mellan vägarna."
+    },
+    "pending": {
+      "description": "Vägar kvar i simulatorns provordning, utan den som provas just nu.",
+      "items": {
+        "$ref": "#/$defs/TklProvaWay"
+      },
+      "title": "Pending",
+      "type": "array"
     },
     "done": {
       "default": 0,
