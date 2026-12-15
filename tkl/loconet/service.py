@@ -487,7 +487,9 @@ class Service:
         self.send(orders)
         return reports
 
-    def operate(self, act: Callable[[Interlocking], Outcome]) -> tuple[Outcome, TklInterlocking]:
+    def operate(
+        self, act: Callable[[Interlocking], Outcome], *, expected: StationModel
+    ) -> tuple[Outcome, TklInterlocking]:
         """One operation on the interlocking by TKL itself, as Provkör does it: in one
         transaction, with its orders sent on the bus. What it reports does not go to Hubben: it
         is a test of the layout."""
@@ -495,8 +497,12 @@ class Service:
         def change(
             model: StationModel | None, revision: int, body: str | None
         ) -> tuple[TklInterlocking | None, tuple[Outcome, TklInterlocking, list[Order]]]:
-            if model is None:
-                raise Refused(NO_MODEL, 404)
+            # The model can be replaced after releasing one route, just before
+            # setting the next. Compare inside the same transaction as the order.
+            if model is None or model != expected:
+                raise Refused(
+                    "Stationsmodellen har ändrats. Kontrollera den före en ny provkörning."
+                )
             made = load(plant_of(model), revision, body)
             outcome = act(made)
             orders = made.take_orders()
