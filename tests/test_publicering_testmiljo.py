@@ -33,6 +33,7 @@ def test_only_caddys_inputs_follow_the_public_configuration(tmp_path: Path) -> N
         )
         lines = (tmp_path / ".env").read_text().splitlines()
         assert "HUB_TAG=" + tag in lines
+        assert "CATALOG_TAG_BASE=https://trainmeet.app/t/" in lines
         checksum = hashlib.sha256(conf.read_bytes()).hexdigest()
         assert "CADDYFILE_SHA256=" + checksum in lines
         return checksum
@@ -40,7 +41,13 @@ def test_only_caddys_inputs_follow_the_public_configuration(tmp_path: Path) -> N
     initial = inputs("ett")
     (tmp_path / "catalog.env").write_text("EXAMPLE=2\n")
     assert inputs("tva") == initial
-    conf.write_bytes(conf.read_bytes() + (FOLDER / "tidigare-hubb.caddy").read_bytes())
+    # The old Hub alias is gone after the move. A change to the actual redirect
+    # must still update the checksum even with an unchanged app version.
+    conf.write_bytes(
+        conf.read_bytes().replace(
+            b"redir https://trainmeet.se 302", b"redir https://www.trainmeet.se 302"
+        )
+    )
     assert inputs("tva") != initial
 
 
