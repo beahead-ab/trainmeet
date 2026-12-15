@@ -19,6 +19,7 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
+import { concurrentParts } from "./dela-samtidigt.mjs";
 
 const TKL = (process.env.PROV_TKL ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const PIN = process.env.PROV_TKL_PIN ?? "4711";
@@ -384,6 +385,7 @@ async function dela(page) {
   await page.getByText("Inga problem: delarna kan användas.").waitFor();
   await screenshot(page, "dela-stationen");
   await saveParts(page);
+  await concurrentParts(page, TKL, screenshot);
   // Använd medan tågvägen B1 → 1V ligger: 409, och utkastet står kvar.
   await page.getByRole("button", { name: "Använd", exact: true }).click();
   await page.locator(".fel, .notis", { hasText: "Ställverket har lagda vägar" }).waitFor();

@@ -12527,6 +12527,18 @@ export interface components {
          */
         "trainmeet.tkl-1.dela": {
             state: components["schemas"]["trainmeet.tkl-1.dela.TklDelaState"];
+            /**
+             * Revision
+             * @description Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Model Revision
+             * @description Spårplanens modell som områdena och kontrollerna hör till.
+             * @default null
+             */
+            model_revision: string | null;
             /** Parts */
             parts?: components["schemas"]["trainmeet.tkl-1.dela.StationPart"][];
             /**
@@ -23326,7 +23338,10 @@ export interface operations {
     tklSaveParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23345,12 +23360,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
             };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23365,12 +23390,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
             };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklUseParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag i Dela stationen. Valfritt för äldre klienter. */
+                "X-TrainMeet-Parts"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23384,6 +23419,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.dela"];
                 };
+            };
+            /** @description Granska den ändrade stationen och delarna. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

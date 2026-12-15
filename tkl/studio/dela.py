@@ -731,6 +731,8 @@ def view(
     specs: list[StationPart],
     state: TklDelaState,
     panel: Panel | None,
+    *,
+    revision: str | None = None,
 ) -> TklDela:
     """What Dela stationen shows: the parts, the sections, what each part can be given, and the
     checks. plant: the stored model's; the parts are resolved against it."""
@@ -754,6 +756,8 @@ def view(
         )
     return TklDela(
         state=state,
+        revision=revision,
+        model_revision=plant.fingerprint,
         parts=specs,
         sections={name: list(s.pieces) for name, s in plant.sections.items() if s.pieces},
         found=found,
