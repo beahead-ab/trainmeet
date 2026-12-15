@@ -89,6 +89,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.tkl-1.saved": tkl.TklSaved,
     # TKL i molnet (#88, TKL5): the account, Dina stationer and the meets through the relay.
     "trainmeet.tkl-1.cloud-stations": tkl.TklCloudStations,
+    "trainmeet.tkl-1.station-card": tkl.TklStationCard,
     "trainmeet.tkl-1.new-station": tkl.TklNewStation,
     "trainmeet.tkl-1.meets": tkl.TklMeets,
     "trainmeet.tkl-1.track-plan": tkl.TklTrackPlan,
@@ -2628,8 +2629,28 @@ def tkl_openapi() -> str:
     # working copy opened from it, and the meets the account may join (TKLMOLN-02, TKLMOLN-03).
     k = a + "/konto"
     route("get", k + "/stationer", "tklCloudStations", t + "cloud-stations")
+    route(
+        "get",
+        k + "/stationer/{station_id}/kort",
+        "tklStationCard",
+        t + "station-card",
+        query={"version": {"type": "integer", "minimum": 1, "maximum": 2**31 - 1}},
+    )
     route("post", k + "/stationer", "tklNewStation", t + "state", t + "new-station")
-    route("post", k + "/stationer/{station_id}/oppna", "tklOpenStation", t + "state")
+    route(
+        "post",
+        k + "/stationer/{station_id}/oppna",
+        "tklOpenStation",
+        t + "state",
+        query={
+            "version": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": 2**31 - 1,
+                "default": None,
+            }
+        },
+    )
     route("post", a + "/fjarr/setup", "tklRemoteSetUp", t + "state", t + "remote-setup")
     for path in (
         a + "/id/save",
