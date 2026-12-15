@@ -139,6 +139,21 @@ def test_the_proposal_is_yellow_and_the_station_is_told_to_cad_when_used(
     assert set(cad.tokens) == {f"Bearer {ACCESS}"}
 
 
+def test_a_first_reference_cannot_consume_a_cad_proposal(
+    tmp_path: Path, cad: PretendStudio
+) -> None:
+    client = studio(tmp_path, cad)
+    made = propose(client, cad)
+    plan = client.get(API + "/studio/sparplan").json()
+    assert plan["plan"] is None and "Rita" in plan["blocked"]
+    reference = client.get(API + "/referens").json()[0]["id"]
+    for headers in ({}, {"X-TrainMeet-Station": plan["revision"]}):
+        answer = client.post(API + f"/referens/{reference}/use", headers=headers)
+        assert answer.status_code == 409 and "Rita" in answer.json()["detail"]
+        assert client.get(API + "/studio/sparplan").json() == plan
+        assert from_cad(client).pending == made.link and not cad.used
+
+
 def test_a_reimport_shows_the_difference(tmp_path: Path, cad: PretendStudio) -> None:
     client = studio(tmp_path, cad)
     confirm_and_use(client, propose(client, cad).rita)
