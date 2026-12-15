@@ -278,10 +278,52 @@ async function openFromCad(page) {
   return panel;
 }
 
+/** #779. Both screens have the old drawing. Only the first proposal may
+ * replace it. A new review must not keep the old comparison or PDF. */
+async function competingProposals(page, panel, source) {
+  const other = await page.context().newPage();
+  const url = TKL + "/api/tkl/1/studio/rita";
+  const version = async () => (await (await page.request.get(url)).json()).revision;
+  const propose = { name: "Gör förslaget i Rita", exact: true };
+  try {
+    await other.goto(TKL + "/studio/rita");
+    const way = other.getByRole("navigation", { name: "Väg in" });
+    await way.getByRole("button", { name: source, exact: true }).click();
+    const earlier = other.getByRole("region", { name: source, exact: true });
+    await earlier.getByRole("button", { ...propose, disabled: false }).waitFor();
+    const before = await version();
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route("**/forslag", async route => { await gate; await route.continue(); }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest("**/forslag"), panel.getByRole("button", propose).click()]);
+      check(await panel.getByRole("button", { name: "Tillbaka till Rita" }).isDisabled(), source + " kunde lämnas medan förslaget sparades.");
+      check(await page.getByRole("navigation", { name: "Väg in" }).locator("button:enabled").count() === 0, "Väg in kunde bytas under sparningen.");
+    } finally {
+      release();
+    }
+    await page.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });
+    const accepted = await version();
+    check(!!before && accepted !== before, source + " saknar ny version.");
+    const [response] = await Promise.all([
+      other.waitForResponse(r => r.url().endsWith("/forslag") && r.request().method() === "POST"),
+      earlier.getByRole("button", propose).click(),
+    ]);
+    check(response.status() === 412 && response.request().headers()["x-trainmeet-drawing"] === before, source + " passerade den nya ritningen.");
+    await other.getByRole("alert").filter({ hasText: "Här är det nya underlaget" }).waitFor();
+    await other.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });
+    check(await version() === accepted && !await earlier.count(), source + " ändrade det nya förslaget.");
+    check(!await other.locator(".rita-underlag").count() && !await other.getByRole("region", { name: "Skillnaden mot CAD" }).count(), "Ett äldre underlag ligger kvar.");
+    console.log(source + " stoppade ett äldre förslag och visade den nya ritningen.");
+  } finally {
+    await other.close();
+  }
+}
+
 async function franCad(page) {
   let panel = await openFromCad(page);
   await screenshot(page, "fran-cad-listan");
-  await panel.getByRole("button", { name: "Gör förslaget i Rita" }).click();
+  await competingProposals(page, panel, "Från CAD");
   // Rita: CAD's track graph yellow, the engine's panel, and Använd ritningen waiting for the yes.
   await page.getByText("Förslaget ur TrainMeet CAD är gult").waitFor();
   await page.getByRole("region", { name: "Skillnaden mot CAD" }).getByText("Förslaget ur TrainMeet CAD").waitFor();
@@ -365,7 +407,8 @@ async function main() {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   await new Promise((resolve) => pretend.listen(PORT, "0.0.0.0", resolve));
   const browser = await chromium.launch({ executablePath: CHROME || undefined, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "sv-SE" });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "sv-SE" });
+  const page = await context.newPage();
   try {
     await firstStart(page);
     // Without a login with ID the way in is grey, with the reason; Rita still works.
@@ -404,7 +447,7 @@ async function main() {
       const button = [...document.querySelectorAll(".ladda-upp button")].find((b) => b.textContent === "Gör förslaget i Rita");
       return button && !button.disabled;
     });
-    await panel.getByRole("button", { name: "Gör förslaget i Rita" }).click();
+    await competingProposals(page, panel, "Ladda upp ritning");
     // Rita: the proposal yellow, the engine's panel, and Använd ritningen waiting for the yes.
     await page.getByText("Förslaget ur ritningen är gult").waitFor();
     await page.locator("svg.rita-rutnat .antagen").first().waitFor({ state: "attached" });

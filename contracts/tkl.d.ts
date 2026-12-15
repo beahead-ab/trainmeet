@@ -8701,6 +8701,12 @@ export interface components {
             drawing: components["schemas"]["trainmeet.tkl-1.rita.TklDrawing"];
             state: components["schemas"]["trainmeet.tkl-1.rita.TklDrawingState"];
             /**
+             * Revision
+             * @description Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.
+             * @default null
+             */
+            revision: string | null;
+            /**
              * Review
              * @description Den ritning som ägaren tar ställning till vid bortfall.
              * @default null
@@ -12322,6 +12328,12 @@ export interface components {
         "trainmeet.tkl-1.cad-import.TklRita": {
             drawing: components["schemas"]["trainmeet.tkl-1.cad-import.TklDrawing"];
             state: components["schemas"]["trainmeet.tkl-1.cad-import.TklDrawingState"];
+            /**
+             * Revision
+             * @description Det granskade underlaget i Rita. Skickas som X-TrainMeet-Drawing vid ändringar.
+             * @default null
+             */
+            revision: string | null;
             /**
              * Review
              * @description Den ritning som ägaren tar ställning till vid bortfall.
@@ -22848,7 +22860,10 @@ export interface operations {
     tklSaveDrawing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22867,12 +22882,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
             };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklForgetDrawing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22886,6 +22911,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22916,7 +22948,10 @@ export interface operations {
     tklUseDrawing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22934,6 +22969,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -23084,7 +23126,10 @@ export interface operations {
     tklUploadProposal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path: {
                 job: string;
             };
@@ -23100,6 +23145,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.rita"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -23126,7 +23178,10 @@ export interface operations {
     tklFromCadProposal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskad revision från Rita. Valfri för äldre klienter. */
+                "X-TrainMeet-Drawing"?: string;
+            };
             path: {
                 kind: string;
                 source: string;
@@ -23143,6 +23198,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.cad-import"];
                 };
+            };
+            /** @description Ritningen har ändrats. Granska den på nytt. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

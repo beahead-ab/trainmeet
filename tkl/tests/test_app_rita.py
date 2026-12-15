@@ -21,6 +21,7 @@ from contracts.tkl import (
     TklStudio,
     TklTrackPlan,
 )
+from tkl.store import LOCAL, DrawingChanged, TklStore
 from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_studio_rita import STATIONS, broken_plan, reference
@@ -71,6 +72,86 @@ def test_a_new_station_starts_with_an_empty_grid(client: TestClient) -> None:
     assert shown.drawing.model.panel is not None and shown.drawing.model.panel.grid.dx == 24
     assert not shown.drawing.proposal
     assert client.post(R + "/use").status_code == 404
+
+
+def version(view: TklRita) -> dict[str, str]:
+    assert view.revision and len(view.revision) == 64
+    return {"X-TrainMeet-Drawing": view.revision}
+
+
+def test_older_screen_cannot_save_use_or_discard_a_different_draft(client: TestClient) -> None:
+    start = rita(client.get(R))
+    first = rita(client.put(R, content=drawing().model_dump_json(), headers=version(start)))
+    newest = rita(client.put(R, content=neighbours().model_dump_json(), headers=version(first)))
+    assert len({start.revision, first.revision, newest.revision}) == 3
+    assert first.review is None and newest.review is None
+    assert newest == rita(client.get(R))
+    for late in (start, first):
+        for answer in (
+            client.put(R, content=broken().model_dump_json(), headers=version(late)),
+            client.post(R + "/use", headers=version(late)),
+            client.delete(R, headers=version(late)),
+        ):
+            assert answer.status_code == 412 and "ändrats" in answer.text
+        assert rita(client.get(R)) == newest
+        assert level(client) == 0
+    used = rita(client.post(R + "/use", headers=version(newest)))
+    assert used.state == "in_use" and used.revision != newest.revision
+    assert used.revision == rita(client.get(R)).revision
+    assert client.post(R + "/use", headers=version(newest)).status_code == 412
+    assert (
+        client.put(R, content=drawing().model_dump_json(), headers=version(start)).status_code
+        == 412
+    )
+    assert level(client) != 0
+    next_draft = rita(client.put(R, content=drawing().model_dump_json(), headers=version(used)))
+    assert next_draft.state == "draft"
+    restored = rita(client.delete(R, headers=version(next_draft)))
+    assert restored.revision == used.revision
+
+
+def test_new_model_beats_first_edit_even_without_a_draft(client: TestClient) -> None:
+    from tkl.studio.rita import model_of
+
+    start = rita(client.get(R))
+    model = model_of(neighbours())
+    assert client.put(API + "/studio/model", content=to_json(model)).status_code == 200
+    actual = rita(client.get(R))
+    assert actual.revision != start.revision
+    assert (
+        client.put(R, headers=version(start), content=drawing().model_dump_json()).status_code
+        == 412
+    )
+    assert client.delete(R, headers=version(start)).status_code == 412
+    assert rita(client.get(R)) == actual
+
+
+def test_station_changed_during_the_last_write_is_checked_in_sqlite(client: TestClient) -> None:
+    from tkl.studio.rita import model_of
+
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    original = store.drawing_source(LOCAL)
+    other = TklStore(store.path)
+    other.save_model(LOCAL, model_of(neighbours()))
+    with pytest.raises(DrawingChanged):
+        store.save_drawing(LOCAL, drawing(), expected_revision=original.revision)
+    assert store.drawing(LOCAL) is None
+    stale = put(client, drawing())
+    latest = put(client, broken())
+    with pytest.raises(DrawingChanged):
+        store.forget_drawing(LOCAL, expected_revision=stale.revision)
+    with pytest.raises(DrawingChanged):
+        store.save_model(LOCAL, stale.model, expected_revision=stale.revision)
+    assert rita(client.get(R)) == latest
+
+
+def test_lost_reply_cannot_replay_an_older_save_over_a_newer_edit(client: TestClient) -> None:
+    old = version(rita(client.get(R)))
+    save = dict(headers=old, content=drawing().model_dump_json())
+    assert client.put(R, **save).status_code == 200
+    latest = put(client, neighbours())
+    assert client.put(R, **save).status_code == 412
+    assert rita(client.get(R)) == latest
 
 
 def test_a_draft_is_kept_with_its_problems_and_cannot_be_used(client: TestClient) -> None:
