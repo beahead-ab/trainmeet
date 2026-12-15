@@ -6816,6 +6816,19 @@ export interface components {
          */
         "trainmeet.tkl-1.track-plan": {
             summary: components["schemas"]["trainmeet.tkl-1.track-plan.TklModelSummary"];
+            /**
+             * Model Revision
+             * @description Samma stationsmodell som i Koppla in när värdena stämmer.
+             * @default null
+             */
+            model_revision: string | null;
+            /**
+             * Circuits
+             * @description Spårbitarna per spårledning i panelen.
+             */
+            circuits?: {
+                [key: string]: string[];
+            };
             checks: components["schemas"]["trainmeet.tkl-1.track-plan.TklChecks"];
             /**
              * Routes

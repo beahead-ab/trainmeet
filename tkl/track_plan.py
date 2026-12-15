@@ -29,6 +29,7 @@ from contracts.tkl import (
     TklRoute,
     TklTrackPlan,
 )
+from tkl.stallverk import fingerprint
 from tkl.standard import LayoutError, PlanError, build, checks, derive, lay_out
 
 REFERENCES = Path(__file__).resolve().parent / "referens"
@@ -96,6 +97,8 @@ def view(model: StationModel) -> TklTrackPlan:
     counted = Counter(r.kind.value for r in routes)
     return TklTrackPlan(
         summary=summary(model),
+        model_revision=fingerprint(model),
+        circuits={c.name: c.pieces for c in model.track_circuits},
         checks=TklChecks(problems=found, notes=remarks),
         routes={kind: counted.get(kind.value, 0) for kind in RouteKind},
         route_list=[
