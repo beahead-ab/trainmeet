@@ -100,6 +100,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     # Från CAD (#89 del d2): an assembly or a module from TrainMeet CAD, through TKL.
     "trainmeet.tkl-1.from-cad": tkl.TklFromCad,
     "trainmeet.tkl-1.cad-import": tkl.TklCadImport,
+    "trainmeet.tkl-1.cad-review": tkl.TklCadReview,
     # Studio, Dela stationen (#87 del b).
     "trainmeet.tkl-1.dela": tkl.TklDela,
     "trainmeet.tkl-1.dela-edit": tkl.TklDelaEdit,
@@ -2626,7 +2627,9 @@ def tkl_openapi() -> str:
     # Rita (#85): the drawing on the grid, kept as a draft until it is taken into use.
     route("get", a + "/studio/rita", "tklRita", t + "rita")
     route("put", a + "/studio/rita", "tklSaveDrawing", t + "rita", t + "drawing")
-    route("post", a + "/studio/rita/use", "tklUseDrawing", t + "rita")
+    use = a + "/studio/rita/use"
+    route("post", use, "tklUseDrawing", t + "rita", t + "cad-review")
+    paths[use]["post"]["requestBody"]["required"] = False
     route("delete", a + "/studio/rita", "tklForgetDrawing", t + "rita")
     # Ladda upp ritning (#89 del c4): TrainMeet CAD reads the drawing; Förslaget is Rita's draft.
     rd = a + "/studio/ritning"

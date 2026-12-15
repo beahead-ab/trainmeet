@@ -33,6 +33,7 @@ Pure Python without I/O, using only the contracts and the engine. No code here n
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -710,6 +711,13 @@ def findings(
     return found
 
 
+def review_of(drawing: TklDrawing) -> str | None:
+    """Bind acceptance of lost connections to the drawing the owner actually saw."""
+    if not drawing.missing:
+        return None
+    return hashlib.sha256(drawing.model_dump_json().encode()).hexdigest()
+
+
 def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None = None) -> TklRita:
     """What Rita shows: the drawing, the model it becomes, the red dots, the checks and the
     routes. The routes are derived while the drawing is being made, so that the owner sees
@@ -724,6 +732,7 @@ def view(drawing: TklDrawing, state: TklDrawingState, model: StationModel | None
     return TklRita(
         drawing=drawing,
         state=state,
+        review=review_of(drawing),
         model=made,
         loose=loose,
         findings=findings(made, loose, drawing.model.panel),
