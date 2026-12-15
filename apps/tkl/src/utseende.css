@@ -1,0 +1,161 @@
+/* Utseende in TKL. The two menu palettes follow TrainMeet design.css.
+   A choice applies only inside an unlocked station. The header, the large
+   clock and the colours of 59, 85, 95, Manöver and Foto are independent. */
+:root[data-tkl-theme="light"] {
+  color-scheme: light;
+  --tm-bg: #f4f3ef;
+  --tm-panel: #ffffff;
+  --tm-panel-2: #f4f3ef;
+  --tm-line: #e2e1dc;
+  --tm-text: #111317;
+  --tm-mute: #5b606b;
+  --tm-blue: #2453c7;
+  --tm-blue-text: #1d47b0;
+  --tm-blue-soft: #e8eefc;
+  --tm-on-blue: #ffffff;
+  --tm-focus: #2453c7;
+}
+:root[data-tkl-theme="dark"] {
+  color-scheme: dark;
+  --tm-bg: #0e1114;
+  --tm-panel: #161a1e;
+  --tm-panel-2: #1b1f26;
+  --tm-line: #2a3038;
+  --tm-text: #e9ebef;
+  --tm-mute: #9aa1ad;
+  --tm-blue: #5aa9ff;
+  --tm-blue-text: #8cc3ff;
+  --tm-blue-soft: #18263a;
+  --tm-on-blue: #08121e;
+  --tm-focus: #8cc3ff;
+}
+:root[data-tkl-theme="dark"] .installningar.stationens-val {
+  --gron: #6de897;
+  --klar: #10291d;
+  --gul: #ffce58;
+  --vantar: #2e250f;
+  --fel: #ff9a91;
+}
+:root[data-tkl-theme="dark"] .nollvy {
+  --gul: #ffbf3c;
+  --gul-yta: #292211;
+  --gul-kant: #d89e27;
+  --gron: #60dd8e;
+  --gron-yta: #11291b;
+}
+:root[data-tkl-theme="dark"] :is(#molnet, .kontorad) .fel { color: #ff958e; }
+:root[data-tkl-theme="light"] :is(#molnet, .kontorad) .fel { color: #ad211b; }
+
+.stationens-val > .innehall:has(.utseende) { max-width: none; }
+.stationens-val:has(.utseende) .sidomeny button[aria-current] {
+  color: var(--tm-blue-text);
+  background: var(--tm-blue-soft);
+}
+@media (min-width: 75rem) {
+  .stationens-val:has(.utseende) { grid-template-columns: clamp(240px, 16.67vw, 264px) minmax(0, 1fr); }
+  .stationens-val > .innehall:has(.utseende) { padding-top: 32px; }
+}
+.utseende {
+  max-width: 1596px;
+  line-height: 1.45;
+  container-type: inline-size;
+  font-size: clamp(1rem, .94vw, 1.125rem);
+}
+.utseende :is(h1,h2,p) { margin: 0; }
+.utseende h1 { font-size: 1.8em; margin: 4px 0; line-height: 1.2; letter-spacing: -.025em; }
+.utseende .overrad { color: var(--tm-blue-text); font-size: .96em; font-weight: 650; }
+.utseende h2 { font-size: 1.22em; line-height: 1.25; }
+.utseende .ruta { border-radius: 17px; padding: clamp(14px,1.65vw,32px); margin: var(--kant) 0 0; }
+.utseende .ruta p, .utseende footer p { color: var(--tm-mute); }
+.utseende-rubrik, .fargetema, .utseende footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mellan);
+  justify-content: space-between;
+  align-items: center;
+}
+.utseende-rubrik { margin-bottom: .95em; }
+.utseende button { min-height: 44px; font-size: 1em; max-width: 100%; }
+.utseende-val { display: flex; flex-wrap: wrap; padding: 4px; background: var(--tm-bg); border-radius: 12px; }
+.utseende-val button {
+  flex: 1 1 auto;
+  padding: .65em .95em;
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: 550;
+  border-radius: 10px;
+}
+.utseende-val button[aria-pressed=true] {
+  background: var(--tm-panel);
+  border-color: var(--tm-line);
+  font-weight: 700;
+  box-shadow: 0 1px 5px #0002;
+}
+.skalprov {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: var(--mellan);
+  margin-top: 1em;
+}
+.skalprov-kort {
+  --rad: clamp(14px, 1.12vw, 21px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  border: 2px solid var(--tm-line);
+  border-radius: 15px;
+}
+.skalprov-kort[data-selected=true] { border-color: var(--tm-blue); }
+.skalprov-kort:focus-within { outline: 3px solid var(--tm-focus); outline-offset: 3px; }
+.skalprov-kort label { flex: 1; display: block; font-size: 1em; cursor: pointer; margin: 0; }
+.skalprov-kort label::before { content: ""; position: absolute; inset: 0 0 auto; aspect-ratio: 2.32; }
+.skalprov-kort label:has(input:disabled) { cursor: default; }
+.skalprov-bild {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2.32;
+  overflow: hidden;
+  border-radius: 13px 13px 0 0;
+  background: var(--tm-panel-2);
+  color: var(--tm-mute);
+  font-family: var(--tm-mono);
+  text-align: center;
+  pointer-events: none;
+}
+.skalprov-bild :is(.stv-ram,.stv-foto) { overflow: hidden; width: 100%; height: 100%; border: 0; border-radius: 0; }
+.skalprov-bild :is(.stv-foto-rad, .stv-foto-notis) { display: none; }
+.skalprov-bild svg.stv-panel {
+  width: 100%;
+  height: 100%;
+  display: block;
+  max-height: none;
+  min-width: 0;
+}
+.skalprov-val { display: flex; margin: .85em var(--rad) .3em; align-items: center; gap: .55em; flex-wrap: wrap; font-size: 1.13em; }
+.skalprov-val input { accent-color: var(--tm-blue); width: 1.08em; height: 1.08em; margin: 0; }
+.skalprov-val b { color: var(--tm-text); }
+.skalprov-val strong {
+  margin-left: auto;
+  font-size: .76em;
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  padding: .18em .55em;
+  border-radius: .6em;
+}
+.skalprov-text { display: block; margin: 0 var(--rad) var(--rad); color: var(--tm-mute); }
+.skalprov-text span { display: block; margin-top: .5em; color: var(--tm-text); }
+.skalprov-kort:has(input:disabled) .skalprov-text span { color: var(--gul); }
+.skalprov-kort button.lank { position: relative; text-align: left; margin: 0 var(--rad) .7em; color: var(--tm-blue-text); }
+.utseende footer { justify-content: flex-end; margin-top: var(--kant); }
+.utseende footer > div { margin-right: auto; }
+.utseende footer [role=alert] { color: var(--fel); font-weight: 650; }
+.utseende footer button { padding: .68em 1.45em; }
+@container (max-width: 65rem) {
+  .skalprov { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@container (max-width: 42rem) {
+  .skalprov { grid-template-columns: minmax(0,1fr); }
+  .utseende-val, .utseende footer > div { width: 100%; }
+  .utseende footer button { flex: 1; padding-inline: .5em; }
+}
