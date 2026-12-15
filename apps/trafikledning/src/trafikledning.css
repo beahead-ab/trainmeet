@@ -832,6 +832,99 @@ html:has(.stor-bana[open]) { overflow: hidden; }
 .deltagarsida #deltagare-handelser:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 3px; }
 .deltagarsida .deltagare-anslut { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .deltagarsida .qr-par { justify-content: center; }
+.tidtabell {
+  margin-top: 14px;
+  border-top: 1px solid var(--tm-line);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.tidtabell > summary {
+  color: var(--tm-blue-text);
+  padding: 14px 0 8px;
+  min-height: 44px;
+}
+.tidtabell > summary b { font-size: 1.0625rem; }
+.tidtabell .liten { font-size: 0.875rem; }
+.tidtabell summary:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
+.tidtabell-sok {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 4px 0 12px;
+}
+.tidtabell-sok input { flex: 1 1 14em; min-width: 0; width: 100%; max-width: 26em; min-height: 44px; font-size: 1rem; }
+.tidtabell-sok input::placeholder { color: var(--tm-mute); opacity: 1; }
+.tidtabell-tag { border-top: 1px solid var(--tm-line); }
+.tidtabell-tag > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 4.75em) repeat(2, minmax(0, 1fr)) minmax(0, 8em) 1em;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 10px 0;
+  min-height: 48px;
+  font-weight: 400;
+}
+.tidtabell-tag > summary::-webkit-details-marker { display: none; }
+.tidtabell-tag > summary::after {
+  content: "+";
+  grid-column: -2;
+  grid-row: 1;
+  align-self: center;
+  color: var(--tm-blue-text);
+  font-size: 1.2em;
+  text-align: center;
+}
+.tidtabell-tag[open] > summary::after { content: "−"; }
+.tidtabell-nr { grid-column: 1; grid-row: 1; }
+.tidtabell-nr b { font-size: 1.0625rem; }
+.tidtabell-plats { display: flex; gap: 0 0.6em; flex-wrap: wrap; }
+.tidtabell-via { display: flex; gap: 0 0.6em; flex-wrap: wrap; align-items: baseline; grid-column: 2 / -2; }
+.tidtabell-tid { font-weight: 650; white-space: nowrap; }
+.tidtabell-tid sup { color: var(--tm-blue-text); vertical-align: super; line-height: 0; }
+.tidtabell-lage { grid-column: -3; grid-row: 1; font-size: 0.875rem; color: var(--tm-mute); }
+.tidtabell-lage [data-lage="on_the_way"] { color: var(--tm-blue-text); }
+.tidtabell-lage [data-lage="requested"] { color: var(--gul-text); }
+.tidtabell small { display: block; color: var(--tm-mute); font-size: 0.875rem; }
+.tidtabell table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 0.9375rem; }
+.tidtabell :is(th, td) { padding: 6px; text-align: right; background: var(--tm-panel-2); border-top: 1px solid var(--tm-line); }
+.tidtabell th:first-child { text-align: left; width: 100%; }
+.tidtabell tbody th { font-weight: 400; }
+.tidtabell td [aria-hidden] { display: none; }
+.tidtabell thead { color: var(--tm-mute); }
+.tidtabell mark { background: var(--tm-blue-soft); color: var(--tm-blue-text); font-weight: 700; }
+.tidtabell .tm-knapp { color: var(--tm-blue-text); min-height: 44px; margin-left: auto; }
+@container (max-width: 43em) {
+  .tidtabell-tag > summary {
+    grid-template-columns: minmax(0, 24%) minmax(0, 1fr) 1em;
+    gap: 4px 8px;
+    align-items: start;
+  }
+  .tidtabell-nr { grid-row: 1 / 3; }
+  .tidtabell-lage { grid-column: 2; grid-row: auto; }
+  .tidtabell-lage:empty { display: none; }
+  .tidtabell-plats { grid-column: 2; }
+  .tidtabell-tag > summary::after { grid-row: 1 / 3; }
+  .tidtabell .tm-knapp { width: 100%; }
+}
+@container (max-width: 17em) {
+  .tidtabell-tag > summary { grid-template-columns: minmax(0, 1fr) 1em; }
+  .tidtabell-tag > summary::after, .tidtabell-nr { grid-row: 1; }
+  .tidtabell-plats, .tidtabell-lage, .tidtabell-via { grid-column: 1 / -1; }
+  .tidtabell :is(th, td) { padding: 6px 2px; }
+}
+/* Two times with day offsets can otherwise leave one letter per line
+   for the name of the stop at 200% text size. Keep the table headers. */
+@container (max-width: 14em) {
+  .tidtabell table, .tidtabell tbody, .tidtabell tbody tr { display: block; }
+  .tidtabell thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .tidtabell tbody th { display: block; width: auto; font-weight: 650; padding: 8px 6px 2px; }
+  .tidtabell tbody td { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px; padding: 2px 6px; border: 0; }
+  .tidtabell tbody td:last-child { padding-bottom: 8px; }
+  .tidtabell td [aria-hidden] { display: inline; color: var(--tm-mute); }
+}
 @media (min-width: 1100px) {
   /* Let the line use the whole row. A short list of departures must not
      push the login below an empty column on the other side of the screen. */
