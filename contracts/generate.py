@@ -2600,6 +2600,17 @@ def tkl_openapi() -> str:
     route("get", a + "/studio", "tklStudio", t + "studio")
     route("put", a + "/studio", "tklSaveList", t + "studio", "trainmeet.station-outside-1")
     route("post", a + "/studio/version", "tklNewVersion", t + "studio")
+    for action, suffix in (("put", "/studio"), ("post", "/studio/version")):
+        outside = paths[a + suffix][action]
+        outside.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Outside",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskat underlag från Utsidan. Valfritt för äldre klienter.",
+            }
+        )
+        outside["responses"]["412"] = {"description": "Granska den ändrade utsidan."}
     route("get", a + "/hubs", "tklHubs", t + "found-hub", many=True)
     route("get", a + "/connection", "tklConnection", t + "connection")
     route("post", a + "/connection", "tklConnect", t + "connection", t + "connect")

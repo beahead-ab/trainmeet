@@ -475,6 +475,7 @@ from tkl.store import (
     InterlockingBusy,
     NoModel,
     NotSetUp,
+    OutsideChanged,
     PartsChanged,
     PartsSource,
     PlanChanged,
@@ -843,6 +844,8 @@ def create_app(
 
     # --- Studio at level 0 ---------------------------------------------------------------------
 
+    review_outside = "Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen."
+
     @routes.get("/studio")
     def studio(
         response: Response, slot: SlotCookie = None, session: SessionCookie = None
@@ -861,7 +864,13 @@ def create_app(
         same_site(request)
         no_store(response)
         try:
-            return store.save_draft(unlocked(slot, session), outside).model_dump(mode="json")
+            return store.save_draft(
+                unlocked(slot, session),
+                outside,
+                expected=request.headers.get("X-TrainMeet-Outside"),
+            ).model_dump(mode="json")
+        except OutsideChanged as error:
+            raise HTTPException(412, review_outside) from error
         except HasModel as error:
             raise HTTPException(
                 409,
@@ -878,7 +887,12 @@ def create_app(
     ) -> dict[str, Any]:
         same_site(request)
         no_store(response)
-        return store.new_version(unlocked(slot, session)).model_dump(mode="json")
+        try:
+            return store.new_version(
+                unlocked(slot, session), expected=request.headers.get("X-TrainMeet-Outside")
+            ).model_dump(mode="json")
+        except OutsideChanged as error:
+            raise HTTPException(412, review_outside) from error
 
     # --- The station's model and the reference stations (#83) -------------------------------
 
