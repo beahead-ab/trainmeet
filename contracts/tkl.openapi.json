@@ -25037,6 +25037,32 @@
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.dela.TklDelaState"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.",
+            "title": "Revision"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spårplanens modell som områdena och kontrollerna hör till.",
+            "title": "Model Revision"
+          },
           "parts": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.tkl-1.dela.StationPart"

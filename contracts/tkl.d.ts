@@ -12527,6 +12527,18 @@ export interface components {
          */
         "trainmeet.tkl-1.dela": {
             state: components["schemas"]["trainmeet.tkl-1.dela.TklDelaState"];
+            /**
+             * Revision
+             * @description Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.
+             * @default null
+             */
+            revision: string | null;
+            /**
+             * Model Revision
+             * @description Spårplanens modell som områdena och kontrollerna hör till.
+             * @default null
+             */
+            model_revision: string | null;
             /** Parts */
             parts?: components["schemas"]["trainmeet.tkl-1.dela.StationPart"][];
             /**
