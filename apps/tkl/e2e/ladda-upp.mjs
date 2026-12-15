@@ -450,31 +450,48 @@ async function main() {
   try {
     await firstStart(page);
     // Without a login with ID the way in is grey, with the reason; Rita still works.
-    await page.goto(`${TKL}/studio/rita`);
+    // A saved link can outlive the session. Keep drawing available.
+    await page.goto(`${TKL}/studio/rita/cad`);
     const way = page.getByRole("navigation", { name: "Väg in" }).getByRole("button", { name: "Ladda upp ritning" });
     await way.waitFor();
     check(await way.isDisabled(), "Ladda upp ritning är öppen utan inloggning med TrainMeet ID.");
     await page.getByText("kräver inloggning med TrainMeet ID").first().waitFor();
+    await page.locator('nav.rita-vagar button[aria-pressed=true]').filter({ hasText: /^Rita$/ }).waitFor();
     await screenshot(page, "gra-utan-inloggning");
     // Logga in med TrainMeet ID under Inställningar: through the pretend ID and back.
     await page.goto(`${TKL}/installningar`);
     await page.getByText("TrainMeet ID och molnet", { exact: true }).click();
     await page.locator("#id-login").click();
     await page.waitForURL((url) => url.toString().startsWith(TKL), { timeout: 20000 });
-    await page.goto(`${TKL}/studio/rita`);
+    // Directly from Utsidan (#796). Opening a source must never apply a proposal.
+    await page.goto(`${TKL}/studio`);
+    const from = (name) => page.getByRole("button", { name, exact: true, disabled: false });
+    await from("Hämta från CAD").waitFor();
+    await screenshot(page, "utsidan-med-cad");
+    await from("Hämta från CAD").press("Enter");
+    await page.getByRole("region", { name: "Från CAD" }).waitFor();
+    check(new URL(page.url()).pathname === "/studio/rita/cad", "Fel väg från Utsidan till CAD.");
+    await from("Utsidan").press("Enter");
+    await from("Välj fil för att ladda upp ritning").waitFor();
+    await from("Välj fil för att ladda upp ritning").press("Enter");
     await way.waitFor();
-    await page.waitForFunction(() => {
-      const button = [...document.querySelectorAll("nav.rita-vagar button")].find((b) => b.textContent === "Ladda upp ritning");
-      return button && !button.disabled;
-    });
-    await way.click();
+    check(new URL(page.url()).pathname === "/studio/rita/ritning" && await way.getAttribute("aria-pressed") === "true",
+      "Utsidan öppnade inte ritningens filval.");
     const panel = page.getByRole("region", { name: "Ladda upp ritning" });
     await panel.waitFor();
     const file = DRAWING ? DRAWING : { name: "Exempelby signalplan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% syntetisk\n") };
     await panel.getByLabel("Välj ritning").setInputFiles(file);
     await panel.getByText("Pris: Gratis").waitFor();
     await screenshot(page, "pris");
-    await panel.getByRole("button", { name: "Läs ritningen" }).click();
+    // Keep the selected file across a temporary outage. Recheck before reading.
+    const read = panel.getByRole("button", { name: "Läs ritningen" });
+    await context.setOffline(true);
+    await page.locator("p.ladda-gra").filter({ hasText: "Rita går alltid" }).waitFor();
+    check(await read.isDisabled(), "Avläsningen var öppen utan nät.");
+    await context.setOffline(false);
+    await panel.getByRole("button", { name: "Läs ritningen", disabled: false }).waitFor();
+    check(await panel.getByText("Pris: Gratis").isVisible(), "Filen försvann vid avbrottet.");
+    await read.click();
     await panel.getByText("Frågor om ritningen · teckenförklaringen först").waitFor();
     const questions = await panel.locator("ol.ladda-fragor > li strong").allTextContents();
     check(questions[0] === "Vad är de orange linjerna?" && questions[1] === "Vad betyder ▲ i den här ritningen?", `Frågorna: ${questions.join(" | ")}`);

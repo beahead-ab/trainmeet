@@ -11,6 +11,7 @@ import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
 import { text } from "./texter";
 import { EarlierList, FROM_MODEL, problems, Studio, withTrack } from "./Studio";
+import { anyrailHref } from "./LaggTillPlan";
 
 // Åsen in Provbanan, as the hub's snapshot has it: Norrby to the west, Mellanå to the east.
 const call = (given: Partial<CallHere> & Pick<CallHere, "call" | "train_number">): CallHere => ({
@@ -313,7 +314,7 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   };
   const studio = { draft: derived, versions: [], changed: true };
   const draw = (stationModel: boolean) =>
-    renderToStaticMarkup(<Studio initial={{ ...studio, station_model: stationModel, revision: "start" }} />);
+    renderToStaticMarkup(<Studio navigate={() => {}} initial={{ ...studio, station_model: stationModel, revision: "start" }} />);
 
   it("does not offer to save on an older server without the revision", () => {
     const html = renderToStaticMarkup(<Studio initial={{ ...studio, station_model: false, revision: null }} />);
@@ -353,13 +354,35 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   it("is an editable list again without the model", () => {
     const html = draw(false);
     expect(html).not.toContain(FROM_MODEL);
-    expect(html).toContain("Åsen på nivå 0 – bara klarering");
+    expect(html).toContain("Åsen på nivå 0");
+    expect(html).toContain("Bara klarering");
     expect(html).toContain('aria-label="Spår 1, id"');
     expect(html).toContain('aria-label="Utfart 1, id"');
     expect(html).toContain('value="Vast-1"');
     expect(html).toContain('value="Väst 1"');
     expect(html).toContain(">+ Lägg till spår<");
     expect(html).toContain(">Spara på datorn<");
+  });
+
+  it("shows the four levels and the ways to add a plan only with the editable list", () => {
+    const list = draw(false);
+    expect(list).toContain('aria-label="Stationens nivåer"');
+    expect(list).toContain('aria-current="step"><span>0</span>');
+    for (const text of ["Klarering", "Spårplan", "Signaler och spårledningar", "Kopplad till LocoNet",
+      "Rita en spårplan", "Ladda upp ritning", "Hämta från CAD", "AnyRail, via CAD"]) {
+      expect(list).toContain(text);
+    }
+    expect(list).toMatch(/disabled="" aria-label="Hämta från CAD"/);
+    expect(list).not.toContain('href="https://');
+    expect(draw(true)).not.toContain("Lägg till spårplan");
+  });
+
+  it("links to the matching public CAD site only", () => {
+    expect(anyrailHref("test.tkl.trainmeet.app")).toBe("https://test.cad.trainmeet.app/moduler/ny/anyrail");
+    expect(anyrailHref("tkl.trainmeet.se")).toBe("https://cad.trainmeet.se/moduler/ny/anyrail");
+    for (const host of ["localhost", "tkl.local", "test.tkl.trainmeet.app.local", "pi.trainmeet.se"]) {
+      expect(anyrailHref(host)).toBeNull();
+    }
   });
 
   it("keeps the exits' tracks in step when a track is renamed or removed", () => {
