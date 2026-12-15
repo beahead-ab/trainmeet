@@ -1,5 +1,5 @@
-/* Studio, step 3. Keep the dark panel and navigation local to Prova. */
-main.tkl:has(.prov-sida), body:has(.prov-sida) .tm-bottenmeny {
+/* Shared dark workspace for Rita and Prova. */
+main.tkl:has(.studio-steg), body:has(.studio-steg) .tm-bottenmeny {
   --tm-bg: #0e1114;
   --tm-panel: #161a1e;
   --tm-panel-2: #1b2026;
@@ -12,7 +12,7 @@ main.tkl:has(.prov-sida), body:has(.prov-sida) .tm-bottenmeny {
   --tm-on-blue: #08121e;
   --tm-focus: #99d5ff;
 }
-main.tkl:has(.prov-sida) {
+main.tkl:has(.studio-steg) {
   background: var(--tm-bg);
   color: var(--tm-text);
   color-scheme: dark;
@@ -20,12 +20,12 @@ main.tkl:has(.prov-sida) {
   max-width: none;
   min-height: calc(100dvh - 60px);
 }
-.prov-sida {
+.studio-steg {
   display: grid;
   grid-template-columns: clamp(196px, 13.7vw, 264px) minmax(0, 1fr);
   min-height: inherit;
 }
-.prov-sida .studio-flikar {
+.studio-steg .studio-flikar {
   display: flex;
   flex-flow: column nowrap;
   gap: 4px;
@@ -35,11 +35,11 @@ main.tkl:has(.prov-sida) {
   border-right: 1px solid var(--tm-line);
   margin: 0;
 }
-.prov-sida .studio-flikar .overrad {
+.studio-steg .studio-flikar .overrad {
   font-size: 13px;
   margin: 10px 12px 4px;
 }
-.prov-sida .studio-flikar button {
+.studio-steg .studio-flikar button {
   display: flex;
   align-items: baseline;
   gap: 15px;
@@ -49,18 +49,18 @@ main.tkl:has(.prov-sida) {
   text-align: left;
   color: var(--tm-text);
 }
-.prov-sida .studio-flikar button span {
+.studio-steg .studio-flikar button span {
   color: var(--tm-mute);
   font-family: var(--tm-mono);
 }
-.prov-sida .studio-flikar button[aria-current="page"] {
+.studio-steg .studio-flikar button[aria-current="page"] {
   background: #252b33;
   font-weight: 600;
 }
-.prov-sida .studio-flikar button[aria-current] span { color: var(--tm-blue); }
-.prov-station { margin: auto 12px 0; padding-top: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.prov-sida button:not(:disabled):hover { border-color: var(--tm-blue); }
-.prov-sida :focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
+.studio-steg .studio-flikar button[aria-current] span { color: var(--tm-blue); }
+.studio-station { margin: auto 12px 0; padding-top: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.studio-steg button:not(:disabled):hover { border-color: var(--tm-blue); }
+.studio-steg :focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
 .prova {
   min-width: 0;
   padding: clamp(16px, 1.45vw, 30px) clamp(18px, 1.7vw, 36px);
@@ -222,24 +222,24 @@ main.tkl:has(.prov-sida) {
   .prova .provkor .oppna-stallverk { margin-top: 2px; }
 }
 @media (max-width: 1270px) {
-  .prov-sida { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .prov-sida .studio-flikar {
+  .studio-steg { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .studio-steg .studio-flikar {
     flex-flow: row wrap;
     padding: 8px;
     border: none;
     border-bottom: 1px solid var(--tm-line);
   }
-  .prov-sida .studio-flikar button { gap: 7px; }
-  .prov-sida .studio-flikar .overrad, .prov-sida .studio-flikar .prov-station { display: none; }
+  .studio-steg .studio-flikar button { gap: 7px; }
+  .studio-steg .studio-flikar .overrad, .studio-steg .studio-flikar .studio-station { display: none; }
 }
 @media (max-width: 900px) {
   .prova { grid-template-columns: minmax(0, 1fr); }
   .prova.pa-banan .provkor { grid-row: 2; }
-  .prov-sida .studio-flikar button { padding: 7px; font-size: 14px; }
+  .studio-steg .studio-flikar button { padding: 7px; font-size: 14px; }
   .prova .liten, .prova .prov-beskrivning { font-size: 14px; }
 }
 @media (max-width: 760px) {
-  html:has(.prov-sida) { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  html:has(.studio-steg) { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .prova { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 650px) {

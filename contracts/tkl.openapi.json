@@ -784,6 +784,33 @@
         }
       }
     },
+    "/api/tkl/1/studio/rita/panel": {
+      "post": {
+        "operationId": "tklPreviewDrawing",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.track-plan"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.drawing"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tkl/1/studio/rita/use": {
       "post": {
         "operationId": "tklUseDrawing",
@@ -17253,6 +17280,20 @@
             "$ref": "#/components/schemas/trainmeet.tkl-1.rita.StationModel",
             "description": "Stationsmodellen som ritningen blir."
           },
+          "lever_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spakar med både gemensamma och egna spakar medräknade.",
+            "title": "Lever Count"
+          },
           "loose": {
             "description": "Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",
             "items": {
@@ -24436,6 +24477,20 @@
           "model": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.StationModel",
             "description": "Stationsmodellen som ritningen blir."
+          },
+          "lever_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spakar med både gemensamma och egna spakar medräknade.",
+            "title": "Lever Count"
           },
           "loose": {
             "description": "Noderna där ett spår slutar utan att nå något: röda punkter (RS7).",

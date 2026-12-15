@@ -875,9 +875,7 @@ svg.stv-panel [role="button"]:focus-visible circle {
   color: #b42318;
 }
 
-/* Rita (#85): the station drawn on the grid in the drawing template's way: black track on paper
-   with a dot on every grid point, the block labels in blue boxes, the track number in a black
-   box, red dots where a track ends in the air (RS7) and yellow for what is assumed (RS5). */
+/* Rita (#85). Red for loose ends (RS7), yellow for assumptions (RS5). */
 .rita-vagar {
   display: flex;
   flex-wrap: wrap;
@@ -940,21 +938,6 @@ svg.stv-panel [role="button"]:focus-visible circle {
 .rita-val select {
   width: auto;
 }
-.rita-yta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 12px;
-  align-items: start;
-}
-.rita-ram {
-  border: 1px solid var(--tm-line);
-  border-radius: 10px;
-  overflow: auto;
-  background: #f6f5f1;
-}
-.rita-ram {
-  max-height: 74vh;
-}
 svg.rita-rutnat {
   display: block;
   font-family: var(--tm-mono);
@@ -970,10 +953,10 @@ svg.rita-rutnat.verktyg-exit {
   cursor: crosshair;
 }
 svg.rita-rutnat .papper {
-  fill: #f6f5f1;
+  fill: var(--tm-bg);
 }
 svg.rita-rutnat .prickar circle {
-  fill: #c9c6bd;
+  fill: #36414c;
 }
 svg.rita-rutnat .spar polyline {
   fill: none;
@@ -984,13 +967,13 @@ svg.rita-rutnat .spar .traff {
   stroke: transparent;
 }
 svg.rita-rutnat .spar .linje {
-  stroke: #1d1d1b;
+  stroke: var(--rita-rail);
 }
 svg.rita-rutnat .spar .vald .linje {
-  stroke: #1f5fd6;
+  stroke: var(--tm-blue);
 }
 svg.rita-rutnat .spar .antagen .linje {
-  stroke: #d39a00;
+  stroke: var(--rita-yellow);
 }
 svg.rita-rutnat .vag-linje polyline {
   fill: none;
@@ -998,39 +981,39 @@ svg.rita-rutnat .vag-linje polyline {
   opacity: 0.75;
 }
 svg.rita-rutnat .vag-linje.tagvag polyline {
-  stroke: #3fa82f;
+  stroke: var(--rita-green);
 }
 svg.rita-rutnat .vag-linje.vaxling polyline {
   stroke: #e2b400;
 }
 svg.rita-rutnat .knut {
-  fill: #1d1d1b;
+  fill: var(--rita-rail);
 }
 svg.rita-rutnat .knut.egen {
-  fill: #fff;
-  stroke: #1d1d1b;
+  fill: var(--rita-rail);
+  stroke: var(--rita-rail);
   stroke-width: 1.5px;
 }
 svg.rita-rutnat .knut.los {
-  fill: #e0352b;
-  stroke: #fff;
+  fill: var(--rita-red);
+  stroke: var(--tm-bg);
 }
 svg.rita-rutnat .nod .traff {
   fill: transparent;
 }
 svg.rita-rutnat .nod .ring {
   fill: none;
-  stroke: #1f5fd6;
+  stroke: var(--tm-blue);
 }
-svg.rita-rutnat .nod.vald .knut {
-  fill: #1f5fd6;
-  stroke: #1f5fd6;
+svg.rita-rutnat .nod.vald .knut:not(.los) {
+  fill: var(--tm-blue);
+  stroke: var(--tm-blue);
 }
 svg.rita-rutnat .nod.antagen .vaxelnummer {
-  fill: #b07c00;
+  fill: var(--rita-yellow);
 }
 svg.rita-rutnat .sparr line {
-  stroke: #b07c00;
+  stroke: var(--rita-yellow);
   stroke-linecap: butt;
 }
 svg.rita-rutnat .sparr {
@@ -1038,96 +1021,92 @@ svg.rita-rutnat .sparr {
 }
 svg.rita-rutnat .streck,
 svg.rita-rutnat .stoppbock {
-  stroke: #1d1d1b;
+  stroke: var(--rita-rail);
   stroke-linecap: butt;
 }
 svg.rita-rutnat .vaxelnummer {
-  fill: #444;
+  fill: var(--tm-text);
   cursor: pointer;
 }
 svg.rita-rutnat .utfart rect {
-  fill: #fff;
-  stroke: #1d1d1b;
+  fill: var(--tm-bg);
+  stroke: var(--rita-rail);
+}
+svg.rita-rutnat .utfart line {
+  stroke: var(--rita-rail);
 }
 svg.rita-rutnat .utfart text {
-  fill: #1d1d1b;
+  fill: var(--rita-rail);
   font-weight: 600;
 }
 svg.rita-rutnat .linjeplats rect {
-  fill: #fff;
-  stroke: #1d1d1b;
+  fill: var(--tm-bg);
+  stroke: var(--rita-rail);
   stroke-dasharray: 1.5 1;
 }
 svg.rita-rutnat .linjeplats text {
-  fill: #1d1d1b;
+  fill: var(--rita-rail);
   font-weight: 600;
 }
 svg.rita-rutnat .linjeplats.vald rect {
-  stroke: #1f5fd6;
+  stroke: var(--tm-blue);
 }
 svg.rita-rutnat .blocketikett rect {
-  fill: #fff;
-  stroke: #9db7e8;
+  fill: var(--tm-bg);
+  stroke: #55687e;
 }
 svg.rita-rutnat .blocketikett text {
-  fill: #1f5fd6;
+  fill: var(--tm-blue);
 }
 svg.rita-rutnat .sparbeteckning rect {
-  fill: #fff;
-  stroke: #1d1d1b;
+  fill: var(--tm-bg);
+  stroke: var(--rita-rail);
 }
 svg.rita-rutnat .sparbeteckning text {
-  fill: #1d1d1b;
+  fill: var(--rita-rail);
 }
 svg.rita-rutnat .signal .mast {
   fill: none;
-  stroke: #1d1d1b;
+  stroke: var(--rita-rail);
 }
 svg.rita-rutnat .signal .lykta {
-  fill: #1d1d1b;
-  stroke: #1d1d1b;
+  fill: var(--rita-rail);
+  stroke: var(--rita-rail);
 }
 svg.rita-rutnat .signal .lykta.ihalig {
-  fill: #f6f5f1;
+  fill: var(--tm-bg);
 }
 svg.rita-rutnat .signal.stop_lamp .lykta {
-  fill: #e0352b;
-  stroke: #e0352b;
+  fill: var(--rita-red);
+  stroke: var(--rita-red);
 }
 svg.rita-rutnat .signal .traff {
   fill: transparent;
   cursor: pointer;
 }
 svg.rita-rutnat .signal text {
-  fill: #1d1d1b;
+  fill: var(--rita-rail);
 }
 svg.rita-rutnat .signal.vald text,
 svg.rita-rutnat .signal.vald .lykta {
-  fill: #1f5fd6;
-  stroke: #1f5fd6;
+  fill: var(--tm-blue);
+  stroke: var(--tm-blue);
 }
 svg.rita-rutnat .signal.antagen text {
-  fill: #b07c00;
+  fill: var(--rita-yellow);
 }
 svg.rita-rutnat .skiva {
   fill: none;
-  stroke: #1d1d1b;
+  stroke: var(--rita-rail);
 }
 svg.rita-rutnat .forslag {
   fill: none;
-  stroke: #1f5fd6;
+  stroke: var(--tm-blue);
   stroke-dasharray: 4 3;
 }
 svg.rita-rutnat .forslag-punkt {
-  fill: #1f5fd6;
+  fill: var(--tm-blue);
   opacity: 0.5;
-}
-.rita-sida {
-  display: grid;
-  gap: 10px;
-}
-.rita-sida .ruta h2 {
-  margin-top: 0;
 }
 .rita-spakar ul {
   margin: 4px 0 8px;
@@ -1151,22 +1130,6 @@ svg.rita-rutnat .forslag-punkt {
   display: inline;
   text-align: left;
 }
-.rita .problem button.lank {
-  color: #c4352b;
-}
-.rita .problem li {
-  color: #c4352b;
-}
-.rita .ok {
-  color: #1f7a3a;
-  font-weight: 600;
-}
-@media (max-width: 980px) {
-  .rita-yta {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Ladda upp ritning (#89 del c4): the panel above Rita, the questions with the legend first, and
    the straightened drawing as CAD read it. */
 .ladda-upp {
