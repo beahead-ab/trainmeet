@@ -1,4 +1,4 @@
-import { Header, ProductName, Skylt } from "@trainmeet/design";
+import { commandId, Header, ProductName, Skylt } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchFrame, follow, logIn, readSession, sendKeys, writeSession, type BoxSession, type Frame, type Key } from "./api";
 import { columnsOf, extras, guardNewView, KEYS, keyFor, labels, press, shownLines, webDetails, type SendKey } from "./box";
@@ -364,7 +364,7 @@ export function App() {
       const visit = activeSession.current;
       if (!session || !current || !visit?.current()) return;
       const sent = await sendKeys(session, {
-        command_id: crypto.randomUUID(),
+        command_id: commandId(),
         view_token: current.view_token,
         key: key.key,
         train_number: key.train_number ?? null,
