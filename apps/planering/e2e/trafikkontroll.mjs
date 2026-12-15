@@ -167,6 +167,48 @@ try {
   await target.press("Enter");
   await reader.locator("#choice h2").filter({ hasText: /Tjärby.*Rotebro/ }).waitFor();
   assert.equal(await target.getAttribute("aria-pressed"), "true");
+  // The reader can see all 31 places without editing. The first 1440 px
+  // viewport of the card has room for only part of the line (#845).
+  const whole = reader.getByRole("button", { name: "Hela banan", exact: true });
+  const dialog = reader.getByRole("dialog", { name: "Hela banan" });
+  await whole.press("Enter");
+  const overview = dialog.getByRole("region", { name: "Banan" });
+  await overview.waitFor();
+  assert.equal(await overview.locator(".plats").count(), 31);
+  assert.ok(await overview.evaluate(el => {
+    const frame = el.getBoundingClientRect();
+    return Array.from(el.querySelectorAll(".plats")).every(p => {
+      const b = p.getBoundingClientRect();
+      return b.left >= frame.left && b.top >= frame.top && b.right <= frame.right && b.bottom <= frame.bottom;
+    });
+  }));
+  await dialog.getByRole("button", { name: "Förstora" }).click();
+  await dialog.getByRole("combobox").selectOption({ label: "Gårdsjö" });
+  assert.ok(await overview.evaluate(el => {
+    const frame = el.getBoundingClientRect(), place = el.querySelector(".plats.vald .ruta").getBoundingClientRect();
+    return el.scrollWidth > el.clientWidth && place.left >= frame.left && place.right <= frame.right;
+  }));
+  await dialog.getByRole("button", { name: "Visa uppgifter" }).click();
+  await reader.locator("#choice h2").filter({ hasText: /Gårdsjö/ }).waitFor();
+  await reader.setViewportSize({ width: 390, height: 844 });
+  await reader.locator("#map .plats").last().press("Enter");
+  await whole.click();
+  const list = dialog.getByRole("list", { name: "Driftplatser" });
+  await list.waitFor();
+  const visible = () => reader.waitForFunction(() => {
+    const selected = document.querySelector("dialog[open] .kartlista li button[aria-pressed=true]");
+    if (!selected) return false;
+    const row = selected.getBoundingClientRect(), box = selected.closest("ul").getBoundingClientRect();
+    return row.height > 0 && row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  });
+  assert.equal(await list.getByRole("button").count(), 31);
+  await visible();
+  await reader.setViewportSize({ width: 844, height: 390 });
+  await list.waitFor({ state: "hidden" });
+  await reader.setViewportSize({ width: 320, height: 640 });
+  await visible();
+  await reader.keyboard.press("Escape");
+  await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto(open("versioner"));
   await reader.locator("#findings .pill").first().waitFor();
   assert.equal(await reader.locator("#publish,#double-track button,#deviations button").count(), 0);
