@@ -249,10 +249,26 @@ async function disconnect(remote) {
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1200 }, locale: "sv-SE", colorScheme: "dark" });
   page.setDefaultTimeout(5000);
+  await page.clock.install();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   // Drive the normal reread from a hub hint, without relying on the ten-second timer.
   await page.addInitScript(() => {
+    // Measure which signals the page asks Web Audio to play, even in a
+    // headless browser without an audio device.
+    window.tones = [];
+    window.AudioContext = class {
+      currentTime = 0;
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+      createOscillator() {
+        return {
+          frequency: { value: 0 },
+          connect(node) { return node; },
+          start() { window.tones.push(this.frequency.value); },
+          stop() {},
+        };
+      }
+    };
     window.EventSource = class extends EventTarget {
       constructor() { super(); window.hints = this; }
       close() {}
@@ -265,6 +281,7 @@ try {
     return route.fulfill({ json: values[key] ?? {} });
   });
   const button = name => page.getByRole("button", { name, exact: true });
+  const tones = () => page.evaluate(() => window.tones.splice(0));
   const show = async (time, text) => {
     snapshot.place_revision++;
     snapshot.clock.time = time;
@@ -311,11 +328,18 @@ try {
   ];
   snapshot.clearances = [request];
   await show("14:29", "8042 avgick från Östby");
+  assert.deepEqual((await tones()).sort(), [523, 660, 880], "Begäran och tåg på väg hit");
   snapshot.clearances.push(ask);
   snapshot.calls[1].departure_state = "requested";
   await show("14:31", "Du begärde klart för 41");
+  // Wake a suspended tab. No reminder has come from Drift (H39).
+  await page.clock.fastForward(31000);
+  assert.deepEqual(await tones(), [], "TKL ska inte själv påminna efter en halv minut");
   request.reminders = 1;
   await show("14:32", "Påminnelse");
+  assert.deepEqual(await tones(), [540, 540, 540], "Larm när Hubben påminner");
+  await page.clock.fastForward(31000);
+  assert.deepEqual(await tones(), [], "En påminnelse får bara ljuda en gång");
   await measure(1920, 1200);
   await page.locator(".niva").getByText(/Skärm 2/).waitFor();
   await page.locator(".kort.begaran").getByText("14:29", { exact: true }).waitFor();
