@@ -2592,6 +2592,7 @@ def create_app(
 
     @routes.get("/stallverk/wait")
     async def interlocking_wait(
+        request: Request,
         response: Response,
         after: int = Query(ge=0),
         seconds: float = Query(default=WAIT_SECONDS, ge=0, le=30),
@@ -2602,15 +2603,15 @@ def create_app(
         screen follows the first this way (STV-05)."""
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
-        waited = 0.0
+        deadline = time.monotonic() + seconds
         while True:
             revision = await run_in_threadpool(store.interlocking_revision, found)
             if revision is None:
                 raise HTTPException(404, NO_MODEL)
-            if revision != after or waited >= seconds:
+            remaining = deadline - time.monotonic()
+            if revision != after or remaining <= 0 or await request.is_disconnected():
                 return TklWait(revision=revision, changed=revision != after).model_dump(mode="json")
-            await asyncio.sleep(WAIT_STEP)
-            waited += WAIT_STEP
+            await asyncio.sleep(min(WAIT_STEP, remaining))
 
     @routes.get("/stallverk/targets")
     def interlocking_targets(
@@ -3935,6 +3936,7 @@ def create_app(
     @routes.get("/deck/{serial}/wait")
     async def deck_wait(
         serial: str,
+        request: Request,
         response: Response,
         after: int = Query(ge=0),
         seconds: float = Query(default=WAIT_SECONDS, ge=0, le=30),
@@ -3948,16 +3950,16 @@ def create_app(
         if settings is None:
             raise HTTPException(404, "Decket finns inte här.")
         room.heard(found, serial)
-        waited = 0.0
+        deadline = time.monotonic() + seconds
         while True:
             # The settings as they are now: Studio may change them while the deck waits.
             settings = await run_in_threadpool(store.deck, found, serial) or settings
             signature = await run_in_threadpool(deck_signature, found, serial, settings)
             revision = room.revision(found, serial, signature)
-            if revision != after or waited >= seconds:
+            remaining = deadline - time.monotonic()
+            if revision != after or remaining <= 0 or await request.is_disconnected():
                 return TklWait(revision=revision, changed=revision != after).model_dump(mode="json")
-            await asyncio.sleep(WAIT_STEP)
-            waited += WAIT_STEP
+            await asyncio.sleep(min(WAIT_STEP, remaining))
 
     @routes.get("/deck-favoriter")
     def deck_favourites(
