@@ -86,6 +86,11 @@ export async function versionList(page, tkl, screenshot) {
     assert.ok(await version(page).isDisabled());
     assert.equal(made.changed, false);
     await page.unroute(where + "/version");
+    await button(page, "Versioner").press("Enter");
+    const versions = page.getByRole("list", { name: "Sparade versioner" });
+    await versions.waitFor();
+    assert.equal(await versions.getByRole("listitem").count(), made.versions.length);
+    assert.equal(await page.locator(".utsida-versioner summary:focus").count(), 1);
     // A deliberate new edit uses the version that was just read back.
     await track(page).fill(first.draft.tracks[0].label);
     await write(page, true, made, 200);
@@ -95,6 +100,58 @@ export async function versionList(page, tkl, screenshot) {
   } finally {
     await page.setViewportSize(size);
     await other.close();
+  }
+}
+
+// STUDIO-01 (#796). No CAD at this station. Leave only by conscious choice.
+export async function planWays(page, tkl, screenshot) {
+  const size = page.viewportSize();
+  const read = async () => (await page.request.get(tkl + "/api/tkl/1/studio")).json();
+  const first = await read();
+  const draw = button(page, "Rita en spårplan");
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(tkl + "/studio/rita?skarm=2");
+    await button(page, "Utsidan").press("Enter");
+    await page.locator(".utsida-vagar [role=status]").filter({ hasText: "Rita går alltid" }).waitFor();
+    assert.ok(await button(page, "Välj fil för att ladda upp ritning").isDisabled());
+    assert.ok(await button(page, "Hämta från CAD").isDisabled());
+    assert.ok(await button(page, "Öppna CAD").isDisabled());
+    assert.equal(await page.locator(".utsida-nivaer li").count(), 4);
+    const tracks = await page.locator(".utsida-spar").boundingBox();
+    const exits = await page.locator(".utsida-utfarter").boundingBox();
+    assert.ok(tracks.x + tracks.width <= exits.x && tracks.y === exits.y);
+    await screenshot(page, "utsidan-vagar");
+    await page.setViewportSize({ width: 320, height: 700 });
+    await track(page).fill("Osparat spår");
+    const question = page.waitForEvent("dialog");
+    page.once("dialog", dialog => dialog.dismiss());
+    await draw.press("Enter");
+    assert.match((await question).message(), /utan att spara/);
+    assert.equal(await track(page).inputValue(), "Osparat spår");
+    const back = page.waitForEvent("dialog");
+    page.once("dialog", dialog => dialog.dismiss());
+    await page.goBack();
+    assert.match((await back).message(), /utan att spara/);
+    await page.waitForURL(tkl + "/studio?skarm=2");
+    assert.equal(await track(page).inputValue(), "Osparat spår");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await track(page).fill(first.draft.tracks[0].label);
+    await draw.press("Enter");
+    await page.getByRole("heading", { name: "Rita", exact: true }).waitFor();
+    assert.equal(page.url(), tkl + "/studio/rita?skarm=2");
+    await page.goBack();
+    await track(page).waitFor();
+    await track(page).fill("Osparat spår");
+    const forward = page.waitForEvent("dialog");
+    page.once("dialog", dialog => dialog.accept());
+    await page.goForward();
+    assert.match((await forward).message(), /utan att spara/);
+    await page.getByRole("heading", { name: "Rita", exact: true }).waitFor();
+    assert.deepEqual(await read(), first);
+    console.log("Utsidan visade fyra nivåer och behöll det osparade namnet när vägvalet avbröts.");
+  } finally {
+    await page.setViewportSize(size);
   }
 }
 
