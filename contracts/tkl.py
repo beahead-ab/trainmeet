@@ -644,6 +644,14 @@ class TklTrackPlan(Contract):
     panel: Panel | None = Field(default=None, description="Inget när panelen inte går att bygga.")
 
 
+class TklStationPlan(Contract):
+    """Spårplan: the owner's plan and everything a change of model could replace."""
+
+    plan: TklTrackPlan | None = Field(description="På nivå 0 finns bara listan.")
+    revision: Id = Field(description="Underlaget för att byta modell, även på nivå 0.")
+    blocked: Text | None = Field(description="Vilka utkast behöver granskas före ett byte?")
+
+
 class TklReference(Contract):
     """A reference station (TKL40): for trying, read-only."""
 
