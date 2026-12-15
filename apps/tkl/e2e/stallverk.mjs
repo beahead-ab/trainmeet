@@ -145,6 +145,38 @@ async function prova(page) {
   check((await first.getAttribute("aria-pressed")) === "true", "Vägen gick inte att välja.");
   check((await page.locator("svg.panel g.vag-linje polyline").count()) > 0, "Vägen lyser inte på panelen.");
   await screenshot(page, "prova-klart");
+  // Studio · Prova (#766). The panel and the real layout controls must stay
+  // within the same screen even when the reference station has many routes.
+  const previous = page.viewportSize();
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const fit = await page.evaluate(() => [".panel-ram", ".prova-vagar", ".provkor"].map(selector => {
+    const element = document.querySelector(selector);
+    const rect = element.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth;
+  }));
+  check(fit.every(Boolean), "Prova visar inte panel, resultat och Provkör tillsammans.");
+  const shunts = page.getByRole("button", { name: /^Växlingsvägar [1-9]/ });
+  await shunts.press("Enter");
+  check(!(await page.locator("svg.panel .vag-linje polyline").count()), "Tidigare tågväg lyser efter ett byte till växlingsvägar.");
+  const last = page.locator(".prova-vag").last();
+  await last.press("Enter");
+  check(await last.getAttribute("aria-pressed") === "true", "Sista vägen gick inte att nå med tangentbord.");
+  check(await page.locator("svg.panel .vag-linje.vaxling polyline").count() > 0, "Växlingsvägen syns inte.");
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "studio-prov-vaxling-1920.png") });
+  await page.getByRole("button", { name: "Släck" }).press("Enter");
+  await page.setViewportSize({ width: 320, height: 720 });
+  const zoom = page.getByRole("button", { name: "Förstora panelen" });
+  await zoom.press("Enter");
+  await page.keyboard.press("Tab");
+  const enlarged = page.getByRole("region", { name: "Panelen" });
+  check(await enlarged.evaluate(el => document.activeElement === el && el.scrollWidth > el.clientWidth * 3), "Panelen förstorades inte med tangentbordet.");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".panel-ruta").scrollLeft > 0);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Den förstorade panelen gör sidan för bred.");
+  await page.getByRole("button", { name: "Visa hela panelen" }).press("Enter");
+  check(await enlarged.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Panelen gick inte tillbaka till översikten.");
+  if (previous) await page.setViewportSize(previous);
   await page.goto(`${TKL}/`);
   await panel(page).waitFor();
   check(!(await page.getByText("Stationen är inte provad").count()), "Ställverket säger att stationen inte är provad fast den är klar.");
