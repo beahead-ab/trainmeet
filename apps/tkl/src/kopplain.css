@@ -18,9 +18,14 @@
   border-top: 1px solid var(--tm-line);
   vertical-align: top;
 }
-.koppla-in h3 {
-  margin: 12px 0 4px;
+.koppla-in summary {
+  cursor: pointer;
+  padding-block: 10px;
   font-size: 15px;
+  font-weight: 600;
+}
+.koppla-in .slag {
+  border-top: 1px solid var(--tm-line);
 }
 .koppla-in .lagen {
   display: flex;
@@ -112,4 +117,223 @@
 }
 .koppla-in .lar button {
   margin-left: 8px;
+}
+
+/* The measured model is the only source of the diagram. A connection colour
+   indicates the object's wiring state, including explicit manual operation. */
+.koppla-in {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 18px;
+  padding: clamp(16px,1.45vw,30px) clamp(18px,1.7vw,36px);
+  overflow-wrap: anywhere;
+}
+.koppla-in h1 { font-size: 28px; line-height: 1.25; margin: 3px 0 0; }
+.koppla-in header p { margin: 6px 0 0; color: var(--tm-mute); font-size: 17px; }
+.koppla-in .overrad { font-size: 13px; font-weight: 600; }
+.koppla-in :is(.notis,.ruta) { margin: 0; }
+.koppla-in > * { min-width: 0; }
+.koppla-in .ruta { border-radius: 16px; padding: 18px; }
+.koppla-in .rad { gap: 8px 12px; }
+.koppla-in button:not(.lank) {
+  min-height: 40px;
+  background: var(--tm-panel-2);
+}
+.koppla-in button.primar { background: var(--tm-blue); }
+.koppla-in :is(select,input,fieldset,label) { max-width: 100%; min-width: 0; }
+.koppla-in .fel { color: #ff9a91; }
+.koppla-in .buss .rad { gap: 12px 16px; }
+.koppla-in .buss .tm-chip { white-space: normal; font-size: 14px; }
+.koppla-in .kort-svar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--tm-mute);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.koppla-in .kort-svar a {
+  font: 13px var(--tm-mono);
+  color: var(--tm-text);
+  background: #282f37;
+  border-radius: 5px;
+  padding: 5px 9px;
+  text-decoration: none;
+}
+.koppla-in .kopplingsplan {
+  border-radius: 16px;
+  border: 1px solid var(--tm-line);
+  background: var(--tm-panel);
+}
+.koppla-in .kopplingsplan .tom { padding: 8px 18px; }
+.koppla-filter, .koppla-tecken, .koppla-filter > div {
+  display: flex;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.koppla-filter, .koppla-tecken { padding: 14px 18px; }
+.koppla-filter { justify-content: space-between; }
+.koppla-in .koppla-filter button:not(.lank) {
+  border-radius: 999px;
+  background: transparent;
+  padding: 6px 16px;
+  font-size: 15px;
+}
+.koppla-filter button span { color: var(--tm-mute); margin-left: 4px; font-family: var(--tm-mono); }
+.koppla-in .koppla-filter button[aria-pressed=true]:not(.lank) {
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.koppla-filter button[aria-pressed=true] span { color: inherit; }
+.koppla-bild {
+  background: var(--tm-bg);
+  border-block: 1px solid var(--tm-line);
+  overflow: auto;
+}
+.koppla-bild svg { width: 100%; display: block; height: clamp(280px,32vh,420px); }
+.koppla-bild .givarsvar {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 10px;
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  padding: 3px 12px;
+  border: 1px solid var(--tm-blue);
+  border-radius: 999px;
+  font: 600 14px var(--tm-mono);
+}
+.koppla-bild.stor svg { width: max(145%, 1024px); height: auto; min-height: 265px; }
+.koppla-bild.stor { max-height: 65vh; }
+.kopplingsplan [data-lage=green] { --lage: #3ce279; }
+.kopplingsplan [data-lage=grey] { --lage: #8d99a7; }
+.kopplingsplan [data-lage=yellow] { --lage: #ffce26; }
+.kopplingsplan [data-lage=without] { --lage: #b6c8da; }
+.koppla-bild svg { color: var(--lage,#596573); fill: none; }
+.koppla-bild .traff { fill: transparent; stroke: transparent; }
+.koppla-bild [role=button] { cursor: pointer; }
+.koppla-bild .dampad { opacity: 0.42; }
+.koppla-bild .sparbit, .koppla-bild .skiva { stroke: var(--lage,#596573); stroke-linejoin: round; }
+.koppla-bild [data-lage=without] .sparbit { stroke-dasharray: 6 6; }
+.koppla-bild :is(.vaxel,.signalpunkt) { fill: var(--lage,#596573); stroke: var(--tm-bg); }
+.koppla-bild .signalpunkt { stroke-width: 0.09; }
+.koppla-bild [data-lage=without] :is(.vaxel,.signalpunkt) { stroke: var(--lage); fill: var(--tm-bg); stroke-dasharray: 0.17 0.09; }
+.koppla-bild text {
+  fill: var(--lage,#b4bdc7);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--tm-bg);
+  stroke-width: 0.24em;
+}
+.koppla-bild :is(.exit,.point,.sparnamn) { font-weight: 400; pointer-events: none; }
+.koppla-bild :is([aria-pressed=true], [data-fraga=true], g:focus-visible) .traff {
+  stroke: #5aa9ff70;
+}
+.koppla-bild :is([aria-pressed=true], [data-fraga=true], g:focus-visible) circle.traff { fill: #5aa9ff50; }
+.koppla-bild polyline.traff { fill: none; }
+.koppla-tecken { font-size: 15px; color: #c4cbd4; gap: 8px 22px; }
+.koppla-tecken span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 7px;
+  width: 28px;
+  border-top: 5px solid var(--lage);
+  border-radius: 5px;
+  vertical-align: middle;
+}
+.koppla-tecken span[data-lage=without]::before { border-style: dotted none none; }
+.koppla-tecken strong { margin-left: 4px; color: var(--tm-text); font-family: var(--tm-mono); }
+.koppla-kort {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(315px,100%),1fr));
+  gap: 18px;
+}
+.koppla-kort:empty { display: none; }
+.koppla-kort .ruta {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 255px;
+  padding: clamp(14px,1.1vw,22px);
+  gap: 12px;
+}
+.koppla-kort .fraga { border-width: 1px; border-color: var(--tm-blue); }
+.koppla-kort .fraga .overrad { color: var(--tm-blue-text); }
+.koppla-kort .fraga h2 { font-size: 20px; margin-bottom: 0; }
+.koppla-kort .fraga h2 + .rad, .koppla-kort .val { margin-top: auto; }
+.koppla-kort .fraga .annan { margin-top: 0; }
+.koppla-kort .liten { color: var(--tm-mute); margin: 0; font-size: 15px; }
+.koppla-kort .koppla-objekt > .rad:first-child { justify-content: space-between; }
+.koppla-kort .koppla-objekt select {
+  font-size: 18px;
+  font-weight: 600;
+  padding: 3px 4px;
+  width: auto;
+  background: var(--tm-panel);
+  border-color: var(--tm-line);
+}
+.koppla-kort dl { display: grid; grid-template-columns: auto 1fr; margin: 0; column-gap: 12px; }
+.koppla-kort :is(dt,dd) { margin: 0; padding: 7px 0; border-top: 1px solid var(--tm-line); font-size: 15px; }
+.koppla-kort dt { color: var(--tm-mute); }
+.koppla-kort dd { font-family: var(--tm-mono); }
+.koppla-in .lage { white-space: normal; font-size: 13px; padding: 3px 10px; }
+.koppla-in .lage.gron { background: #102d1f; color: #5ce991; border-color: #1c4934; }
+.koppla-in .lage.gul { background: #33290e; color: #ffce26; border-color: #514116; }
+.koppla-in .lage.gra { background: #282f37; color: #c4cbd4; border-color: #434a55; }
+.koppla-in :is(.slag, #mgp-kort, .felsok) { overflow-x: auto; }
+.koppla-in summary:focus-visible { outline-offset: -2px; }
+.koppla-in .atgarder button { min-height: 36px; }
+.koppla-in .atgarder button:focus-visible { outline-offset: 0; }
+.koppla-in :is(.slag, .felsok, #mgp-kort) { scroll-margin-block: 15px; }
+.koppla-in [id^="mgp-"]:target { scroll-margin-block: 92px; background: var(--tm-blue-soft); }
+.koppla-in :is(.fraga, .lar, [role=alert], .koppla-objekt select, .felsok summary) { scroll-margin-top: 85px; }
+.koppla-in .felsok { scroll-margin-top: 85px; }
+@media (max-width: 950px) {
+  .koppla-in { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .koppla-in .koppla-bild svg { height: clamp(150px,27vw,260px); }
+  .koppla-in .koppla-kort .ruta { min-height: 0; }
+  .koppla-in .koppla-tecken { font-size: 14px; }
+}
+@media (max-width: 760px) {
+  .koppla-in { padding: 12px 10px calc(96px + env(safe-area-inset-bottom)); }
+  .koppla-in .ruta, .koppla-filter, .koppla-tecken { padding: 12px; }
+  .koppla-in :is(header p,.liten) { font-size: 14px; }
+  .koppla-in .buss .rad, .koppla-filter > div, .koppla-in .kort-svar { gap: 6px; }
+  .koppla-in .buss .tm-fyll { display: none; }
+  .koppla-in .koppla-filter button:not(.lank) { padding: 4px 10px; font-size: 14px; }
+  .koppla-kort { gap: 12px; }
+  .koppla-in .buss .rad :is(a,button) { font-size: 14px; padding-inline: 8px; }
+  .koppla-in .tabell, .koppla-in .tabell tbody { display: block; }
+  .koppla-in .tabell thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .koppla-in .tabell tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding-block: 10px;
+    border-top: 1px solid var(--tm-line);
+  }
+  .koppla-in .tabell td { border: none; padding: 0; max-width: 100%; }
+  .koppla-in td[data-etikett]::before {
+    content: attr(data-etikett) " ";
+    font: 14px var(--tm-font, sans-serif);
+    color: var(--tm-mute);
+  }
+  .koppla-in td.kanaler::before { display: block; }
+  .koppla-in .atgarder { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .koppla-in .atgarder button { margin: 0; }
+}
+@media (max-width: 430px) {
+  .koppla-in .koppla-tecken { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; font-size: 13px; }
+  .koppla-in .koppla-tecken span::before { width: 15px; margin-right: 5px; }
+  .koppla-in .koppla-tecken strong { margin-left: 2px; }
+  .koppla-in .koppla-kort .fraga { gap: 8px; }
 }

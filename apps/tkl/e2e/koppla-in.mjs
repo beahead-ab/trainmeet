@@ -5,7 +5,7 @@ export async function wiring(page, tkl, screenshot) {
   const where = tkl + "/api/tkl/1/studio/koppla-in";
   const read = async () => (await page.request.get(where)).json();
   const button = (parent, name) => parent.getByRole("button", { name, exact: true });
-  const switches = page.locator(".slag").filter({ has: page.getByRole("heading", { name: "Växlar", exact: true }) });
+  const switches = page.locator(".slag").filter({ has: page.locator("summary", { hasText: "Växlar" }) });
   const row = switches.locator("tr.objekt").filter({ has: page.locator("strong", { hasText: /^1$/ }) });
   const change = async address => {
     const change = { kind: "switch", name: "1", address };
@@ -13,11 +13,47 @@ export async function wiring(page, tkl, screenshot) {
     assert.equal(reply.status(), 200);
   };
   await page.goto(tkl + "/studio/koppla-in");
+  await switches.locator("summary").press("Enter");
   await row.waitFor();
   const first = await read();
   const original = first.objects.find(o => o.kind === "switch" && o.name === "1");
   assert.equal(original.address, 1);
   assert.ok(first.model_revision);
+
+  // The drawing and the list must address the same object. A key press on
+  // the diagram only selects it, even where a physical bus is available.
+  const plan = page.getByRole("group", { name: "Stationens spårplan" });
+  const filters = page.getByRole("group", { name: "Visa på spårplanen" });
+  const marker = plan.getByRole("button", { name: /^Växel 1,/ });
+  const selected = page.getByRole("combobox", { name: "Välj växel" });
+  const card = page.getByRole("region", { name: "Växel", exact: true });
+  await filters.getByRole("button", { name: /^Växlar / }).press("Enter");
+  assert.equal(await plan.getByRole("button", { name: /^Signal / }).count(), 0);
+  await marker.press("Space");
+  assert.equal(await selected.inputValue(), "1");
+  assert.equal(await selected.evaluate(e => document.activeElement === e), true);
+  assert.equal(await marker.getAttribute("aria-pressed"), "true");
+  assert.equal((await read()).question, null);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await button(page, "Förstora").press("Enter");
+  assert.ok(await page.locator(".koppla-bild").evaluate(e => e.scrollWidth > e.clientWidth));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await button(page, "Visa hela").press("Enter");
+  await button(card, "Ändra adress").press("Enter");
+  await card.getByLabel("Återrapport").selectOption("sensors");
+  await card.getByLabel("Givare rakt").fill("81");
+  await card.getByLabel("Givare avvikande").fill("82");
+  await card.getByLabel("Adress", { exact: true }).fill("0");
+  await button(card, "Spara").press("Enter");
+  await page.getByRole("alert").filter({ hasText: "Adressen är ett heltal" }).waitFor();
+  assert.equal(await card.getByLabel("Givare avvikande").inputValue(), "82");
+  assert.equal((await read()).model_revision, first.model_revision);
+  await button(card, "Stäng").press("Enter");
+  await filters.getByRole("button", { name: /^Alla / }).press("Enter");
+  await page.setViewportSize(size);
+  await plan.getByRole("button", { name: /^Signal / }).first().press("Enter");
+  assert.equal(await page.getByRole("combobox", { name: "Välj signal" }).evaluate(e => document.activeElement === e), true);
 
   // Someone else saves first. Spara must use the revision from Ändra.
   await button(row, "Ändra").press("Enter");
@@ -61,9 +97,12 @@ export async function wiring(page, tkl, screenshot) {
   };
   await page.route(where, hold);
   try {
-    await button(row, "Lägg om").press("Enter");
+    await marker.press("Enter");
+    await button(card, "Lägg om").press("Enter");
     const question = page.getByRole("alertdialog", { name: "Fråga" });
     await question.waitFor();
+    assert.equal(await question.evaluate(e => document.activeElement === e), true);
+    await plan.locator('[data-fraga="true"]').waitFor();
     await page.clock.fastForward(1100);
     await sent;
     const asked = await read();
@@ -77,6 +116,8 @@ export async function wiring(page, tkl, screenshot) {
     await question.waitFor({ state: "detached" });
     await row.getByText("57", { exact: true }).waitFor();
     assert.match(await row.innerText(), /Gul/);
+    await card.getByText("57", { exact: true }).waitFor();
+    await plan.getByRole("button", { name: /^Växel 1, Gul/ }).waitFor();
     await screenshot(page, "koppla-ny-adress");
     await button(page, "Koppla från").press("Enter");
     await button(page, "Anslut").waitFor();
@@ -91,5 +132,6 @@ export async function wiring(page, tkl, screenshot) {
   assert.equal((await read()).loconet.connected, false);
   await change(original.default ? null : original.address);
   assert.equal((await read()).model_revision, first.model_revision);
+  console.log("Tangentbordet valde växeln och signalen. Den förstorade spårplanen rymdes i sin ruta vid 320 pixlar.");
   console.log("Koppla in stoppade både en gammal adress och ett gammalt svar. Ett sent svar återanslöt inte låtsas-LocoNet.");
 }

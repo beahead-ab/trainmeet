@@ -632,6 +632,12 @@ class TklTrackPlan(Contract):
     """Spårplan i Studio: the model's summary, the checks, the routes and the panel."""
 
     summary: TklModelSummary
+    model_revision: str | None = Field(
+        default=None, description="Samma stationsmodell som i Koppla in när värdena stämmer."
+    )
+    circuits: dict[Name, list[Name]] = Field(
+        default_factory=dict, description="Spårbitarna per spårledning i panelen."
+    )
     checks: TklChecks
     routes: dict[RouteKind, int] = Field(description="Vägarna per slag.")
     route_list: list[TklRoute] = Field(default_factory=list)
