@@ -2011,6 +2011,7 @@ class TklStore:
     def approval(
         self,
         slot: str,
+        made: Connection,
         status: station.ApprovalStatus,
         places: list[str],
         key: str | None,
@@ -2020,6 +2021,8 @@ class TklStore:
         """How the approval stands. A key arrives once and is kept; a revoked one is dropped.
         wanted: each place with its answer, as the hub gave it; None keeps what was known."""
         with self._transaction() as db:
+            if not self._current(db, slot, made):
+                return
             if key is not None:
                 db.execute("UPDATE connection SET key=? WHERE slot=?", (key, slot))
             if status in (station.ApprovalStatus.REVOKED, station.ApprovalStatus.REFUSED):
@@ -2033,34 +2036,85 @@ class TklStore:
                     "UPDATE connection SET wanted=? WHERE slot=?", (_wanted_json(wanted), slot)
                 )
 
-    def asked(self, slot: str) -> None:
+    def asked(self, slot: str, made: Connection) -> None:
         """TKL asked the hub how the approval stands, and got no answer that changed it."""
         with self._transaction() as db:
-            db.execute("UPDATE connection SET asked=? WHERE slot=?", (now_utc().timestamp(), slot))
+            if self._current(db, slot, made):
+                db.execute(
+                    "UPDATE connection SET asked=? WHERE slot=?", (now_utc().timestamp(), slot)
+                )
 
     def disconnect(self, slot: str) -> None:
         with self._transaction() as db:
             db.execute("DELETE FROM connection WHERE slot=?", (slot,))
             db.execute("DELETE FROM seen WHERE slot=?", (slot,))
 
-    def remember(self, slot: str, snapshot: station.Snapshot) -> datetime:
-        """The last good snapshot of a place, for when the hub cannot be reached."""
-        heard = now_utc()
-        with self._transaction() as db:
+    @staticmethod
+    def _current(db: sqlite3.Connection, slot: str, made: Connection) -> bool:
+        """A new join gets a new client_id, even for the same place on the same hub.
+        Check inside the transaction that uses the answer. A revoked key also ends it."""
+        return (
             db.execute(
-                "INSERT OR REPLACE INTO seen VALUES (?, ?, ?, ?)",
-                (slot, snapshot.place.place, snapshot.model_dump_json(), heard.timestamp()),
-            )
-        return heard
-
-    def last_seen(self, slot: str, place: str) -> tuple[station.Snapshot, datetime] | None:
-        with self._transaction() as db:
-            row = db.execute(
-                "SELECT body, heard FROM seen WHERE slot=? AND place=?", (slot, place)
+                "SELECT 1 FROM connection WHERE slot=? AND address=? AND client_id=? AND key IS ?",
+                (slot, made.address, made.client_id, made.key),
             ).fetchone()
+            is not None
+        )
+
+    def current(self, slot: str, made: Connection) -> bool:
+        with self._transaction() as db:
+            return self._current(db, slot, made)
+
+    @staticmethod
+    def _last_seen(
+        db: sqlite3.Connection, slot: str, place: str
+    ) -> tuple[station.Snapshot, datetime] | None:
+        row = db.execute(
+            "SELECT body, heard FROM seen WHERE slot=? AND place=?", (slot, place)
+        ).fetchone()
         if row is None:
             return None
         return station.Snapshot.model_validate_json(row[0]), datetime.fromtimestamp(row[1], UTC)
+
+    def remember(
+        self, slot: str, made: Connection, snapshot: station.Snapshot
+    ) -> tuple[station.Snapshot, datetime] | None:
+        """The newest picture we have for this connection and place, or None if we left it.
+
+        The hub counts changes per place. A former leader must not undo the current
+        leader's work, even if its own counter was higher. Equal revisions can carry
+        fresh clock readings. A new connection clears the pictures in connected().
+        """
+        with self._transaction() as db:
+            if not self._current(db, slot, made):
+                return None
+            heard = now_utc()
+            # Only decode the previous snapshot when we actually need to return it.
+            saved = db.execute(
+                "INSERT INTO seen VALUES (?, ?, ?, ?) ON CONFLICT(slot, place) DO UPDATE "
+                "SET body=excluded.body, heard=excluded.heard "
+                "WHERE (coalesce(json_extract(seen.body, '$.context.epoch'), -1), "
+                "coalesce(json_extract(seen.body, '$.place_revision'), -1)) <= (?, ?)",
+                (
+                    slot,
+                    snapshot.place.place,
+                    snapshot.model_dump_json(),
+                    heard.timestamp(),
+                    snapshot.context.epoch,
+                    snapshot.place_revision,
+                ),
+            )
+            if not saved.rowcount:
+                return self._last_seen(db, slot, snapshot.place.place)
+        return snapshot, heard
+
+    def last_seen(
+        self, slot: str, made: Connection, place: str
+    ) -> tuple[station.Snapshot, datetime] | None:
+        with self._transaction() as db:
+            if not self._current(db, slot, made):
+                return None
+            return self._last_seen(db, slot, place)
 
     # --- Stream Deck (#86): the decks on this computer and TKL's runtime data (SD49) -------
 
