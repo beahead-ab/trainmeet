@@ -29,6 +29,7 @@ import {
   type Tool,
 } from "./dela";
 import { DelaPanel, DelaVy } from "./DelaStationen";
+import { arrangeNames } from "./delaNamn";
 import { placeLine } from "./delar";
 import { areaPieces, toggleSection } from "./omrade";
 
@@ -110,6 +111,7 @@ const makeHandlers = () => ({
   onChange: vi.fn<(parts: StationPart[]) => void>(),
   onChoose: vi.fn<(id: string | null) => void>(),
   onMark: vi.fn<(marked: Marked) => void>(),
+  onDetail: vi.fn<(detail: boolean) => void>(),
   onUse: vi.fn<() => void>(),
   onForget: vi.fn<() => void>(),
   onRetry: vi.fn<() => void>(),
@@ -171,6 +173,25 @@ describe("drawing the area", () => {
 });
 
 describe("the border switches", () => {
+  it("finds the same switch on the panel and in the owner's row without editing it", () => {
+    const parts = [yard({ border: [{ switch: "3", owner: "part", towards_part: "-" }] })];
+    const { props, found, handlers } = page(parts, view(parts), { marked: { kind: "switch", id: "3" } });
+    const row = found.find(e => e.props["data-border-row"] === "3");
+    const ring = found.find(e => e.props["data-switch"] === "3");
+    expect(row?.props.className).toBe("dela-markerad");
+    expect(ring?.props.className).toBe("dela-markerad");
+    expect(ring?.props["data-border"]).toBe("part");
+    (row?.props.onFocus as () => void)();
+    expect(handlers.onMark).toHaveBeenCalledWith({ kind: "switch", id: "3" });
+    byLabel(found, "Närbild").props.onClick();
+    expect(handlers.onDetail).toHaveBeenCalledWith(true);
+    const close = elements(DelaVy({ ...props, detail: true }));
+    expect(close.find(e => e.type === "svg")?.props["data-detail"]).toBe("ja");
+    byLabel(close, "Översikt").props.onClick();
+    expect(handlers.onDetail).toHaveBeenLastCalledWith(false);
+    expect(handlers.onChange).not.toHaveBeenCalled();
+  });
+
   it("are marked with the owner and position Studio suggests, the station by default, and changed in the list", () => {
     const found = view([yard()]).found?.[0] ?? null;
     const marked = clickSwitch(yard({ switches: ["3"] }), "3", "border", found);
@@ -195,6 +216,23 @@ describe("the border switches", () => {
     const { found, handlers } = page([yard()], view([yard()]));
     byLabel(found, "+ 3 (- mot delen)").props.onClick();
     expect(changed(handlers).border).toEqual([{ switch: "3", owner: "station", towards_part: "-" }]);
+  });
+});
+
+describe("names on the panel", () => {
+  it("separates names at a shared point and keeps them inside the panel and clear of the ring", () => {
+    const labels = arrangeNames(
+      ["1/1", "1/2", "103"].map(text => ({ key: text, text, size: 12, cell: [0, 0] })),
+      [[0, 0]], [30, 30], 30, { x: 0, y: 0, width: 120, height: 90 },
+    );
+    for (const a of labels) {
+      expect(a.x >= a.w && a.x + a.w <= 120 && a.y >= a.h && a.y + a.h <= 90).toBe(true);
+      expect(a.x >= a.w + 9 || a.y >= a.h + 9).toBe(true);
+      expect(a.start).toEqual([0, 0]);
+      for (const b of labels) {
+        if (a !== b) expect(Math.abs(a.x - b.x) >= a.w + b.w || Math.abs(a.y - b.y) >= a.h + b.h).toBe(true);
+      }
+    }
   });
 });
 
