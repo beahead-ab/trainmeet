@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.tkl-1.cad-review.schema.json",
+  "title": "trainmeet.tkl-1.cad-review",
+  "additionalProperties": true,
+  "description": "The owner's decisions about missing links for this exact drawing (TKL94).",
+  "properties": {
+    "revision": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Revision",
+      "type": "string"
+    },
+    "resolved": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Resolved",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "resolved"
+  ],
+  "type": "object"
+}

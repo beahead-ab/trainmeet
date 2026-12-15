@@ -16,7 +16,22 @@ from contracts.cad import (
     StudioGraph,
     StudioModule,
 )
-from contracts.station_model import NodeType, Signal, SignalType, StationModel
+from contracts.station_model import (
+    Address,
+    Derailer,
+    Lever,
+    LinePlace,
+    LinePlaceKind,
+    Node,
+    NodeType,
+    PanelFunction,
+    PanelFunctionType,
+    Position,
+    Signal,
+    SignalType,
+    StationModel,
+    TrackCircuit,
+)
 from contracts.tkl import TklDrawingState
 from tkl.standard import derive, lay_out, problems
 from tkl.studio import fran_cad, rita
@@ -183,6 +198,100 @@ def test_what_hung_on_a_piece_that_is_gone_is_lost_and_said() -> None:
     assert [p.id for p in diff.removed] == [stub.id]
     assert diff.lost == ["Signal S9"] and merged.signals == []
     assert diff.panel is False
+
+
+def test_reimport_lists_the_wiring_and_controls_on_a_vanished_branch() -> None:
+    graph = before()
+    first = confirmed(fran_cad.proposal(graph, "exb", "Exempelby"))
+    stub = next(p for p in first.pieces if p.end == "Stoppbock 1")
+    switch = first.switches[0].model_copy(update={"number": "27", "address": Address(number=17)})
+    detector = TrackCircuit(name="Spår 9", pieces=[stub.id], detection=Address(number=42))
+    function = PanelFunction(
+        name="Häva 9",
+        type=PanelFunctionType.EMERGENCY_RELEASE,
+        pieces=[stub.id],
+        track_circuits=[detector.name],
+    )
+    owner = first.model_copy(
+        update={"switches": [switch], "track_circuits": [detector], "functions": [function]}
+    )
+    # A second line that goes away as a whole, including a derailer and a halt.
+    extended = after(graph)
+    larger, _ = fran_cad.reimport(owner, fran_cad.proposal(extended, "exb", "Exempelby"), extended)
+    branch = next(p for p in larger.pieces if p.id.startswith(str(THIRD)))
+    start, end = branch.geometry[0], branch.geometry[-1]
+    a, b = (start[0] + 300, start[1]), (start[0] + 700, start[1])
+    split = [
+        branch.model_copy(update={"end": "D81", "geometry": [start, a]}),
+        branch.model_copy(update={"id": "b", "start": "D81", "end": "Sk", "geometry": [a, b]}),
+        branch.model_copy(update={"id": "c", "start": "Sk", "geometry": [b, end]}),
+    ]
+    stop = LinePlace(id="sk", name="Skogen", kind=LinePlaceKind.HALT, node="Sk", approach="b")
+    larger = confirmed(
+        larger.model_copy(
+            update={
+                "nodes": [
+                    *larger.nodes,
+                    Node(id="D81", type=NodeType.JOINT),
+                    Node(id="Sk", type=NodeType.STOP_POINT),
+                ],
+                "pieces": [p for p in larger.pieces if p.id != branch.id] + split,
+                "derailers": [Derailer(number="81", node="D81")],
+                "line_places": [stop],
+            }
+        )
+    )
+    assert not problems(larger)
+    same, unchanged = fran_cad.reimport(
+        larger, fran_cad.proposal(extended, "exb", "Exempelby"), extended
+    )
+    assert unchanged.lost == []
+    assert same.switches == [switch] and same.track_circuits == [detector]
+    assert same.functions == [function] and same.line_places == [stop]
+    assert same.derailers == larger.derailers
+    gone = graph.model_copy(
+        update={
+            "graph": graph.graph.model_copy(
+                update={
+                    "pieces": [p for p in graph.graph.pieces if p.id != stub.id],
+                    "nodes": [n for n in graph.graph.nodes if n.type != NodeType.JOINT],
+                    "switches": [],
+                }
+            )
+        }
+    )
+    fresh = fran_cad.proposal(gone, "exb", "Exempelby")
+    merged, diff = fran_cad.reimport(larger, fresh, gone)
+    assert {
+        "Växel 27",
+        "Spårledning Spår 9",
+        "Spårspärr 81",
+        "Hållplats Skogen",
+        "Panelfunktion Häva 9",
+    } <= set(diff.lost)
+    assert not merged.derailers and not merged.line_places
+    assert not merged.functions and not merged.track_circuits
+    assert not problems(rita.model_of(rita.drawing_of(confirmed(merged))))
+
+
+def test_a_new_cad_switch_with_an_old_number_does_not_inherit_the_lever() -> None:
+    graph = before()
+    first = confirmed(fran_cad.proposal(graph, "exb", "Exempelby"))
+    switch = first.switches[0]
+    n = switch.number
+    lever = Lever(id="L1", plus={n: Position.PLUS}, minus={n: Position.MINUS})
+    owned = first.model_copy(update={"levers": [lever]})
+    keeping, same = fran_cad.reimport(owned, first, graph)
+    assert not same.lost and keeping.levers == [lever]
+    cad_switch = graph.graph.switches[0]
+    new_switch = cad_switch.model_copy(update={"id": cad_switch.id + "-ny"})
+    changed = graph.model_copy(
+        update={"graph": graph.graph.model_copy(update={"switches": [new_switch]})}
+    )
+    fresh = fran_cad.proposal(changed, "exb", "Exempelby")
+    merged, diff = fran_cad.reimport(owned, fresh, changed)
+    assert merged.switches[0].number == n
+    assert merged.levers == [] and "Spak L1" in diff.lost
 
 
 def test_the_first_import_over_a_drawn_station_replaces_it() -> None:
