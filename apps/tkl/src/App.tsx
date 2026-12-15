@@ -8,7 +8,7 @@
 // stationer; the account row stands over the pages, and a preview run is marked PROV.
 import { BottomNav, commandId, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
+import { api, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
 import { usePlaceView } from "./usePlaceView";
 import { useConnection } from "./useConnection";
 import { DelaStationen } from "./DelaStationen";
@@ -247,7 +247,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const [progress, setProgress] = useState("");
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
-  const [hubs, setHubs] = useState<FoundHub[] | null>(null);
+  const changingConnection = useRef(false);
   const key = soundKey(state.station?.station_id ?? "", screen);
   const [sounds, setSounds] = useState<Sounds>(() => readSounds(key));
   useEffect(() => saveSounds(key, sounds), [key, sounds]);
@@ -264,7 +264,11 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const soundsRef = useRef(sounds);
   soundsRef.current = sounds;
   // The station's own place: with parts that are their own driftplatser, TKL runs several.
-  const place = connection?.connected && connection.status === "approved" ? (connection.place ?? connection.places?.[0] ?? null) : null;
+  // An explicit null means that no home place has been approved. A part may
+  // already have its own approval. Only pre-parts servers omit place altogether.
+  const place = connection?.connected && connection.status === "approved"
+    ? (connection.place === undefined ? connection.places?.[0] ?? null : connection.place)
+    : null;
 
   const fail = (error: unknown) => {
     if (error instanceof Problem && error.status === 401 && /PIN|TrainMeet ID/.test(error.message)) {
@@ -328,11 +332,26 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     return () => clearInterval(again);
   }, [view]);
 
-  useEffect(() => {
-    if (page === "installningar" && part === "anslutning" && !connection?.connected && hubs === null) {
-      api.hubs().then(setHubs).catch(() => setHubs([]));
+  // Keep the guard above the settings tabs. Switching tabs and returning must
+  // not send a second request while the first one is still being processed.
+  const changeConnection = async (send: () => Promise<Connection>) => {
+    if (changingConnection.current) throw new Error("Vänta på svar från TKL.");
+    changingConnection.current = true;
+    setNotice("");
+    try {
+      changedConnection(await send());
+      setJournal([]);
+      last.current = null;
+    } catch (error) {
+      // We may have lost the reply to a successful operation. Look, never resend.
+      if (error instanceof Problem && (error.status === 0 || error.status >= 500)) {
+        await readConnection().catch(() => undefined);
+      }
+      throw error;
+    } finally {
+      changingConnection.current = false;
     }
-  }, [page, part, connection?.connected, hubs]);
+  };
 
   const send = async (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => {
     const snapshot = view?.snapshot;
@@ -355,7 +374,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   };
 
   const answerExit = async (section: string, exit: string) => {
-    if (!place) return;
+    if (!place || busy || view?.stale) return;
+    setNotice("");
     await write(() => api.answerExit(place, section, exit), fail);
   };
 
@@ -462,8 +482,10 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         part={part}
         state={state}
         connection={connection}
-        hubs={hubs}
-        questions={snapshot?.questions ?? []}
+        view={snapshot && place !== snapshot.place.place ? null : view}
+        busy={busy}
+        onRead={() => void readConnection().catch(fail)}
+        onTrack={(at, answer) => void answerTrack(at, answer)}
         sounds={sounds}
         version={studio?.versions?.[0]?.number ?? null}
         onPart={(next) => {
@@ -471,22 +493,11 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
           if (next === "uppdatering" || next === "molnet") navigate(`/installningar/${next}`);
           else if (part === "uppdatering" || part === "molnet") navigate(PAGES.installningar);
         }}
-        onFind={() => {
-          setHubs(null);
-          api.hubs().then(setHubs).catch(() => setHubs([]));
-        }}
         onConnect={async (address, code) => {
-          changedConnection(await api.connect(address, code));
-          setJournal([]);
-          last.current = null;
-          await refreshStudio();
+          await changeConnection(() => api.connect(address, code));
+          void refreshStudio().catch(fail);
         }}
-        onDisconnect={async () => {
-          changedConnection(await api.disconnect());
-          setJournal([]);
-          last.current = null;
-          setHubs(null);
-        }}
+        onDisconnect={() => changeConnection(api.disconnect)}
         onExit={(section, exit) => void answerExit(section, exit)}
         onSounds={setSounds}
         onPin={async (old, pin) => api.changePin(old, pin)}
@@ -527,6 +538,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         text={connection.status === "waiting" ? "Väntar på att trafikledningen godkänner TKL i Klienter." : connection.message ?? "TKL är inte godkänd. Anslut igen."}
       />
     );
+  } else if (!place) {
+    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL saknar godkännande för stationens egen driftplats. Kontrollera platserna i Anslutning." />;
   } else if (view) {
     body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} screen={screen} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
   } else {
@@ -544,7 +557,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
           </button>
         </p>
       ) : null}
-      {snapshot && place === snapshot.place.place && (page === "stallverket" || (page === "installningar" && part === "anslutning")) ? (
+      {snapshot && place === snapshot.place.place && page === "stallverket" ? (
         <TrackQuestions
           questions={snapshot.track_questions}
           placeName={() => snapshot.place.name}

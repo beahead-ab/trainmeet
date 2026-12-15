@@ -591,7 +591,7 @@ jobs:
             sleep 1
           done
           npm ci --no-audit --no-fund
-          for prov in ljud uppdatering provsvar klarering forsta stallverk; do
+          for prov in ljud uppdatering provsvar klarering forsta anslutning stallverk; do
             if ! node "apps/tkl/e2e/$prov.mjs"; then
               echo "::error file=apps/tkl/e2e/$prov.mjs::TKL misslyckades i webbläsarprovet $prov."
               exit 1
