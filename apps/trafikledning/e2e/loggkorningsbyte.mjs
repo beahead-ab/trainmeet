@@ -142,6 +142,15 @@ try {
   const entries = JSON.parse(await readFile(await selected.path(),"utf8"));
   assert.ok(entries.some(row => row.kind === "place.manned"));
   assert.ok(entries.some(row => row.reason === "departure_not_reserved"));
+  const searchCommand = control.getByRole("searchbox", {name:"Sök i loggen"});
+  for (const query of ["avgång", "train.departed"]) {
+    await searchCommand.fill(query);
+    await control.getByText("Visar 1 av 1").waitFor();
+    const denied = control.locator("#log tr").filter({hasText:"Avvisat"});
+    assert.match(await denied.innerText(), /Avgång: Tåget saknar beviljad klarering/);
+    assert.equal(await denied.locator("td").nth(3).innerText(), "–");
+  }
+  await searchCommand.fill("");
   await control.getByText("CSV och JSON för hela träffen", {exact:true}).click();
   const whole = control.getByRole("button", {name:"Hela träffen som JSON"});
 
