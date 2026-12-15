@@ -20,6 +20,7 @@
 .rita button.lank { color: var(--tm-blue-text); }
 .rita button.fara { background: #441c1a; color: #ffb6ad; }
 .rita .liten { font-size: 15px; }
+.rita-import { margin: 0; padding: 0; min-width: 0; border: 0; }
 .rita .overrad { font-size: 13px; }
 .rita .rita-rubrik {
   display: grid;
@@ -35,6 +36,7 @@
 .rita-kallor .rita-vagar { justify-content: flex-end; gap: 2px; margin: 0; }
 .rita-kallor .ladda-gra { text-align: right; margin: 4px 0; font-size: 13px; }
 .rita-rubrik .rita-vagar button { padding: 5px 9px; font-size: 14px; min-height: 34px; }
+.rita-vagar a.oppna-cad { font-size: 14px; color: var(--tm-blue-text); padding: 6px; }
 .rita-form {
   display: flex;
   flex-wrap: wrap;

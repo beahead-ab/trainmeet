@@ -19,7 +19,7 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
-import { versionList, versionOfModel } from "./utsidan.mjs";
+import { planWays, versionList, versionOfModel } from "./utsidan.mjs";
 import { concurrentParts } from "./dela-samtidigt.mjs";
 import { changePlan, waitingParts } from "./sparplan-byte.mjs";
 import { borderView } from "./dela-vy.mjs";
@@ -497,7 +497,7 @@ try {
   //    Ladda upp ritning grå med skälet, och Rita fungerar ändå (CAD6).
   await firstStart(page);
   await versionList(page, TKL, screenshot);
-  await page.goto(`${TKL}/studio/rita`);
+  await planWays(page, TKL, screenshot);
   await page.getByRole("heading", { name: "Rita", exact: true }).waitFor();
   check(await page.getByRole("button", { name: "Ladda upp ritning", exact: true }).isDisabled(), "Ladda upp ritning går att välja utan CAD.");
   await page.locator("p.ladda-gra").waitFor();

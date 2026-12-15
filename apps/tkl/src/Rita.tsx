@@ -6,10 +6,10 @@
 // the drawing as in Spårplan (STUDIO-16). Använd ritningen makes the draft the station's model:
 // the outside is derived from it, and Ställverket runs it. Undo and redo hold for the session.
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { api, Problem, type CadDiff, type Finding, type Position, type Rita as RitaView, type Route, type SignalType, type SwitchControl, type SwitchType, type TrackCircuit, type Upload } from "./api";
+import { api, Problem, type CadDiff, type Finding, type Position, type Rita as RitaView, type Route, type SignalType, type SwitchControl, type SwitchType, type TrackCircuit } from "./api";
 import { DiffView, FranCad } from "./FranCad";
 import { LaddaUpp } from "./LaddaUpp.tsx";
-import { wayIn } from "./laddaupp";
+import { AnyRailLink, useEntry } from "./LaggTillPlan";
 import {
   addDrag,
   addTrack,
@@ -123,7 +123,6 @@ const CONTROLS: [SwitchControl, string][] = [
   ["not_laid", "Läggs inte från ställverket"],
 ];
 const STATES: Record<string, string> = { new: "Ny ritning", draft: "Utkast, sparat på datorn", in_use: "Används i Ställverket" };
-const LATER = ["AnyRail"];
 const SAVE_AFTER_MS = 400;
 /** Screen pixels for the smaller side of a cell: the drawing keeps one scale and scrolls. */
 const CELL_ON_SCREEN = 24;
@@ -133,7 +132,7 @@ type Drag =
   | { kind: "node"; node: string; to: Cell; moved: boolean }
   | { kind: "bend"; piece: string; from: Cell; to: Cell; moved: boolean };
 
-export function Rita({ onChanged }: { onChanged: () => void }) {
+export function Rita({ onChanged, start = "rita" }: { onChanged: () => void; start?: Way }) {
   const [view, setView] = useState<RitaView | null>(null);
   const [state, setState] = useState<Editor | null>(null);
   const [tool, setTool] = useState<Tool>("select");
@@ -162,12 +161,12 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const writing = useRef(false);
   const pending = useRef<FullDrawing | null>(null);
-  const [way, setWay] = useState<Way>("rita");
+  const [way, setWay] = useState<Way>(start);
+  const [opening, setOpening] = useState(start !== "rita");
   const [cadDiff, setCadDiff] = useState<CadDiff | null>(null);
   const [resolved, setResolved] = useState<string[]>([]);
-  const [upload, setUpload] = useState<Upload | null>(null);
+  const entry = useEntry();
   const [underlay, setUnderlay] = useState<string | null>(null);
-  const online = typeof navigator === "undefined" || navigator.onLine !== false;
 
   const load = useCallback((found: RitaView) => {
     revision.current = found.revision;
@@ -235,9 +234,15 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   }, [load]);
 
   useEffect(() => {
-    // Ladda upp ritning: open or grey, with the reason (CAD6).
-    api.upload().then(setUpload, () => setUpload(null));
-  }, []);
+    // A link from Utsidan must still let the owner draw if the login or
+    // connectivity changed since the choice.
+    if (!opening || !view || (!entry.open && !entry.reason)) return;
+    setOpening(false);
+    if (!entry.open) {
+      setWay("rita");
+      setShowSources(true);
+    }
+  }, [entry.open, entry.reason, view, opening]);
 
   // One writer for this editor. A slow PUT must reach the station before any newer
   // drawing. Edits made while waiting replace the queued snapshot, never the active one.
@@ -424,7 +429,6 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
   const blocking = findings.filter((f) => f.problem).length;
   const circuits = view.model.track_circuits ?? [];
   const tip = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
-  const entry = wayIn(upload, online);
   const sourcesOpen = showSources || way !== "rita";
   const cad = cadWay(entry);
   const unconfirmed = proposed(drawing.model);
@@ -462,30 +466,35 @@ export function Rita({ onChanged }: { onChanged: () => void }) {
           <button type="button" aria-pressed={panel} onClick={() => showPanel(true)}>Panelen</button>
         </div>
       </header>
-      {way === "cad" && cad.open ? (
-        <FranCad
-          onClose={() => setWay("rita")}
-          onProposal={(source) => propose(async () => {
-            const made = await api.fromCadProposal(source.kind, source.id, view.revision);
-            load(made.rita);
-            setUnderlay(null);
-            setCadDiff(made.diff);
-            setMessage("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
-          })}
-        />
+      {/* Keep the file and review open during a brief outage. Never enable
+          the form again until TKL has checked access to CAD. */}
+      {way !== "rita" && !opening ? (
+        <fieldset className="rita-import" disabled={!entry.open}>
+          {way === "cad" ? (
+            <FranCad
+              onClose={() => setWay("rita")}
+              onProposal={(source) => propose(async () => {
+                const made = await api.fromCadProposal(source.kind, source.id, view.revision);
+                load(made.rita);
+                setUnderlay(null);
+                setCadDiff(made.diff);
+                setMessage("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
+              })}
+            />
+          ) : (
+            <LaddaUpp
+              onClose={() => setWay("rita")}
+              onProposal={(job, picture) => propose(async () => {
+                load(await api.proposal(job, view.revision));
+                setUnderlay(picture);
+                setCadDiff(null);
+                setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
+              })}
+            />
+          )}
+        </fieldset>
       ) : null}
       {cadDiff && way === "rita" ? <DiffView diff={cadDiff} onClose={() => setCadDiff(null)} /> : null}
-      {way === "upload" && entry.open ? (
-        <LaddaUpp
-          onClose={() => setWay("rita")}
-          onProposal={(job, picture) => propose(async () => {
-            load(await api.proposal(job, view.revision));
-            setUnderlay(picture);
-            setCadDiff(null);
-            setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
-          })}
-        />
-      ) : null}
       {missing.length > 0 && way === "rita" ? (
         <MissingLinks
           missing={missing}
@@ -799,12 +808,7 @@ export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay
         <button type="button" aria-pressed={way === "cad"} disabled={blocked || !cad.open} title={cad.reason ?? undefined} onClick={() => onWay("cad")}>
           Från CAD
         </button>
-        {LATER.map((later) => (
-          <button key={later} type="button" disabled>
-            {later}
-            <span className="kommer"> · kommer</span>
-          </button>
-        ))}
+        <AnyRailLink available={entry.open} />
       </nav>
       {!entry.open && entry.reason ? <p className="liten ladda-gra">{entry.reason}</p> : null}
     </>
