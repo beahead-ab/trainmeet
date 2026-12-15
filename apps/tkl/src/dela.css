@@ -1,45 +1,174 @@
-/* Studio › Dela stationen (#87 del b): the station's panel with the part's area tinted, the
-   border marked, and the part's lists beside it. The panel is Spårplan's (svg.panel). */
-.dela .dela-status {
-  margin: 4px 0 10px;
-  align-items: center;
-}
+/* Dela stationen (#790). Keep the panel, selected part and border rules
+   together. Routes and checks use the full width below them. */
 .dela { overflow-wrap: anywhere; }
-.dela [role=alert] { scroll-margin-block: 84px; }
-.dela .fel[role=alert] { color: #ff9a91; }
-.dela .dela-delar button { white-space: normal; max-width: 100%; }
+.dela .sidrubrik h1 { margin: 0 0 4px; font-size: 24px; }
+.dela .sidrubrik p { margin: 0; }
+.dela .dela-status { margin: 8px 0 12px; }
+.dela :is([role=alert], button, input, select, [tabindex]) { scroll-margin-block: 86px; }
+.dela .dela-svg g[role=button] { scroll-margin: 20px; }
+.dela .fel[role=alert] { color: light-dark(#b32920, #ff9a91); }
+.dela-yta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(244px, 18vw, 290px) clamp(384px, 25.5vw, 418px);
+  border-radius: var(--tm-radius);
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+}
+.dela-yta > * { min-width: 0; }
+.dela-yta .ruta { margin: 0; }
+.dela .spar-val button {
+  white-space: normal;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  line-height: 1.35;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
 .dela .dela-delar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
   margin-bottom: 10px;
 }
-.dela .spar-val button[aria-pressed="true"] {
-  background: var(--tm-head);
-  border-color: var(--tm-head);
-  color: var(--tm-head-text);
+.dela .dela-delar button[aria-pressed="true"] {
+  background: var(--tm-blue-soft);
+  border-color: var(--tm-blue);
+  color: var(--tm-blue-text);
 }
-.dela-yta {
+.dela-val {
+  padding: 18px 4px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
-.dela-panel-ruta {
-  margin: 0;
+.dela-val h2 { font-size: 17px; margin: 0 0 8px; }
+.dela-station {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 10px 10px 10px 30px;
+  border: 1px solid var(--tm-line);
+  border-radius: 9px;
+  font-size: 14px;
 }
+.dela-station .liten { display: block; }
+.dela-station::before, .dela-del label:first-child::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--tm-mute);
+}
+.dela .dela-del {
+  position: relative;
+  border: 2px solid var(--tm-blue);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.dela-del label:first-child { margin-top: 0; padding-left: 17px; }
+.dela-del label:first-child::before { background: #d69913; }
+.dela-del input { min-width: 0; font-size: 14px; }
+.dela-del .liten, .dela-storlek { margin: 8px 0; }
+.dela-storlek, .dela-del button { font-size: 14px; }
 .dela-listor {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 10px;
   align-items: start;
 }
+.dela-vagar { margin-top: 12px; }
 .dela-listor .ruta {
   margin: 0;
   min-width: 0;
   container-type: inline-size;
 }
+.dela-gransregler {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  padding: 18px 16px;
+}
+.dela-gransregler .ruta { border: none; padding: 0; }
+.dela .dela-grans { width: 100%; margin: 0; border-collapse: collapse; }
+.dela-grans :is(th,td) { text-align: left; font-size: 13px; padding: 4px 2px; }
+.dela-grans th { color: var(--tm-mute); font-weight: 500; }
+.dela-grans td :is(button, select) { font-size: 14px; min-height: 36px; }
+.dela-grans td select { padding: 6px; font-weight: 500; }
+.dela-grans .dela-hitta { font-weight: 700; border: 1px solid transparent; background: none; padding: 3px; }
+.dela-grans .dela-hitta:hover { color: var(--tm-blue-text); text-decoration: underline; }
+.dela-gransregler .kryss, .dela-del .kryss { align-items: start; }
+.dela-gransregler .kryss input, .dela-del .kryss input { margin-top: 3px; accent-color: var(--tm-blue); }
+.dela .dela-panel-ruta {
+  --tm-focus: #ffd070;
+  border: 0;
+  border-radius: var(--tm-radius) 0 0 var(--tm-radius);
+  padding: 18px;
+  color: var(--tm-head-text);
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.dela-panel-ruta p.liten { margin: 8px 0; color: #b6becb; }
+.dela-hoppa { align-self: flex-start; }
+.dela-hoppa:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  clip-path: inset(50%);
+}
+.dela-panel-ruta button { background: #1b1e23; border-color: #444951; color: #eef0f3; }
+.dela-panel-ruta .spar-val button[aria-pressed="true"] {
+  color: #ffdb86;
+  border-color: #e6a921;
+  background: #322509;
+}
+.dela-panel-ruta .panel-ram {
+  min-height: 230px;
+  max-height: min(440px, 55dvh);
+  scroll-padding: 18px;
+  border-radius: 0;
+  align-content: center;
+  overscroll-behavior: contain;
+}
+.dela-panel-ruta svg.panel { max-height: none; }
+.dela .dela-skala { justify-content: space-between; gap: 12px; }
+.dela .forklaring { display: flex; flex-wrap: wrap; gap: 8px 16px; color: #e1e4e9; }
+.dela .forklaring span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dela .forklaring i {
+  display: inline-block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #ecb12e;
+}
+.dela .forklaring .dela-omrade { width: 20px; border: 1px dashed #ecb12e; border-radius: 2px; background: #41300e; }
+.dela .forklaring .dela-egen { width: 9px; height: 9px; background: #ecb12e; }
+.dela .forklaring .dela-annan { border-color: #989ce5; background: #545d86; }
+@media (max-width: 1239px) {
+  .dela-yta { grid-template-columns: minmax(0, 1fr) minmax(384px, 38%); }
+  .dela .dela-panel-ruta { grid-column: 1 / -1; border-radius: var(--tm-radius) var(--tm-radius) 0 0; }
+  .dela-panel-ruta .panel-ram { max-height: min(380px, 50dvh); }
+}
+@media (max-width: 740px) {
+  .dela-yta { display: flex; flex-direction: column; }
+  .dela-val { display: contents; }
+  .dela-val h2 { display: none; }
+  .dela-val .dela-station { margin: 12px; }
+  .dela .dela-delar { order: -1; margin: 10px; }
+  .dela .dela-del { margin: 0 12px; }
+  .dela .dela-panel-ruta { padding: 12px; border-radius: 0; }
+  .dela-panel-ruta .panel-ram { min-height: 90px; }
+  .dela-gransregler { padding: 16px 12px; }
+  .dela .spar-val button { min-height: 40px; }
+}
 .dela-listor :is(input, select) { min-width: 0; max-width: 100%; }
-@container (max-width: 360px) {
+@container (max-width: 340px) {
   .dela-grans, .dela-grans tbody { display: block; }
   .dela-grans thead {
     position: absolute;
@@ -149,53 +278,39 @@ tr.dela-markerad td {
 .dela-kontroll.not {
   border-left: 4px solid var(--tm-blue);
 }
-svg.dela-svg .spar polyline.dela-i {
-  stroke: #3fb6e8;
-}
-svg.dela-svg .spar polyline.dela-annan {
-  stroke: #5b5f86;
-}
-svg.dela-svg .spar polyline.dela-markerad,
-svg.dela-svg g.dela-markerad circle {
-  stroke: #f29d1d;
-  outline: none;
-}
-svg.dela-svg .dela-kanter circle {
-  fill: none;
-  stroke: #f29d1d;
-  stroke-width: 3;
-}
-svg.dela-svg .dela-vaxlar circle,
-svg.dela-svg .dela-signaler circle {
-  fill: transparent;
-  stroke: #555;
-}
-svg.dela-svg .dela-vaxlar circle.egen,
-svg.dela-svg .dela-signaler circle.egen {
-  fill: #3fb6e8;
-  stroke: #3fb6e8;
-}
-svg.dela-svg .dela-vaxlar circle.grans,
-svg.dela-svg .dela-signaler circle.grans {
-  fill: none;
-  stroke: #f29d1d;
-}
+/* Every switch and signal stays addressable with its tool. The overview
+   names the tracks and the border. Närbild shows every number as well. */
+svg.dela-svg :is(.dela-falt, .dela-texter, .dela-kanter) { pointer-events: none; }
+svg.dela-svg .dela-falt { stroke: #f0ad17; opacity: 0.21; }
+svg.dela-svg .spar polyline.dela-i { stroke: #f1d8a2; }
+svg.dela-svg .spar polyline.dela-annan { stroke: #989ce5; }
+svg.dela-svg .dela-kanter circle { fill: none; stroke: #ecb12e; stroke-width: 3; }
+svg.dela-svg :is(.dela-vaxlar, .dela-signaler) circle { fill: transparent; stroke: #84878e; }
+svg.dela-svg :is(.dela-vaxlar, .dela-signaler) circle.egen { fill: #ecb12e; stroke: #ecb12e; }
+svg.dela-svg :is(.dela-vaxlar, .dela-signaler) circle.grans { fill: transparent; stroke: #ffbf30; }
 svg.dela-svg text {
-  fill: #d8d8d8;
+  fill: #d3d5d9;
+  paint-order: stroke;
+  stroke: #000;
+  stroke-width: 0.16em;
+  stroke-linejoin: round;
 }
-svg.dela-svg .dela-texter text {
-  fill: #9a9a9a;
+svg.dela-svg .dela-texter text.spar-namn { fill: #fff; font-weight: 700; }
+svg.dela-svg .dela-texter .grans-namn { fill: #ffcc63; font-weight: 700; }
+svg.dela-svg .dela-texter .valt-namn { fill: #73e5ff; font-weight: 700; }
+svg.dela-svg .dela-texter line { stroke: #b6becb; stroke-width: 1; vector-effect: non-scaling-stroke; }
+svg.dela-svg .dela-markerad { outline: none; }
+svg.dela-svg .dela-vaxlar g[role="button"] circle,
+svg.dela-svg .dela-signaler g[role="button"] circle { pointer-events: all; }
+svg.dela-svg[data-detail="nej"] .dela-vaxlar[pointer-events="none"] g:not([data-own], [data-border], .dela-markerad),
+svg.dela-svg .dela-signaler[pointer-events="none"] g:not(.dela-markerad) { display: none; }
+svg.dela-svg [role="button"] { outline: none; }
+svg.dela-svg .spar polyline:is(.dela-markerad, :focus-visible, [role="button"]:hover),
+svg.dela-svg g:is(.dela-markerad, :focus-visible, [role="button"]:hover) circle {
+  stroke: #73e5ff;
+  outline: none;
+  filter: drop-shadow(0 0 7px #00bdd9);
 }
-svg.dela-svg .dela-texter text.spar-namn {
-  fill: #f2f2f2;
-  font-weight: 700;
-}
-.forklaring .farg.dela-omrade {
-  background: #3fb6e8;
-}
-.forklaring .farg.dela-annan {
-  background: #5b5f86;
-}
-.forklaring .farg.dela-grans {
-  background: #f29d1d;
-}
+.dela-grans tr.dela-markerad { background: var(--tm-blue-soft); outline: none; }
+.dela-grans tr.dela-markerad td { outline: none; }
+.dela-grans tr.dela-markerad .dela-hitta { background: var(--tm-blue); color: var(--tm-on-blue); }
