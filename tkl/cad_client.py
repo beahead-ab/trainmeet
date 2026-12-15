@@ -162,10 +162,18 @@ class Cad:
         return _read(StudioImages, self._call("GET", f"{STUDIO}/{kind.value}/{source}/images"))
 
     def image(
-        self, kind: StudioSourceKind, source: UUID, module: UUID, version: int, limit: int
+        self,
+        kind: StudioSourceKind,
+        source: UUID,
+        module: UUID,
+        version: int,
+        job: UUID,
+        limit: int,
     ) -> bytes:
         """One module's measuring image as JPEG; CadError 413 when it is larger than limit."""
-        answer = self._call("GET", f"{STUDIO}/{kind.value}/{source}/images/{module}/{version}")
+        answer = self._call(
+            "GET", f"{STUDIO}/{kind.value}/{source}/images/{module}/{version}?bild={job}"
+        )
         if answer.headers.get("content-type", "").split(";")[0].strip() != STUDIO_IMAGE_TYPE:
             raise CadError(502, UNEXPECTED)
         if len(answer.content) > limit:

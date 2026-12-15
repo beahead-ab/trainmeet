@@ -17954,7 +17954,9 @@ export interface operations {
     };
     cadStudioImage: {
         parameters: {
-            query?: never;
+            query?: {
+                bild?: string;
+            };
             header?: never;
             path: {
                 kind: string;
@@ -17986,6 +17988,15 @@ export interface operations {
             };
             /** @description CAD säger nej */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

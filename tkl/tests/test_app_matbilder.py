@@ -10,7 +10,9 @@ on pixel row 14; the station's real geometry, made from the same graph, lies on 
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -126,6 +128,8 @@ class PretendImages(PretendStudio):
         found = next((p for p in self.placed() if str(p["module"].id) == module), None)
         if found is None or str(found["module"].version) != version:
             return httpx.Response(404, json={"code": "not_found", "message": "Finns inte."})
+        if "bild" in request.url.params and request.url.params["bild"] != str(found["job"]):
+            return httpx.Response(409, json={"code": "changed", "message": "Fotot har ändrats."})
         self.fetched.append(found["module"].name)
         data = jpeg(f"{module}:{found['job']}", self.sizes.get(found["module"].name, 0))
         return httpx.Response(200, content=data, headers={"content-type": "image/jpeg"})
@@ -212,6 +216,160 @@ def test_refused_proposal_cannot_replace_the_stations_photos(
     assert under(client) == old
     for image in old.images:
         assert client.get(image.url or "").content == jpeg(f"{image.module}:{image.job}")
+
+
+@pytest.mark.parametrize("use", [False, True])
+def test_new_photo_of_the_same_version_waits_for_the_draft(
+    tmp_path: Path, cad: PretendImages, use: bool
+) -> None:
+    client = studio(tmp_path, cad)
+    confirm_and_use(client, propose(client, cad).rita)
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    original = under(client)
+    previous = original.images[0]
+    assert previous.url
+    before = jpeg(f"{previous.module}:{previous.job}")
+    assert client.get(previous.url).content == before
+
+    # A track elsewhere changed. Infart is still version 1 but has a new photo.
+    cad.graph = after(cad.graph)
+    cad.jobs_of[previous.module] = uuid.uuid4()
+    later = propose(client, cad)
+    photo = next(i for i in later.link.images if i.module == previous.module)
+    assert later.rita.state == "draft" and photo.version == previous.version
+    assert photo.job != previous.job
+    latest = matbilder.url(photo)
+    assert under(client) == original
+    assert client.get(previous.url).content == before
+    assert client.get(latest).status_code == 404
+    # An unchanged re-import should reuse both the retained and the staged files.
+    cad.fetched.clear()
+    again = propose(client, cad)
+    assert not cad.fetched
+    assert client.get(previous.url).content == before
+    if use:
+        confirm_and_use(client, again.rita)
+        assert client.get(latest).content == jpeg(f"{photo.module}:{photo.job}")
+        assert client.get(previous.url).status_code == 404
+        assert under(client).images[0].job == photo.job
+    else:
+        assert client.delete(API + "/studio/rita").status_code == 200
+        assert under(client) == original
+        assert client.get(previous.url).content == before
+        assert client.get(latest).status_code == 404
+    assert len(store.cad_images(LOCAL)) == len(under(client).images)
+
+
+def test_unknown_photo_never_returns_another_image(tmp_path: Path, cad: PretendImages) -> None:
+    client = studio(tmp_path, cad)
+    confirm_and_use(client, propose(client, cad).rita)
+    image = under(client).images[0]
+    assert image.url
+    assert client.get(image.url.replace(str(image.job), str(uuid.uuid4()))).status_code == 404
+    assert client.get(image.url).headers["cache-control"] == "private, max-age=86400"
+    old_client = client.get(image.url.partition("?")[0])
+    assert old_client.content == jpeg(f"{image.module}:{image.job}")
+    assert "no-store" in old_client.headers["cache-control"]
+
+
+def test_old_photo_table_keeps_saved_files_offline_on_restart(
+    tmp_path: Path, cad: PretendImages
+) -> None:
+    client = studio(tmp_path, cad)
+    confirm_and_use(client, propose(client, cad).rita)
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    saved = under(client)
+    cad.down = cad.images_down = True
+    with closing(sqlite3.connect(store.path)) as db:
+        db.executescript("""
+            ALTER TABLE cad_image RENAME TO fresh;
+            CREATE TABLE cad_image (
+                slot TEXT NOT NULL REFERENCES station(slot) ON DELETE CASCADE,
+                module TEXT NOT NULL, version INTEGER NOT NULL, job TEXT NOT NULL,
+                data BLOB NOT NULL, PRIMARY KEY (slot, module, version)
+            );
+            INSERT INTO cad_image SELECT slot, module, version, job, data FROM fresh;
+            DROP TABLE fresh;
+        """)
+    for _ in range(2):
+        reopened = TklStore(store.path)
+        assert len(reopened.cad_images(LOCAL)) == len(saved.images)
+        with closing(sqlite3.connect(store.path)) as db:
+            assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+            assert [r[1] for r in db.execute("PRAGMA table_info(cad_image)") if r[5]] == [
+                "slot",
+                "module",
+                "version",
+                "job",
+            ]
+        for image in saved.images:
+            assert image.url
+            assert client.get(image.url).content == jpeg(f"{image.module}:{image.job}")
+
+
+def test_a_previously_overwritten_photo_uses_vectors_until_reimport(
+    tmp_path: Path, cad: PretendImages
+) -> None:
+    client = studio(tmp_path, cad)
+    confirm_and_use(client, propose(client, cad).rita)
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    original = under(client)
+    image = original.images[0]
+    assert image.url
+    with closing(sqlite3.connect(store.path)) as db, db:
+        db.execute(
+            "UPDATE cad_image SET job=? WHERE slot=? AND module=?",
+            (str(uuid.uuid4()), LOCAL, str(image.module)),
+        )
+    cad.down = True
+    partial = under(client)
+    assert partial.available and partial.images == original.images[1:]
+    assert image.title in partial.missing[0] and matbilder.READ_AGAIN in partial.missing[0]
+    assert client.get(image.url).status_code == 404
+    with closing(sqlite3.connect(store.path)) as db, db:
+        db.execute("UPDATE cad_image SET job=? WHERE slot=?", (str(uuid.uuid4()), LOCAL))
+    absent = under(client)
+    assert not absent.available and absent.reason and matbilder.READ_AGAIN in absent.reason
+    cad.down = False
+    cad.fetched.clear()
+    assert propose(client, cad).rita.state == "in_use"
+    assert cad.fetched == ["Infart", "Linje"]
+    assert under(client) == original
+    assert len(store.cad_images(LOCAL)) == len(original.images)
+
+
+def test_new_photo_during_download_does_not_replace_the_active_one(
+    tmp_path: Path, cad: PretendImages, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = studio(tmp_path, cad)
+    used = confirm_and_use(client, propose(client, cad).rita)
+    before = under(client)
+    module = before.images[0].module
+    cad.jobs_of[module] = uuid.uuid4()
+    handle = cad.handle
+
+    def during(request: httpx.Request) -> httpx.Response:
+        if "/images/" in request.url.path:
+            cad.jobs_of[module] = uuid.uuid4()
+        return handle(request)
+
+    monkeypatch.setattr(cad, "handle", during)
+    made = propose(client, cad)
+    assert made.link.missing == ["M-001 Infart: Fotot har ändrats."]
+    assert made.rita.revision == used.revision
+    assert under(client) == before
+
+
+def test_images_for_a_newer_graph_never_overlay_older_tracks(
+    tmp_path: Path, cad: PretendImages, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = studio(tmp_path, cad)
+    latest = cad.listing()
+    latest["revision"] += 1
+    monkeypatch.setattr(cad, "listing", lambda: latest)
+    made = propose(client, cad)
+    assert made.link.images == [] and cad.fetched == []
+    assert made.link.missing and "ändrats" in made.link.missing[0]
 
 
 def test_read_again_fetches_only_what_changed(tmp_path: Path, cad: PretendImages) -> None:
