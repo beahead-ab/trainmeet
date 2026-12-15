@@ -1,4 +1,4 @@
-/* Shared dark workspace for Rita and Prova. */
+/* Shared dark workspace for all three steps in Studio. */
 main.tkl:has(.studio-steg), body:has(.studio-steg) .tm-bottenmeny {
   --tm-bg: #0e1114;
   --tm-panel: #161a1e;
@@ -58,6 +58,7 @@ main.tkl:has(.studio-steg) {
   font-weight: 600;
 }
 .studio-steg .studio-flikar button[aria-current] span { color: var(--tm-blue); }
+.studio-steg .studio-flikar button[aria-current] .steg-antal { margin-left: auto; font-size: 13px; color: var(--tm-mute); }
 .studio-station { margin: auto 12px 0; padding-top: 12px; font-weight: 500; overflow-wrap: anywhere; }
 .studio-steg button:not(:disabled):hover { border-color: var(--tm-blue); }
 .studio-steg :focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
@@ -230,7 +231,7 @@ main.tkl:has(.studio-steg) {
     border-bottom: 1px solid var(--tm-line);
   }
   .studio-steg .studio-flikar button { gap: 7px; }
-  .studio-steg .studio-flikar .overrad, .studio-steg .studio-flikar .studio-station { display: none; }
+  .studio-steg .studio-flikar :is(.overrad, .studio-station, .steg-antal) { display: none; }
 }
 @media (max-width: 900px) {
   .prova { grid-template-columns: minmax(0, 1fr); }

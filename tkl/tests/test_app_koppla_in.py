@@ -187,6 +187,23 @@ def test_another_window_can_save_a_drawing_before_the_answer(client: TestClient)
     assert row(shown(client.get(K)), "track_circuit", "Spår 1").state.value == "grey"
 
 
+def test_learning_only_lights_a_panel_of_the_same_station_model(client: TestClient) -> None:
+    """A circuit spans the pieces in the drawing, even when its name differs from the track's."""
+    plan = client.get(API + "/studio/model").json()
+    before = shown(client.get(K))
+    assert plan["model_revision"] and plan["model_revision"] == before.model_revision
+    assert plan["circuits"] == {c.name: c.pieces for c in model().track_circuits}
+    assert plan["circuits"]["Spår 1"]
+    assert set(plan["circuits"]["Spår 1"]) <= {p["piece"] for p in plan["panel"]["lines"]}
+    connected = shown(client.post(K + "/connect", json={"type": "pretend"}))
+    assert connected.model_revision == before.model_revision
+    changed = shown(
+        client.put(K + "/object", json={"kind": "track_circuit", "name": "Spår 1", "address": 3})
+    )
+    assert changed.model_revision != before.model_revision
+    assert changed.model_revision == client.get(API + "/studio/model").json()["model_revision"]
+
+
 def test_the_pretend_loconet_is_connected_discovered_and_learnt_by_touching(
     client: TestClient,
 ) -> None:
