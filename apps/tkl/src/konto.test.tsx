@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CloudStation, Meet, Saved, State } from "./api";
 import { TraffarVy, wayOf } from "./Installningar";
 import { copySaid, DinaStationerVy, Inloggning, KontoradVy, LOGIN } from "./Konto";
+import { stationPage, StationskortVy } from "./Stationskort";
 import { leaveQuestion } from "./arbetskopia";
 import { PROV_SAID, ProvChip, ProvRad } from "./Provmarkering";
 
@@ -81,6 +82,10 @@ describe("Dina stationer (TKLMOLN-02)", () => {
   const view = (more: Partial<Parameters<typeof DinaStationerVy>[0]> = {}) => ({
     person: "Tomas Ek",
     stations,
+    creating: false,
+    onCreate: vi.fn(),
+    onLogout: vi.fn(),
+    onContinue: vi.fn(),
     open: null,
     openName: null,
     changed: false,
@@ -93,30 +98,70 @@ describe("Dina stationer (TKLMOLN-02)", () => {
     ...more,
   });
 
-  it("lists the account's stations with their version, and Öppna opens one", () => {
-    const props = view();
-    const html = renderToStaticMarkup(<DinaStationerVy {...props} />);
-    expect(html).toContain("<b>Exempelby</b>");
-    expect(html).toContain(" · version 3 · sparad ");
-    expect(html).toContain("<b>Västby</b>");
-    expect(html).toContain("Ny station");
-    expect(html).toContain("Skapa och spara i molnet");
-    button(elements(DinaStationerVy(props)), "Öppna").props.onClick();
-    expect(props.onOpen).toHaveBeenCalledWith("exb");
+  const card = (more: Partial<Parameters<typeof StationskortVy>[0]> = {}) => ({
+    ...view(), station: stations[0]!, here: false, failed: false, onRetry: vi.fn(),
+    card: { station_id: "exb", version: 3, instance: "a", level: 2 as const, tracks: 3, exits: 1, switches: 1 },
+    ...more,
   });
 
-  it("marks the open station, and warns before its unsaved changes go", () => {
+  it("lists the account's stations with their version and opens that exact version", () => {
+    const html = renderToStaticMarkup(<DinaStationerVy {...view()} />);
+    expect(html).toContain("Mina stationer");
+    expect(html).toContain("Exempelby");
+    expect(html).toContain("Version 3 · sparad ");
+    expect(html).toContain("Västby");
+    expect(html).toContain("Ny station");
+    expect(html).toContain("Skapa och spara i molnet");
+    const props = card();
+    const found = elements(StationskortVy(props));
+    button(found, "Ställverket").props.onClick();
+    button(found, "Prova").props.onClick();
+    button(found, "Öppna i Studio").props.onClick();
+    expect(vi.mocked(props.onOpen).mock.calls).toEqual([[stations[0]], [stations[0], "/studio/prova"], [stations[0], "/studio"]]);
+  });
+
+  it("keeps the open working copy in Studio and warns before an explicit reload", () => {
     const props = view({ open: "exb", openName: "Exempelby", changed: true, onBack: vi.fn() });
     const html = renderToStaticMarkup(<DinaStationerVy {...props} />);
     expect(html).toContain("Öppen här");
     expect(html).toContain("Exempelby har ändringar som inte är sparade i molnet.");
-    const found = elements(DinaStationerVy(props));
+    const here = card({ here: true, currentLevel: 0 });
+    const found = elements(StationskortVy(here));
+    button(found, "Fortsätt i Studio").props.onClick();
+    button(found, "Lägg till spårplan").props.onClick();
+    expect(vi.mocked(here.onContinue).mock.calls).toEqual([["/studio"], ["/studio/rita"]]);
+    expect(here.onOpen).not.toHaveBeenCalled();
     button(found, "Läs in igen").props.onClick();
-    expect(props.onOpen).toHaveBeenCalledWith("exb");
-    button(found, "Tillbaka till Exempelby").props.onClick();
+    expect(here.onOpen).toHaveBeenCalledWith(stations[0]);
+    button(elements(DinaStationerVy(props)), "Tillbaka till Exempelby").props.onClick();
     expect(props.onBack).toHaveBeenCalled();
   });
 
+  it("shows a real plan, a large yard or a read error without guessing connections or level", () => {
+    const small = card();
+    const html = renderToStaticMarkup(<StationskortVy {...small} card={{ ...small.card!, lines: [[[0, 0], [100, 0]]] }} />);
+    expect(html).toContain('points="0,0 100,0"');
+    expect(html).toContain("3 spår · 1 utfart");
+    expect(html).toContain("Nivå 2 · Signaler");
+    const yard = renderToStaticMarkup(<StationskortVy {...small} card={{ ...small.card!, level: 3, switches: 59 }} />);
+    expect(yard).toContain("59</b>växlar");
+    expect(yard).toContain("LocoNet kräver lokal TKL");
+    expect(yard).not.toContain("<svg");
+    const failed = card({ card: null, failed: true });
+    const problem = renderToStaticMarkup(<StationskortVy {...failed} />);
+    expect(problem).not.toContain("Nivå 0");
+    expect(problem).not.toContain("Lägg till spårplan");
+    button(elements(StationskortVy(failed)), "Försök igen").props.onClick();
+    expect(failed.onRetry).toHaveBeenCalled();
+  });
+
+  it("limits the visible stations and searches all of them by name and id", () => {
+    const all = Array.from({ length: 493 }, (_, i) => ({ ...stations[0]!, name: "Åsen", station_id: "s" + i }));
+    expect(stationPage(all, "", 0).visible).toHaveLength(6);
+    expect(stationPage(all, " åseN ", 82).visible).toEqual([all[492]]);
+    expect(stationPage(all, "S490", 2).visible).toEqual([all[490]]);
+    expect(stationPage(all, "Österby", 0).visible).toEqual([]);
+  });
   it("says when there are none yet, and while it is fetching", () => {
     expect(renderToStaticMarkup(<DinaStationerVy {...view({ stations: [] })} />)).toContain("Du har inga stationer i molnet än.");
     expect(renderToStaticMarkup(<DinaStationerVy {...view({ stations: null })} />)).toContain("Hämtar dina stationer");

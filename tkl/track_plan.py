@@ -18,6 +18,7 @@ from functools import cache
 from pathlib import Path
 
 from contracts.station_model import StationModel
+from contracts.sync import StationPackage
 from contracts.tkl import (
     LabelSide,
     Panel,
@@ -27,6 +28,7 @@ from contracts.tkl import (
     TklModelSummary,
     TklReference,
     TklRoute,
+    TklStationCard,
     TklTrackPlan,
 )
 from tkl.stallverk import fingerprint
@@ -113,6 +115,36 @@ def view(model: StationModel) -> TklTrackPlan:
             for r in routes
         ],
         panel=panel_of(model) if not found else None,
+    )
+
+
+def station_card(package: StationPackage, version: int, instance: str) -> TklStationCard:
+    """Only TKL reads the inside. A card describes a saved plan, never the running layout."""
+    model = (
+        StationModel.model_validate(package.inside["station_model"])
+        if "station_model" in package.inside
+        else None
+    )
+    lines = []
+    # Keep a long station list light. Large yards show the count instead of an
+    # unreadable miniature. No routes, controller addresses or live indications.
+    if model and len(model.pieces) <= 128 and len(model.nodes) <= 160 and len(model.switches) <= 32:
+        panel = panel_of(model)
+        if panel and sum(len(line.cells) for line in panel.lines) <= 1024:
+            dx, dy = panel.cell
+            lines = [
+                [(round(x * dx, 2), round(y * dy, 2)) for x, y in line.cells]
+                for line in panel.lines
+            ]
+    return TklStationCard(
+        station_id=package.station_id,
+        version=version,
+        instance=instance,
+        level=model.level if model else 0,
+        switches=len(model.switches) if model else 0,
+        tracks=len(package.outside.tracks),
+        exits=len(package.outside.exits),
+        lines=lines,
     )
 
 

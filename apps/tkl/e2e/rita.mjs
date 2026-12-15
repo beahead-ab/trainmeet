@@ -19,7 +19,7 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
-import { versionChoice } from "./moln.mjs";
+import { stationCards, versionChoice } from "./moln.mjs";
 import { planWays, versionList, versionOfModel } from "./utsidan.mjs";
 import { layoutEditor } from "./jmri.mjs";
 import { concurrentParts } from "./dela-samtidigt.mjs";
@@ -639,6 +639,7 @@ try {
   await signaler(page);
   await borderView(page, TKL, screenshot);
   await versionChoice(context, TKL, screenshot);
+  await stationCards(context, TKL, screenshot);
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Rita i TKL: stationen ritades, togs i bruk och tågvägen A1 → 1Ö lades i Ställverket på ${Math.round((Date.now() - started) / 1000)} s.`);
   console.log("Sidoskyddet: tågvägen B1 → 1V lade spårspärren 3 på stickspåret på och låste den gul som skydd, och släppte den när vägen löstes ut.");
