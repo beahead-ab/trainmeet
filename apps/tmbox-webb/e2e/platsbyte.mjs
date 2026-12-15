@@ -11,6 +11,8 @@ try {
   for (const [width, rows, cols] of [[320, 2, 16], [390, 4, 20]]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     page.setDefaultTimeout(5000);
+    // Cover both localhost and the phone on the meet's HTTP network.
+    if (width === 320) await page.addInitScript(() => { delete Crypto.prototype.randomUUID; });
     await page.addInitScript(() => sessionStorage.setItem("trainmeet-tmbox", JSON.stringify({
       client_id: "box1", session_key: "test", name: "Webbox",
     })));
@@ -121,6 +123,9 @@ try {
     await page.keyboard.type("02");
     assert.match(await lcd.getAttribute("aria-label"), /102__/);
     console.log(width, "Ett tryck per tangent även när Enter eller en siffra hålls nere");
+    const ids = sent.map(s => s.command_id);
+    assert.ok(ids.every(id => typeof id === "string" && id.length === 36));
+    assert.equal(new Set(ids).size, ids.length, "Två tangenttryck fick samma id");
 
     await page.close();
   }
