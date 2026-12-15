@@ -33,6 +33,46 @@
           "description": "Arbetskopian har ändringar som inte är sparade i molnet.",
           "title": "Changed",
           "type": "boolean"
+        },
+        "instance": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vilken öppnad arbetskopia sidan visar.",
+          "title": "Instance"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Arbetskopian inklusive båda utkasten, X-TrainMeet-Copy.",
+          "title": "Revision"
+        },
+        "drawing_draft": {
+          "default": false,
+          "description": "Ritning som inte ingår i Synk.",
+          "title": "Drawing Draft",
+          "type": "boolean"
+        },
+        "parts_draft": {
+          "default": false,
+          "description": "Utkast till delar utanför Synk.",
+          "title": "Parts Draft",
+          "type": "boolean"
         }
       },
       "required": [

@@ -5,11 +5,12 @@
 // saves version 1 in Synk at once. The account row says which version the working copy builds on
 // and whether it has changes not saved yet; Spara i molnet writes the next version, and a save on
 // top of a newer one is refused with the choice Läs in den nya or Spara ändå ovanpå (H71,
-// TKLMOLN-09). Nothing the owner needs lives only in the working copy.
-import { useEffect, useState, type FormEvent } from "react";
-import { api, type CloudStation, type CloudStations, type Saved, type State } from "./api";
+// TKLMOLN-09). Unapplied Studio drafts stay with the open copy.
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { api, Problem, type CloudStation, type CloudStations, type Saved, type State } from "./api";
 import { FirstStartRemote } from "./Fjarr.tsx";
 import { shortId } from "./Forsta";
+import { draftNote, leaveQuestion } from "./arbetskopia";
 import "./konto.css";
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
@@ -26,6 +27,11 @@ export function savedAt(iso: string): string {
 export function copySaid(base: number | null | undefined, changed: boolean): string {
   if (!base) return changed ? "inte sparad i molnet än" : "inte sparad i molnet";
   return `version ${base} i molnet${changed ? " · osparade ändringar" : " · sparad"}`;
+}
+
+function mayReplace(state: State) {
+  const question = leaveQuestion(state);
+  return !question || window.confirm(question);
 }
 
 /** Logga in med TrainMeet ID (TKLMOLN-01): the first thing TKL in the cloud shows, and how a
@@ -60,6 +66,7 @@ type ListProps = {
   stations: CloudStation[] | null;
   open: string | null;
   openName: string | null;
+  drafts?: string;
   changed: boolean;
   busy: boolean;
   message: string;
@@ -71,17 +78,18 @@ type ListProps = {
 
 /** Dina stationer (TKLMOLN-02): the account's station packages in Synk, the latest version of
  * each, with Öppna, and Ny station. Pure, for the tests. */
-export function DinaStationerVy({ person, stations, open, openName, changed, busy, message, onOpen, onNew, onRemote, onBack }: ListProps) {
+export function DinaStationerVy({ person, stations, open, openName, changed, drafts, busy, message, onOpen, onNew, onRemote, onBack }: ListProps) {
   return (
     <div className="dina-stationer">
       <div className="sidrubrik">
         <p className="overrad">TKL i molnet · {person}</p>
         <h1>Dina stationer</h1>
-        <p className="liten">Stationerna ligger i molnet, i Hubbens Synk. Öppna läser in den senaste versionen här; Spara i molnet gör nästa.</p>
+        <p className="liten">Stationerna ligger i Hubbens Synk. Öppna läser in den senaste versionen här. Spara i molnet gör nästa.</p>
       </div>
+      {drafts ? <p className="notis varning" role="alert">{drafts}</p> : null}
       {changed && openName ? (
         <p className="notis varning" role="alert">
-          {`${openName} har ändringar som inte är sparade i molnet. De försvinner om du öppnar en station här; spara dem först.`}
+          {`${openName} har ändringar som inte är sparade i molnet. De försvinner om du öppnar en station här. Spara dem först.`}
         </p>
       ) : null}
       {message ? (
@@ -114,13 +122,13 @@ export function DinaStationerVy({ person, stations, open, openName, changed, bus
       <NyStation busy={busy} onNew={onNew} />
       <p className="liten">
         Eller{" "}
-        <button type="button" className="lank" onClick={onRemote}>
+        <button type="button" className="lank" disabled={busy} onClick={onRemote}>
           gör den här webbläsaren till ett fjärrställverk (ingen egen station)
         </button>
         .
       </p>
       {onBack ? (
-        <button type="button" onClick={onBack}>
+        <button type="button" disabled={busy && stations !== null} onClick={onBack}>
           Tillbaka till {openName ?? "stationen"}
         </button>
       ) : null}
@@ -168,30 +176,60 @@ function NyStation({ busy, onNew }: { busy: boolean; onNew: (name: string, stati
 }
 
 /** Dina stationer with its calls; a new state when a station is opened or made. */
-export function DinaStationer({ state, onState, onBack }: { state: State; onState: (state: State) => void; onBack: (() => void) | null }) {
+export function DinaStationer({ state, onState, onRefresh, onBack }: {
+  state: State; onState: (state: State) => void; onRefresh: (state: State) => void; onBack: (() => void) | null;
+}) {
   const [listed, setListed] = useState<CloudStations | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [remote, setRemote] = useState(false);
+  const [lookup, setLookup] = useState(0);
+  const revision = state.account?.revision;
   useEffect(() => {
-    api.cloudStations().then(setListed, (error: unknown) => setMessage(error instanceof Error ? error.message : "Dina stationer gick inte att hämta."));
-  }, []);
+    let active = true;
+    setListed(null);
+    void Promise.all([api.cloudStations(), api.state()]).then(
+      ([stations, latest]) => {
+        if (!active) return;
+        onRefresh(latest);
+        setListed(stations);
+      },
+      (error: unknown) => {
+        if (active) setMessage(error instanceof Error ? error.message : "Dina stationer gick inte att hämta.");
+      },
+    );
+    return () => { active = false; };
+  }, [lookup, onRefresh]);
   const doing = async (work: () => Promise<State>) => {
+    if (busy || !listed || !mayReplace(state)) return;
     setBusy(true);
     setMessage("");
     try {
       onState(await work());
     } catch (error) {
+      if (error instanceof Problem && error.status === 412) {
+        setRemote(false);
+        setLookup(n => n + 1);
+      }
       setMessage(error instanceof Error ? error.message : "Det gick inte.");
     } finally {
       setBusy(false);
     }
   };
+  if (!listed && message) return (
+    <div className="dina-stationer">
+      <h1>Dina stationer</h1>
+      <p className="fel" role="alert">{message}</p>
+      <button type="button" onClick={() => { setMessage(""); setLookup(n => n + 1); }}>Hämta stationerna igen</button>
+      {onBack ? <button type="button" onClick={onBack}>Tillbaka till stationen</button> : null}
+    </div>
+  );
   if (remote) {
     return (
       <>
-        <FirstStartRemote cloud pinless onSetUp={async (name, area, places) => onState(await api.remoteSetUpInCloud(name, area, places))} />
-        <button type="button" className="lank" onClick={() => setRemote(false)}>
+        <FirstStartRemote cloud pinless onSetUp={(name, area, places) => doing(() => api.remoteSetUpInCloud(name, area, places, revision))} />
+        {message ? <p role="alert" className="fel">{message}</p> : null}
+        <button type="button" className="lank" disabled={busy} onClick={() => setRemote(false)}>
           Tillbaka till Dina stationer
         </button>
       </>
@@ -204,10 +242,11 @@ export function DinaStationer({ state, onState, onBack }: { state: State; onStat
       open={listed?.open ?? null}
       openName={state.station?.name ?? null}
       changed={!!state.account?.changed}
-      busy={busy}
+      drafts={draftNote(state.account)}
+      busy={busy || !listed}
       message={message}
-      onOpen={(stationId) => void doing(() => api.openStation(stationId))}
-      onNew={(name, stationId) => void doing(() => api.newStation(name, stationId))}
+      onOpen={(stationId) => void doing(() => api.openStation(stationId, revision))}
+      onNew={(name, stationId) => void doing(() => api.newStation(name, stationId, revision))}
       onRemote={() => setRemote(true)}
       onBack={onBack}
     />
@@ -230,30 +269,33 @@ type RowProps = {
 export function KontoradVy({ state, saved, busy, message, onSave, onReadNew, onStations }: RowProps) {
   const account = state.account;
   if (!account) return null;
-  const behind = saved?.behind ?? null;
+  const current = saved?.revision && saved.revision !== account.revision ? null : saved;
+  const behind = current?.behind ?? null;
+  const drafts = draftNote(account);
   return (
     <div className="kontorad" aria-label="Stationen i molnet">
       <div className="rad">
         <span>
-          <b>{state.station?.name ?? "Stationen"}</b> <span className="liten">{copySaid(account.base, !!account.changed)}</span>
+          <b>{state.station?.name ?? "Stationen"}</b> <span className="liten">{drafts && !account.changed && account.base ? `version ${account.base} i molnet · utkast här` : copySaid(account.base, !!account.changed)}</span>
         </span>
         <span className="tm-fyll" />
         <span className="liten">{account.person}</span>
-        <button type="button" className="lank" onClick={onStations}>
+        <button type="button" className="lank" disabled={busy} onClick={onStations}>
           Dina stationer
         </button>
         <button id="spara-i-molnet" type="button" className="primar" disabled={busy || (!account.changed && !!account.base)} onClick={() => onSave(null)}>
           Spara i molnet
         </button>
       </div>
-      {saved?.version ? (
+      {drafts ? <p className="valet" role="status">{drafts}</p> : null}
+      {current?.version ? (
         <p id="sparad" className="liten" role="status">
-          {`Sparad som version ${saved.version} i molnet.`}
+          {`Sparad som version ${current.version} i molnet.`}
         </p>
       ) : null}
       {behind ? (
         <div className="varning valet" role="alert">
-          <p>{saved?.message ?? `Molnet har version ${behind}, som är nyare än den du arbetar i.`}</p>
+          <p>{current?.message ?? `Molnet har version ${behind}, som är nyare än den du arbetar i.`}</p>
           <div className="knappar">
             <button id="las-in-den-nya" type="button" className="primar" disabled={busy} onClick={onReadNew}>
               {`Läs in den nya (version ${behind})`}
@@ -285,42 +327,65 @@ export function Kontorad({ state, onState, onOpened, onStations }: { state: Stat
   const [message, setMessage] = useState("");
   const changed = !!state.account?.changed;
   const base = state.account?.base ?? null;
+  const revision = state.account?.revision;
+  const ticket = useRef(0);
   useEffect(() => {
-    const look = () =>
+    if (busy) return;
+    const look = () => {
+      const current = ++ticket.current;
       void api.state().then(
         (next) => {
-          if (!!next.account?.changed !== changed || (next.account?.base ?? null) !== base || next.unlocked !== state.unlocked) onState(next);
+          if (current !== ticket.current) return;
+          if (next.account?.revision !== revision || !!next.account?.changed !== changed ||
+            (next.account?.base ?? null) !== base || next.unlocked !== state.unlocked) onState(next);
         },
         () => undefined,
       );
+    };
     const every = setInterval(look, FOLLOW_MS);
     addEventListener("focus", look);
     return () => {
       clearInterval(every);
+      ticket.current++;
       removeEventListener("focus", look);
     };
-  }, [changed, base, state.unlocked, onState]);
+  }, [changed, base, revision, state.unlocked, onState, busy]);
+  const failed = async (error: unknown, fallback: string) => {
+    setMessage(error instanceof Error ? error.message : fallback);
+    if (error instanceof Problem && error.status === 412) {
+      setSaved(null);
+      const latest = await api.state().catch(() => null);
+      if (latest) onState(latest);
+    }
+  };
   const save = async (onTop: number | null) => {
+    ticket.current++;
     setBusy(true);
     setMessage("");
     try {
-      setSaved(await api.saveInCloud(onTop));
-      onState(await api.state());
+      const result = await api.saveInCloud(onTop, revision);
+      const next = await api.state();
+      setSaved(result);
+      if (result.revision && result.revision !== next.account?.revision) {
+        setMessage("Arbetskopian har ändrats. Granska den öppna stationen.");
+      }
+      onState(next);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att spara i molnet.");
+      await failed(error, "Det gick inte att spara i molnet.");
     } finally {
       setBusy(false);
     }
   };
   const readNew = async () => {
     const id = state.station?.station_id;
-    if (!id) return;
+    if (!id || (draftNote(state.account) && !mayReplace(state))) return;
+    ticket.current++;
     setBusy(true);
     setMessage("");
     try {
-      onOpened(await api.openStation(id));
+      onOpened(await api.openStation(id, revision));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att läsa in den nya.");
+      await failed(error, "Det gick inte att läsa in den nya.");
     } finally {
       setBusy(false);
     }

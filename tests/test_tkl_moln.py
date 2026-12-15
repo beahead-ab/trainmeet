@@ -44,8 +44,10 @@ from hub.tests.test_relay import relaying
 from hub.tests.test_synk import follower, link, wire
 from hub.tests.test_tmbox_web import started
 from tests.test_tkl_id import CLOUD, INTERNAL, ISSUER, PretendId
+from tkl import moln
 from tkl.app import create_app as create_tkl
 from tkl.id_login import TklIdSettings
+from tkl.tests.ritning import drawing
 
 TKL_API = "/api/tkl/1"
 REFERENCES = Path(__file__).resolve().parents[1] / "tkl" / "referens"
@@ -392,6 +394,187 @@ def test_a_save_on_an_old_version_gives_409_and_the_choice(
     assert behind.behind == 3
     assert save(laptop, on_top=behind.behind).version == 4
     assert in_synk(cloud, pretend) == [1, 2, 3, 4]
+
+
+def copy_header(tkl: TestClient) -> dict[str, str]:
+    account = state_of(tkl).account
+    assert account is not None and account.revision
+    return {"X-TrainMeet-Copy": account.revision}
+
+
+def test_the_cloud_package_leaves_a_drawing_in_the_working_copy(
+    tkl: TestClient, pretend: PretendIdWithApi, cloud: TestClient
+) -> None:
+    log_in(tkl, pretend)
+    before = new_station(tkl)
+    old = copy_header(tkl)
+    rita = TKL_API + "/studio/rita"
+    draft = tkl.put(rita, content=drawing().model_dump_json())
+    assert draft.status_code == 200 and draft.json()["state"] == "draft"
+    reviewed = copy_header(tkl)
+    assert old != reviewed
+    read = TKL_API + "/konto/stationer/exb/oppna"
+    assert tkl.post(read, headers=old).status_code == 412
+    assert tkl.post(read).status_code == 412, "older client has not seen the draft"
+    assert tkl.post(TKL_API + "/id/save", headers=old, json={}).status_code == 412
+    assert tkl.post(TKL_API + "/id/logout", headers=old).status_code == 412
+    assert in_synk(cloud, pretend) == [1]
+    result = tkl.post(TKL_API + "/id/save", headers=reviewed, json={})
+    assert result.status_code == 200 and result.json()["version"] == 2
+    account = state_of(tkl).account
+    assert account is not None and before.account is not None
+    assert account.drawing_draft and not account.parts_draft and not account.changed
+    assert account.instance == before.account.instance
+    assert account.revision == result.json()["revision"]
+    details = TklIdState.model_validate(tkl.get(TKL_API + "/id").json())
+    assert details.bound and not details.changed and details.saved == 2 and details.local == 1
+    assert tkl.get(rita).json()["state"] == "draft"
+    assert package_in_synk(cloud, pretend, 2).inside == {}
+    assert tkl.post(read, headers=reviewed).status_code == 412, "version has changed"
+    assert tkl.post(read, headers=copy_header(tkl)).status_code == 200
+    after = state_of(tkl).account
+    assert after is not None and after.instance != account.instance
+    assert not after.drawing_draft and after.base == 2
+
+
+def test_a_draft_in_dela_stays_here_until_a_reviewed_switch_to_remote(
+    tkl: TestClient, pretend: PretendIdWithApi
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+    reference = tkl.get(TKL_API + "/referens").json()[0]["id"]
+    assert tkl.post(f"{TKL_API}/referens/{reference}/use").status_code == 200
+    old = copy_header(tkl)
+    parts = TKL_API + "/studio/dela"
+    draft = tkl.put(parts, json={"parts": []})
+    assert draft.status_code == 200 and draft.json()["state"] == "draft"
+    assert save(tkl).version == 2
+    account = state_of(tkl).account
+    assert account is not None and account.parts_draft and not account.changed
+    remote = TKL_API + "/fjarr/setup"
+    setup = {"name": "Fjärr Väster", "area": None, "places": ["vby", "exb"]}
+    assert tkl.post(remote, json=setup, headers=old).status_code == 412
+    assert tkl.post(remote, json=setup).status_code == 412
+    assert tkl.get(parts).json()["state"] == "draft"
+    response = tkl.post(remote, json=setup, headers=copy_header(tkl))
+    assert response.status_code == 201
+    assert response.json()["remote"]["name"] == "Fjärr Väster"
+    assert not response.json()["account"]["parts_draft"]
+
+
+@pytest.mark.parametrize("other", ["oby", "exb"])
+def test_a_late_save_cannot_mark_another_copy_as_saved(
+    tkl: TestClient,
+    pretend: PretendIdWithApi,
+    cloud: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    other: str,
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl, "Österby", "oby")
+    new_station(tkl)
+    a_track_more(tkl)
+    original = moln.Synk.save
+
+    def late(self: moln.Synk, package: StationPackage, base: int) -> int:
+        version = original(self, package, base)
+        open_station(tkl, other)
+        return version
+
+    monkeypatch.setattr(moln.Synk, "save", late)
+    receipt = tkl.post(TKL_API + "/id/save", json={})
+    assert receipt.status_code == 412 and "sparades i Synk" in receipt.text
+    now = state_of(tkl)
+    assert now.station is not None and now.station.station_id == other
+    assert now.account is not None and not now.account.changed
+    assert now.account.base == (1 if other == "oby" else 2)
+    assert in_synk(cloud, pretend, "oby") == [1] and in_synk(cloud, pretend) == [1, 2]
+
+
+def test_an_edit_while_saving_is_not_in_the_receipt(
+    tkl: TestClient,
+    pretend: PretendIdWithApi,
+    cloud: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+    a_track_more(tkl)
+    original = moln.Synk.save
+
+    def late(self: moln.Synk, package: StationPackage, base: int) -> int:
+        a_track_more(tkl, "Spår 4")
+        return original(self, package, base)
+
+    monkeypatch.setattr(moln.Synk, "save", late)
+    saved = save(tkl)
+    account = state_of(tkl).account
+    assert account is not None and account.base == 2 and account.changed
+    assert len(package_in_synk(cloud, pretend, 2).outside.tracks) == 3
+    assert len(tkl.get(TKL_API + "/studio").json()["draft"]["tracks"]) == 4
+    assert account.revision == saved.revision
+
+
+@pytest.mark.parametrize("create", [False, True])
+def test_an_edit_while_opening_keeps_the_current_station(
+    tkl: TestClient,
+    pretend: PretendIdWithApi,
+    cloud: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    create: bool,
+) -> None:
+    log_in(tkl, pretend)
+    if not create:
+        new_station(tkl, "Österby", "oby")
+    new_station(tkl)
+    stations = TKL_API + "/konto/stationer"
+    if create:
+        original = moln.Synk.save
+
+        def saving(self: moln.Synk, package: StationPackage, base: int) -> int:
+            a_track_more(tkl)
+            return original(self, package, base)
+
+        monkeypatch.setattr(moln.Synk, "save", saving)
+        result = tkl.post(stations, json={"name": "Österby", "station_id": "oby"})
+        assert "skapades i Synk" in result.text
+    else:
+        latest = moln.Synk.latest
+
+        def opening(self: moln.Synk, station_id: str) -> tuple[int, StationPackage]:
+            a_track_more(tkl)
+            return latest(self, station_id)
+
+        monkeypatch.setattr(moln.Synk, "latest", opening)
+        result = tkl.post(stations + "/oby/oppna", headers=copy_header(tkl))
+    assert result.status_code == 412 and "Granska" in result.text
+    assert in_synk(cloud, pretend, "oby") == [1]
+    now = state_of(tkl)
+    assert now.station is not None and now.station.station_id == "exb"
+    assert now.account is not None and now.account.changed and now.account.base == 1
+    assert len(tkl.get(TKL_API + "/studio").json()["draft"]["tracks"]) == 3
+
+
+@pytest.mark.parametrize("leave", ["logout", "lock", "edit"])
+def test_a_late_conflict_does_not_offer_to_overwrite_a_different_copy(
+    tkl: TestClient, pretend: PretendIdWithApi, monkeypatch: pytest.MonkeyPatch, leave: str
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+
+    def refusal(self: moln.Synk, package: StationPackage, base: int) -> int:
+        if leave == "logout":
+            assert tkl.post(TKL_API + "/id/logout", headers=copy_header(tkl)).status_code == 200
+        elif leave == "lock":
+            assert tkl.post(TKL_API + "/lock").status_code == 200
+        else:
+            a_track_more(tkl)
+        raise moln.Behind(2, "Ny version")
+
+    monkeypatch.setattr(moln.Synk, "save", refusal)
+    result = tkl.post(TKL_API + "/id/save", json={}, headers=copy_header(tkl))
+    assert result.status_code == (401 if leave == "lock" else 412)
+    assert "behind" not in result.json()
 
 
 def test_two_sessions_on_the_same_station_each_have_a_working_copy(
