@@ -27,6 +27,7 @@ const T = {
   viewAll: { sv: "Ställverket", en: "Interlocking" },
   viewPanel: { sv: "Spårplanen", en: "Track plan" },
   viewRow: { sv: "Tåg · Klarering · Händelser", en: "Trains · Clearance · Events" },
+  viewClock: { sv: "Klocka", en: "Clock" },
   skin: { sv: "Skal", en: "Skin" },
   proportion: { sv: "Proportion", en: "Proportion" },
   newScreen: { sv: "Ny skärm ›", en: "New screen ›" },

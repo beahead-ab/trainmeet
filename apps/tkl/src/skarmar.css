@@ -1,0 +1,178 @@
+/* Inställningar › Skärmar och ljud, TKLAPP 09. */
+.stationens-val > .innehall:has(.skarmval) { max-width: none; }
+.skarmval {
+  font-size: clamp(1rem, .94vw, 1.125rem);
+  line-height: 1.45;
+  container-type: inline-size;
+}
+.skarmval :is(p, h1, h2, h3) { margin: 0; }
+.skarmval h1 { font-size: 1.55em; line-height: 1.25; margin: 6px 0 4px; letter-spacing: -.025em; }
+.skarmval .overrad,
+.skarmkort h3 {
+  color: var(--tm-mute);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.skarmval .anslut-rubrik > div:first-child { flex: 1 1 29rem; }
+.skarm-knappar, .skarm-fot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.skarmval :is(button,select,a) {
+  font-size: 1rem;
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--ram);
+  background: var(--tm-panel-2);
+}
+.skarmval [role=status] { margin-bottom: var(--mellan); }
+.skarmval [role=alert] { color: var(--fel); font-weight: 600; }
+.skarmkort-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--mellan);
+}
+.skarmkort {
+  --p: clamp(14px, 1.14vw, 22px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--p);
+  border-radius: 18px;
+  border: 1px solid var(--tm-line);
+  background: var(--tm-panel);
+  container-type: inline-size;
+}
+.skarmkort:only-child { max-width: 42rem; }
+.skarmkort h2 { font-size: 1.06em; margin: 14px 0 20px; }
+.skarmkort h2 span { font-size: .9em; font-weight: 500; color: var(--tm-mute); }
+.skarm-miniatyr {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  aspect-ratio: 2.37;
+  border: 3px solid var(--ram);
+  border-radius: 13px;
+  padding: 10px;
+  min-height: 135px;
+  background: #000;
+  color: white;
+  gap: 6px;
+}
+.skarm-matt, .skarm-siffra {
+  position: absolute;
+  top: 6px;
+  z-index: 1;
+  background: #000d;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.skarm-matt { left: 12px; color: #b2bcc9; font-size: .875rem; }
+.skarm-siffra { right: 12px; font-size: 1.4em; font-weight: 700; }
+.skarm-tid { align-self: center; font-size: 14cqi; line-height: 1; letter-spacing: -.05em; }
+.skarm-plan { display: grid; min-height: 0; place-items: center; color: #dee2ea; }
+.skarm-plan svg { width: 100%; height: 100%; min-height: 0; }
+.skarm-rad { flex: 1; display: flex; gap: 6px; min-height: 6px; }
+.skarm-rad span { flex: 1; background: #1b2027; border-radius: 5px; }
+.skarm-rad span:nth-child(2) { flex: 1.15; }
+.skarm-rad:only-of-type { margin-top: 30px; }
+.skarmkort label { color: var(--tm-mute); margin: 0; font-size: 1rem; min-width: 0; }
+.skarmkort select { width: 100%; display: block; min-width: 0; margin-top: 5px; color: var(--tm-text); }
+.skarmkort select:disabled { opacity: 1; color: var(--tm-mute); background: transparent; }
+.skarm-par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+@container (max-width: 23rem) {
+  .skarm-par { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+.skarm-reglage { min-height: 44px; margin-top: 5px; gap: 8px; display: flex; align-items: center; }
+.skarm-reglage input { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 0; accent-color: var(--tm-blue); }
+.skarm-reglage .tm-mono { flex-shrink: 0; color: var(--tm-text); }
+.skarmkort .skarm-hjalp { min-height: 2em; margin: 6px 0 5px; font-size: .875rem; color: var(--tm-mute); }
+.skarmkort h3 { margin-top: auto; padding: 15px 0 4px; border-top: 1px solid var(--tm-line); }
+.skarmkort .skarm-ljud {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 44px;
+  color: var(--tm-text);
+  font-size: 1em;
+  cursor: pointer;
+}
+.skarm-ljud span { margin-left: auto; font-size: 1rem; color: var(--tm-mute); }
+.skarm-ljud input[type=checkbox] {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 3px;
+  appearance: none;
+  background: #616d7c;
+  cursor: pointer;
+  border: 0;
+  border-radius: 24px;
+}
+.skarm-ljud input[type=checkbox]::before { content: ""; display: block; width: 18px; height: 18px; background: white; border-radius: 50%; }
+.skarm-ljud input[type=checkbox]:checked { background: #196bcb; }
+.skarm-ljud input[type=checkbox]:checked::before { margin-left: auto; }
+.skarmval :focus-visible { outline: 3px solid var(--tm-blue); outline-offset: 3px; }
+.skarm-vyer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-block: var(--mellan);
+  padding: 15px 20px;
+  border: 1px solid var(--tm-line);
+  border-radius: 15px;
+  background: var(--tm-panel);
+}
+.skarm-vyer span { font-size: 1rem; background: var(--tm-panel-2); padding: 6px 12px; border-radius: 22px; }
+.skarm-vyer p { flex: 0 1 24rem; margin-left: auto; }
+.skarm-vyer p, .skarm-fot p { color: var(--tm-mute); font-size: 1rem; }
+.skarm-fot { justify-content: space-between; }
+.skarm-fot a { padding: 11px 20px; text-decoration: none; background: #1966c3; color: white; font-weight: 650; border-radius: 10px; }
+@container (max-width: 55rem) {
+  .skarm-vyer p { margin: 0; flex-basis: 100%; }
+}
+.skarmnummer {
+  position: fixed;
+  inset: 20% 5% auto;
+  z-index: 9999;
+  width: fit-content;
+  max-width: 90%;
+  margin: auto;
+  padding: .3em .6em;
+  font: bold clamp(1.7rem, 11vw, 9rem)/1.2 var(--tm-mono);
+  color: white;
+  background: #152031;
+  border: 3px solid #65b5ff;
+  border-radius: 18px;
+  box-shadow: 0 10px 60px #0006;
+  pointer-events: none;
+}
+#root:has(> main.tkl > .skarmklocka) { display: flex; flex-direction: column; min-height: 100svh; }
+main.tkl:has(> .skarmklocka) { flex: 1; display: flex; flex-direction: column; padding: 0; margin: 0; max-width: none; }
+.skarmklocka {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #05070a;
+  color: #f5f7fb;
+  position: relative;
+  text-align: center;
+  overflow-wrap: anywhere;
+  gap: clamp(10px, 3svh, 42px);
+  padding: 3svh 4vw;
+}
+.skarmklocka header { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .4em 1.2em; font-size: clamp(1rem, 3.2vmin, 4rem); }
+.skarmklocka header span { color: #b8c2d0; }
+.skarmklocka time { font-size: min(30vw, 49svh); line-height: 1; font-weight: 650; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.skarmklocka p { margin: 0; color: #ffcf69; font-size: clamp(1.1rem, 3.4vmin, 4rem); }
+.skarmklocka p[data-running=true] { color: #7ce8a5; }
+.skarmklocka button { border-color: #3a4454; background: #171d26; color: #e4e9f1; font-size: 1rem; min-height: 44px; max-width: 100%; }
+@media (forced-colors: active) {
+  .skarm-ljud input[type=checkbox] { appearance: auto; }
+  .skarm-ljud input[type=checkbox]::before { display: none; }
+}
