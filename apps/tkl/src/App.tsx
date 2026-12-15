@@ -117,13 +117,13 @@ export function App() {
   }
   if (state.login && (!state.set_up || path.startsWith(STATIONER))) {
     return (
-      <Frame state={state} page={page} navigate={navigate}>
+      <Frame state={state} page={page} navigate={navigate} stations>
         <DinaStationer
           state={state}
           onRefresh={setState}
-          onState={(next) => {
+          onState={(next, destination = "/") => {
             setState(next);
-            navigate("/");
+            navigate(destination);
           }}
           onBack={state.set_up ? () => navigate("/") : null}
         />
@@ -183,11 +183,19 @@ function PartScreen({ state, part }: { state: State; part: string }) {
   );
 }
 
-function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, remote = false, children }: { state: State; page: Page; navigate: (href: string) => void; connection?: Connection | null; clock?: string; onLock?: () => void; onUpdate?: () => void; remote?: boolean; children: React.ReactNode }) {
+function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, remote = false, stations = false, children }: {
+  state: State; page: Page; navigate: (href: string) => void; connection?: Connection | null;
+  clock?: string; onLock?: () => void; onUpdate?: () => void; remote?: boolean; stations?: boolean; children: React.ReactNode;
+}) {
   const open = state.set_up && state.unlocked;
+  const person = stations ? state.account?.person : null;
+  const initials = person?.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join("").toLocaleUpperCase("sv");
+  const place = stations ? (
+    <span className="molnplats">Mina stationer {!open ? <span>{location.host}</span> : null}</span>
+  ) : state.station?.name ?? "Ny station";
   const tabs: NavItem[] = open
     ? [
-        { href: PAGES.stallverket, label: "Ställverket", current: page === "stallverket" },
+        { href: PAGES.stallverket, label: "Ställverket", current: !stations && page === "stallverket" },
         ...(remote || page === "fjarr" ? [{ href: PAGES.fjarr, label: "Fjärr", current: page === "fjarr" }] : []),
         { href: PAGES.studio, label: "Studio", current: page === "studio" },
         { href: PAGES.installningar, label: "Inställningar", current: page === "installningar" },
@@ -197,7 +205,8 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   const approved = connection?.connected && connection.status === "approved";
   return (
     <>
-      <Header product="TKL" productLabel="TKL" place={state.station?.name ?? "Ny station"} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
+      <Header product="TKL" productLabel="TKL" place={place} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
+        {person ? <span className="molnagare"><span>{person}</span><b aria-hidden="true">{initials}</b></span> : null}
         {onUpdate ? <button type="button" className="tm-chip gul" onClick={onUpdate}>Ny version finns</button> : null}
         {connection?.connected ? (
           <span className={`tm-chip ${approved ? "gron" : "gul"}`}>
