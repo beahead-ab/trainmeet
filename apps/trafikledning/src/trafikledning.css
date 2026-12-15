@@ -609,9 +609,9 @@ main button:disabled {
 /* Deltagarna (DELT-01–DELT-20): telephone first, two columns on a computer (from 1100 px), light
    and dark after the device through the design's colours (DELT-12). */
 main.deltagare {
-  max-width: 1180px;
+  max-width: 1760px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 20px 12px;
 }
 .deltagarsida {
   display: grid;
@@ -631,23 +631,6 @@ main.deltagare {
 #deltagare-tal .tal-kort { display: none; }
 #deltagare-tal li:first-child[data-active="true"] { color: var(--tm-blue-text); background: var(--tm-blue-soft); }
 #deltagare-tal li:last-child[data-active="true"], .deltagarsida [data-waiting="true"] { color: var(--gul-text); }
-@media (min-width: 1100px) {
-  .deltagarsida {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
-    align-items: start;
-  }
-  .deltagarsida .deltagare-klocka,
-  .deltagarsida .deltagare-bana {
-    grid-column: 1;
-  }
-  .deltagarsida .deltagare-handelser,
-  .deltagarsida .deltagare-anslut {
-    grid-column: 2;
-  }
-  .deltagarsida .deltagare-handelser {
-    grid-row: 1 / span 2;
-  }
-}
 .deltagare-live {
   display: flex;
   align-items: center;
@@ -778,6 +761,35 @@ main.deltagare {
 .deltagarsida .deltagare-anslut { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .deltagarsida .qr-par { justify-content: center; }
 @media (min-width: 1100px) {
+  /* Let the line use the whole row. A short list of departures must not
+     push the login below an empty column on the other side of the screen. */
+  .deltagarsida:not(:has(.stor-klocka)) { max-width: 600px; margin-inline: auto; }
+  .deltagarsida:has(.stor-klocka) {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 31%, 500px);
+    align-items: start;
+    gap: 16px;
+  }
+  .deltagarsida > :is(.deltagare-klocka, .deltagare-bana, p[role="status"]) { grid-column: 1 / -1; }
+  .deltagare-klocka:has(.stor-klocka) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "tid namn kontakt" "tid dag val";
+    column-gap: 24px;
+    align-items: center;
+  }
+  .deltagarsida .stor-klocka { grid-area: tid; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+  #deltagare-traff { grid-area: namn; align-self: end; font-size: 1.625rem; }
+  .deltagarsida .stor-klocka + p { grid-area: dag; align-self: start; font-size: 1rem; }
+  .deltagarsida [data-running] { display: inline; margin-right: 12px; }
+  .deltagarsida .deltagare-live { grid-area: kontakt; justify-self: end; }
+  .deltagarsida .deltagare-val { grid-area: val; margin-top: 0; }
+  .deltagarsida h2 { font-size: 1.125rem; }
+  .deltagarsida .deltagare-handelser > p { font-size: 1rem; }
+  .deltagarsida #deltagare-tal { gap: 12px; }
+  #deltagare-tal li { font-size: 1rem; padding: 6px 12px; }
+  .deltagare-anslut #bara-trafiken { margin: 0 0 6px; }
+  .deltagarsida .handelser li { grid-template-columns: 3.4em 4.5em minmax(0, 1fr) minmax(0, 30%); }
+  .deltagarsida .handelser li .liten { grid-column: 4; text-align: right; margin: 0; }
   .deltagarsida :is(#visa-handelser, #snabb-anslut, #fler-handelser),
   .deltagare-val:not(:has(#dela-traffen)) { display: none; }
 }
