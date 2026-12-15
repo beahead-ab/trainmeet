@@ -389,6 +389,70 @@ async function rangerbangarden(browser, page) {
   await yardContext.close();
 }
 
+// STV-05, STV-18, SKARM-13. One station, three windows. A view or a
+// proportion changes the browser alone. The hub's own clock stays in charge.
+async function displays(page, second) {
+  const context = page.context();
+  const writes = [];
+  const record = req => {
+    if (req.method() !== "GET" && req.url().startsWith(TKL + "/api/")) writes.push(new URL(req.url()).pathname);
+  };
+  context.on("request", record);
+  await page.goto(TKL + "/installningar/ljud");
+  const card = n => page.getByRole("region", { name: new RegExp("^Skärm " + n + "(?: |$)") });
+  const view = n => card(n).getByRole("combobox", { name: "Visar" });
+  await card(1).locator("svg:has(polyline)").waitFor();
+  check(await view(2).inputValue() === "row", "Inställningar tappade skärm 2:s val i Ställverket.");
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await second.setViewportSize({ width: 1280, height: 800 });
+  await card(2).getByText("1280 × 800").waitFor();
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Öppna skärm 3" }).click();
+  const third = await opened;
+  third.setDefaultTimeout(7500);
+  third.on("pageerror", e => errors.push("skärm 3: " + e.message));
+  await third.setViewportSize({ width: 1024, height: 768 });
+  await third.getByRole("group", { name: "Skärm 3" }).waitFor();
+  await view(3).selectOption("clock");
+  const clock = third.getByRole("region", { name: "Klocka" });
+  await clock.locator("time").waitFor();
+  check((await clock.locator("time").innerText()) === (await card(3).locator(".skarm-tid").innerText()), "Olika klockslag på klockan och i Inställningar.");
+  await card(1).getByRole("combobox", { name: "Skal" }).selectOption("95");
+  const ratio = card(1).getByRole("slider");
+  await ratio.press("End");
+  for (let i = 0; i < 6; i++) await ratio.press("ArrowLeft");
+  check(await ratio.inputValue() === "78", "Proportionen följde inte tangentbordet.");
+  await card(2).getByRole("checkbox", { name: "Tåg på väg hit" }).uncheck();
+  for (const box of await card(3).getByRole("checkbox").all()) await box.uncheck();
+  await screenshot(page, "skarmar-och-ljud");
+  await screenshot(third, "stor-klocka");
+  await page.getByRole("button", { name: "Identifiera skärmar" }).press("Enter");
+  await Promise.all([page, second, third].map((p, i) => p.locator(".skarmnummer", { hasText: "Skärm " + (i + 1) }).waitFor()));
+  await third.reload();
+  await clock.locator("time").waitFor();
+  await page.getByRole("button", { name: "Sök skärmar igen" }).click();
+  await card(3).getByText("1024 × 768").waitFor();
+  await view(3).selectOption("panel");
+  await third.locator("svg.stv-panel").waitFor();
+  check(!(await third.locator("#kol-handelser").count()), "Tredje skärmen skulle bara visa spårplanen.");
+  await third.getByRole("group", { name: "Skärm 3" }).getByRole("combobox").selectOption("clock");
+  await clock.locator("time").waitFor();
+  await third.close();
+  await card(3).waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "Ställverket", exact: true }).first().click();
+  await page.locator("svg.stv-panel.skal-95").waitFor();
+  const bar = page.getByRole("group", { name: "Skärm 1" });
+  check(await bar.getByRole("slider").inputValue() === "78", "Ställverket tappade proportionen.");
+  await bar.getByRole("button", { name: "85", exact: true }).click();
+  await bar.getByRole("slider").press("Home");
+  for (let i = 0; i < 16; i++) await bar.getByRole("slider").press("ArrowRight");
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await second.setViewportSize({ width: 1600, height: 1100 });
+  context.off("request", record);
+  check(!writes.length, "Ett skärmval skickade en ändring till " + writes.join(", "));
+  console.log("Tre numrerade fönster, identifiering, skal, proportion, ljud och klocka utan order.");
+}
+
 const errors = [];
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 try {
@@ -424,6 +488,7 @@ try {
   await second.getByRole("group", { name: "Skärm 2" }).getByRole("combobox").selectOption("row");
   await second.locator("#kol-handelser").waitFor();
   check(!(await second.locator("svg.stv-panel").count()), "Skärm 2 visar panelen fast den ska visa nederraden.");
+  await displays(page, second);
 
   // Mellanå begär klart för 102 hit; Åsen ger klart i Klarering, som på nivå 0; 102 avgår.
   const mellana = await neighbour(hub, code);

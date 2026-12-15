@@ -1,6 +1,7 @@
 // Ljud (TKL33, KLAR-07): for a request, a train on its way here and an alarm, each of which can
 // be turned off per numbered screen and station in this browser. Made with WebAudio.
 import type { Sound } from "./handelser";
+import { browserStorage } from "./browserStorage";
 
 export type Sounds = Record<Sound, boolean>;
 export const SOUND_NAMES: Record<Sound, string> = { request: "Begäran", coming: "Tåg på väg hit", alarm: "Larm" };
@@ -11,18 +12,9 @@ export function soundKey(station: string, screen: number) {
   return `tkl.ljud.${screen}.${encodeURIComponent(station)}`;
 }
 
-function local(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    // The getter itself can throw when storage is disabled.
-    return null;
-  }
-}
-
 // Each new combination starts with the old common choices. The old key is read-only
 // so the first screen to change its settings cannot change another screen's defaults.
-export function readSounds(key: string, storage: Pick<Storage, "getItem"> | null = local()): Sounds {
+export function readSounds(key: string, storage: Pick<Storage, "getItem"> | null = browserStorage()): Sounds {
   const sounds = { ...ALL_ON };
   try {
     const found = JSON.parse(storage?.getItem(key) ?? storage?.getItem(LEGACY) ?? "null") as Partial<Sounds> | null;
@@ -36,11 +28,13 @@ export function readSounds(key: string, storage: Pick<Storage, "getItem"> | null
   return sounds;
 }
 
-export function saveSounds(key: string, sounds: Sounds, storage: Pick<Storage, "setItem"> | null = local()) {
+export function saveSounds(key: string, sounds: Sounds, storage: Pick<Storage, "setItem"> | null = browserStorage()) {
   try {
     storage?.setItem(key, JSON.stringify(sounds));
+    return !!storage;
   } catch {
     // A browser without storage keeps the choice until the page closes.
+    return false;
   }
 }
 
