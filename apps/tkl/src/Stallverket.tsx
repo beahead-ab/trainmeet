@@ -48,7 +48,7 @@ export function Stallverket({ view, outside, journal, screen, sounds, busy, onSe
           Automatiken sköter {snapshot.place.name} just nu. Trafikledningen kan ge platsen tillbaka i Nu.
         </p>
       ) : null}
-      <Questions questions={snapshot.questions} onExit={onExit} />
+      <Questions questions={snapshot.questions} busy={busy || !!view.stale} onExit={onExit} />
       <nav className="niva-genvagar" aria-label="På stationen">
         <a href="#kol-tag">Tåg</a>
         <a href="#kol-klarering" aria-label={waiting ? `Klarering, ${waiting} väntar på svar` : undefined}>
@@ -65,7 +65,7 @@ export function Stallverket({ view, outside, journal, screen, sounds, busy, onSe
   );
 }
 
-export function Questions({ questions, onExit }: { questions: Question[]; onExit: (section: string, exit: string) => void }) {
+export function Questions({ questions, busy, onExit }: { questions: Question[]; busy: boolean; onExit: (section: string, exit: string) => void }) {
   if (!questions.length) return null;
   return (
     <section className="fragor" aria-label="Hubben frågar">
@@ -77,7 +77,7 @@ export function Questions({ questions, onExit }: { questions: Question[]; onExit
           </p>
           <div className="knappar">
             {q.alternatives.map((a) => (
-              <button key={a.exit} type="button" onClick={() => onExit(q.section, a.exit)}>
+              <button key={a.exit} type="button" disabled={busy} onClick={() => onExit(q.section, a.exit)}>
                 {a.name ? `${a.exit} · ${a.name}` : a.exit}
               </button>
             ))}

@@ -408,7 +408,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
       ) : null}
       {settings.view !== "panel" ? (
         <>
-          {snapshot ? <Questions questions={snapshot.questions} onExit={onExit} /> : null}
+          {snapshot ? <Questions questions={snapshot.questions} busy={busy || !!view?.stale} onExit={onExit} /> : null}
           <div className="kolumner">
             <Trains state={state} outside={outside} view={view} hubNote={hubNote ?? null} working={working} say={say} onPut={put} />
             {snapshot ? (
