@@ -2381,6 +2381,16 @@
       "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
       "title": "Proposal",
       "type": "boolean"
+    },
+    "missing": {
+      "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Missing",
+      "type": "array"
     }
   },
   "required": [

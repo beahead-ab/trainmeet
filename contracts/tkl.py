@@ -672,6 +672,18 @@ class TklDrawing(Contract):
         description="Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren "
         "ritar om det.",
     )
+    missing: list[Text] = Field(
+        default_factory=list,
+        description="Det som tappade sin koppling vid omimport. "
+        "TKL behåller listan vid en vanlig sparning.",
+    )
+
+
+class TklCadReview(Contract):
+    """The owner's decisions about missing links for this exact drawing (TKL94)."""
+
+    revision: Id
+    resolved: list[Text] = Field(min_length=1)
 
 
 class TklDrawingState(StrEnum):
@@ -716,6 +728,9 @@ class TklRita(Contract):
 
     drawing: TklDrawing
     state: TklDrawingState
+    review: Id | None = Field(
+        default=None, description="Den ritning som ägaren tar ställning till vid bortfall."
+    )
     model: StationModel = Field(description="Stationsmodellen som ritningen blir.")
     loose: list[Name] = Field(
         default_factory=list,

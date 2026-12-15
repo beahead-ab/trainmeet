@@ -7476,6 +7476,11 @@ export interface components {
              * @default false
              */
             proposal: boolean;
+            /**
+             * Missing
+             * @description Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.
+             */
+            missing?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -8679,6 +8684,12 @@ export interface components {
         "trainmeet.tkl-1.rita": {
             drawing: components["schemas"]["trainmeet.tkl-1.rita.TklDrawing"];
             state: components["schemas"]["trainmeet.tkl-1.rita.TklDrawingState"];
+            /**
+             * Review
+             * @description Den ritning som ägaren tar ställning till vid bortfall.
+             * @default null
+             */
+            review: string | null;
             /** @description Stationsmodellen som ritningen blir. */
             model: components["schemas"]["trainmeet.tkl-1.rita.StationModel"];
             /**
@@ -9821,6 +9832,11 @@ export interface components {
              * @default false
              */
             proposal: boolean;
+            /**
+             * Missing
+             * @description Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.
+             */
+            missing?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -12228,6 +12244,11 @@ export interface components {
              * @default false
              */
             proposal: boolean;
+            /**
+             * Missing
+             * @description Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.
+             */
+            missing?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -12279,6 +12300,12 @@ export interface components {
         "trainmeet.tkl-1.cad-import.TklRita": {
             drawing: components["schemas"]["trainmeet.tkl-1.cad-import.TklDrawing"];
             state: components["schemas"]["trainmeet.tkl-1.cad-import.TklDrawingState"];
+            /**
+             * Review
+             * @description Den ritning som ägaren tar ställning till vid bortfall.
+             * @default null
+             */
+            review: string | null;
             /** @description Stationsmodellen som ritningen blir. */
             model: components["schemas"]["trainmeet.tkl-1.cad-import.StationModel"];
             /**
@@ -12425,6 +12452,18 @@ export interface components {
              * @description Strålens vinkel i grader, moturs från öster.
              */
             angle: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklCadReview
+         * @description The owner's decisions about missing links for this exact drawing (TKL94).
+         */
+        "trainmeet.tkl-1.cad-review": {
+            /** Revision */
+            revision: string;
+            /** Resolved */
+            resolved: string[];
         } & {
             [key: string]: unknown;
         };
@@ -22807,7 +22846,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.tkl-1.cad-review"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

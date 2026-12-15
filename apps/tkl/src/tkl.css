@@ -897,6 +897,31 @@ svg.stv-panel [role="button"]:focus-visible circle {
 .rita-vagar .kommer {
   font-size: 12px;
 }
+.rita-saknas p {
+  margin: 0 0 6px;
+}
+.rita-saknas label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  min-height: 44px;
+  color: var(--tm-mute);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.rita-saknas input {
+  flex: none;
+  margin: 0;
+  width: 20px;
+  height: 20px;
+}
+.rita-saknas strong {
+  color: var(--tm-text);
+  background: color-mix(in srgb, var(--tm-text) 10%, transparent);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
 .rita-status {
   margin-bottom: 8px;
 }

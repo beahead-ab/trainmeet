@@ -798,6 +798,16 @@
               }
             }
           }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.cad-review"
+              }
+            }
+          }
         }
       }
     },
@@ -14831,6 +14841,16 @@
             "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
             "title": "Proposal",
             "type": "boolean"
+          },
+          "missing": {
+            "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
           }
         },
         "required": [
@@ -17215,6 +17235,20 @@
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.rita.TklDrawingState"
           },
+          "review": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den ritning som ägaren tar ställning till vid bortfall.",
+            "title": "Review"
+          },
           "model": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.rita.StationModel",
             "description": "Stationsmodellen som ritningen blir."
@@ -19433,6 +19467,16 @@
             "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
             "title": "Proposal",
             "type": "boolean"
+          },
+          "missing": {
+            "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
           }
         },
         "required": [
@@ -24269,6 +24313,16 @@
             "description": "Rutnätet är motorns förslag och sparas inte som spårplan förrän ägaren ritar om det.",
             "title": "Proposal",
             "type": "boolean"
+          },
+          "missing": {
+            "description": "Det som tappade sin koppling vid omimport. TKL behåller listan vid en vanlig sparning.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
           }
         },
         "required": [
@@ -24364,6 +24418,20 @@
           },
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.TklDrawingState"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den ritning som ägaren tar ställning till vid bortfall.",
+            "title": "Review"
           },
           "model": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.StationModel",
@@ -24694,6 +24762,33 @@
           "angle"
         ],
         "title": "TurntableTrack",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.cad-review": {
+        "additionalProperties": true,
+        "description": "The owner's decisions about missing links for this exact drawing (TKL94).",
+        "properties": {
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "resolved": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Resolved",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "resolved"
+        ],
+        "title": "TklCadReview",
         "type": "object"
       },
       "trainmeet.tkl-1.dela": {
