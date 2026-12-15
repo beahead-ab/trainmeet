@@ -2766,6 +2766,22 @@ def tkl_openapi() -> str:
     route("post", k + "/learn", "tklLearn", koppla, t + "learn-ask")
     route("post", k + "/answer", "tklLearnAnswer", koppla, t + "learn-answer")
     route("post", k + "/level", "tklLevel", koppla, t + "level-ask")
+    for action, suffix in (
+        ("put", "object"),
+        ("post", "learn"),
+        ("post", "answer"),
+        ("post", "level"),
+    ):
+        wiring = paths[f"{k}/{suffix}"][action]
+        wiring.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Model",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskad stationsmodell från Koppla in. Valfri för äldre klienter.",
+            }
+        )
+        wiring["responses"]["412"] = {"description": "Stationen har ändrats. Granska den på nytt."}
     route("get", k + "/lyssna", "tklListen", t + "listen")
     route("post", k + "/latsas", "tklPretend", koppla, t + "pretend-ask")
     # Studio's Prova (#85 del c).

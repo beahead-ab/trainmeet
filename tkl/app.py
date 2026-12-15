@@ -475,6 +475,7 @@ from tkl.store import (
     NotSetUp,
     TklStore,
     TooManyAttempts,
+    WiringChanged,
     WrongPin,
     first_outside,
     token_hash,
@@ -879,14 +880,16 @@ def create_app(
     def refuse_model(message: str, found: list[str]) -> NoReturn:
         raise HTTPException(422, {"message": message, "problems": found})
 
-    def keep_model(found: str, model: StationModel) -> dict[str, Any]:
+    def keep_model(
+        found: str, model: StationModel, *, wiring_from: StationModel | None = None
+    ) -> dict[str, Any]:
         """Kept with the station only when it may run: no problems, notes are fine. The
         checks include that the outside can be derived, which the station then gets."""
         wrong = problems(model)
         if wrong:
             refuse_model("Stationsmodellen kan inte köras. Rätta den och importera igen.", wrong)
         try:
-            kept = store.save_model(found, model)
+            kept = store.save_model(found, model, wiring_from=wiring_from)
         except InterlockingBusy as error:
             raise HTTPException(409, BUSY) from error
         return track_plan.view(kept).model_dump(mode="json")
@@ -4575,14 +4578,17 @@ def create_app(
         """An object's address as the owner gives it, its polarity and feedback, or Utan
         adress. Saved in the station model; it may not stop the model from running."""
         found = doing(request, response, slot, session)
+        expected = request.headers.get("X-TrainMeet-Model")
         try:
             if service is not None:
-                service.change(ask)
+                service.change(ask, expected)
             else:
-                model = store.station_model(found)
-                if model is None:
-                    raise HTTPException(404, loconet.NO_MODEL)
-                keep_model(found, loconet.object_changed(model, ask))
+                model = store.wiring_model(found, expected)
+                keep_model(found, loconet.object_changed(model, ask), wiring_from=model)
+        except NoModel as error:
+            raise HTTPException(404, loconet.NO_MODEL) from error
+        except WiringChanged as error:
+            raise HTTPException(error.status, str(error)) from error
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4598,7 +4604,7 @@ def create_app(
         """Lär in (STUDIO-04): Lägg om a switch, Skicka kör to a signal, or wait for a wagon."""
         found = doing(request, response, slot, session)
         try:
-            local().learn(ask.kind, ask.name)
+            local().learn(ask.kind, ask.name, request.headers.get("X-TrainMeet-Model"))
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4613,7 +4619,7 @@ def create_app(
     ) -> Any:
         found = doing(request, response, slot, session)
         try:
-            local().answer(ask)
+            local().answer(ask, request.headers.get("X-TrainMeet-Model"))
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
@@ -4629,7 +4635,7 @@ def create_app(
         """Level 3 on, when the model has addresses and passes the checks, or off."""
         found = doing(request, response, slot, session)
         try:
-            local().set_level(ask.level)
+            local().set_level(ask.level, request.headers.get("X-TrainMeet-Model"))
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)
