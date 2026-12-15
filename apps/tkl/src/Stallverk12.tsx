@@ -29,7 +29,8 @@ import type { Happening } from "./handelser";
 import { Linjer } from "./Linjer";
 import { trackLabel, trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
-import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
+import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SCREEN_NUMBERS, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
+import { browserStorage as storage } from "./browserStorage";
 import { Klarering, Questions, StalePicture, Stallverket, type Send } from "./Stallverket";
 import { DeckPanel } from "./Deck.tsx";
 import { PartBox, PartPlaces } from "./Delar.tsx";
@@ -61,6 +62,7 @@ import { readLanguage, saveLanguage, text, type Language, type Say } from "./tex
 import { play, type Sounds } from "./ljud";
 
 type Props = {
+  display?: { settings: Screen; change: (patch: Partial<Screen>) => void };
   level: number;
   view: View | null;
   /** Why the hub's part is missing, when TKL is not connected and approved. */
@@ -77,7 +79,6 @@ type Props = {
   initial?: { plan: TrackPlan | null; state: Interlocking | null; valet?: Valet; refusals?: Said[]; screen?: Screen; language?: Language; manover?: Manover | null; automats?: AutomatSpec[]; under?: ImageUnder | null };
 };
 
-const storage = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** The Ställverket page: level 0 exactly as before for a station without a model, else the
@@ -177,9 +178,10 @@ export function StallverketSida(props: Props) {
 
 type PanelProps = Props & { plan: TrackPlan; panel: NonNullable<TrackPlan["panel"]>; state: Interlocking; manover?: Manover | null; automats?: AutomatSpec[]; onState: (state: Interlocking) => void };
 
-export function Stallverk12({ plan, panel, state: raw, manover = null, automats = [], onState, view, hubNote, connection = null, outside, journal, sounds, busy, onSend, onExit, initial }: PanelProps) {
+export function Stallverk12({ plan, panel, state: raw, manover = null, automats = [], onState, view, hubNote, connection = null, outside, journal, sounds, busy, onSend, onExit, initial, display }: PanelProps) {
   const [screen] = useState(() => (typeof location === "undefined" ? 1 : screenNumber(location.search)));
-  const [settings, setSettings] = useState<Screen>(() => initial?.screen ?? readScreen(screen, storage()));
+  const [local, setSettings] = useState<Screen>(() => display?.settings ?? initial?.screen ?? readScreen(screen, storage()));
+  const settings = display?.settings ?? local;
   const [language, setLanguage] = useState<Language>(() => initial?.language ?? readLanguage(storage()));
   const [valet, setValet] = useState<Valet>(initial?.valet ?? NOTHING);
   const [refusals, setRefusals] = useState<Said[]>(initial?.refusals ?? []);
@@ -251,7 +253,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
   };
   // A skin, a proportion or a view: this screen's own, kept in the browser; it sends no order
   // (STV-05, STV-18).
-  const change = (next: Partial<Screen>) => setSettings(changeScreen(screen, settings, next, storage()));
+  const change = display?.change ?? ((next: Partial<Screen>) => setSettings(changeScreen(screen, settings, next, storage())));
   const operate = (ask: FunctionAsk) => void run(() => functionCall(valet, ask, api));
   // A panel function's button in the plan, and a track at the turntable: the same functions.
   const button = (name: string) => {
@@ -276,7 +278,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
         <span className="niva-chip">{say("level", { n: state.level })}</span>
         {!combined && <span>{say("levelText")}</span>}
         <span className="tm-fyll" />
-        <ScreenBar screen={screen} settings={settings} say={say} fotoReady={fotoReady} symbols={symbols} onChange={change} onLanguage={() => {
+        <ScreenBar screen={screen} settings={settings} say={say} clock={!!display} fotoReady={fotoReady} symbols={symbols} onChange={change} onLanguage={() => {
           const next: Language = language === "sv" ? "en" : "sv";
           setLanguage(next);
           saveLanguage(next, storage());
@@ -572,7 +574,7 @@ function FunctionRow({ functions, skin, working, say, remote = false, onOperate 
   );
 }
 
-function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLanguage }: { screen: number; settings: Screen; say: Say; fotoReady: boolean; symbols: StandardId; onChange: (next: Partial<Screen>) => void; onLanguage: () => void }) {
+function ScreenBar({ screen, settings, say, clock, fotoReady, symbols, onChange, onLanguage }: { screen: number; settings: Screen; say: Say; clock: boolean; fotoReady: boolean; symbols: StandardId; onChange: (next: Partial<Screen>) => void; onLanguage: () => void }) {
   const views: [ScreenView, string][] = [
     ["all", say("viewAll")],
     ["panel", say("viewPanel")],
@@ -589,6 +591,7 @@ function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLang
               {name}
             </option>
           ))}
+          {clock ? <option value="clock">{say("viewClock")}</option> : null}
         </select>
       </label>
       <span className="spar-val" role="group" aria-label={say("skin")}>
@@ -611,7 +614,7 @@ function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLang
           <span className="tm-mono">{settings.proportion} %</span>
         </label>
       ) : null}
-      <button type="button" className="lank" onClick={() => window.open(`${location.pathname}?skarm=${screen + 1}`, "_blank")}>
+      <button type="button" className="lank" disabled={screen >= SCREEN_NUMBERS.length} onClick={() => window.open(`${location.pathname}?skarm=${screen + 1}`, "_blank", "noopener")}>
         {say("newScreen")}
       </button>
       <button type="button" className="lank" onClick={onLanguage}>

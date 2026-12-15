@@ -22,7 +22,9 @@ import { newer, useProgram } from "./Uppdatering";
 import { DinaStationer, Inloggning, Kontorad, STATIONER } from "./Konto";
 import { KopplaIn } from "./KopplaIn.tsx";
 import { Rita } from "./Rita.tsx";
-import { play, readSounds, saveSounds, soundKey, type Sounds } from "./ljud";
+import { play } from "./ljud";
+import { useScreens } from "./useScreens";
+import { ScreenClock } from "./Skarmar";
 import { clockAt, revisionOf } from "./niva0";
 import { Prova } from "./Prova";
 import { ProvChip, ProvRad } from "./Provmarkering";
@@ -247,15 +249,15 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
   const changingConnection = useRef(false);
-  const key = soundKey(state.station?.station_id ?? "", screen);
-  const [sounds, setSounds] = useState<Sounds>(() => readSounds(key));
-  useEffect(() => saveSounds(key, sounds), [key, sounds]);
-  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : path === "/installningar/molnet" ? "molnet" : "anslutning");
+  const screens = useScreens(state.station?.station_id ?? "", screen, state.account?.instance);
+  const { screen: settings, sounds } = screens.get(screen);
+  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : path === "/installningar/molnet" ? "molnet" : path === "/installningar/ljud" ? "ljud" : "anslutning");
   const program = useProgram(state.mode === "local", !!connection?.connected, page === "installningar" && part === "uppdatering");
   useEffect(() => {
     if (path === "/installningar/uppdatering") setPart("uppdatering");
     else if (path === "/installningar/molnet") setPart("molnet");
-    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" || previous === "molnet" ? "anslutning" : previous);
+    else if (path === "/installningar/ljud") setPart("ljud");
+    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" || previous === "molnet" || previous === "ljud" ? "anslutning" : previous);
   }, [path]);
   const [notice, setNotice] = useState("");
   const [, tick] = useState(0);
@@ -373,6 +375,15 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
 
   const snapshot = view?.snapshot ?? null;
   const clock = snapshot && !view?.stale ? clockAt(snapshot, heardAt, Date.now()) : undefined;
+  const unavailable = !connection
+    ? "Kontrollerar anslutningen …"
+    : !connection.connected
+      ? "TKL är inte ansluten till en träff."
+      : connection.status === "waiting"
+        ? "Väntar på att trafikledningen godkänner TKL i Klienter."
+        : connection.status !== "approved"
+          ? connection.message ?? "TKL är inte godkänd. Anslut igen."
+          : !place ? "TKL saknar godkännande för stationens egen driftplats. Kontrollera platserna i Anslutning." : null;
   let body;
   if (page === "fjarr") {
     const klarering = path.startsWith(FJARR_KLARERING);
@@ -470,7 +481,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     body = (
       <Installningar
         program={program}
-        screen={screen}
+        screens={screens}
+        clock={clock}
         part={part}
         state={state}
         connection={connection}
@@ -478,12 +490,11 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         busy={busy}
         onRead={() => void readConnection().catch(fail)}
         onTrack={(at, answer) => void answerTrack(at, answer)}
-        sounds={sounds}
         version={studio?.versions?.[0]?.number ?? null}
         onPart={(next) => {
           setPart(next);
-          if (next === "uppdatering" || next === "molnet") navigate(`/installningar/${next}`);
-          else if (part === "uppdatering" || part === "molnet") navigate(PAGES.installningar);
+          if (next === "uppdatering" || next === "molnet" || next === "ljud") navigate(`/installningar/${next}`);
+          else if (part === "uppdatering" || part === "molnet" || part === "ljud") navigate(PAGES.installningar);
         }}
         onConnect={async (address, code) => {
           await changeConnection(() => api.connect(address, code));
@@ -491,24 +502,21 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         }}
         onDisconnect={() => changeConnection(api.disconnect)}
         onExit={(section, exit) => void answerExit(section, exit)}
-        onSounds={setSounds}
         onPin={async (old, pin) => api.changePin(old, pin)}
       />
     );
+  } else if (settings.view === "clock") {
+    body = <ScreenClock screen={screen} clock={clock} view={view} name={state.station?.name}
+      unavailable={unavailable} onSettings={() => navigate("/installningar/ljud")} />;
   } else if ((state.station?.level ?? 0) >= 1) {
     // Level 1–2 (#84): the panel works on the station's own computer with or without the meet;
     // Tåg and Klarering need the hub, and say so when it is not there.
-    const hubNote = !connection?.connected
+    const hubNote = connection && !connection.connected
       ? "TKL är inte ansluten till en träff. Anslut i Inställningar › Anslutning."
-      : connection.status !== "approved"
-        ? connection.status === "waiting"
-          ? "Väntar på att trafikledningen godkänner TKL i Klienter."
-          : (connection.message ?? "TKL är inte godkänd. Anslut igen.")
-        : view
-          ? null
-          : `Hämtar ${place} från hubben …`;
+      : unavailable ?? (view ? null : `Hämtar ${place} från hubben …`);
     body = (
       <StallverketSida
+        display={{ settings, change: patch => screens.change(screen, { screen: patch }) }}
         level={state.station?.level ?? 0}
         view={connection?.status === "approved" ? view : null}
         hubNote={hubNote}
@@ -521,17 +529,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         onExit={(s, e) => void answerExit(s, e)}
       />
     );
-  } else if (!connection?.connected) {
-    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL är inte ansluten till en träff." />;
-  } else if (connection.status !== "approved") {
-    body = (
-      <NotConnected
-        onGo={() => navigate(PAGES.installningar)}
-        text={connection.status === "waiting" ? "Väntar på att trafikledningen godkänner TKL i Klienter." : connection.message ?? "TKL är inte godkänd. Anslut igen."}
-      />
-    );
-  } else if (!place) {
-    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL saknar godkännande för stationens egen driftplats. Kontrollera platserna i Anslutning." />;
+  } else if (unavailable) {
+    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text={unavailable} />;
   } else if (view) {
     body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} screen={screen} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
   } else {
@@ -549,7 +548,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
           </button>
         </p>
       ) : null}
-      {snapshot && place === snapshot.place.place && page === "stallverket" ? (
+      {screens.identified ? <div className="skarmnummer" role="status">Skärm {screen}</div> : null}
+      {snapshot && place === snapshot.place.place && page === "stallverket" && settings.view !== "clock" ? (
         <TrackQuestions
           questions={snapshot.track_questions}
           placeName={() => snapshot.place.name}
