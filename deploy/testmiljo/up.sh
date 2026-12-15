@@ -54,7 +54,11 @@ fi
 TRIAL=on
 KONTO=off
 if [ -s id-vault/trainmeet_smtp-password ]; then TRIAL=off; KONTO=on; fi
+# Compose sees Caddy's domains, but cannot see a change inside a bind-mounted file.
+# Include the optional old-hub routes appended by the deployment job (#644, #810).
+caddy_sum=$(sha256sum Caddyfile)
 {
+  printf 'CADDYFILE_SHA256=%s\n' "${caddy_sum%% *}"
   printf 'HUB_TAG=%s\nHUB_DOMAIN=%s\nPI_DOMAIN=%s\nTKL_DOMAIN=%s\n' "$TAG" "$DOMAIN" "$PI_DOMAIN" "$TKL_DOMAIN"
   printf 'TKL_KONTO=%s\n' "$KONTO"
   printf 'CATALOG_TRIAL_LOGIN=%s\n' "$TRIAL"
@@ -115,14 +119,65 @@ if ! docker compose exec -T id-db psql -U keycloak -d keycloak -tAc \
   docker compose exec -T id-db createdb -U keycloak idapi
 fi
 
-docker compose up -d --remove-orphans
+# #810. Keep the other services answering while a new version starts. A first
+# installation or a different public configuration (including a domain move)
+# still goes up together. Check the whole installation after either path.
+wait_for_id() {
+  i=0
+  until curl -fsS --max-time 4 http://127.0.0.1:9082/health/ready >/dev/null 2>&1 &&
+    curl -fsS --max-time 4 http://127.0.0.1:8082/realms/trainmeet/.well-known/openid-configuration >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -ge 120 ]; then
+      echo "TrainMeet ID svarar inte." >&2
+      docker compose logs --tail 80 id >&2
+      exit 1
+    fi
+    sleep 2
+  done
+  REVISION=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker compose ps -q id)")
+  if [ "$REVISION" != "$TAG" ]; then
+    echo "TrainMeet ID kör inte version $TAG." >&2
+    exit 1
+  fi
+  echo "id svarar med version $TAG."
+}
 
-# Caddy runs without its admin API, so a changed Caddyfile needs a restart.
-sha256sum Caddyfile .env > .sums.new
-if ! cmp -s .sums.new .sums; then
-  docker compose restart caddy
+wait_for_version() {
+  name="${1%%:*}"
+  port="${1##*:}"
+  i=0
+  until curl -fsS --max-time 4 "http://127.0.0.1:$port/api/version" 2>/dev/null | grep -q "\"commit\":\"$TAG\""; do
+    i=$((i + 1))
+    if [ "$i" -ge 60 ]; then
+      echo "Den nya versionen av $name svarar inte." >&2
+      docker compose logs --tail 50 "$name" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "$name svarar med version $TAG."
+}
+
+caddy=$(docker compose ps -q caddy)
+if [ -n "$caddy" ]; then
+  wanted=$(docker compose config --hash caddy 2>/dev/null || true)
+  running=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$caddy")
+  if [ -n "$running" ] && [ "$wanted" = "caddy $running" ]; then
+    # Databases and migrations are ready. Keep a single writer for each data
+    # directory. Check each local port and exact revision before continuing.
+    for service in catalog:8081 cad:8086 id id-api:8083 hub:8080 pi:8084 tkl:8085; do
+      start=$(date +%s)
+      docker compose up -d "${service%%:*}"
+      if [ "$service" = id ]; then
+        wait_for_id
+      else
+        wait_for_version "$service"
+      fi
+      echo "Byte och kontroll av ${service%%:*} tog $(($(date +%s) - start)) s."
+    done
+  fi
 fi
-mv .sums.new .sums
+docker compose up -d --remove-orphans
 
 # Every night at 03:17 UTC: a backup of Catalog's database (CAT-39), and at 03:37 CAD's (#89).
 NIGHT="17 3 * * * sh /srv/trainmeet/catalog-backup.sh natt >> /srv/trainmeet/catalog-backup/logg.txt 2>&1"
@@ -138,24 +193,7 @@ else
   echo "::warning::cron saknas på servern, så nattens säkerhetskopia av Catalog är inte inlagd."
 fi
 
-# TrainMeet ID must be ready, and know the realm, before it counts as out.
-i=0
-until curl -fsS http://127.0.0.1:9082/health/ready >/dev/null 2>&1 &&
-  curl -fsS http://127.0.0.1:8082/realms/trainmeet/.well-known/openid-configuration >/dev/null 2>&1; do
-  i=$((i + 1))
-  if [ "$i" -ge 120 ]; then
-    echo "TrainMeet ID svarar inte." >&2
-    docker compose logs --tail 80 id >&2
-    exit 1
-  fi
-  sleep 2
-done
-REVISION=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker compose ps -q id)")
-if [ "$REVISION" != "$TAG" ]; then
-  echo "TrainMeet ID kör inte version $TAG." >&2
-  exit 1
-fi
-echo "id svarar med version $TAG."
+wait_for_id
 if [ ! -s id-vault/trainmeet_smtp-password ]; then
   # Shown as a warning on the run in GitHub Actions.
   echo "::warning::Mejlnyckeln saknas (TEM_SECRET_KEY), så TrainMeet ID kan inte skicka koder än."
@@ -179,19 +217,7 @@ fi
 
 # The new versions must answer on the server itself, with the right commit.
 for service in hub:8080 pi:8084 tkl:8085 catalog:8081 id-api:8083 cad:8086; do
-  name="${service%%:*}"
-  port="${service##*:}"
-  i=0
-  until curl -fsS "http://127.0.0.1:$port/api/version" 2>/dev/null | grep -q "\"commit\":\"$TAG\""; do
-    i=$((i + 1))
-    if [ "$i" -ge 30 ]; then
-      echo "Den nya versionen av $name svarar inte." >&2
-      docker compose logs --tail 50 "$name" >&2
-      exit 1
-    fi
-    sleep 1
-  done
-  echo "$name svarar med version $TAG."
+  wait_for_version "$service"
 done
 
 # W25. This server already has its original name in SQLite. Rename it once, only on the
