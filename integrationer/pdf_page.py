@@ -133,32 +133,50 @@ def pages(data: bytes, *, limit: int = MAX_PAGES) -> list[Page]:
     ]
 
 
-def _in_own_process(data: bytes, limit: int) -> list[Page]:
+def close_reader() -> None:
+    """Join the reader when the Hub stops, before Uvicorn re-raises SIGTERM.
+
+    A different Hub in the same process can still submit work. Finish everything
+    already submitted to this reader, without holding the lock while waiting.
+    """
     global _pool
     with _pool_lock:
-        if _pool is None:
-            _pool = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))
-        pool = _pool
+        pool, _pool = _pool, None
+    if pool is not None:
+        pool.shutdown(wait=True)
+
+
+def _in_own_process(data: bytes, limit: int) -> list[Page]:
+    global _pool
+    pool = None
     try:
-        return pool.submit(read_pages, data, limit).result(timeout=SECONDS)
-    except TimeoutError as error:
-        LOGGER.warning("En PDF tog mer än %d sekunder att läsa och gavs upp", int(SECONDS))
-        _stop(pool)
-        raise PdfError("PDF:en tog för lång tid att läsa.") from error
-    except BrokenProcessPool as error:
-        _stop(pool)
+        with _pool_lock:
+            if _pool is None:
+                _pool = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))
+            pool = _pool
+            # Detaching the pool for shutdown must not split lookup and submit.
+            pending = pool.submit(read_pages, data, limit)
+        return pending.result(timeout=SECONDS)
+    except (TimeoutError, BrokenProcessPool) as error:
+        if pool is not None:
+            _stop(pool)
+        if isinstance(error, TimeoutError):
+            LOGGER.warning("En PDF tog mer än %d sekunder att läsa och gavs upp", int(SECONDS))
+            raise PdfError("PDF:en tog för lång tid att läsa.") from error
         raise PdfError("PDF:en gick inte att läsa.") from error
 
 
 def _stop(pool: ProcessPoolExecutor) -> None:
-    """The reading process is let go, and a new one starts at the next file."""
+    """Give up a failed read, even if a normal shutdown is already waiting."""
     global _pool
     with _pool_lock:
-        if _pool is pool:
+        owns = _pool is pool
+        if owns:
             _pool = None
-    for process in list(getattr(pool, "_processes", {}).values()):
+    for process in tuple((getattr(pool, "_processes", None) or {}).values()):
         process.terminate()
-    pool.shutdown(wait=False, cancel_futures=True)
+    if owns:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def read_pages(data: bytes, limit: int) -> list[Page]:
