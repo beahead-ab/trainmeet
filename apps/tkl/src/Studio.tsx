@@ -4,8 +4,9 @@
 // A station with a model has its outside derived from the model's station tracks and line exits
 // (STD-08, TKL92): the list is shown but not written, and a new version is made as before.
 // Without the model the last outside is the list again.
-import { useState } from "react";
-import type { Exit, Outside, Studio as StudioData, Track } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, Problem, type Exit, type Outside, type Studio as StudioData, type Track } from "./api";
+import "./utsidan.css";
 import { SIDE } from "./niva0";
 
 export const FROM_MODEL = "Utsidan räknas fram ur stationens spårplan: stationsspåren och linjeutfarterna i stationsmodellen. Ändra dem i modellen, eller ta bort modellen i Spårplan för att skriva listan själv.";
@@ -45,9 +46,138 @@ export function withTrack(outside: Outside, index: number, to: string | null): O
   return { ...outside, tracks, exits };
 }
 
-export function Studio({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outside: Outside) => Promise<void>; onVersion: () => Promise<void> }) {
-  if (studio.station_model) return <Derived studio={studio} onVersion={onVersion} />;
-  return <List studio={studio} onSave={onSave} onVersion={onVersion} />;
+type StudioProps = {
+  initial?: StudioData;
+  onChanged?: (studio: StudioData) => void;
+  onLocked?: () => void;
+};
+const REVIEW = "Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.";
+const UNCERTAIN = "Svaret uteblev. Granska Utsidan och senaste versionen innan du väljer igen.";
+
+/** Entering the page always reads a fresh pair of draft and revision. Only
+ * the active page may update the shared copy used by the interlocking. */
+export function Studio({ initial, onChanged, onLocked }: StudioProps) {
+  const [studio, setStudio] = useState(initial);
+  const [message, setMessage] = useState("");
+  const [copy, setCopy] = useState<Outside>();
+  const [retry, setRetry] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ticket = useRef(0);
+  const notice = useRef<HTMLDivElement>(null);
+
+  const accept = useCallback((next: StudioData) => {
+    setStudio(next);
+    onChanged?.(next);
+  }, [onChanged]);
+
+  const load = useCallback(async (why: string) => {
+    const current = ++ticket.current;
+    setBusy(true);
+    setRetry(null);
+    setMessage("");
+    try {
+      const shown = await api.studio();
+      if (current !== ticket.current) return;
+      accept(shown);
+      setMessage(why);
+    } catch (error) {
+      if (current !== ticket.current) return;
+      if (error instanceof Problem && error.status === 401) onLocked?.();
+      setRetry(why);
+      setMessage([why, "Kunde inte läsa utsidan.", error instanceof Error ? error.message : ""].join(" ").trim());
+    } finally {
+      if (current === ticket.current) setBusy(false);
+    }
+  }, [accept, onLocked]);
+
+  useEffect(() => {
+    if (!initial) void load("");
+    return () => { ticket.current++; };
+  }, [initial, load]);
+
+  useEffect(() => {
+    if (!message) return;
+    notice.current?.focus({ preventScroll: true });
+    notice.current?.scrollIntoView({ block: "center" });
+  }, [message]);
+
+  const write = async (draft?: Outside) => {
+    if (busy || retry !== null || !studio?.revision) return;
+    const current = ++ticket.current;
+    setBusy(true);
+    setMessage("");
+    try {
+      const next = draft ? await api.saveList(draft, studio.revision) : await api.newVersion(studio.revision);
+      if (current !== ticket.current) return;
+      accept(next);
+      if (draft) setCopy(undefined);
+    } catch (error) {
+      if (current !== ticket.current) return;
+      if (error instanceof Problem && error.status === 401) onLocked?.();
+      if (error instanceof Problem && (error.status === 412 || !error.status || error.status >= 500)) {
+        // Do not resend the operation. Keep the owner's text for comparison
+        // even if the new outside is read-only or the read itself fails.
+        if (draft) setCopy(draft);
+        await load(error.status === 412 ? REVIEW : UNCERTAIN);
+      } else {
+        setMessage(error instanceof Error ? error.message : "Det gick inte att spara.");
+      }
+    } finally {
+      if (current === ticket.current) setBusy(false);
+    }
+  };
+
+  return (
+    <div className="utsidan">
+      {message ? (
+        <div className="fel" role="alert" ref={notice} tabIndex={-1}>
+          {message}
+          {retry !== null ? <button type="button" onClick={() => void load(retry)}>Läs in utsidan igen</button> : null}
+        </div>
+      ) : null}
+      {copy ? <EarlierList copy={copy} shown={!busy && retry === null ? studio?.draft : undefined} /> : null}
+      {busy ? <p role="status">{studio ? "Väntar på TKL …" : "Läser listan …"}</p> : null}
+      {studio ? (
+        <>
+          {!studio.revision ? <p role="alert" className="fel">TKL saknar underlag för versionskontroll. Uppdatera TKL och läs in sidan igen.</p> : null}
+          <fieldset className="utsida-form" disabled={busy || retry !== null || !studio.revision}>
+            {studio.station_model ? (
+              <Derived studio={studio} onVersion={() => void write()} />
+            ) : (
+              <List key={studio.revision} studio={studio} onSave={draft => void write(draft)} onVersion={() => void write()} />
+            )}
+          </fieldset>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** Compare by the station's ids, not by a row's position in either list. */
+export function EarlierList({ copy, shown }: { copy: Outside; shown?: Outside }) {
+  const exits = (e: Exit) => [SIDE[e.side] ?? e.side, e.name].filter(Boolean).join(" · ");
+  const compare = <T extends { id: string },>(before: T[], now: T[] | undefined, text: (row: T) => string) => {
+    const mine = new Map(before.map(row => [row.id, text(row)]));
+    const latest = new Map(now?.map(row => [row.id, text(row)]));
+    return [...new Set([...mine.keys(), ...latest.keys()])].map(id => (
+      <li key={id}>
+        <span>{id} · {mine.get(id) ?? "Saknas i min lista"}</span>
+        {now && latest.get(id) !== mine.get(id) ? (
+          <strong>{latest.has(id) ? `Nu · ${latest.get(id)}` : "Saknas på stationen"}</strong>
+        ) : null}
+      </li>
+    ));
+  };
+  return (
+    <details className="ruta egen-lista">
+      <summary>Min tidigare lista att jämföra med</summary>
+      <p>Här ser du vad du försökte spara. Listan finns kvar tills du lämnar sidan eller sparar en ny lista.</p>
+      <h2>Spår</h2>
+      <ul>{compare(copy.tracks, shown?.tracks, t => t.label)}</ul>
+      <h2>Utfarter</h2>
+      <ul>{compare(copy.exits, shown?.exits, exits)}</ul>
+    </details>
+  );
 }
 
 function Versions({ studio, dirty = false }: { studio: StudioData; dirty?: boolean }) {
@@ -62,26 +192,17 @@ function Versions({ studio, dirty = false }: { studio: StudioData; dirty?: boole
 }
 
 /** The outside derived from the station's model: shown, not written (STD-08, TKL92). */
-function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => Promise<void> }) {
+function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => void }) {
   const outside = studio.draft;
-  const [message, setMessage] = useState("");
-  const version = async () => {
-    setMessage("");
-    try {
-      await onVersion();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att göra en ny version.");
-    }
-  };
   return (
-    <div className="studio">
+    <div className="studio har-modell">
       <div className="sidrubrik">
         <h1>{outside.name} – utsidan ur spårplanen</h1>
         <p className="liten">{FROM_MODEL}</p>
       </div>
       <section className="ruta">
         <h2>Spår</h2>
-        <table>
+        <table className="utsida-spar">
           <thead>
             <tr>
               <th>Spår</th>
@@ -100,7 +221,7 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => P
       </section>
       <section className="ruta">
         <h2>Utfarter</h2>
-        <table>
+        <table className="utsida-utfarter">
           <thead>
             <tr>
               <th>Utfart</th>
@@ -123,15 +244,10 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => P
           </tbody>
         </table>
       </section>
-      {message ? (
-        <p className="fel" role="alert">
-          {message}
-        </p>
-      ) : null}
       <div className="fot rad">
         <Versions studio={studio} />
         <span className="tm-fyll" />
-        <button type="button" className="primar" disabled={!studio.changed} onClick={() => void version()}>
+        <button type="button" className="primar" disabled={!studio.changed} onClick={onVersion}>
           Ny version av utsidan
         </button>
       </div>
@@ -140,23 +256,14 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => P
 }
 
 /** Level 0: the list, written by hand (TKL21). */
-function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outside: Outside) => Promise<void>; onVersion: () => Promise<void> }) {
+function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outside: Outside) => void; onVersion: () => void }) {
   const [draft, setDraft] = useState<Outside>(studio.draft);
-  const [message, setMessage] = useState("");
   const wrong = problems(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(studio.draft);
   const setTrack = (index: number, change: Partial<Track>) =>
     setDraft({ ...draft, tracks: draft.tracks.map((t, i) => (i === index ? { ...t, ...change } : t)) });
   const setExit = (index: number, change: Partial<Exit>) =>
     setDraft({ ...draft, exits: draft.exits.map((e, i) => (i === index ? { ...e, ...change } : e)) });
-  const save = async () => {
-    setMessage("");
-    try {
-      await onSave(draft);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att spara.");
-    }
-  };
   return (
     <div className="studio">
       <div className="sidrubrik">
@@ -167,7 +274,7 @@ function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outs
       </div>
       <section className="ruta">
         <h2>Spår</h2>
-        <table>
+        <table className="utsida-spar">
           <thead>
             <tr>
               <th>Spår</th>
@@ -185,7 +292,7 @@ function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outs
                   <input aria-label={`Spår ${index + 1}, etikett`} value={track.label} onChange={(e) => setTrack(index, { label: e.target.value })} />
                 </td>
                 <td>
-                  <button type="button" className="lank" onClick={() => setDraft(withTrack(draft, index, null))}>
+                  <button type="button" className="lank" aria-label={`Ta bort spår ${index + 1}`} onClick={() => setDraft(withTrack(draft, index, null))}>
                     Ta bort
                   </button>
                 </td>
@@ -205,7 +312,7 @@ function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outs
       </section>
       <section className="ruta">
         <h2>Utfarter</h2>
-        <table>
+        <table className="utsida-utfarter">
           <thead>
             <tr>
               <th>Utfart</th>
@@ -233,7 +340,7 @@ function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outs
                   <input aria-label={`Utfart ${index + 1}, mot`} placeholder="Till exempel Mot Västby" value={exit.name ?? ""} onChange={(e) => setExit(index, { name: e.target.value || null })} />
                 </td>
                 <td>
-                  <button type="button" className="lank" onClick={() => setDraft({ ...draft, exits: draft.exits.filter((_, i) => i !== index) })}>
+                  <button type="button" className="lank" aria-label={`Ta bort utfart ${index + 1}`} onClick={() => setDraft({ ...draft, exits: draft.exits.filter((_, i) => i !== index) })}>
                     Ta bort
                   </button>
                 </td>
@@ -256,18 +363,13 @@ function List({ studio, onSave, onVersion }: { studio: StudioData; onSave: (outs
           ))}
         </ul>
       ) : null}
-      {message ? (
-        <p className="fel" role="alert">
-          {message}
-        </p>
-      ) : null}
       <div className="fot rad">
         <Versions studio={studio} dirty={dirty} />
         <span className="tm-fyll" />
-        <button type="button" disabled={!dirty || wrong.length > 0} onClick={() => void save()}>
+        <button type="button" disabled={!dirty || wrong.length > 0} onClick={() => onSave(draft)}>
           Spara på datorn
         </button>
-        <button type="button" className="primar" disabled={dirty || !studio.changed || wrong.length > 0} onClick={() => void onVersion()}>
+        <button type="button" className="primar" disabled={dirty || !studio.changed || wrong.length > 0} onClick={onVersion}>
           Ny version av utsidan
         </button>
       </div>

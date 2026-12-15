@@ -4891,6 +4891,12 @@ export interface components {
         "trainmeet.tkl-1.studio": {
             draft: components["schemas"]["trainmeet.tkl-1.studio.StationOutside"];
             /**
+             * Revision
+             * @description Underlaget för Spara på datorn och Ny version av utsidan. Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.
+             * @default null
+             */
+            revision: string | null;
+            /**
              * Versions
              * @description Senaste först.
              */
@@ -23035,7 +23041,10 @@ export interface operations {
     tklSaveList: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Utsidan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Outside"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23054,12 +23063,22 @@ export interface operations {
                     "application/json": components["schemas"]["trainmeet.tkl-1.studio"];
                 };
             };
+            /** @description Granska den ändrade utsidan. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     tklNewVersion: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Granskat underlag från Utsidan. Valfritt för äldre klienter. */
+                "X-TrainMeet-Outside"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23073,6 +23092,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.studio"];
                 };
+            };
+            /** @description Granska den ändrade utsidan. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -271,6 +271,11 @@ class TklStudio(Contract):
     """
 
     draft: StationOutside
+    revision: str | None = Field(
+        default=None,
+        description="Underlaget för Spara på datorn och Ny version av utsidan. "
+        "Skickas tillbaka i X-TrainMeet-Outside. Kan saknas i äldre svar.",
+    )
     versions: list[OutsideVersion] = Field(default_factory=list, description="Senaste först.")
     changed: bool = Field(
         description="Listan eller stationsmodellen skiljer sig från den senaste versionen."
