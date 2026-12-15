@@ -21,10 +21,9 @@ from typing import Final
 from uuid import UUID
 
 from contracts.cad import StudioSourceKind
-from contracts.station_model import StationModel
 from contracts.tkl import TklCadImage, TklCadLink, TklImageUnder
 from tkl.cad_client import Cad, CadError
-from tkl.store import CadPhoto, TklStore
+from tkl.store import CadPhoto, PhotoSource, TklStore
 from tkl.studio.fran_cad import from_cad
 
 IMAGE_LIMIT: Final = 4 * 1024 * 1024
@@ -62,7 +61,7 @@ class Fetched:
     missing: list[str]
     gauge: float | None = None
     failed: bool = False
-    """CAD did not give the list: the images a link has keep while its track plan stays."""
+    """Keep the current photos when CAD failed or changed and the plan is unchanged."""
     photos: list[CadPhoto] = field(default_factory=list)
 
     def on(self, link: TklCadLink) -> TklCadLink:
@@ -71,7 +70,9 @@ class Fetched:
         )
 
 
-def fetch(cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: UUID) -> Fetched:
+def fetch(
+    cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: UUID, revision: int
+) -> Fetched:
     """The source's measuring images, kept with the station: those already kept for the same
     photo as they are, the others fetched. And the modules without one, with the reason. CAD
     not answering is a reason too: the proposal does not wait for the images."""
@@ -79,21 +80,25 @@ def fetch(cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: 
         listed = cad.images(kind, source)
     except CadError as error:
         return Fetched([], [f"{FAILED}: {error.detail}"], failed=True)
+    if (listed.kind, listed.source, listed.revision) != (kind, source, revision):
+        return Fetched([], [f"{FAILED}: underlaget i CAD har ändrats."], failed=True)
     kept = store.cad_images(slot)
     photos: list[CadPhoto] = []
     images: list[TklCadImage] = []
     missing = [f"{m.title}: {m.reason}" for m in listed.missing]
     total = 0
+    changed = False
     for found in listed.images:
         title = f"{found.number} {found.name}"
-        have = kept.get((str(found.module), found.version))
+        have = kept.get((str(found.module), found.version, str(found.job)))
         data: bytes | None = None
-        if have is not None and have[0] == str(found.job):
-            size = have[1]
+        if have is not None:
+            size = have
         else:
             try:
-                data = cad.image(kind, source, found.module, found.version, IMAGE_LIMIT)
+                data = cad.image(kind, source, found.module, found.version, found.job, IMAGE_LIMIT)
             except CadError as error:
+                changed |= error.status == 409
                 missing.append(f"{title}: {TOO_LARGE if error.status == 413 else error.detail}")
                 continue
             size = len(data)
@@ -116,18 +121,30 @@ def fetch(cad: Cad, store: TklStore, slot: str, kind: StudioSourceKind, source: 
                 bytes=size,
             )
         )
-    return Fetched(images, missing, listed.gauge, photos=photos)
+    return Fetched(images, missing, listed.gauge, failed=changed, photos=photos)
 
 
-def under(link: TklCadLink | None, model: StationModel | None, on: bool) -> TklImageUnder:
+def under(source: PhotoSource) -> TklImageUnder:
     """What Foto gets: the station's images and its choice, or grey with the reason. Only a
     model whose track plan still comes from CAD gets them: another model's geometry is not the
     images'."""
-    images = link.images if link is not None else []
-    missing = link.missing if link is not None else []
+    link, model = source.link, source.model
+    images: list[TklCadImage] = []
+    missing = list(link.missing) if link is not None else []
+    # Older stores could already have overwritten a photo with the next
+    # draft's file. Keep the rest and let Foto draw this module as vectors.
+    if link:
+        for image in link.images:
+            key = (str(image.module), image.version, str(image.job))
+            if source.sizes.get(key) == image.bytes:
+                images.append(image)
+            else:
+                missing.append(f"{image.title}: mätbilden saknas. {READ_AGAIN}")
     reason: str | None = None
     if link is None or model is None or not any(from_cad(p.origin) for p in model.pieces):
         reason, images, missing = NOT_FROM_CAD, [], []
+    elif not images and link.images:
+        reason = NOT_FETCHED
     elif not images and missing and missing[0].startswith(FAILED):
         reason = f"{missing[0]} {READ_AGAIN}"
     elif not images:
@@ -135,7 +152,7 @@ def under(link: TklCadLink | None, model: StationModel | None, on: bool) -> TklI
     return TklImageUnder(
         available=reason is None,
         reason=reason,
-        on=on and reason is None,
+        on=source.on and reason is None,
         images=[i.model_copy(update={"url": url(i)}) for i in images],
         missing=missing,
         gauge=link.gauge if link is not None and reason is None else None,

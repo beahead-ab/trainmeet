@@ -2776,7 +2776,8 @@ class StationUseAsk(Contract):
 # Foto-skalet"). TKL asks with the person's access token from ID, as for the graph:
 #
 #   GET /api/cad/1/studio/{kind}/{source}/images                     StudioImages
-#   GET /api/cad/1/studio/{kind}/{source}/images/{module}/{version}  the image, image/jpeg
+#   GET /api/cad/1/studio/{kind}/{source}/images/{module}/{version}?bild={job}  the JPEG
+#   When TKL specifies the photo from the listing, a newer one gives 409.
 #
 # The image is the measuring image's display copy, JPEG at 1 px per mm (a quarter of the 2 px
 # per mm measuring image's pixels, and sharp enough for a whole station); CAD keeps it already

@@ -4,8 +4,8 @@ made by CAD's own code (cad/matbilder.py), before and after the assembly's chang
 
     python -m cad.matbild_example <folder>
 
-writes bilder-fore.json and bilder-efter.json (StudioImages) and one JPEG per module version,
-<module>-<version>.jpg: the display copy at 1 px per mm as the photo chain keeps it, with a margin
+writes bilder-fore.json and bilder-efter.json (StudioImages) and one JPEG per photo,
+<module>-<version>-<job>.jpg: the display copy at 1 px per mm, with a margin
 of grass round the board, and the module's own tracks with ballast, sleepers and rails, drawn from
 its graph as a straightened photo shows them. Nothing here is a real station.
 """
@@ -41,7 +41,7 @@ def members(after: bool) -> list[assembly.Member]:
     return found
 
 
-def picture(member: assembly.Member) -> NDArray[np.uint8]:
+def picture(member: assembly.Member, *, new_grass: bool = False) -> NDArray[np.uint8]:
     """The module from above at 1 px per mm, pixel (0, 0)'s corner at (-MARGIN, -MARGIN) mm."""
     board = geometry.outline(member.shape, geometry.track1_of(member.gables[0].tracks))
     xs, ys = [p[0] for p in board], [p[1] for p in board]
@@ -53,7 +53,7 @@ def picture(member: assembly.Member) -> NDArray[np.uint8]:
     picture = np.empty((height, width, 3), np.float32)
     picture[:] = (58, 104, 76)
     on_board = (gx >= 0) & (gx <= max(xs)) & (gy >= 0) & (gy <= max(ys))
-    picture[on_board] = (84, 138, 112)
+    picture[on_board] = (54, 114, 152) if new_grass else (84, 138, 112)
     picture[(gy >= max(ys) - 90) & on_board] = (126, 150, 160)
     distance = landskap.track_distance(grid, member.graph)
     picture[distance <= 23] = (158, 164, 170)
@@ -70,10 +70,15 @@ def images(after: bool, folder: Path) -> StudioImages:
     placement = assembly.place(found, [assembly.Pose()] * len(found), joints)
     listed: list[StudioImage] = []
     for member in found:
-        pixels = picture(member)
+        # A second photo of the entrance board, still version 1 (#781).
+        new_grass = after and member.module == found[0].module
+        job = uuid.uuid5(
+            NAMESPACE, f"foto {member.name} {member.version}" + (" ny" if new_grass else "")
+        )
+        pixels = picture(member, new_grass=new_grass)
         ok, data = cv2.imencode(".jpg", pixels, [cv2.IMWRITE_JPEG_QUALITY, matbilder.JPEG_QUALITY])
         assert ok
-        (folder / f"{member.module}-{member.version}.jpg").write_bytes(data.tobytes())
+        (folder / f"{member.module}-{member.version}-{job}.jpg").write_bytes(data.tobytes())
         height, width = pixels.shape[:2]
         x0 = -MARGIN + 0.5 / MEASURE_PPM
         grid = [x0, x0, MEASURE_PPM, width * MEASURE_PPM, height * MEASURE_PPM]
@@ -85,7 +90,7 @@ def images(after: bool, folder: Path) -> StudioImages:
                 version=member.version,
                 number=member.number,
                 name=member.name,
-                job=uuid.uuid5(NAMESPACE, f"foto {member.name} {member.version}"),
+                job=job,
                 at=pose.at,
                 angle=pose.angle,
                 frame=frame,
