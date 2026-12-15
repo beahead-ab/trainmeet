@@ -275,6 +275,10 @@ class DrawingChanged(Exception):
     """Another editor saved, discarded or took the drawing into use."""
 
 
+class PartsChanged(Exception):
+    """The proposal or the model underneath Dela stationen has changed."""
+
+
 class WiringChanged(Exception):
     """The owner needs to review a different model or a pending drawing in Rita."""
 
@@ -393,6 +397,23 @@ class PhotoSource:
     model: StationModel | None
     on: bool
     sizes: dict[tuple[str, int, str], int]
+
+
+@dataclass(frozen=True)
+class PartsSource:
+    """One read of the parts and the model their sections and checks belong to."""
+
+    model: StationModel
+    draft: list[StationPart] | None
+    revision: str
+
+    @classmethod
+    def of(cls, slot: str, model: StationModel, draft: list[StationPart] | None) -> PartsSource:
+        # [] is a proposal to remove all parts. Keep the order of the switches
+        # in a street, even when two position dictionaries compare equal.
+        body = TklDelaEdit(parts=draft).model_dump_json() if draft is not None else None
+        revision = body_fingerprint(json.dumps([slot, fingerprint(model), body]))
+        return cls(model, draft, revision)
 
 
 @dataclass(frozen=True)
@@ -1005,44 +1026,68 @@ class TklStore:
 
     # --- Dela stationen (#87 del b): the parts, kept as a draft until Använd ----------------
 
-    def parts_draft(self, slot: str) -> list[StationPart] | None:
-        """The owner's draft of the parts, if there is one. One TKL can no longer read is
-        dropped."""
-        with self._transaction() as db:
-            row = db.execute("SELECT body FROM dela WHERE slot=?", (slot,)).fetchone()
+    @staticmethod
+    def _parts_draft(db: sqlite3.Connection, slot: str) -> list[StationPart] | None:
+        row = db.execute("SELECT body FROM dela WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None
         try:
             return list(TklDelaEdit.model_validate_json(row[0]).parts)
         except ValueError:
-            self.forget_parts_draft(slot)
+            # Drop only the unreadable draft we just saw, under the same lock.
+            db.execute("DELETE FROM dela WHERE slot=?", (slot,))
             return None
 
-    def save_parts_draft(self, slot: str, parts: list[StationPart]) -> None:
+    def parts_draft(self, slot: str) -> list[StationPart] | None:
         with self._transaction() as db:
-            if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
-                raise NotSetUp()
-            body = TklDelaEdit(parts=parts).model_dump_json()
-            db.execute("INSERT OR REPLACE INTO dela VALUES (?, ?)", (slot, body))
+            return self._parts_draft(db, slot)
 
-    def forget_parts_draft(self, slot: str) -> None:
+    def _current_parts(
+        self, db: sqlite3.Connection, slot: str, expected: str | None
+    ) -> PartsSource:
+        body = self._model(db, slot)
+        if body is None:
+            if expected is not None:
+                raise PartsChanged()
+            raise NoModel()
+        model = StationModel.model_validate_json(body)
+        source = PartsSource.of(slot, model, self._parts_draft(db, slot))
+        if expected is not None and source.revision != expected:
+            raise PartsChanged()
+        return source
+
+    def parts_source(self, slot: str, expected: str | None = None) -> PartsSource:
         with self._transaction() as db:
-            db.execute("DELETE FROM dela WHERE slot=?", (slot,))
+            return self._current_parts(db, slot, expected)
 
-    def save_parts(self, slot: str, parts: list[StationPart]) -> StationModel:
+    def save_parts_draft(
+        self, slot: str, parts: list[StationPart] | None, *, expected_revision: str | None = None
+    ) -> PartsSource:
+        """Return the snapshot of this write, even if somebody else saves before the reply."""
+        with self._transaction() as db:
+            source = self._current_parts(db, slot, expected_revision)
+            if parts is None:
+                db.execute("DELETE FROM dela WHERE slot=?", (slot,))
+            else:
+                body = TklDelaEdit(parts=parts).model_dump_json()
+                db.execute("INSERT OR REPLACE INTO dela VALUES (?, ?)", (slot, body))
+            return PartsSource.of(slot, source.model, parts)
+
+    def save_parts(self, slot: str, *, expected_revision: str) -> PartsSource:
         """Använd: the parts become the model's, which gives the interlocking its model and the
         outside its parts, never under set routes or train numbers (InterlockingBusy). Rita's
         draft gets the same parts; the parts' draft is gone."""
         with self._transaction() as db:
+            source = self._current_parts(db, slot, expected_revision)
+            parts = source.draft
+            if parts is None:
+                return source
             row = db.execute(
                 "SELECT station_id, name FROM station WHERE slot=?", (slot,)
             ).fetchone()
-            body = self._model(db, slot)
             if row is None:
                 raise NotSetUp()
-            if body is None:
-                raise NoModel()
-            kept = StationModel.model_validate_json(body).model_copy(update={"parts": parts})
+            kept = source.model.model_copy(update={"parts": parts})
             draft = self._outside(db, slot, kept, row[0], row[1])
             self._new_interlocking(db, slot, kept)
             db.execute("INSERT OR REPLACE INTO station_model VALUES (?, ?)", (slot, to_json(kept)))
@@ -1060,7 +1105,7 @@ class TklStore:
                         "UPDATE rita SET body=? WHERE slot=?",
                         (drawing.model_copy(update={"model": model}).model_dump_json(), slot),
                     )
-        return kept
+            return PartsSource.of(slot, kept, None)
 
     def model_fingerprint(self, slot: str) -> str | None:
         """The fingerprint of the station's model as it is kept: what Prova's results belong to."""

@@ -1286,6 +1286,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade stationen och delarna."
           }
         },
         "requestBody": {
@@ -1297,7 +1300,17 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Parts",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter."
+          }
+        ]
       },
       "delete": {
         "operationId": "tklForgetParts",
@@ -1311,8 +1324,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade stationen och delarna."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Parts",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/dela/use": {
@@ -1328,8 +1354,21 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Granska den ändrade stationen och delarna."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-TrainMeet-Parts",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter."
+          }
+        ]
       }
     },
     "/api/tkl/1/studio/manover": {
@@ -25036,6 +25075,32 @@
         "properties": {
           "state": {
             "$ref": "#/components/schemas/trainmeet.tkl-1.dela.TklDelaState"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.",
+            "title": "Revision"
+          },
+          "model_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spårplanens modell som områdena och kontrollerna hör till.",
+            "title": "Model Revision"
           },
           "parts": {
             "items": {

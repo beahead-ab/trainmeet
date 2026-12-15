@@ -1838,6 +1838,13 @@ class TklDela(Contract):
     sections to click the area with, what Studio works out per part, and the checks."""
 
     state: TklDelaState
+    revision: str | None = Field(
+        default=None,
+        description="Underlaget för Spara, Använd och Släng utkastet i X-TrainMeet-Parts.",
+    )
+    model_revision: str | None = Field(
+        default=None, description="Spårplanens modell som områdena och kontrollerna hör till."
+    )
     parts: list[StationPart] = Field(default_factory=list)
     sections: dict[Name, list[Name]] = Field(
         default_factory=dict,

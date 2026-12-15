@@ -250,6 +250,12 @@ function changeDrawing<T>(path: string, method: string, revision: Rita["revision
   return call<T>(path, method, body, undefined, undefined, headers);
 }
 
+function changeParts(method: "PUT" | "POST" | "DELETE", revision: Dela["revision"], parts?: StationPart[]) {
+  const headers = revision ? { "X-TrainMeet-Parts": revision } : undefined;
+  const path = `${TKL}/studio/dela${method === "POST" ? "/use" : ""}`;
+  return call<Dela>(path, method, parts ? { parts } : undefined, undefined, undefined, headers);
+}
+
 export const api = {
   state: () => call<State>(`${TKL}/state`),
   program: () => call<Program>(`${TKL}/program`),
@@ -315,9 +321,9 @@ export const api = {
   chooseImageUnder: (on: boolean) => call<ImageUnder>(`${TKL}/matbilden`, "PUT", { on }),
   // Dela stationen (#87 del b): the parts are saved as a draft, checks and all, until Använd.
   dela: () => call<Dela>(`${TKL}/studio/dela`),
-  saveParts: (parts: StationPart[]) => call<Dela>(`${TKL}/studio/dela`, "PUT", { parts }),
-  useParts: () => call<Dela>(`${TKL}/studio/dela/use`, "POST"),
-  forgetParts: () => call<Dela>(`${TKL}/studio/dela`, "DELETE"),
+  saveParts: (parts: StationPart[], revision: Dela["revision"]) => changeParts("PUT", revision, parts),
+  useParts: (revision: Dela["revision"]) => changeParts("POST", revision),
+  forgetParts: (revision: Dela["revision"]) => changeParts("DELETE", revision),
   fjarr: () => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`),
   saveFjarr: (settings: Fjarr) => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`, "PUT", settings),
   stationAutomat: (code: string, on: boolean) => call<InterlockingAnswer>(`${TKL}/stallverk/automat`, "POST", { code, on }),

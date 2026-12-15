@@ -2701,6 +2701,21 @@ def tkl_openapi() -> str:
     route("put", a + "/studio/dela", "tklSaveParts", t + "dela", t + "dela-edit")
     route("post", a + "/studio/dela/use", "tklUseParts", t + "dela")
     route("delete", a + "/studio/dela", "tklForgetParts", t + "dela")
+    for action, path in (
+        ("put", a + "/studio/dela"),
+        ("delete", a + "/studio/dela"),
+        ("post", a + "/studio/dela/use"),
+    ):
+        change = paths[path][action]
+        change.setdefault("parameters", []).append(
+            {
+                "name": "X-TrainMeet-Parts",
+                "in": "header",
+                "schema": {"type": "string"},
+                "description": "Granskat underlag i Dela stationen. Valfritt för äldre klienter.",
+            }
+        )
+        change["responses"]["412"] = {"description": "Granska den ändrade stationen och delarna."}
     # Manöver, the owner's free panel (STV-46): station settings, versioned with the model.
     route("get", a + "/studio/manover", "tklManover", t + "manover")
     route("put", a + "/studio/manover", "tklSaveManover", t + "manover", t + "manover")
