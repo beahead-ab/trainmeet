@@ -1,7 +1,7 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
-import { clockNote, clockText, dayName, meetTitle, meetVersion, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
+import { clockNote, clockText, dayName, leaderSilent, meetTitle, meetVersion, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
 
 // The header (S2, TRAFIK-12): the same for everyone. It always has the meet with Byt träff,
@@ -154,9 +154,11 @@ export function Sidhuvud(props: HeaderProps) {
       {version && <span className="traff-version">{version}</span>}
     </span>
   );
-  const stale = props.nowStatus === "stale";
-  const progress = stale ? props.clockMessages?.reconnecting ?? (en ? "Reconnecting" : "Återansluter")
-    : props.nowStatus === "loading" ? props.clockMessages?.loading ?? (en ? "Loading the meet" : "Hämtar träffen") : null;
+  const disconnected = props.nowStatus === "stale";
+  const stale = disconnected || leaderSilent(now);
+  const progress = disconnected ? props.clockMessages?.reconnecting ?? (en ? "Reconnecting" : "Återansluter")
+    : props.nowStatus === "loading" ? props.clockMessages?.loading ?? (en ? "Loading the meet" : "Hämtar träffen")
+    : stale ? (en ? "Last known time" : "Senast kända tid") : null;
   const clockState = en
     ? (now ? (now.clock.running ? " The clock is running." : " The clock is stopped.") : " No meet is running.")
     : (now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad.");
@@ -205,7 +207,7 @@ export function Sidhuvud(props: HeaderProps) {
         <div className="tm-hoger">
           {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? (en ? "Meet clock" : "Träffklockan")}>
             <span className="lampa" aria-hidden="true" />
-            <b>{clockText(now, elapsedMs)}</b>
+            <b>{clockText(now, stale ? 0 : elapsedMs)}</b>
             {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now, props.language)}</span>}
             <span className="osynlig">{progress ?? clockState}</span>
           </span>}
