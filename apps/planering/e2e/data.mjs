@@ -480,7 +480,7 @@ try {
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const fits = async () => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      for (const list of ["#proposals", "#followers", "#findings", "#double-track", "#deviations"]) {
+      for (const list of ["#proposals", "#followers", "#findings", "#double-track", "#deviations", ".versionssida .lista-kort"]) {
         assert.ok(await page.locator(list).evaluate(el => el.scrollWidth <= el.clientWidth));
       }
     };
@@ -505,6 +505,8 @@ try {
     }
     assert.deepEqual(await page.locator("#fyndantal b").allTextContents(), ["0", "2", "1"]);
     assert.equal(await page.locator(".versionsnummer b").innerText(), "v5");
+    const active = page.locator("#versions tr").filter({ has: page.locator(".planlage.drift") });
+    assert.equal(await active.locator("b").innerText(), "Version 4");
     assert.doesNotMatch(await page.locator(".nasta").innerText(), /9801/);
     const jump = async id => {
       const link = page.locator(`.versionssida a[href="#${id}"]`);
@@ -562,12 +564,47 @@ try {
       await page.screenshot({path:join(process.env.PROV_BILDER,"forslag-"+width+".png")});
     }
     const withdraw = page.locator("#versions button").first();
-    await withdraw.click();
+    await withdraw.press("Enter");
+    await page.locator("#withdraw-4 p:focus").waitFor();
     assert.ok(await page.locator("#withdraw-confirm").isVisible());
     await fits();
     await page.locator("#versions").getByRole("button", { name: "Avbryt" }).click();
     assert.equal(await page.locator("#withdraw-confirm").count(), 0);
-    if (width < 400) assert.ok(await page.locator(".lista-kort").evaluate(el => el.scrollWidth > el.clientWidth));
+    assert.ok(await withdraw.evaluate(el => el === document.activeElement));
+    if (width === 320) {
+      // Same number in a different meet, missing contact and a withdrawn run.
+      const drift = state => page.evaluate(next => { window.current = next; }, state);
+      await drift({ meet_id: "annan" });
+      await page.locator(".aktiv-version").waitFor({state:"detached"});
+      assert.equal(await active.count(), 0);
+      await drift({ version: 1, withdrawn: true });
+      await active.locator("b").filter({ hasText: "Version 1" }).waitFor();
+      assert.equal(await active.locator("button, a").count(), 0);
+      assert.match(await page.locator(".aktiv-version").innerText(), /Tillbakadragen/);
+      await drift(null);
+      await page.locator(".aktiv-version").waitFor({state:"detached"});
+      assert.equal(await active.count(), 0);
+      await drift({ version: 3 });
+      await active.locator("b").filter({ hasText: "Version 3" }).waitFor();
+      await drift({ version: 5 });
+      const review = page.getByRole("button", { name: "Hämta versioner och utkast" });
+      await review.waitFor();
+      await fits();
+      assert.equal(await active.count(), 0);
+      assert.equal(await page.locator("#versions button, #versions a").count(), 0);
+      assert.ok(await page.locator("#publish").isDisabled());
+      await drift(null);
+      await page.locator(".aktiv-version").waitFor({state:"detached"});
+      assert.ok(await review.isVisible());
+      assert.ok(await page.locator("#publish").isDisabled());
+      await drift({ version: 3 });
+      await active.locator("b").filter({ hasText: "Version 3" }).waitFor();
+      assert.ok(await page.locator("#publish").isDisabled());
+      await review.press("Enter");
+      await page.locator("#check-reviewed:focus").waitFor();
+      await page.locator("#publish:enabled").waitFor();
+      await fits();
+    }
     await withdraw.click();
     await page.evaluate(() => window.moveHome({ here: true, generation: 0, slow: true }));
     await page.evaluate(() => window.moveHome({ here: false, generation: 1, hub_name: "Pi B" }));

@@ -172,6 +172,19 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   }, [updated, reviewedRevision]);
   useEffect(() => { setReviewedRevision(null); }, [route.page]);
   const [versions, setVersions] = useState<Version[] | null>(null);
+  // A newer version (or a withdrawal) witnessed in Drift invalidates this
+  // list, even if contact drops or the planner moves between tabs. Only a
+  // fresh list can clear the discrepancy. Never replace an unfinished draft.
+  const freshNow = hubState.nowStatus === "ready" && hubState.now
+    && Number.isSafeInteger(hubState.now.version) && hubState.now.version > 0 ? hubState.now : null;
+  const current = freshNow?.meet_id === meet ? freshNow : null;
+  const listed = versions?.find(v => v.number === current?.version);
+  const mismatchInDrift = !!(versions && current && (!listed || (current.withdrawn && !listed.withdrawn)));
+  const [obsolete, setObsolete] = useState<Version[] | null>(null);
+  useEffect(() => {
+    if (mismatchInDrift) setObsolete(versions);
+  }, [mismatchInDrift, versions]);
+  const outdated = mismatchInDrift || (versions !== null && versions === obsolete);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [stations, setStations] = useState<StationProposal[] | "unavailable" | null>(null);
   const [changedOffer, setChangedOffer] = useState<string | null>(null);
@@ -312,7 +325,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   };
 
   const onPublish = async () => {
-    if (!meet || !draft || busy || !check || check.revision !== draft.revision) return;
+    if (!meet || !draft || busy || !check || outdated || check.revision !== draft.revision) return;
     setDecisionNotice(null);
     setBusy(true);
     let published: Version | null = null;
@@ -445,7 +458,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
         {route.page === "traffar" && <TraffarPage key={scope} admin={owner} person={person} idMeets={idMeets}
-          meets={meets} now={hubState.nowStatus === "ready" ? hubState.now : null} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
+          meets={meets} now={freshNow} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
         {route.page === "data" && (
           <DataPage
             onPending={onPending}
@@ -516,6 +529,9 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             mayPublish={admin && mayPublish}
             mayWithdraw={admin && mayWithdraw}
             meet={route.meet}
+            now={current}
+            outdated={outdated}
+            onReview={() => void review()}
             draft={draft}
             check={check}
             versions={versions}
