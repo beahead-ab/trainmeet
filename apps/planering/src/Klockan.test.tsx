@@ -19,6 +19,19 @@ describe("Klockan (F13, H75)", () => {
     expect(chosenStyle(["analog"])).toBe("analog");
   });
 
+  it("explains why the actions are locked while reading approvals for this draft", () => {
+    for (const language of ["sv", "en"] as const) {
+      const html = renderToStaticMarkup(
+        <KlockanPage admin meet="grimslov" draft={draft} language={language}
+          onDraft={nothing} onTell={nothing} onFail={nothing} />,
+      );
+      expect(html).toContain('id="klockintyg" role="status"');
+      expect(html).toContain(language === "sv" ? "Hämtar intygen" : "Checking clock face approvals");
+      expect(html).toMatch(/id="klockfil"[^>]*disabled/);
+      expect(html).not.toContain('class="stampel"');
+    }
+  });
+
   it("lists the face, the style and the rights stamp", () => {
     const html = renderToStaticMarkup(
       <KlockanPage
@@ -38,6 +51,7 @@ describe("Klockan (F13, H75)", () => {
     expect(html).toContain("Klockans stil i utkastet");
     expect(html).toContain("Vald i utkastet");
     expect(html).toContain("Godkänd att visas");
+    expect(html).not.toContain('id="klockintyg"');
     expect(html).toContain("av den som har PIN");
     expect(html).toContain('id="klockfil"');
     expect(html).toContain('accept=".tmclock,.zip,application/zip"');

@@ -38,6 +38,7 @@ const TEXT = {
     checked: "Jämfört med utkastets revision",
     current: "Visar utkastets revision",
     old: "Hubben behöver uppdateras innan det går att ändra urtavlor här.",
+    readingStamps: "Hämtar intygen för urtavlorna …",
     noStamps: "Det gick inte att läsa intygen. Läs in sidan igen.",
     stale: "Intygen hör till en annan revision. Läs in sidan igen och granska utkastet.",
     incomplete: "Hubben kunde inte bekräfta vilken klockfil som granskades. Ladda om sidan.",
@@ -77,6 +78,7 @@ const TEXT = {
     checked: "Compared with draft revision",
     current: "Showing draft revision",
     old: "Update the Hub before changing clock faces here.",
+    readingStamps: "Checking clock face approvals …",
     noStamps: "Could not read the confirmations. Reload the page.",
     stale: "The confirmations refer to a different revision. Reload and review the draft.",
     incomplete: "The Hub could not confirm which clock file was reviewed. Reload the page.",
@@ -312,6 +314,7 @@ export function KlockanPage({
           <section id="egna-klockor" className="kort">
             <h2>{text.title}</h2>
             <p className="liten">{admin ? text.note : text.readOnly}</p>
+            {!current && revision !== undefined && <p id="klockintyg" role="status">{text.readingStamps}</p>}
             {faces.length === 0 ? (
               <p className="tom">{text.none}</p>
             ) : (
