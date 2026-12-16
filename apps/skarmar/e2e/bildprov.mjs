@@ -115,6 +115,13 @@ try {
             && name.scrollWidth <= name.clientWidth + 1;
         });
         assert.ok(await clockFits(), "The whole time next to the meet at " + width + "×" + height);
+        const label = overview.locator(".tal-kort p").filter({ hasText: "driftplatserna" });
+        assert.ok(await label.evaluate(p => {
+          const word = document.createRange();
+          word.selectNodeContents(p);
+          word.setStart(p.firstChild, p.textContent.indexOf("driftplatserna"));
+          return word.getClientRects().length === 1 && p.scrollWidth <= p.clientWidth + 1;
+        }), "No single letter on its own below the number of trains at " + width);
         await capture("overview-" + width);
         if (width === 1280 || width === 320) {
           await page.evaluate(() => window.showTraffic("overview", 60000, {

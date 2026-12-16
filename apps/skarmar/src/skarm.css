@@ -706,6 +706,7 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   content: "● ";
 }
 .tal-kort {
+  container-type: inline-size;
   padding: 1.6vh 1.2vw;
 }
 .tal-kort .tal {
@@ -720,7 +721,8 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 .tal-kort p {
   margin: 0.4vh 0 0;
   color: var(--mute);
-  font-size: 1.9vh;
+  /* Fit the longest word, “driftplatserna”, on nearly square screens. */
+  font-size: min(1.9vh, 15cqi);
 }
 .oversikt-bana {
   min-height: 0;
