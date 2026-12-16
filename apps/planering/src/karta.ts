@@ -87,7 +87,8 @@ export function layout(pkg: Package): Layout {
         previous = last;
         chain.push(onward[0] as string);
       }
-      const right = column < (main.length - 1) / 2 || column === 0 ? 1 : -1;
+      // At the centre either side fits. Continue to the right as in hub/bana.jpg.
+      const right = column <= (main.length - 1) / 2 ? 1 : -1;
       const free = (step: number, branchRow: number) => chain.every((_, k) => !taken.has(`${column + step * (k + 1)},${branchRow}`));
       let chosen: [number, number] | null = null;
       for (const offset of rows) {
