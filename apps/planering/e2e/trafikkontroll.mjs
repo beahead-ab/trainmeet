@@ -243,6 +243,15 @@ try {
     await reader.locator(selector).press("Enter");
     const print = await printedGraph(reader);
     assert.deepEqual(await print.locator("h2").allTextContents(), labels.map(l => meet.name + " · " + l + " · Lördag"));
+    // On the main line, 20:37–20:43 and 20:47–20:48 used to print as one number, 34.
+    const sheet = print.locator(".utskriftssida").nth(labels.indexOf(main));
+    const rings = await sheet.locator(".intervall circle").evaluateAll(els => els.map(el => ({
+      n: el.closest("[data-fynd]").dataset.fynd, x: el.cx.baseVal.value, y: el.cy.baseVal.value, r: el.r.baseVal.value,
+    })));
+    assert.deepEqual(rings.map(k => k.n), ["1", "3", "4"]);
+    for (const [i, a] of rings.entries()) {
+      for (const b of rings.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 2, JSON.stringify([a, b]));
+    }
     const bytes = await reader.pdf({ preferCSSPageSize: true, printBackground: true });
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), labels.length);
