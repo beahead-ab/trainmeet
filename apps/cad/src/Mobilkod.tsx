@@ -75,10 +75,11 @@ export function MobileFollow({ handoff, module, job, now = Date.now(), navigate,
   const step = handoff.step ?? "start";
   const done = step === "klar" && module;
   const reading = job && (job.state === "queued" || job.state === "running");
+  const ended = step === "klar" ? "Mobilen är klar" : "Mobilen är frånkopplad";
   return (
     <div className="cad-mobilkod cad-mobilfoljer" role="status" aria-live="polite">
       <p>
-        <span className={state === "opened" ? "cad-tagg gron" : "cad-tagg"}>{state === "opened" ? "Öppnad i mobilen" : "Mobilen är klar"}</span>{" "}
+        <span className={state === "opened" ? "cad-tagg gron" : "cad-tagg"}>{state === "opened" ? "Öppnad i mobilen" : ended}</span>{" "}
         <b>Steg {STEP_TEXT[step]}</b>
       </p>
       {module ? (
@@ -92,7 +93,8 @@ export function MobileFollow({ handoff, module, job, now = Date.now(), navigate,
           Fotot läses av: {job.step} · {job.progress} %
         </p>
       ) : null}
-      {job?.state === "done" && !done ? <p>Fotot är läst. Mobilen visar kontrollen.</p> : null}
+      {job?.state === "failed" ? <p>Fotot gick inte att läsa av.</p> : null}
+      {job?.state === "done" && state === "opened" && step !== "klar" ? <p>Fotot är läst. Mobilen visar kontrollen.</p> : null}
       {done ? (
         <p className="cad-knapprad">
           {job && job.module === module.id ? (
@@ -124,10 +126,18 @@ export function MobileFollow({ handoff, module, job, now = Date.now(), navigate,
   );
 }
 
+type PanelProps = {
+  module?: Module | null;
+  navigate?: Navigate;
+  start?: MobileHandoff;
+  onBalanceChange?: () => void;
+  onModuleChange?: (id: string) => void;
+};
+
 /** Fota med mobilen: the button, then the QR code and the phone followed. */
-export function MobileHandoffPanel({ module = null, navigate, start }: { module?: Module | null; navigate?: Navigate; start?: MobileHandoff }) {
+export function MobileHandoffPanel({ module = null, navigate, start, onBalanceChange, onModuleChange }: PanelProps) {
   const [handoff, setHandoff] = useState<MobileHandoff | null>(start ?? null);
-  const [followed, setFollowed] = useState<Module | null>(null);
+  const [result, setResult] = useState<(Pick<MobileHandoff, "id" | "step" | "state" | "job"> & { module: Module }) | null>(null);
   const [job, setJob] = useState<PhotoJob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,41 +153,31 @@ export function MobileHandoffPanel({ module = null, navigate, start }: { module?
     [],
   );
 
+  // Each status request finishes before the next one starts. The phone can change
+  // steps in less time than it takes for a single response to reach the computer.
   const id = handoff?.id;
   const live = handoff?.state === "waiting" || handoff?.state === "opened";
   useEffect(() => {
     if (!id || !live) return;
     let stop = false;
-    // The module and the job are asked again only when the phone moves on, or while the photo is read.
-    let seen = "";
-    let reading = false;
-    const timer = window.setInterval(() => {
+    let pending = false;
+    const timer = window.setInterval(async () => {
       setNow(Date.now());
-      api.mobileStatus(id).then(
-        (found) => {
-          if (stop) return;
-          // The address and the QR code come only once; keep them while the code waits.
-          setHandoff((before) => ({ ...found, url: before?.url ?? null, qr: before?.qr ?? null }));
-          const now = `${found.step}/${found.module}/${found.job}`;
-          const moved = now !== seen;
-          seen = now;
-          if (found.module && (moved || reading))
-            api.module(found.module).then(
-              (m) => !stop && setFollowed(m),
-              () => undefined,
-            );
-          if (found.job && (moved || reading))
-            api.photoJob(found.job).then(
-              (j) => {
-                if (stop) return;
-                reading = j.state === "queued" || j.state === "running";
-                setJob(j);
-              },
-              () => undefined,
-            );
-        },
-        () => undefined,
-      );
+      if (pending) return;
+      pending = true;
+      try {
+        const found = await api.mobileStatus(id);
+        if (stop) return;
+        setHandoff((before) => {
+          if (before?.id !== id || (before.state !== "waiting" && before.state !== "opened")) return before;
+          // Only the waiting screen needs the one-use address.
+          return found.state === "waiting" ? { ...found, url: before.url, qr: before.qr } : found;
+        });
+      } catch {
+        // Keep the last status until the next poll.
+      } finally {
+        pending = false;
+      }
     }, POLL_MS);
     return () => {
       stop = true;
@@ -185,11 +185,61 @@ export function MobileHandoffPanel({ module = null, navigate, start }: { module?
     };
   }, [id, live]);
 
+  // The last status can be the first time we see the result. Ending the phone
+  // session must stop the status poll without cancelling this final read.
+  const moduleId = handoff?.module;
+  const jobId = handoff?.job ?? null;
+  const step = handoff?.step ?? null;
+  const state = handoff?.state;
+  useEffect(() => {
+    if (!id || !moduleId || (state !== "opened" && state !== "ended")) return;
+    let stop = false;
+    let timer = 0;
+    let failures = 0;
+    const follow = async () => {
+      try {
+        const photo = jobId ? await api.photoJob(jobId) : null;
+        if (stop) return;
+        setJob(photo);
+        // Fetch the module after the job, so a finished reading includes its new version.
+        const current = await api.module(moduleId);
+        if (stop) return;
+        setResult({ id, module: current, step, state, job: jobId });
+        setError(null);
+        failures = 0;
+        if (photo?.state === "queued" || photo?.state === "running") timer = window.setTimeout(follow, POLL_MS);
+      } catch {
+        if (stop) return;
+        if (++failures < 3) timer = window.setTimeout(follow, POLL_MS);
+        else setError("Kunde inte hämta det senaste från mobilen. Öppna modulen igen i biblioteket.");
+      }
+    };
+    void follow();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [id, moduleId, jobId, step, state]);
+
+  useEffect(() => {
+    if (job?.state === "done" || job?.state === "failed") onBalanceChange?.();
+  }, [job?.id, job?.state, job?.cost, onBalanceChange]);
+
+  // Never turn the previous step's draft into a link labelled with the final step.
+  const followed = result && result.id === id && result.step === step && result.state === state &&
+    result.job === jobId && result.module.id === moduleId ? result.module : null;
+
+  // Only re-read the bound module card and its history when the version or approval changes.
+  const followedId = result?.module.id;
+  useEffect(() => {
+    if (followedId && followedId === module?.id) onModuleChange?.(followedId);
+  }, [followedId, result?.module.version, result?.module.status, module?.id, onModuleChange]);
+
   const make = () => {
     setBusy(true);
     setError(null);
     setJob(null);
-    setFollowed(null);
+    setResult(null);
     api.mobileHandoff(module?.id ?? null).then(
       (made) => {
         setBusy(false);
@@ -205,7 +255,7 @@ export function MobileHandoffPanel({ module = null, navigate, start }: { module?
   const end = () => {
     if (!handoff) return;
     api.mobileCancel(handoff.id).then(
-      (ended) => setHandoff({ ...ended, url: null, qr: null }),
+      (ended) => setHandoff((current) => current?.id === ended.id ? { ...ended, url: null, qr: null } : current),
       () => undefined,
     );
   };
@@ -213,7 +263,7 @@ export function MobileHandoffPanel({ module = null, navigate, start }: { module?
   return (
     <div className="cad-mobilpanel">
       {handoff ? (
-        <MobileFollow handoff={handoff} module={followed} job={job} now={now} navigate={navigate} onNew={make} onEnd={end} />
+        <MobileFollow handoff={handoff} module={followed} job={job?.id === jobId ? job : null} now={now} navigate={navigate} onNew={make} onEnd={end} />
       ) : (
         <button type="button" className="tm-knapp primar" disabled={busy} onClick={make}>
           {busy ? "Gör QR-koden …" : module ? "Fota med mobilen" : "Visa QR-koden"}
