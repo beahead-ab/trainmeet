@@ -52,6 +52,7 @@ describe("the header (S2, TRAFIK-12)", () => {
     expect(looking).not.toContain('id="waiting"');
     expect(looking).not.toContain("Byt träff");
     expect(looking).toContain('href="/#deltagare-login">Logga in</a>');
+    expect(header({ current: "/", firstStart: true })).not.toContain("Logga in");
     expect(header({ current: "/deltagare" })).toContain('href="/deltagare#deltagare-login">Logga in</a>');
     expect(looking).toContain('id="gear" class="hknapp kugge" href="/installningar" aria-label="Inställningar"');
     const running = header({ admin: true, waiting: 2 });
