@@ -51,13 +51,14 @@ try {
     });
     const url=server.resolvedUrls.local[0]+"apps/lokforaren/e2e/banbyte.html";
     await page.goto(url);
-    const show=(night=false)=>page.evaluate(night=>{
+    const show=(night=false,mine=false)=>page.evaluate(({night,mine})=>{
       const lok=window.lok;
       const me=window.answer("a","20");
       const offer={ ...me.service, taken:false,driver:null,level:"easy",operator:"SJ Regional",trains:["2231"],
         start:{place:"p0",place_name:"Särö",time:night?"23:40":"05:10"},
         end:{place:"p4",place_name:"Träkvista",time:night?"00:20":"05:48",day_offset:night?1:0} };
-      me.service=null;
+      me.service=mine?offer:null;
+      if (mine) me.assignment="prov";
       me.planRevision="v1";
       document.documentElement.dataset.tema="morkt";
       document.documentElement.lang="sv";
@@ -68,7 +69,7 @@ try {
       lok.state={...lok.state,phase:"app",me,meetName:"Höstträffen"};
       lok.paperHint("34");
       lok.select(offer);
-    },night);
+    },{night,mine});
     await show();
     await page.locator("#topologi").waitFor();
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
@@ -237,6 +238,29 @@ try {
       text.selectNodeContents(cell);
       return text.getClientRects().length <= 1;
     })), "Rubrikerna och stationsnamnen i exemplet ska rymmas på en rad");
+    // #907. The file link may be completely hidden under the fixed tabs,
+    // even when the browser thinks it is inside the viewport.
+    if (width===320) {
+      plan=structuredClone(pkg);
+      plan.duties[0].original_sha256="a".repeat(64);
+      await page.setViewportSize({width,height:568});
+      await page.goto(url);
+      await show(false,true);
+      const file=page.getByRole("link",{name:"Hämta tjänstens original som PDF"});
+      await file.waitFor();
+      await page.evaluate(()=>document.fonts.ready.then(()=>true));
+      const read=page.getByRole("button",{name:"Läs hela tjänsten"});
+      const inView=control=>control.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el===document.activeElement && [r.top+1,r.bottom-1].every(y=>
+          el.contains(document.elementFromPoint(r.left+r.width/2,y)));
+      });
+      await read.focus();
+      await page.keyboard.press("Tab");
+      assert.ok(await inView(file),"PDF-länken ska synas ovanför flikarna");
+      await page.keyboard.press("Shift+Tab");
+      assert.ok(await inView(read),"Läs hela tjänsten ska synas när man går tillbaka");
+    }
     assert.deepEqual(errors,[]);
     console.log(width,"Hela tjänsten före val, anmärkningar, rätt trafikdag och fem språk OK");
     await page.close();
