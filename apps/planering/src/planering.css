@@ -1146,7 +1146,18 @@ main.planering .filval .tm-knapp:has(:disabled) { cursor: default; opacity: .55;
 #forartext > div + div { border-top: 1px solid var(--tm-line); }
 #forartext p { font-size: 16px; line-height: 1.4; color: #50504a; margin: 0; white-space: pre-line; }
 #forarna-instruktioner select { justify-self: start; min-height: 44px; font-size: 16px; border-color: #767670; }
-#forarna-instruktioner .sprakstatus { font-size: 15px; font-weight: 600; color: #834207; }
+#forarna-instruktioner .sprakstatus { display: grid; gap: 4px; font-size: 15px; color: #595954; }
+#forarna-instruktioner :is(#osparat-sprak, .granska-sprak) { font-weight: 600; color: #834207; }
+#jamfor-instruktioner {
+  min-width: 0; border: 1px solid #b97a28; border-radius: 12px; background: #fff7e8; padding: 12px;
+  scroll-margin-bottom: 12px;
+}
+#jamfor-instruktioner .textval { gap: 8px; }
+#jamfor-instruktioner h3, #jamfor-instruktioner p { font-size: 1rem; line-height: 1.4; margin: 0 0 10px; }
+#jamfor-instruktioner .sparad-text {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24dvh; overflow: auto;
+  background: var(--tm-panel); padding: 10px; margin-bottom: 10px; border-radius: 8px;
+}
 #forarna-instruktioner textarea {
   width: 100%; padding: 14px; resize: vertical;
   font: 400 1rem/1.5 var(--tm-font, Inter, sans-serif);
@@ -1161,7 +1172,6 @@ main.planering .filval .tm-knapp:has(:disabled) { cursor: default; opacity: .55;
 @media (max-width: 540px) {
   #forarna-instruktioner form { grid-template-columns: minmax(0,1fr); }
   #forarna-instruktioner .instruktionssprak { display: flex; flex-flow: row wrap; align-items: center; gap: 12px; }
-  #forarna-instruktioner .sprakstatus:empty { display: none; }
   .instruktionsfil { padding: 12px; }
 }
 
