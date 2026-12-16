@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import socket
 from asyncio import sleep
 from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
@@ -50,6 +51,23 @@ def on_the_pi(request: Request) -> bool:
         return False
     host = request.client.host if request.client else ""
     return host in LOOPBACK
+
+
+def meet_link(request: Request) -> str:
+    """The phone scanning the clock needs the Pi's address, not the kiosk's loopback."""
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("host") or request.url.netloc
+    local = re.fullmatch(r"(?:127\.0\.0\.1|localhost|\[::1\])(:\d+)?", host, re.IGNORECASE)
+    if local and on_the_pi(request) and "x-forwarded-proto" not in request.headers:
+        # deploy/pi/install.sh advertises <hostname>.local via Avahi. Changing the kiosk's
+        # own address instead would prevent the Pi's automatic screen login.
+        try:
+            name = socket.gethostname().partition(".")[0].lower()
+        except OSError:
+            name = ""
+        if name != "localhost" and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name):
+            host = name + ".local" + (local[1] or "")
+    return f"{scheme}://{host}/"
 
 
 def package_key(drift: Drift) -> str:

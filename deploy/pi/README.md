@@ -55,6 +55,12 @@ Omstarten efter installationen görs som ett eget steg (`sudo reboot`), inte i s
 
 Utgångarna ligger på `HDMI-A-1` och `HDMI-A-2`. Namnen står i `/etc/trainmeet/skarmar` och kan bytas där; kör sedan installationen igen så labwc får dem. De kontrolleras vid hemmaprovet. `--inga-skarmar` stänger av skärmarna vid nästa omstart och skriver `/etc/trainmeet/inga-skarmar`, så en uppdatering inte slår på dem igen. `--skarmar` slår på igen. Paketen labwc och Chromium lämnas kvar när skärmarna stängs av.
 
+### Från klockan till telefonen
+
+Välj Klocka i Klienter. På en träff utan molnkoppling ska länken i klockans QR-kod gå till Pi:ns namn på träffens nät. Om Pi:n heter `klubb-pi` blir adressen `http://klubb-pi.local/`. Skärmen själv använder fortfarande `127.0.0.1`. En träff med molnkoppling har kvar länken till molnhubben.
+
+Prova utan internet på en lokal övningsträff. Anslut telefonen till samma nät som Pi:n och skanna **Träffen**. Kontrollera att klockan och banan syns utan inloggning. Välj **Dela träffen** i telefonen och jämför länken med den på skärmen. Om telefonen inte hittar namnet, kontrollera att den kan öppna Pi:ns adress på nätet och att nätet tillåter lokal namnuppslagning med mDNS.
+
 ## Stationerna
 
 En Pi kan köra flera stationer, med ett LocoNet för alla (STV-40). Vilka den ska köra väljs i installationen, med stationens id, det korta namnet från Studio:
