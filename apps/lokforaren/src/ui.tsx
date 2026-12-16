@@ -115,6 +115,27 @@ export const Icon = {
       </g>
     </svg>
   ),
+  stopped: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g {...stroke}>
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <path d="M9 9v6m6-6v6" />
+      </g>
+    </svg>
+  ),
+  help: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g {...stroke}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.4 9a2.7 2.7 0 1 1 4.3 2.2c-1 .7-1.7 1.2-1.7 2.3m0 3v.1" />
+      </g>
+    </svg>
+  ),
+  wrench: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path {...stroke} d="M14 3a5.8 5.8 0 0 0-4.3 7.5l-6 6a2.5 2.5 0 0 0 3.6 3.6l6-6A5.8 5.8 0 0 0 21 9l-3.4 2-3.1-1.8V5.7L17 3z" />
+    </svg>
+  ),
   camera: (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <g {...stroke}>

@@ -15,6 +15,11 @@ async function checkSheets(page, width) {
     await sheet.waitFor();
     const options = sheet.getByRole("radio");
     assert.equal(await options.count(), count);
+    if (name === "meddela") {
+      const icons = await options.locator('svg[aria-hidden="true"]').evaluateAll(items => items.map(item => item.innerHTML));
+      assert.equal(new Set(icons).size, 4);
+      assert.match(await sheet.locator(".lok-ark-under").textContent(), /Tjänst 20 · tåg 2231 · På linjen mellan Gårdsjö och Charlottendal/);
+    }
     if (process.env.PROV_BILDER) {
       await page.screenshot({path:join(process.env.PROV_BILDER,"plan-"+width+"-"+name+".png")});
     }
@@ -29,6 +34,21 @@ async function checkSheets(page, width) {
       assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         el.scrollTop === 0 && el.querySelector(".lok-avbryt").getBoundingClientRect().bottom <= innerHeight),
         "Hela valet på " + width + " " + name + " " + language);
+      if (name === "meddela") {
+        // Two equal columns, even when the phone spaces letters a little wider.
+        const layout = await sheet.evaluate(el => {
+          const group = el.querySelector(".lok-meddelanden");
+          const labels = group.querySelectorAll("b, span");
+          labels.forEach(item => { item.style.letterSpacing = "0.04em"; });
+          const bounds = group.getBoundingClientRect();
+          const buttons = [...group.querySelectorAll("button")].map(b => b.getBoundingClientRect());
+          const fits = buttons.every(r => r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
+          const result = [fits, el.scrollWidth <= el.clientWidth + 1, Math.abs(buttons[0].width - buttons[1].width) <= 1];
+          labels.forEach(item => item.style.removeProperty("letter-spacing"));
+          return result;
+        });
+        assert.deepEqual(layout, [true, true, true], "Meddelandenas bredd " + width + " " + language);
+      }
     }
     await page.keyboard.press("ArrowUp");
     assert.ok(await options.first().evaluate(active));
@@ -39,7 +59,28 @@ async function checkSheets(page, width) {
     await page.keyboard.press("Escape");
     await sheet.waitFor({state:"detached"});
     assert.ok(await open.evaluate(active));
-    if (name === "slapp") {
+    if (name === "meddela" && width === 320) {
+      await page.setViewportSize({width, height:568});
+      await open.press("Enter");
+      await sheet.waitFor();
+      assert.ok(await sheet.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+      const large = await page.addStyleTag({content:".lok-meddelande { font-size: 32px }"});
+      const single = await options.evaluateAll(choices => choices.every((button, i) =>
+        button.scrollWidth <= button.clientWidth + 1 && (i === 0 ||
+          button.getBoundingClientRect().top >= choices[i-1].getBoundingClientRect().bottom)));
+      assert.ok(single, "Ett val per rad vid dubbel textstorlek på den korta telefonen");
+      await page.keyboard.press("ArrowUp");
+      assert.ok(await options.last().evaluate(active));
+      await page.keyboard.press("Tab");
+      assert.ok(await sheet.locator(".primar").evaluate(active));
+      await page.keyboard.press("Tab");
+      assert.ok(await sheet.locator(".lok-avbryt").evaluate(active));
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({state:"detached"});
+      await large.evaluate(el => el.remove());
+      await page.setViewportSize({width, height:844});
+    }
+    if (name === "slapp" || width === 320) {
       await page.setViewportSize({width:844, height:320});
       await open.press("Enter");
       await sheet.waitFor();
@@ -151,7 +192,26 @@ try {
         }).map(el => el.textContent));
         assert.deepEqual(wrapped, [], "De svenska tidsangivelserna ska rymmas på en rad var.");
       }
-      if (mode === "linjen") await checkSheets(page, width);
+      if (mode === "linjen") {
+        try {
+          await checkSheets(page, width);
+        } catch (error) {
+          // Only diagnostics from this synthetic page, never a session or message.
+          const details = await page.evaluate(() => {
+            const panel = document.querySelector("dialog");
+            const kind = panel?.querySelector(".lok-meddelanden") ? "Säg till" : panel ? "Släpp" : "Körplan";
+            const focus = document.activeElement?.getAttribute("role") === "radio" ? "val" : "annan";
+            const lang = String(window.lok.getState().language);
+            return [kind, ["sv","da","nb","de","en"].includes(lang) ? lang : "?", "bredd", panel?.scrollWidth, "rullning",
+              panel?.scrollTop, "nederkant", Math.round(panel?.querySelector(".lok-avbryt")?.getBoundingClientRect().bottom ?? 0),
+              "fokus", focus].join(" ");
+          }).catch(() => "Sidan svarade inte");
+          const source = error.stack?.match(/trafiklage\.mjs:(\d+):/);
+          const line = source ? ",line=" + source[1] : "";
+          console.error(`::error file=apps/lokforaren/e2e/trafiklage.mjs${line}::Dialog i körplanen, ${width} px. ${details}`);
+          throw error;
+        }
+      }
       for (const language of ["sv", "da", "nb", "de", "en"]) {
         await page.evaluate(lang => window.lok.setLanguage(lang),language);
         const overlap = await page.evaluate(() => {
