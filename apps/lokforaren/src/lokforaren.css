@@ -2129,7 +2129,8 @@ section > .lok-lista {
   overflow-wrap: anywhere;
   container: jag / inline-size;
 }
-.lok-min-sida :is(button, input, select, a) {
+.lok-min-sida :is(button, input, select, a),
+.lok-tjanstekort :is(button, a) {
   scroll-margin-block: calc(82px + env(safe-area-inset-top)) calc(86px + env(safe-area-inset-bottom));
 }
 .lok-min-sida .lok-sidhuvud { padding-block: 8px; margin-bottom: 10px; }
