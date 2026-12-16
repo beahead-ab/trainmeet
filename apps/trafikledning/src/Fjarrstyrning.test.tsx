@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Automation, Client, DriftEvent, Now } from "./api";
+import type { Automation, AutomationPlace, Client, DriftEvent, Now } from "./api";
 import { meetChoices } from "@trainmeet/hubben";
 import { clientDetails, describe as says, modeText, shown, wantedRows } from "./drift";
 import { KlienterPage } from "./Klienter";
-import { NuPage, PlaceActions } from "./Nu";
+import { NuPage } from "./Nu";
+import { PlaceActions } from "./PlaceActions";
 
 // Fjärrstyrning in Trafikledningen (#36 del a, TRAFIK-34, FR4, FR5, FR9, FR37): the remote
 // interlocking in Klienter with its area, the operating form and who controls each station in
@@ -73,6 +74,63 @@ const settings = { enabled: true, lost_contact_minutes: 0, disturbance: "off", w
 const place = (given: Record<string, unknown>) =>
   ({ name: "Åsen", code: "Ån", left_by: null, takes_over_in: null, operator: null, present: [], controller: null, offered_to: null, back_to: null, controllable: true, ...given }) as unknown as NonNullable<Automation["places"]>[number];
 const clientName = (id: string) => ({ "remote-1a2b": "Fjärr Västra", "tkl-asn": "TKL Åsen" })[id] ?? id;
+
+describe("Klienter: stationerna i fjärrområdet (TRAFIK-34, FR5–FR9)", () => {
+  const show = (places: AutomationPlace[], clients: Client[], meet: Now = now, admin = true) =>
+    renderToStaticMarkup(<KlienterPage admin={admin} now={meet} clients={clients}
+      navigate={() => undefined} onPlace={async () => true} automation={{ settings, places } as Automation} />);
+
+  it("keeps waiting, granted and active control separate, including offers to a neighbour", () => {
+    const places = [
+      place({ place: "nby", name: "Norrby", mode: "manned" }),
+      place({ place: "asn", mode: "offered", operator: "tkl-asn", offered_to: remote.client_id }),
+      place({ place: "mla", name: "Mellanå", mode: "remote", operator: "tkl-asn", controller: remote.client_id }),
+    ];
+    const approved = { ...remote, status: "approved" as const, wanted: [] };
+    const html = show(places, [remote, tkl, { ...approved, client_id: "extra" }]);
+    const table = html.split('aria-labelledby="fjarr-rubrik"').at(-1)?.split("</table>")[0];
+    expect(table).not.toContain("Norrby");
+    expect(table?.match(/scope="row"/g)).toHaveLength(2);
+    expect(table).toContain('TKL Åsen<span class="liten">Erbjuden till Fjärr Västra');
+    expect(table).toContain("Fjärrstyrd</span></td><td>Fjärr Västra");
+    expect(table).not.toContain("remote-1a2b");
+    expect(show(places, [tkl])).toContain("Fjärrstyrning mellan stationer");
+    expect(show(places.slice(0, 1), [remote])).not.toContain("fjarr-rubrik");
+  });
+
+  it("omits refused and revoked places and keeps the other client filters separate", () => {
+    const rows = ["asn", "mla"].map(id => place({ place: id, mode: "manned" }));
+    const refused: Client = { ...remote, wanted: remote.wanted?.map(w => ({ ...w, status: "refused" as const })) ?? [] };
+    expect(show(rows, [refused])).not.toContain("fjarr-rubrik");
+    expect(show(rows, [{ ...remote, status: "revoked", wanted: [] }])).not.toContain("fjarr-rubrik");
+    expect(show(rows, [remote])).toContain("Stationerna i fjärrområdet");
+    expect(show(rows, [tkl])).not.toContain("fjarr-rubrik");
+  });
+
+  it("distinguishes the previous panel, loss of contact and automation, including its countdown", () => {
+    const places = [
+      place({ place: "asn", mode: "automatic", back_to: remote.client_id, left_by: "dispatcher", present: [tkl.client_id] }),
+      place({ place: "mla", mode: "no_contact", controller: "missing-panel", takes_over_in: 70 }),
+    ];
+    const html = show(places, [{ ...remote, status: "approved", in_contact: false }, tkl]);
+    expect(html).toContain("Tidigare Fjärr Västra");
+    expect(html).toContain('disabled="">Lämna tillbaka till Fjärr Västra');
+    expect(html).toContain('type="button">Ge till TKL Åsen');
+    expect(html).toContain("Automatiken tar över om 2 min");
+    expect(html).not.toContain("missing-panel");
+  });
+
+  it("does not offer control to visitors or during a lock or on a hub following another", () => {
+    const places = [place({ place: "asn", mode: "remote", controller: remote.client_id })];
+    expect(show(places, [remote])).toContain(">Ta över<");
+    expect(show(places, [remote], now, false)).not.toContain("fjarr-rubrik");
+    for (const state of [{ locked: true }, { leader: { hub_name: "Leder" } }]) {
+      const html = show(places, [remote], { ...now, ...state } as Now);
+      expect(html).toContain("Stationerna i fjärrområdet");
+      expect(html).not.toContain(">Ta över<");
+    }
+  });
+});
 
 describe("Nu: driftformen, den som styr, Ta över och Lämna tillbaka (FR5, FR9)", () => {
   it("shows each station's operating form and who controls it", () => {
