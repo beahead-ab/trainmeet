@@ -36,6 +36,12 @@ export type Menu = "byt" | "anslut" | null;
 
 export const LOGIN_FRAGMENT = "#deltagare-login";
 
+// The participant page uses the same destinations as the Swedish tools.
+const ENGLISH_TABS: Record<string, string> = {
+  Träffar: "Meets", Data: "Data", Bana: "Layout", Graf: "Graph", Versioner: "Versions",
+  Förarna: "For drivers", Klockan: "Clock", Nu: "Now", Klienter: "Clients", Logg: "Log", Förare: "Drivers",
+};
+
 export type HeaderProps = {
   /** The address of the page shown, which marks its tab and the gear. */
   current: string;
@@ -64,6 +70,7 @@ export type HeaderProps = {
   startNotice?: string;
   dismissStartNotice?: () => void;
   clockMessages?: { loading: string; reconnecting: string };
+  language?: "sv" | "en";
   /** On the participant page the login belongs to the current view (DELT-05). */
   showLogin?: () => void;
   /** Milliseconds since Nu came from the hub, for the clock between its answers. */
@@ -137,6 +144,9 @@ export function Sidhuvud(props: HeaderProps) {
   const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
   const loginHref = (current === "/deltagare" ? current : "/") + LOGIN_FRAGMENT;
+  const en = props.language === "en";
+  const settings = en ? "Settings" : "Inställningar";
+  const tabLabel = (label: string) => en ? ENGLISH_TABS[label] ?? label : label;
   const version = now && meetVersion(now);
   const meetLabel = (
     <span className="traff-etikett">
@@ -145,8 +155,11 @@ export function Sidhuvud(props: HeaderProps) {
     </span>
   );
   const stale = props.nowStatus === "stale";
-  const progress = stale ? props.clockMessages?.reconnecting ?? "Återansluter"
-    : props.nowStatus === "loading" ? props.clockMessages?.loading ?? "Hämtar träffen" : null;
+  const progress = stale ? props.clockMessages?.reconnecting ?? (en ? "Reconnecting" : "Återansluter")
+    : props.nowStatus === "loading" ? props.clockMessages?.loading ?? (en ? "Loading the meet" : "Hämtar träffen") : null;
+  const clockState = en
+    ? (now ? (now.clock.running ? " The clock is running." : " The clock is stopped.") : " No meet is running.")
+    : (now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad.");
   // A delayed meet list must not revive an earlier restart confirmation when
   // the running version disappears from the choices and then returns.
   const currentChoice = props.choices.find((choice) => choice.meet === now?.meet_id && choice.version === now?.version);
@@ -154,7 +167,7 @@ export function Sidhuvud(props: HeaderProps) {
   return (
     <>
       <a className="tm-hoppa" href="#innehall">
-        Hoppa till innehållet
+        {en ? "Skip to content" : "Hoppa till innehållet"}
       </a>
       <header className="tm-sidhuvud hubbhuvud">
         <a className="tm-marke" href="/" onClick={linkClick(navigate, "/")}>
@@ -165,7 +178,7 @@ export function Sidhuvud(props: HeaderProps) {
         {props.archive ? <span className="traffval">Loggarkiv</span> : owner ? (
           <div className="tm-meny-ankare">
             <button id="change-meet" type="button" className="traffval" title={now ? meetTitle(now) : hubName} aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
-              <span className="osynlig">Byt träff: </span>
+              <span className="osynlig">{en ? "Change meet: " : "Byt träff: "}</span>
               {meetLabel} <span aria-hidden="true">▾</span>
             </button>
             {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentChoice?.value, currentChoice?.startDay, owner, admin, person])} {...props} />}
@@ -175,26 +188,26 @@ export function Sidhuvud(props: HeaderProps) {
             {meetLabel}
           </span>
         )}
-        <nav ref={tabs} className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
-          <span className="grupp">Planering</span>
+        <nav ref={tabs} className="tm-flikar" aria-label={en ? "Hub" : "Hubben"} onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
+          <span className="grupp">{en ? "Planning" : "Planering"}</span>
           {planningTabs(now, viewed).map(([label, href]) => (
             <a key={href} href={href} {...tab(href)}>
-              {label}
+              {tabLabel(label)}
             </a>
           ))}
-          <span className="grupp">Drift</span>
+          <span className="grupp">{en ? "Operations" : "Drift"}</span>
           {DRIFT_TABS.map(([label, href]) => (
             <a key={href} href={href} {...tab(href)}>
-              {label}
+              {tabLabel(label)}
             </a>
           ))}
         </nav>
         <div className="tm-hoger">
-          {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? "Träffklockan"}>
+          {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? (en ? "Meet clock" : "Träffklockan")}>
             <span className="lampa" aria-hidden="true" />
             <b>{clockText(now, elapsedMs)}</b>
-            {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now)}</span>}
-            <span className="osynlig">{progress ?? (now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad.")}</span>
+            {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now, props.language)}</span>}
+            <span className="osynlig">{progress ?? clockState}</span>
           </span>}
           <div className="hubbknappar">
             {lockOutput && (
@@ -205,29 +218,29 @@ export function Sidhuvud(props: HeaderProps) {
             {admin && !props.archive && (
               <>
                 <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-haspopup="dialog" aria-controls="connect-panel" onClick={() => toggle("anslut")}>
-                  Anslut
+                  {en ? "Connect" : "Anslut"}
                 </button>
                 <a id="waiting" className={"hknapp" + (waiting > 0 ? " har" : "")} href="/drift/klienter" onClick={linkClick(navigate, "/drift/klienter")}>
-                  Väntar <b id="waiting-count">{waiting}</b>
+                  {en ? "Waiting" : "Väntar"} <b id="waiting-count">{waiting}</b>
                 </a>
               </>
             )}
             {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
-            <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
+            <a id="gear" className="hknapp kugge" href="/installningar" aria-label={settings} title={settings} {...tab("/installningar")}>
               <Gear />
             </a>
             {loggedIn && tokens != null && tokensUrl ? (
-              <a id="tokens" className="hknapp" href={tokensUrl} title="Saldot i TrainMeet ID. Där köper du fler.">
+              <a id="tokens" className="hknapp" href={tokensUrl} title={en ? "Check your balance or buy more tokens in TrainMeet ID." : "Saldot i TrainMeet ID. Där köper du fler."}>
                 {tokens.toLocaleString("sv-SE")} tokens
               </a>
             ) : null}
             {loggedIn ? (
-              <button id="logout" type="button" className="hknapp" title={person ? `Inloggad som ${person}` : undefined} onClick={props.onLogOut}>
-                {person ? <span className="tm-person">{person} · </span> : null}Logga ut
+              <button id="logout" type="button" className="hknapp" title={person ? (en ? `Logged in as ${person}` : `Inloggad som ${person}`) : undefined} onClick={props.onLogOut}>
+                {person ? <span className="tm-person">{person} · </span> : null}{en ? "Log out" : "Logga ut"}
               </button>
             ) : (
               <a className="tm-knapp primar loggain" href={loginHref} onClick={linkClick(props.showLogin, loginHref)}>
-                Logga in
+                {en ? "Log in" : "Logga in"}
               </a>
             )}
           </div>

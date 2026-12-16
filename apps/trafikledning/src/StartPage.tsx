@@ -203,6 +203,7 @@ function HubCard({ info, message, navigate, onSetUp, onLogIn, onLogInWithCode, o
 /** Logga in med TrainMeet ID (#78, KONTO-27): to ID and back to the page one came from. A
  * login that did not go through comes back with ?inloggning=fel. */
 export function IdLogIn({
+  language = "sv",
   label = "Logga in med TrainMeet ID",
   failedText = "Inloggningen med TrainMeet ID gick inte. Försök igen.",
   ticketName = null,
@@ -210,6 +211,7 @@ export function IdLogIn({
   againNote = "Utan internet: biljetten från TrainMeet ID gäller i 30 dagar på den här Pi:n. En roll som tas bort i TrainMeet ID gäller här tills biljetten går ut eller Pi:n får internet.",
   onAgain,
 }: {
+  language?: "sv" | "en";
   label?: string;
   failedText?: string;
   /** On the meet's Pi: whose ticket from ID this browser has (KONTO-11, KONTO-37). */
@@ -230,7 +232,7 @@ export function IdLogIn({
           <p className="liten">{againNote}</p>
         </>
       )}
-      <a id="id-login" className={ticketName ? "tm-knapp" : "tm-knapp primar"} href={idLoginAddress(back)}>
+      <a id="id-login" className={ticketName ? "tm-knapp" : "tm-knapp primar"} href={idLoginAddress(back, language)}>
         {label}
       </a>
       {failed && (
