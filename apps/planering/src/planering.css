@@ -1144,7 +1144,10 @@ main.planering .filval .tm-knapp:has(:disabled) { cursor: default; opacity: .55;
 #forartext { border: 1px solid var(--tm-line); background: var(--tm-bg); border-radius: 12px; }
 #forartext > div { padding: 12px 14px; }
 #forartext > div + div { border-top: 1px solid var(--tm-line); }
-#forartext p { font-size: 16px; line-height: 1.4; color: #50504a; margin: 0; white-space: pre-line; }
+#forartext :is(p, ul) { font-size: 16px; line-height: 1.4; color: #50504a; margin: 0; white-space: pre-line; }
+#forartext ul { padding-inline-start: 1.25em; }
+#forartext :is(p, ul) + :is(p, ul), #forartext li + li { margin-top: 4px; }
+#forartext strong { color: var(--tm-text); }
 #forarna-instruktioner select { justify-self: start; min-height: 44px; font-size: 16px; border-color: #767670; }
 #forarna-instruktioner .sprakstatus { display: grid; gap: 4px; font-size: 15px; color: #595954; }
 #forarna-instruktioner :is(#osparat-sprak, .granska-sprak) { font-weight: 600; color: #834207; }
