@@ -85,6 +85,66 @@ def test_the_two_outputs_are_two_screens_under_vantar(hub: TestClient) -> None:
     assert old.status_code == 401, "the key from before the restart is done"
 
 
+@pytest.mark.parametrize(
+    ("origin", "name", "expected"),
+    [
+        ("http://127.0.0.1", "klubb-pi", "http://klubb-pi.local/"),
+        ("http://localhost:8123", "Klubb-Pi.local", "http://klubb-pi.local:8123/"),
+        ("http://[::1]", "sal-2", "http://sal-2.local/"),
+        ("http://192.168.4.22", "annan", "http://192.168.4.22/"),
+        ("http://sal.local", "klubb-pi", "http://sal.local/"),
+        ("http://127.0.0.1", "fel/namn", "http://127.0.0.1/"),
+        ("http://127.0.0.1", "localhost", "http://127.0.0.1/"),
+    ],
+)
+def test_clock_link_is_for_the_visitors_phone(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch, origin: str, name: str, expected: str
+) -> None:
+    """The kiosk opens loopback. A phone scanning its clock must reach the Pi instead (#896)."""
+    monkeypatch.setattr("socket.gethostname", lambda: name)
+    local = TestClient(hub.app, base_url=origin, client=ON_THE_PI)
+    session = screen.ScreenSession.model_validate(
+        local.post("/api/screen/output", json={"output": 1}).json()
+    )
+    headers = {"Authorization": "Bearer " + session.session_key}
+    for view in ("clock", "clock_digital"):
+        assert hub.post(
+            API + "/clients/view", json={"client_id": session.client_id, "view": view}
+        ).is_success
+        share = local.get("/api/screen/picture", headers=headers).json()["share"]
+        assert share == {"link": expected, "wifi": False}
+
+
+def test_clock_link_keeps_the_host_off_the_pi(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A proxy or another machine cannot learn the computer's name through a Host header."""
+    local = on_the_pi(hub)
+    session = screen.ScreenSession.model_validate(
+        local.post("/api/screen/output", json={"output": 1}).json()
+    )
+    assert hub.post(
+        API + "/clients/view", json={"client_id": session.client_id, "view": "clock"}
+    ).is_success
+    monkeypatch.setattr("socket.gethostname", lambda: "klubb-pi")
+    headers = {"Authorization": "Bearer " + session.session_key}
+    far = TestClient(hub.app, base_url="http://localhost", client=("192.168.4.30", 9))
+    assert (
+        far.get("/api/screen/picture", headers=headers).json()["share"]["link"]
+        == "http://localhost/"
+    )
+    for extra, scheme in (
+        ({"x-forwarded-for": "192.0.2.20"}, "http"),
+        ({"x-forwarded-proto": "https"}, "https"),
+        ({"sec-fetch-site": "cross-site"}, "http"),
+    ):
+        proxy = {**headers, "host": "localhost", **extra}
+        assert local.get("/api/screen/picture", headers=proxy).json()["share"] == {
+            "link": f"{scheme}://localhost/",
+            "wifi": False,
+        }
+
+
 def test_an_output_waits_until_a_meet_runs_and_a_new_meet_starts_it_again(
     tmp_path: Path,
 ) -> None:
