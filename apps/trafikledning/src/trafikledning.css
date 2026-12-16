@@ -465,13 +465,31 @@ main .slag button[aria-pressed="true"] {
 
 /* Inställningar: the three heaps to the left, the cards to the right (H50). */
 main.installningssida {
-  max-width: 1200px;
+  max-width: 1920px;
+  padding-inline: clamp(12px, 1.67vw, 32px);
+  overflow-wrap: anywhere;
+}
+.installningssida .sidrubrik {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 24px;
 }
 .installningar {
   display: grid;
-  grid-template-columns: 260px 1fr;
-  gap: 20px;
+  grid-template-columns: clamp(262px, 17.3vw, 332px) minmax(0, 1fr);
+  gap: clamp(16px, 1.25vw, 24px);
   align-items: start;
+}
+.installningar :is(.kort, .kortlista, label, input, select, button, .rad, .installning > *) {
+  min-width: 0;
+  max-width: 100%;
+}
+.installningar .pinbyte { min-width: 0; }
+.installningar #hub-rename { justify-self: start; }
+.installningar :is(.kortlista, .hogar) :is(a, input, button, select, summary) {
+  scroll-margin-top: calc(var(--header-height, 56px) + 12px);
 }
 .installningar .kortlista > section {
   scroll-margin-top: calc(var(--header-height, 56px) + 12px);
@@ -508,15 +526,18 @@ main.installningssida {
   padding: 0;
 }
 .hog a {
-  display: block;
-  padding: 8px;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
   border-radius: 8px;
   color: var(--tm-text);
   text-decoration: none;
 }
-.hog a:hover {
+.hog a:hover, .hog a[aria-current] {
   background: var(--tm-panel-2);
 }
+.hog a[aria-current] { font-weight: 700; }
 .kortlista .kort h2 {
   margin: 0 0 4px;
   font-size: 17px;
@@ -526,7 +547,7 @@ main.installningssida {
 }
 .installning {
   display: grid;
-  grid-template-columns: 220px auto 1fr;
+  grid-template-columns: clamp(210px, 14vw, 268px) fit-content(45%) minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   padding: 12px 0;
@@ -537,6 +558,19 @@ main.installningssida {
 }
 .installning .liten {
   margin: 0;
+}
+@media (min-width: 1100px) {
+  .installningssida h1 { font-size: 28px; }
+  .installningssida .sidrubrik .liten { font-size: 17px; }
+  .installningar { font-size: 17px; }
+  .installningar .kort { border-radius: 16px; }
+  .installningar .kortlista h2 { font-size: 20px; }
+  .installningar .hogrubrik { font-size: 15px; padding-inline: 12px; }
+  .installningar .hogrubrik span { font-size: 15px; }
+  .installningar .liten { font-size: 16px; }
+  .installningar .etikett { font-size: 17px; color: var(--tm-text); }
+  .installningar .chip { font-size: 16px; border-radius: 10px; }
+  .installningar .installning :is(select, input:not([type="checkbox"]), button) { min-height: 42px; }
 }
 ul.moln {
   list-style: none;
@@ -591,19 +625,29 @@ main button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+@media (max-width: 1079px) {
+  .installning {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .installningar .installning button, .installningar .installning input:not([type="checkbox"]),
+  .installningar .installning select { min-height: 42px; }
+}
 @media (max-width: 860px) {
   .installningar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .hogar {
     position: static;
     max-height: none;
     overflow: visible;
   }
-  .installning {
-    grid-template-columns: 1fr;
-    gap: 6px;
+  .hog ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
   }
+  .hog a { padding-inline: 8px; }
+  .installningar .kort { padding: 12px; }
 }
 
 /* Deltagarna (DELT-01–DELT-20): telephone first, two columns on a computer (from 1100 px), light
