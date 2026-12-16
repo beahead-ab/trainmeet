@@ -19,6 +19,7 @@ try {
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
+    page.on("console", e => { if (e.text().includes("ResizeObserver loop")) errors.push(e.text()); });
     const shot = async (name) => {
       if (shots) await page.screenshot({ path: join(shots, name + "-" + width + ".png"), fullPage: true });
     };
@@ -324,6 +325,14 @@ try {
       assert.ok(await counts.evaluate(el => new Set(Array.from(el.children, li => li.offsetTop)).size === 1));
     }
     const findTrain = page.getByRole("button", { name: /Visa tåg 8042/ });
+    const visibleHeight = () => page.waitForFunction(() => {
+      const area = document.querySelector(".bana-svep");
+      const b = area.getBoundingClientRect();
+      return Array.from(area.querySelector("svg").children).every(node => {
+        const r = node.getBoundingClientRect();
+        return r.right <= b.left || r.left >= b.right || (r.top >= b.top && r.bottom <= b.bottom);
+      });
+    });
     const onScreen = number => pan.locator("rect[data-leg='t" + number + "-from']").evaluate(field => {
       const area = field.closest(".bana-svep");
       const r = field.getBoundingClientRect(), b = area.getBoundingClientRect();
@@ -331,8 +340,16 @@ try {
     });
     if (width <= 390) {
       await shot("hitta");
+      assert.ok(await rows.first().evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+        "Visa första händelsen under Fy Norr utan att avsätta plats för grenen långt åt höger");
       await findTrain.press("Enter");
+      await visibleHeight();
       assert.ok(await onScreen("8042"), "Tåg 8042 vid Torp ska synas efter ett tryck");
+      if (width === 390) {
+        const east = pan.locator(".driftplats").filter({ hasText: "Östby" }).locator(".ruta");
+        assert.ok(await east.evaluate(el => el.getBoundingClientRect().right <= el.closest(".bana-svep").getBoundingClientRect().right),
+          "Både tågnummer och Östby får plats intill Torp");
+      }
     } else assert.equal(await findTrain.count(), 0);
     assert.ok(await fits());
     await shot("grimslov");
@@ -368,14 +385,21 @@ try {
       assert.ok(await fits());
       await shot("val-stor");
       await branch.click();
+      await visibleHeight();
       assert.ok(await onScreen("5502"), "5502 ska synas på grenen vid 200 %");
       await page.evaluate(() => document.documentElement.style.fontSize = "");
       await shot("grenen");
+      await page.setViewportSize({ width: 844, height: width });
+      await visibleHeight();
+      assert.ok(await pan.evaluate(el => el.clientHeight === el.querySelector("svg").clientHeight));
+      await page.setViewportSize({ width, height: 844 });
+      await visibleHeight();
       await pan.evaluate(el => el.scrollLeft = 0);
       await publicMap({ ...two, time: "14:37" });
       await page.locator(".stor-klocka").filter({ hasText: "14:37" }).waitFor();
       assert.equal(await pan.evaluate(el => el.scrollLeft), 0, "Klockan får inte flytta tillbaka kartan");
       await page.getByRole("button", { name: /Show train 8042.*Östby.*Mellby/ }).press("Enter");
+      await visibleHeight();
       assert.ok(await onScreen("8042"), "Samma tåg i nästa fält efter Torp");
       await shot("andra-faltet");
       await publicMap({ ...two, nowStatus: "stale" });

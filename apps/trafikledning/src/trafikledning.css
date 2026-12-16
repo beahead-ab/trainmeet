@@ -754,6 +754,8 @@ main.deltagare {
   .hitta-stracka .tm-knapp { width: 100%; text-align: left; justify-content: flex-start; }
   .hitta-stracka b { color: var(--tm-blue-text); }
   .deltagare-bana:has(.bana-grannar):has(.hitta-tag) h2 .bana-tips { display: block; }
+  .deltagare-bana .bana-svep > div { display: flow-root; overflow: clip; }
+  .deltagare-bana .bana-svep .banoversikt { margin-block: var(--tomt-uppe, 0) var(--tomt-nere, 0); }
 }
 html:has(.stor-bana[open]) { overflow: hidden; }
 .stor-bana[open] {
