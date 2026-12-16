@@ -15,7 +15,8 @@ import { Icon, PageHead, Problem, Sheet } from "./ui";
 /** The service run after the paper that the driver has now, waiting or approved. */
 export function runningPaper(state: LokState): PaperService | null {
   const paper = state.me?.paper ?? null;
-  return paper && state.me?.service?.service.kind === "paper" ? paper : null;
+  const ref = state.me?.service?.service;
+  return paper && ref?.kind === "paper" && ref.id === paper.paper ? paper : null;
 }
 
 /** The time on the paper's front, or – when it could not be read: never guessed (LOK-29). */
@@ -28,6 +29,9 @@ function EndLine({ word, end, text }: { word: string; end: PaperEnd; text: Text 
     </p>
   );
 }
+
+// Close the sheet if either the paper or its pages change while the driver reads.
+const photoKey = (paper: PaperService) => JSON.stringify([paper.paper, photosOf(paper)]);
 
 /** The photos of the paper, small: tap one to see it large and compare it with what was read.
  * The hub gives each its own address; the service worker never keeps them (public/sw.js). */
@@ -124,15 +128,22 @@ export function PaperBanner({ state }: { state: LokState }) {
   if (!paper) return null;
   const text = TEXT[state.language];
   const approved = paper.status === "approved";
+  const count = photosOf(paper).length;
+  const label = `${text.yourPhotos} (${count})`;
   return (
-    <div className={`lok-papper-banner${approved ? " godkand" : ""}`} role="status">
-      <p>
+    <div className={`lok-papper-banner${approved ? " godkand" : ""}`}>
+      <p role="status">
         {approved ? Icon.check : Icon.warning}
         <span>
           <b>{paperStatusText(paper, text)}.</b> {approved ? text.approvedNote : text.paperBanner}
         </span>
       </p>
-      <PaperPhotos paper={paper} text={text} />
+      {count > 0 && (
+        <details key={photoKey(paper)} className="lok-fotoval">
+          <summary aria-label={label} title={label}>{Icon.camera}<span>{count}</span></summary>
+          <PaperPhotos paper={paper} text={text} />
+        </details>
+      )}
     </div>
   );
 }
@@ -278,7 +289,7 @@ function PaperResult({ lok, state, paper, now }: { lok: Lok; state: LokState; pa
           )}
         </>
       )}
-      <PaperPhotos paper={paper} text={text} />
+      <PaperPhotos key={photoKey(paper)} paper={paper} text={text} />
       <div className="lok-knappar staplade">
         <button type="button" className="lok-knapp primar stor" onClick={() => lok.navigate("korplan")}>
           {waiting ? text.runAfterPaper : text.toKorplan}
