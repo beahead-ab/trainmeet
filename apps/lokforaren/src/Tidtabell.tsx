@@ -41,7 +41,7 @@ function Times({ visit, text }: { visit: Visit; text: Text }) {
           {label && (label === text.arrival ? text.arrivalShort : text.departureShort)}
         </td>
         <td><b>{visit.place_name}</b>{pass && <span> · {text.passes}</span>}</td>
-        <td>{visit.track}</td>
+        <td>{visit.track && <span className="lok-spartext" aria-hidden="true">{text.trackHeading} </span>}{visit.track}</td>
         <td className="tm-mono">{time ? <time>{time}</time> : "–"}
           {!!day && <small>+{day}</small>}
         </td>
