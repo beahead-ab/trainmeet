@@ -1091,28 +1091,133 @@ ul.chips {
   padding: 0;
 }
 
-/* Släpp in en person (H56): the code large enough to read out across the table. */
+/* Släpp in en person (H56). One invitation, beside the active sessions. */
 #slapp-in {
-  margin-top: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.765fr) minmax(360px, 1fr);
+  gap: clamp(16px, 1.55vw, 30px);
+  align-items: start;
+  margin-top: 32px;
   overflow-wrap: anywhere;
 }
-#ge-kod :is(label, input, button) { min-width: 0; max-width: 100%; }
-#slapp-in h2 {
-  margin-top: 0;
+#slapp-in .kort { padding: clamp(16px, 1.55vw, 30px); margin: 0; }
+#slapp-in h2 { margin: 0; font-size: clamp(24px, 1.9vw, 36px); letter-spacing: -.02em; }
+#slapp-in h3 { margin: 0; font-size: clamp(18px, 1.25vw, 24px); }
+#slapp-in p { max-width: 76ch; line-height: 1.55; }
+#slapp-in h2 + p, #slapp-in .engangskod p:not(.koden) {
+  color: var(--tm-mute);
+  margin: .6em 0;
+  font-size: clamp(16px, 1.06vw, 20px);
 }
-#slapp-in details {
-  max-width: 62ch;
-  margin: 8px 0 12px;
-}
-#slapp-in summary {
-  cursor: pointer;
-  padding: 8px 0;
-  font-weight: 600;
-}
+#slapp-in details { max-width: 72ch; margin: 6px 0 16px; }
+#slapp-in summary { cursor: pointer; min-height: 44px; padding: 11px 0; font-weight: 600; }
 #slapp-in details p { margin: 0 0 10px; }
-#slapp-in h3 {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1rem;
+#slapp-in :is(input, button) { min-height: 44px; max-width: 100%; min-width: 0; }
+#slapp-in .primar {
+  padding: 10px 26px;
+  min-height: clamp(48px, 3.4vw, 64px);
+  width: min(100%, 210px);
+  font-size: clamp(16px, 1.1vw, 21px);
+  font-weight: 650;
+}
+.koduppgifter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  margin: clamp(16px, 1.6vw, 30px) 0;
+}
+.koduppgifter :is(label, div) {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+  gap: 8px;
+  font-size: clamp(16px, 1.15vw, 22px);
+}
+.koduppgifter span, .kodrad > :first-child {
+  font-size: clamp(13px, .85vw, 16px);
+  color: var(--tm-mute);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-weight: 650;
+}
+.koduppgifter input { width: 100%; padding: 12px 15px; background: var(--tm-panel-2); border-color: var(--tm-line); }
+.koduppgifter strong { max-width: 100%; padding-block: 10px; font-weight: 600; }
+.koduppgifter div + div strong, .koduppgifter label + div strong {
+  color: var(--tm-blue-text);
+  background: var(--tm-blue-soft);
+  padding-inline: 18px;
+  border-radius: 1.5em;
+}
+#slapp-in .engangskod {
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-blue);
+  border-radius: 14px;
+  padding: clamp(12px, 1.6vw, 30px);
+}
+.kodrad, .kodlista h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.kodtid {
+  padding: .25em .75em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  border-radius: 1em;
+  color: var(--gul-text);
+  background: color-mix(in srgb, var(--gul) 10%, transparent);
+}
+#slapp-in #engangskod {
+  display: flex;
+  gap: 5%;
+  max-width: 630px;
+  margin: 18px 0;
+  font-size: clamp(24px, 3vw, 56px);
+  font-weight: 700;
+}
+#engangskod span {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4%;
+  flex: 1 1 0;
+  min-width: 0;
+}
+#engangskod b {
+  padding: .18em 0;
+  border-radius: .3em;
+  border: 1px solid var(--tm-line);
+  background: var(--tm-panel-2);
+  text-align: center;
+  font-weight: inherit;
+}
+#slapp-in .kodlista { padding: 0; }
+.kodlista h3 { padding: clamp(16px, 1.4vw, 26px); }
+.kodlista h3 span { color: var(--tm-mute); font-size: .8em; font-weight: 400; }
+.kodlista p { margin: 0 18px 18px; }
+#inslappta .vem { flex: 1 1 170px; }
+#inslappta .vem b { font-size: clamp(16px, 1.1vw, 21px); }
+#inslappta .liten { font-size: clamp(14px, .85vw, 16px); }
+.initialer {
+  color: var(--tm-blue-text);
+  background: var(--tm-blue-soft);
+  display: grid;
+  place-items: center;
+  font-weight: 650;
+  width: 2.6em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+@media (min-width: 881px) {
+  #slapp-in { min-height: calc(100svh - 130px); }
+}
+@media (max-width: 880px) {
+  #slapp-in { grid-template-columns: minmax(0, 1fr); }
+  #inslappta button { flex: 1 1 auto; }
+  .koduppgifter.till { gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
+  .koduppgifter.till div { align-content: start; gap: 4px; }
+  .koduppgifter.till strong { padding-block: 4px; }
+  .koduppgifter.till div + div strong { padding-inline: 8px; }
+  .koduppgifter.till div + div { max-width: 42vw; }
+  #slapp-in .engangskod p:not(.koden) { font-size: 15px; }
+  #slapp-in h3 { scroll-margin-block: 120px 76px; }
+  #slapp-in #engangskod { font-size: min(7vw, 38px); }
 }
 .engangskod .koden {
   margin: 0.5rem 0;
@@ -1742,7 +1847,15 @@ main.klientsida {
 .klientstatus.ansluten { color: var(--gron); }
 .klientstatus.tappad { color: var(--rod); }
 .klientlista .chips { flex-wrap: wrap; }
-.klientgenvagar { display: none; }
+.klientgenvagar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.klientgenvagar button { min-height: 44px; }
+@media (min-width: 881px) {
+  .klientintro { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+  .klientintro:has(.fjarrintro) { max-width: 1216px; margin-inline: auto; }
+  .klientsida .klientintro .sidrubrik { margin-inline: 0; min-width: 0; overflow-wrap: anywhere; }
+  .klientgenvagar { flex: none; }
+  .klientgenvagar button:not(:last-child) { display: none; }
+}
 .klientlista .chip:last-child:not([aria-pressed=true]) { color: var(--rod); }
 @media (max-width: 1320px) {
   #clients, #clients tbody, #clients tr, #clients .klientval td { display: block; }
@@ -1764,8 +1877,7 @@ main.klientsida {
 }
 @media (max-width: 880px) {
   .klientgrid { grid-template-columns: minmax(0, 1fr); }
-  .klientgenvagar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-  .klientgenvagar button { flex: 1 1 auto; min-height: 44px; }
+  .klientgenvagar button { flex: 1 1 auto; }
   .klientsida .kontroller { width: 100%; }
   .klientsida .kontroller > * { flex: 1 1 auto; min-height: 42px; }
   #clients .klientrad { grid-template-columns: 1fr; }

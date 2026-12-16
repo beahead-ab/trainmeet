@@ -808,25 +808,30 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Six digits, once, for 15 minutes, for this meet. The administrator and a dispatcher
         give Trafikledare, or Lokledare from Förare (LOK-30): at most the giver's own role on the
         meet."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
         role = LOCO_LEAD if request.role == "loco_lead" else DISPATCHER
-        code, expires = login.issue_code(run_id, role, request.name)
+        with dispatched(session, authorization, expected) as (_, run_id):
+            code, expires = login.issue_code(run_id, role, request.name)
         return hub.OneTimeCode(code=code, role=MeetRole(role), expires=expires).model_dump(
             mode="json"
         )
 
     @routes.get("/let-in")
     def let_in(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         """Vem som är inne med en engångskod, och tills när. Never the code or the key."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
+        with dispatched(session, authorization, expected) as (_, run_id):
+            people = login.let_in(run_id)
         return [
             hub.LetIn(
                 person=found.person,
@@ -835,17 +840,20 @@ def router(
                 since=found.since,
                 until=found.until,
             ).model_dump(mode="json")
-            for found in login.let_in(run_id)
+            for found in people
         ]
 
     @routes.post("/let-in/{person}/remove", status_code=204)
     def take_away(
-        person: str, session: SessionCookie = None, authorization: Authorization = None
+        person: str,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> None:
         """Ta bort: the role ends at once (H56)."""
-        run_id = dispatching(session, authorization)
-        if not login.take_away(run_id, person):
-            raise HTTPException(404, "Den inloggningen finns inte i träffen.")
+        with dispatched(session, authorization, expected) as (_, run_id):
+            if not login.take_away(run_id, person):
+                raise HTTPException(404, "Den inloggningen finns inte i träffen.")
 
     return routes
 
