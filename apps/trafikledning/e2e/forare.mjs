@@ -209,8 +209,14 @@ try {
       const open = async (id) => {
         if (role === "dispatcher") await page.evaluate((id) => window.dispatcher(id), id);
         else {
-          await page.evaluate(([id, language]) => window.meet(id, true, language), [id, role]);
-          await page.waitForFunction(() => window.pendingReads() > 0);
+          // A late read on the old meet can still be in the queue. Wait for
+          // the new meet's list of drivers before releasing both sets of replies.
+          const old = await page.evaluate(([id, language]) => {
+            const count = window.pendingReads();
+            window.meet(id, true, language);
+            return count;
+          }, [id, role]);
+          await page.waitForFunction(count => window.pendingReads() > count, old);
           await page.evaluate(() => { while (window.pendingReads()) window.answer("Prov"); });
         }
       };
@@ -293,6 +299,7 @@ try {
       await button.waitFor();
       assert.equal(await code.count(), 0);
       await button.click();
+      if (role === "sv" && width === 390) await pending(); // The old list and the code are both in flight.
       await open(role + "-next");
       await section.locator("button[type=submit]:enabled").waitFor();
       await complete(900);
