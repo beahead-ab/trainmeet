@@ -161,32 +161,48 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
   // Follow the NU-line when it passes a moment, unless the driver has just scrolled.
   const touched = useRef(0);
   useEffect(() => {
-    if (Date.now() - touched.current < 8000) return;
-    const line = lineRef.current?.querySelector(".lok-nu");
-    if (!line) return;
-    const header = line.closest(".lok")?.querySelector(".tm-sidhuvud");
-    const panel = line.closest("main")?.querySelector(".lok-nasta");
-    const top = header?.getBoundingClientRect().bottom ?? 0;
-    const bottom = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? innerHeight);
-    if (bottom <= top || (panel?.contains(document.activeElement) && getComputedStyle(panel).position === "static")) return;
-    // Keep the heading in view when the next pair of moments already fits.
-    const next = line.nextElementSibling;
-    const last = next?.nextElementSibling ?? next ?? line;
-    const y = line.getBoundingClientRect().top;
-    // Before the first call the driver needs the approval status and photo
-    // button above NU. Don't scroll them out of view to show later calls.
-    if (paper && nu.index === 0 && y >= top) {
-      const banner = line.closest("main")?.querySelector(".lok-papper-banner");
-      const room = (banner?.getBoundingClientRect().top ?? top) - top;
-      const shift = Math.min(room, line.getBoundingClientRect().bottom + 4 - bottom);
-      if (shift > 0) window.scrollBy({ top: shift, behavior: "instant" });
-      return;
-    }
-    if (y >= top && last.getBoundingClientRect().bottom + 8 <= bottom) return;
-    const offset = y - top - (bottom - top) * 0.4;
-    if (offset > 0 || y < top) window.scrollBy({
-      top: offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
+    const axis = lineRef.current;
+    if (!axis) return;
+    const panel = axis.closest("main")?.querySelector(".lok-nasta");
+    // The first observation follows NU. If the font changes how many lines
+    // fit, NÄSTA can subsequently go from a plain section to a sticky panel.
+    const follow = () => {
+      if (Date.now() - touched.current < 8000) return;
+      const line = axis.querySelector(".lok-nu");
+      if (!line || document.querySelector("dialog[open]") || panel === document.activeElement) return;
+      const header = line.closest(".lok")?.querySelector(".tm-sidhuvud");
+      const top = header?.getBoundingClientRect().bottom ?? 0;
+      const bottom = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? innerHeight);
+      if (bottom <= top || (panel?.contains(document.activeElement) && getComputedStyle(panel).position === "static")) return;
+      // Keep the heading in view when the next pair of moments already fits.
+      const next = line.nextElementSibling;
+      const last = next?.nextElementSibling ?? next ?? line;
+      const y = line.getBoundingClientRect().top;
+      // Before the first call the driver needs the approval status and photo
+      // button above NU. Don't scroll them out of view to show later calls.
+      if (paper && nu.index === 0 && y >= top) {
+        const banner = line.closest("main")?.querySelector(".lok-papper-banner");
+        const room = (banner?.getBoundingClientRect().top ?? top) - top;
+        const shift = Math.min(room, line.getBoundingClientRect().bottom + 4 - bottom);
+        if (shift > 0) window.scrollBy({ top: shift, behavior: "instant" });
+        return;
+      }
+      if (y >= top && last.getBoundingClientRect().bottom + 8 <= bottom) return;
+      const offset = y - top - (bottom - top) * 0.4;
+      if (offset > 0 || y < top) window.scrollBy({
+        top: offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    };
+    // Observing the time axis as well would produce a resize loop when
+    // the "Next" shortcut on that axis appears or disappears.
+    if (!panel) return follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(panel);
+    window.addEventListener("resize", follow);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", follow);
+    };
   }, [nu.index, started, paper?.paper]);
   const items: ReactNode[] = [];
   const extra = (index: number) => {
