@@ -923,7 +923,7 @@ text.plats.halt { font-weight: 400; fill: var(--tm-mute); }
   @page { size: A3 landscape; margin: 10mm; }
   body { background: #fff; }
   .tm-hoppa, .tm-sidhuvud, .tm-bottenmeny, main.planering > *:not(#print) { display: none !important; }
-  main { padding: 0; max-width: none; }
+  main.planering:has(> .utskrift) { padding: 0; max-width: none; }
   .utskrift { display: block; }
   .utskriftssida { break-after: page; }
   .utskriftssida:last-child { break-after: auto; }
