@@ -12,6 +12,8 @@ export type ClockFaceShow = Schemas["trainmeet.screen-1.clock-face"];
 
 /** The key lives in sessionStorage and goes as Authorization: Bearer, never in the address. */
 export const STORE = "trainmeet-skarm";
+/** Four missed picture intervals, for the stream and for ordinary GET. */
+export const PICTURE_TIMEOUT = 8000;
 
 export function savedKey(): string | null {
   try {
@@ -49,7 +51,7 @@ export async function followPictures(key: string, connection: AbortController, s
   let timeout = 0;
   const arm = () => {
     window.clearTimeout(timeout);
-    timeout = window.setTimeout(() => connection.abort(), 8000);
+    timeout = window.setTimeout(() => connection.abort(), PICTURE_TIMEOUT);
   };
   arm();
   try {

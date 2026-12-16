@@ -1,6 +1,6 @@
 import { Banoversikt, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
-import { clockText } from "./Klocka";
+import { clockText, type ClockReading } from "./Klocka";
 
 // Skärm · Banöversikt (SKARM-21, H47): the meet and what is on the line, the clock top right,
 // the line drawn from the package, and below it the trains on the line, cleared and not gone,
@@ -31,9 +31,9 @@ function Group({ title, legs, line, note, state }: { title: string; legs: Leg[];
   );
 }
 
-export function BanaView({ picture, pkg, fetchedAt, now }: { picture: ScreenPicture; pkg: Package | null; fetchedAt: number; now: number }) {
+export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
   const seen = picture.now as Now | null | undefined;
-  if (!seen || !pkg) return <p className="laddar">Hämtar banan …</p>;
+  if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar banan …"}</p>;
   const hub = pkg as unknown as HubPackage;
   const traffic: Traffic = trafficOf(hub, seen);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
@@ -49,7 +49,8 @@ export function BanaView({ picture, pkg, fetchedAt, now }: { picture: ScreenPict
         </div>
         <div className="bana-klocka">
           <p className="tid-liten">{clockText(picture, fetchedAt, now)}</p>
-          <p className={picture.clock.running ? "gar" : "star"}>{`${picture.clock.running ? "går" : "står"} · ×${picture.clock.speed} · ${DAYS[picture.traffic_day] ?? ""} dag ${picture.clock.game_day}`}</p>
+          {notice ? <p className="kontaktbortfall" role="status">{notice}</p>
+            : <p className={picture.clock.running ? "gar" : "star"}>{`${picture.clock.running ? "går" : "står"} · ×${picture.clock.speed} · ${DAYS[picture.traffic_day] ?? ""} dag ${picture.clock.game_day}`}</p>}
         </div>
       </header>
       <div className="bana-ritning">
