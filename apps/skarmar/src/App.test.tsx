@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { outputJoinFrom, type Package, type ScreenPicture } from "./api";
 import { clockText, outputName, RefreshGenerations, Screen } from "./App";
 import { Skarmlas } from "./Las";
-import { clockSeconds, handAngles, hands, type ClockFace } from "./Klocka";
+import { clockSeconds, handAngles, hands, minuteBounce, type ClockFace } from "./Klocka";
 import { rowsOf } from "./Diagram";
 import { nextHappenings, numbers } from "./Oversikt";
 import { lines, outputOf, trafficOf, type Package as HubPackage } from "@trainmeet/hubben";
@@ -60,6 +60,8 @@ describe("a meet screen (SKARM-14)", () => {
     expect(digital).not.toContain("urtavla");
     expect(hands(3 * 3600 + 30 * 60)).toEqual({ hour: 105, minute: 180, second: 0 });
     expect(clockSeconds(picture(), 0, 2_500)).toBe(6 * 3600 + 10);
+    // A new reading may arrive before the app's next one-second update.
+    expect(clockSeconds(picture(), 990, 0)).toBe(6 * 3600);
     expect(clockText(picture(), 0, 30_000)).toBe("06:02"); // 30 s at 4× is two minutes
     expect(clockText(picture({ clock: { ...picture().clock, running: false } }), 0, 30_000)).toBe("06:00");
     expect(clockText(picture({ clock: { ...picture().clock, seconds: 23 * 3600 + 59 * 60 } }), 0, 60_000)).toBe("00:03");
@@ -85,6 +87,21 @@ describe("a meet screen (SKARM-14)", () => {
     const at = 10 * 3600 + 30 * 60 + 15;
     expect(handAngles(at, { minute: "jump", second: "tick" })).toEqual({ hour: 315.125, minute: 180, second: 90 });
     expect(handAngles(58.5, { second: "sweep", sweep_seconds: 58.5 }).second).toBe(360);
+  });
+
+  it("waits at twelve, jumps over midnight and settles in real time", () => {
+    const motion = { minute: "jump", minute_bounce: true, second: "sweep", sweep_seconds: 58.5 };
+    expect(handAngles(86399.9, motion).second).toBe(360);
+    expect(handAngles(86400, motion).minute).toBe(0);
+    expect(handAngles(86400.125, motion).second).toBeGreaterThan(0);
+    expect(handAngles(86400.125, { second: "tick" }).second).toBe(0);
+    expect(minuteBounce(0)).toBe(0);
+    expect(minuteBounce(30)).toBeGreaterThan(0);
+    expect(minuteBounce(90)).toBeLessThan(0);
+    expect(Math.abs(minuteBounce(280))).toBeLessThan(minuteBounce(30));
+    expect(minuteBounce(800)).toBe(0);
+    expect(handAngles(0, motion, minuteBounce(30)).minute).toBe(minuteBounce(30));
+    expect(handAngles(0, {}, minuteBounce(30)).minute).toBe(0);
   });
 
   it("says when the clock stands still", () => {
