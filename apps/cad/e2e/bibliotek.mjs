@@ -45,6 +45,47 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+// The library shares the header with the scale, all three tabs and the account menus.
+async function checkHeader(page) {
+  const original = page.viewportSize();
+  const header = page.locator(".tm-sidhuvud");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 760, 761, 844, 1024, 1199, 1200, 1440]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 768 });
+    const fits = await header.evaluate((el) => {
+      const controls = el.querySelectorAll(".tm-marke, .cad-bibliotek select, .tm-flikar a, .cad-saldo, .tm-meny-ankare > button");
+      return document.documentElement.scrollWidth <= innerWidth && el.scrollWidth <= innerWidth &&
+        el.querySelectorAll(".tm-flikar a").length === 3 && [...controls].every((control) => {
+          const r = control.getBoundingClientRect();
+          const center = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return r.left >= 0 && r.right <= innerWidth && control.contains(center);
+        });
+    });
+    check(fits, `Sidhuvudet går inte att använda vid ${width} px.`);
+    await header.locator(".tm-marke").focus();
+    for (const control of await header.locator(".cad-bibliotek select, .tm-flikar a").all()) {
+      await page.keyboard.press("Tab");
+      check(await control.evaluate((el) => document.activeElement === el), `Fel tabbordning vid ${width} px.`);
+    }
+    if (width === 320 || width === 844) {
+      for (const menu of await header.locator(".tm-meny-ankare").all()) {
+        const trigger = menu.locator(":scope > button");
+        const panel = menu.locator(".tm-panel");
+        await trigger.press("Enter");
+        await panel.waitFor();
+        check(await panel.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && el.scrollWidth <= el.clientWidth;
+        }), `Menyn går utanför skärmen vid ${width} px.`);
+        await page.keyboard.press("Escape");
+        await panel.waitFor({ state: "hidden" });
+        check(await trigger.evaluate((el) => document.activeElement === el), "Fokus kom inte tillbaka till menyknappen.");
+      }
+    }
+  }
+  await page.setViewportSize(original);
+}
+
 const browser = await chromium.launch({ executablePath: CHROME || undefined, args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, locale: "sv-SE", colorScheme: "light" });
 const problems = [];
@@ -65,6 +106,7 @@ try {
   await page.getByRole("heading", { name: "Bygg ditt modulbibliotek" }).waitFor();
   check(await page.getByText("86 tokens").first().isVisible(), "Saldot syns inte i sidhuvudet.");
   await shot(page, "02-tomt-bibliotek");
+  await checkHeader(page);
 
   // Ny modul. Filvägarna provas separat i modulfiler.mjs.
   await page.getByRole("link", { name: "+ Lägg till första modulen" }).click();
