@@ -1054,6 +1054,43 @@ a.understruken { text-decoration: underline; }
 .knapprad #transcribe { margin-top: 0; }
 
 /* Planering · Förarna (PLAN-40). Keep the payer and its explanation together. */
+/* LF21. The PDF and text belong together. Leave room beside them for
+   who pays, the levels and the original pages for an individual duty. */
+main.planering:has(.forarkolumner) { max-width: 1920px; padding-top: 16px; }
+.forarsida { overflow-wrap: anywhere; }
+.forarsida .sidrubrik { gap: 4px 16px; margin-bottom: 16px; }
+.forarsida .under { color: #595954; }
+.forarlankar { display: flex; flex-wrap: wrap; column-gap: 18px; margin: -8px 0 12px; }
+.forarlankar a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: 14px; }
+.forarkolumner, .foraruppdrag {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; align-items: start;
+}
+.forarkolumner .kort { margin: 0; padding: 20px; min-width: 0; scroll-margin-top: 14px; }
+.forarkolumner h2 { font-size: 20px; line-height: 1.25; margin: 0 0 10px; }
+.forarkolumner .liten { font-size: 15px; line-height: 1.5; color: #595954; }
+.forarkolumner :is(select, button, .tm-knapp, summary) { min-height: 44px; max-width: 100%; white-space: normal; }
+.forarsida :is(button, a, summary, input, textarea, select, .kort):focus-visible,
+.forarsida .filval label:focus-within { outline: 3px solid var(--tm-focus); outline-offset: 3px; }
+.forarkolumner :is(h3, .block) { font-weight: 600; }
+.uppdragshuvud { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 10px; }
+.antal-tjanster { font-weight: 600; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+@media (min-width: 1080px) {
+  .forarlankar { display: none; }
+  .forarkolumner { grid-template-columns: minmax(0,51fr) minmax(0,25fr); gap: 24px; }
+  .foraruppdrag { gap: 24px; }
+}
+@media (min-width: 1560px) {
+  main.planering:has(.forarkolumner) { padding-inline: 32px; }
+  .forarkolumner { gap: 32px; font-size: 17px; }
+  .forarkolumner .kort { padding: 24px 28px; border-radius: 20px; }
+  .forarkolumner h2 { font-size: 23px; margin-bottom: 18px; }
+  .forarkolumner .liten { font-size: 17px; }
+}
+@media (max-width: 560px) {
+  .forarkolumner .kort { padding: 16px 14px; }
+  .forarsida .sidrubrik h1 { font-size: 22px; }
+  .forarlankar { column-gap: 14px; }
+}
 #forarna-papper fieldset { min-width: 0; border: 0; padding: 0; margin: 12px 0; }
 #forarna-papper legend { padding: 0; font-weight: 600; }
 #forarna-papper .val {
@@ -1085,16 +1122,48 @@ a.understruken { text-decoration: underline; }
 #forarna-original .rad { flex-wrap: wrap; }
 #original-review { margin: 12px 0; }
 #forarna-original .original-val { overflow-wrap: anywhere; }
-#forarna-instruktioner form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-#forarna-instruktioner form label { display: grid; gap: 6px; }
-#forarna-instruktioner select { justify-self: start; }
-#forarna-instruktioner textarea {
-  width: 100%; padding: 12px; resize: vertical;
-  font: inherit; font-size: 16px; line-height: 1.5;
-  color: var(--tm-text); background: var(--tm-panel);
-  border: 1px solid #c9c8c2; border-radius: 8px;
+#forarna-instruktioner > h3 { margin: 22px 0 8px; color: #595954; font-size: 15px; }
+.instruktionsfil { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--tm-bg); border: 1px solid var(--tm-line); border-radius: 12px; padding: 14px 16px; }
+.instruktionsfil > p { margin: 0; padding: 0; min-width: 0; }
+#instruktioner-pdf a { font-weight: 600; display: inline-block; max-width: 100%; }
+#instruktioner-pdf .filstorlek { display: block; }
+.instruktionsfil .filval { margin: 0; flex-wrap: wrap; gap: 10px; }
+main.planering .filval .tm-knapp { cursor: pointer; white-space: normal; justify-content: center; background: var(--tm-panel);
+  border: 1px solid #767670; border-radius: 8px; font-size: inherit; color: var(--tm-text); padding: 8px 14px; }
+main.planering .filval .tm-knapp:has(:disabled) { cursor: default; opacity: .55; }
+#forarna-instruktioner form {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 14px; margin-top: 22px;
 }
-#instruktioner-pdf { overflow-wrap: anywhere; }
+#forarna-instruktioner form label { display: grid; gap: 6px; color: #595954; font-size: 15px; }
+#forarna-instruktioner :is(.block, .textval, #forarprov) { grid-column: 1 / -1; }
+.textval { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+#forhandsvisa-text { border-color: #767670; }
+#forarprov { min-width: 0; }
+#forarprov h3 { font-size: 16px; line-height: 1.4; margin: 0 0 6px; }
+#forartext { border: 1px solid var(--tm-line); background: var(--tm-bg); border-radius: 12px; }
+#forartext > div { padding: 12px 14px; }
+#forartext > div + div { border-top: 1px solid var(--tm-line); }
+#forartext p { font-size: 16px; line-height: 1.4; color: #50504a; margin: 0; white-space: pre-line; }
+#forarna-instruktioner select { justify-self: start; min-height: 44px; font-size: 16px; border-color: #767670; }
+#forarna-instruktioner .sprakstatus { font-size: 15px; font-weight: 600; color: #834207; }
+#forarna-instruktioner textarea {
+  width: 100%; padding: 14px; resize: vertical;
+  font: 400 1rem/1.5 var(--tm-font, Inter, sans-serif);
+  color: var(--tm-text); background: var(--tm-panel);
+  border: 1px solid #767670; border-radius: 10px;
+}
+#forarna-instruktioner textarea::placeholder { color: #595954; opacity: 1; }
+@media (min-width: 1560px) {
+  #forarna-instruktioner textarea { font-size: 1.125rem; padding: 20px; }
+  #forarna-papper .val { font-size: 18px; padding: 16px; gap: 14px; margin-top: 14px; }
+}
+@media (max-width: 540px) {
+  #forarna-instruktioner form { grid-template-columns: minmax(0,1fr); }
+  #forarna-instruktioner .instruktionssprak { display: flex; flex-flow: row wrap; align-items: center; gap: 12px; }
+  #forarna-instruktioner .sprakstatus:empty { display: none; }
+  .instruktionsfil { padding: 12px; }
+}
 
 /* Versioner. The middle column describes only the draft being reviewed.
    At narrow widths follow the reading order, with the warning before Publicera. */
