@@ -2032,9 +2032,32 @@ section > .lok-lista {
   font-size: 18px;
 }
 .lok-vaxel input {
+  flex: none;
+  margin: 0;
   width: 52px;
   height: 30px;
   accent-color: var(--lok-green-button);
+}
+@media (forced-colors: none) {
+  .lok-vaxel input {
+    appearance: none;
+    cursor: pointer;
+    background: var(--tm-mute);
+    border: 1px solid var(--tm-mute);
+    border-radius: 24px;
+    padding: 2px;
+  }
+  .lok-vaxel input::before {
+    content: "";
+    display: block;
+    width: 24px;
+    height: 24px;
+    border: 1px solid rgb(0 0 0 / 0.2);
+    border-radius: 50%;
+    background: white;
+  }
+  .lok-vaxel input:checked { background: var(--lok-green-button); border-color: var(--lok-green); }
+  .lok-vaxel input:checked::before { transform: translateX(22px); }
 }
 .lok-installningar {
   padding: 4px 18px;
@@ -2061,6 +2084,76 @@ section > .lok-lista {
 }
 .lok-lamna .lok-knapp {
   width: 100%;
+}
+
+/* Kim on the meet's network (jag.jpg). Keep the explanation next to the
+   photo choice, and the current duty and driver state in reach. */
+.lok-min-sida {
+  overflow-wrap: anywhere;
+  container: jag / inline-size;
+}
+.lok-min-sida :is(button, input, select, a) {
+  scroll-margin-block: calc(82px + env(safe-area-inset-top)) calc(86px + env(safe-area-inset-bottom));
+}
+.lok-min-sida .lok-sidhuvud { padding-block: 8px; margin-bottom: 10px; }
+.lok-min-sida .lok-rubrik h1 { font-size: 24px; }
+.lok-min-sida .lok-rubrik p { margin-top: 2px; font-size: 15px; }
+.lok-min-sida .lok-avsnitt { margin: 12px 0 4px; font-size: 13px; }
+.lok-min-sida .lok-kort { padding: 10px 12px; margin-bottom: 0; border-radius: 14px; }
+.lok-min-sida .lok-knappar { flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.lok-min-sida .lok-knappar > * { flex: 1 1 8em; }
+.lok-min-sida .lok-knapp, .lok-min-sida .lok-chip {
+  padding: 6px 8px;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.lok-min-sida .lok-jag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.lok-jag > :is(.lok-jag-rad, p, form) { flex: 1 0 100%; min-width: 0; }
+.lok-jag > .lok-not { margin: 0; font-size: 14px; line-height: 1.3; }
+.lok-jag > .lok-knapp.mjuk { flex: 1 1 12em; width: auto; margin: 0; }
+.lok-jag > .lok-lank { min-height: 44px; font-size: 15px; }
+.lok-jag .lok-jag-rad { gap: 4px 8px; }
+.lok-jag .lok-jag-rad > span:nth-child(2) { flex-basis: 6em; font-size: 14px; line-height: 1.3; }
+.lok-jag .lok-jag-rad b { font-size: 18px; }
+.lok-jag .lok-ikon.stor { width: 2.2em; height: 2.2em; line-height: 1; }
+.lok-jag .lok-byt-foto { font-size: 15px; }
+.lok-byt-foto:focus-within { outline: 3px solid var(--tm-blue-text); outline-offset: 3px; border-radius: 4px; }
+.lok-min-sida .lok-kort > p:first-child { margin-block: 0; }
+.lok-min-sida .lok-val { gap: 6px; padding-block: 6px; }
+.lok-min-sida .lok-val .lok-chip { flex-grow: 1; }
+.lok-min-sida .lok-vaxel { font-size: 16px; }
+.lok-min-sida .lok-installningar { padding-block: 0; }
+.lok-min-sida .lok-installning { min-height: 46px; padding-block: 1px; font-size: 16px; }
+.lok-min-sida .lok-installning select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  font-size: 16px;
+}
+.lok-min-sida .lok-lamna { margin-top: 16px; }
+.lok-min-sida .lok-vaxel + .lok-not { font-size: 14px; line-height: 1.35; margin: 0; }
+@media (min-width: 900px) {
+  .lok-min-sida { max-width: 1080px; }
+  .lok-jag-val { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .lok-jag-val .lok-avsnitt:first-child { margin-top: 0; }
+  .lok-min-sida .lok-kort { padding: 14px 16px; }
+  .lok-min-sida .lok-avsnitt { margin-block: 16px 6px; }
+  .lok-min-sida .lok-sidhuvud { padding-block: 16px; margin-bottom: 16px; }
+  .lok-min-sida .lok-rubrik h1 { font-size: 30px; }
+  .lok-min-sida .lok-installningar { padding-block: 0; }
+  .lok-min-sida .lok-installning { min-height: 58px; }
+}
+@container jag (width < 17em) {
+  .lok-min-sida .lok-knappar > * { flex-basis: 100%; }
+  .lok-min-sida .lok-installning { padding-block: 8px; }
+  .lok-min-sida .lok-installning select { width: 100%; }
 }
 .lok-anvisningar {
   overflow-wrap: anywhere;
