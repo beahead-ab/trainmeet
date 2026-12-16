@@ -1025,7 +1025,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   main.deltagare { padding: 10px; }
   .deltagarsida { gap: 10px; }
   .deltagarsida .kort { padding: 12px; }
-  .deltagarsida .deltagare-live { float: right; margin: 4px 0 0 8px; }
+  .deltagarsida .deltagare-live:not([data-waiting="true"]) { float: right; margin: 4px 0 0 8px; }
   .deltagarsida .stor-klocka { clear: both; float: left; margin: 0 14px 0 0; font-size: clamp(2.4rem, 13vw, 3.5rem); font-weight: 750; letter-spacing: -0.02em; }
   .deltagarsida .stor-klocka + p { min-height: 2.8em; padding-top: 3px; text-wrap: balance; }
   .deltagarsida .deltagare-val { clear: both; gap: 6px; margin-top: 10px; }

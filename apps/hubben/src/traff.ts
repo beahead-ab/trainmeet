@@ -16,11 +16,17 @@ const SHORT_DAYS_EN: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "W
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+/** The browser can reach this hub even when the hub no longer hears the one
+ * running the meet. Same threshold as LEADER_SILENCE in Drift (TRAFIK-08). */
+export function leaderSilent(now: Now | null | undefined): boolean {
+  return (now?.leader?.silent ?? 0) >= 45;
+}
+
 /** The meet clock: it runs on between the hub's answers, at the meet's speed, over midnight. */
 export function clockText(now: Now | null, elapsedMs: number): string {
   if (!now) return "--:--";
   const { clock } = now;
-  const passed = clock.running ? (elapsedMs / 1000) * clock.speed : 0;
+  const passed = clock.running && !leaderSilent(now) ? (elapsedMs / 1000) * clock.speed : 0;
   const minutes = Math.floor((clock.seconds + passed) / 60) % 1440;
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }

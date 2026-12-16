@@ -1,4 +1,4 @@
-import { BanaSvep, clockText, ENGLISH, hub, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { BanaSvep, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
@@ -29,6 +29,7 @@ export const TEXT = {
     live: "Live",
     loading: "Hämtar träffen",
     reconnecting: "Återansluter",
+    pausedUpdates: "Trafiken uppdateras inte",
     last: "Senast bekräftad tid",
     noMeet: "Ingen träff körs just nu.",
     noMeetHint: "Sidan visar träffen så fort den har startat.",
@@ -37,12 +38,15 @@ export const TEXT = {
     day: (day: string, game: number) => `${day} · dag ${game}`,
     share: "Dela träffen",
     onTheLine: "På banan nu",
+    lastView: (time: string) => `Banan kl. ${time}`,
     swipe: "svep i sidled",
     chooseTrain: "Välj tåg",
     showTrain: "Visa tåg",
     missingTrain: "Tågnumret syns inte på banan just nu.",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
+    planned: (time: string) => `Planerat från ${time}`,
+    noUpdates: "Inga händelser i senaste beskedet.",
     jump: "Händelser",
     showAll: (total: number) => `Visa alla ${total}`,
     showTwo: "Visa bara de två närmaste",
@@ -89,6 +93,7 @@ export const TEXT = {
     live: "Live",
     loading: "Loading the meet",
     reconnecting: "Reconnecting",
+    pausedUpdates: "No traffic updates",
     last: "Last confirmed time",
     noMeet: "No meet is running just now.",
     noMeetHint: "The page shows the meet as soon as it has started.",
@@ -97,12 +102,15 @@ export const TEXT = {
     day: (day: string, game: number) => `${day} · day ${game}`,
     share: "Share the meet",
     onTheLine: "On the line now",
+    lastView: (time: string) => `Layout at ${time}`,
     swipe: "swipe sideways",
     chooseTrain: "Choose train",
     showTrain: "Show train",
     missingTrain: "The train number is not visible on the layout right now.",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
+    planned: (time: string) => `Scheduled from ${time}`,
+    noUpdates: "No events in the last update.",
     jump: "Events",
     showAll: (total: number) => `Show all ${total}`,
     showTwo: "Show only the next two",
@@ -219,6 +227,8 @@ function ParticipantView({
   idLogin = false, ticketName = null, onLogInAgain,
 }: ParticipantProps) {
   const t = TEXT[language];
+  const quiet = leaderSilent(now);
+  const stale = nowStatus !== "ready" || quiet;
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   // Both ways in use the same form. A repeated request focuses the current
@@ -294,18 +304,19 @@ function ParticipantView({
     <div className="deltagarsida" lang={language}>
       <section className="kort deltagare-klocka" aria-labelledby="deltagare-traff">
         {(now || nowStatus !== "ready") && (
-          <p className="liten deltagare-live" role="status">
-            {nowStatus === "stale" ? t.reconnecting : nowStatus === "loading" ? t.loading : <><span className="prick" aria-hidden="true" /> {t.live}</>}
+          <p className="liten deltagare-live" role="status" data-waiting={stale}>
+            {nowStatus === "stale" ? t.reconnecting : nowStatus === "loading" ? t.loading
+              : quiet ? t.pausedUpdates : <><span className="prick" aria-hidden="true" /> {t.live}</>}
           </p>
         )}
         <h1 id="deltagare-traff">{now?.name ?? t.title}</h1>
         {now ? (
           <>
             <p className="stor-klocka" aria-live="off">
-              {clockText(now, elapsedMs)}
+              {clockText(now, stale ? 0 : elapsedMs)}
             </p>
             <p className="liten">
-              <span data-running={nowStatus === "ready" && now.clock.running}>{nowStatus === "stale" ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped}</span>{" "}
+              <span data-running={!stale && now.clock.running}>{stale ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped}</span>{" "}
               {t.day(DAYS[language][now.traffic_day], now.game_day)}
             </p>
           </>
@@ -338,11 +349,11 @@ function ParticipantView({
         )}
       </section>
 
-      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={nowStatus !== "ready"} />}
+      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
-      {now && <Happenings now={now} pkg={pkg} t={t}>
+      {now && <Happenings now={now} pkg={pkg} t={t} stale={stale}>
         {pkg && <Tidtabell key={JSON.stringify([now.run_key, now.game_day, now.traffic_day, now.version, now.switch_revision])}
-          now={now} pkg={pkg} language={language} stale={nowStatus !== "ready"} />}
+          now={now} pkg={pkg} language={language} stale={stale} />}
       </Happenings>}
 
       <section className="kort deltagare-anslut" ref={login}>
@@ -393,11 +404,12 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
     return fitStrip(pan, map, setPhoneWidth);
   }, [pkg, now, language, phoneWidth]);
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
+  const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
   return (
     <section ref={card} className="kort deltagare-bana" aria-labelledby="deltagare-bana">
       <div className="banrubrik">
         <h2 id="deltagare-bana">
-          {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
+          {label} <span className="liten bana-tips">{t.swipe}</span>
         </h2>
         <HelaBanan label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
           now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
@@ -406,7 +418,7 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
             prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
         )}
       </div>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} sectionPrefix={prefix} phoneWidth={phoneWidth} />
+      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} phoneWidth={phoneWidth} />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
           .slice(0, 3)
@@ -513,7 +525,7 @@ function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; 
   );
 }
 
-function Happenings({ now, pkg, t, children }: { now: Now; pkg: Package | null; t: Text; children: ReactNode }) {
+function Happenings({ now, pkg, t, stale, children }: { now: Now; pkg: Package | null; t: Text; stale: boolean; children: ReactNode }) {
   const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
   const found = nextHappenings(now, names, 8, t.words);
   const [expanded, setExpanded] = useState(false);
@@ -521,7 +533,7 @@ function Happenings({ now, pkg, t, children }: { now: Now; pkg: Package | null; 
   return (
     <section className="kort deltagare-handelser" aria-labelledby="deltagare-handelser">
       <h2 id="deltagare-handelser" tabIndex={-1}>
-        {t.happenings} <span className="liten">· {t.wholeLine}</span>
+        {stale ? t.planned(now.clock.time) : t.happenings} <span className="liten">· {t.wholeLine}</span>
       </h2>
       {found.length ? (
         <ol id="nasta-handelser" className="handelser" data-all={expanded}>
@@ -530,12 +542,12 @@ function Happenings({ now, pkg, t, children }: { now: Now; pkg: Package | null; 
               <span>{time(item.minute)}</span>
               <b>{item.number}</b>
               <span>{item.text}</span>
-              {item.note && <span className="liten" data-waiting={item.leg.state === "requested"}>{item.note}</span>}
+              {!stale && item.note && <span className="liten" data-waiting={item.leg.state === "requested"}>{item.note}</span>}
             </li>
           ))}
         </ol>
       ) : (
-        <p className="liten">{t.nothing}</p>
+        <p className="liten">{stale ? t.noUpdates : t.nothing}</p>
       )}
       {found.length > 2 && (
         <button id="fler-handelser" className="tm-knapp" type="button" aria-controls="nasta-handelser"
