@@ -38,6 +38,7 @@ try {
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
       const snapshot = {
         meet_id: pkg.meet.id, name: "Grimslöv", version: 1, traffic_day: "sat", game_day: 2,
+        leader: mode === "quiet" ? { hub_name: "Pi:n hemma", heard: time.toISOString(), silent: 45 } : null,
         clock: { time: "14:" + minute, seconds: 14 * 3600 + minute * 60, speed: 4, running: mode !== "pause", game_day: 2 },
         places: [], changes: [], legs: [], clearances: [],
       };
@@ -101,6 +102,16 @@ try {
     }
     await show("Live");
     await page.locator(".stor-klocka").waitFor();
+    assert.deepEqual(await clocks(), ["14:32", "14:32"]);
+    // #900. The phone still gets answers, but the hub no longer hears the leader.
+    mode = "quiet";
+    await tick();
+    await show(en ? "No traffic updates" : "Trafiken uppdateras inte");
+    await tick(31000);
+    assert.equal(await page.locator("#clock").getAttribute("title"), en ? "Last known time" : "Senast kända tid");
+    assert.equal(await page.locator(".deltagare-live .prick, #clock.gar").count(), 0);
+    assert.doesNotMatch(await page.locator("body").innerText(), /Pi:n hemma|Live/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.deepEqual(await clocks(), ["14:32", "14:32"]);
     mode = "fail";
     await tick(31000);
