@@ -3,12 +3,14 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "@trainmeet/design/design.css";
 import "@trainmeet/hubben/hubben.css";
+import { DRIFT_TABS, Sidhuvud } from "@trainmeet/hubben";
 import "../src/trafikledning.css";
 import { ForarePage } from "../src/Forare";
 import { KlienterPage } from "../src/Klienter";
 import { api, hub, Problem } from "../src/api";
 
 const root = createRoot(document.getElementById("root"));
+const header = location.search === "?sidhuvud" ? createRoot(document.getElementById("huvud")) : null;
 const offer = (number, from, to, start, driver_name) => ({
   service: { kind: "duty", id: number }, number, trains: [], taken: !!driver_name, driver_name,
   start: { time: start, place_name: from }, end: { place_name: to },
@@ -39,8 +41,16 @@ window.answer = (name, taken = false, lead = false) => {
 };
 window.meet = (id, loggedIn = true, language = "sv", time = "05:26") => {
   document.getElementById("root").className = "drift";
+  const current = "/drift/forare";
+  const [h, m] = time.split(":").map(Number);
+  const now = { meet_id: id, name: "Höstträffen", version: 1, traffic_day: "mon", game_day: 1, places: [],
+    clock: { time, seconds: h * 3600 + m * 60, speed: 4, running: true } };
+  header?.render(<Sidhuvud hubName="Exempelklubben" admin={loggedIn} loggedIn={loggedIn} current={current}
+    bottom={{ label: "Drift", items: DRIFT_TABS.map(([label, href]) => ({ label, href, current: href === current })) }}
+    now={now} elapsedMs={0} waiting={0} choices={[]} asked={null} menu={null}
+    joining={null} joinedAt={0} navigate={() => {}} onMenu={() => {}} onLogOut={() => {}} />);
   root.render(
-    <ForarePage loggedIn={loggedIn} now={{ meet_id: id, version: 1, places: [], clock: { time } }} language={language} onMessage={message} navigate={() => {}} />
+    <ForarePage loggedIn={loggedIn} now={now} language={language} onMessage={message} navigate={() => {}} />
   );
 };
 function message(text) { window.notice = text; }
