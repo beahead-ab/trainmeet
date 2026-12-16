@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { instructionParts } from "@trainmeet/hubben";
 import { idLoginAddress, LEVELS, trainsOf, type DriverState, type Instructions, type Level } from "./api";
 import { shrinkPhoto } from "./photo";
 import type { Lok, LokState, Theme } from "./store";
@@ -208,19 +209,6 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
   );
 }
 
-/** The text in parts: a short first line of a part is its heading (instruktioner.jpg). */
-export function partsOf(text: string): { heading: string | null; body: string }[] {
-  return text
-    .split(/\n\s*\n/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const [first, ...rest] = part.split("\n");
-      const heading = rest.length && first && first.length <= 40 && !/[.!?:]$/.test(first.trim()) ? first.trim() : null;
-      return { heading, body: heading ? rest.join("\n").trim() : part };
-    });
-}
-
 /** De allmänna instruktionerna (LOK-34): the text in the driver's language, or the other, and
  * the organiser's PDF. Lokföraren shows what there is. */
 export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: LokState; instructions: Instructions | null }) {
@@ -238,7 +226,7 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
       )}
       {said ? (
         <section className="lok-kort lok-instruktioner">
-          {partsOf(said).map((part, index) => (
+          {instructionParts(said).map((part, index) => (
             <div key={index}>
               {part.heading && <h2>{part.heading}</h2>}
               <p>{part.body}</p>
