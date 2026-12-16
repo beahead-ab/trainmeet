@@ -301,6 +301,19 @@ describe("the sheets: the four messages and releasing on the line (LOK-23, LOK-2
     expect(html).toContain("hos tågklarerarna på sträckan");
   });
 
+  it("shows the reported line only for the current service when positions are enabled", () => {
+    const where = "På linjen mellan Norrby och Åsen.";
+    const plan = korplan({
+      settings: { reality: true, clearances: false, arrival: false },
+      position: { train: "t101", train_number: "101", state: "on_the_way", from_place: "nby", to_place: "asn", section: "s-nby-asn", place: null, delay: 0, paper: false },
+    });
+    const dialog = (p: Korplan) => draw({ me: me(), korplan: p, route: "korplan", sheet: "messages" }).html.split("<dialog")[1];
+    expect(dialog(plan)).toContain(where);
+    expect(dialog({ ...plan, settings: { ...plan.settings, reality: false } })).not.toContain(where);
+    expect(dialog({ ...plan, service: { ...plan.service, id: "another" } })).not.toContain(where);
+    expect(dialog({ ...plan, rows: rows().slice(1) })).not.toContain(where);
+  });
+
   it("says that on the line the train stands and the dispatcher gets an alarm at once", () => {
     const onLine = korplan({
       settings: { reality: true, clearances: false, arrival: false },
