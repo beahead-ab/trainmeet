@@ -354,6 +354,8 @@ export class Lok {
         ...(card ? { profile_key: card.profile_key } : {}),
       });
       if (session !== this.session) return false;
+      // This opens Tåg. The driver can already choose another tab while
+      // refresh reads the new session, so don't navigate again on its reply.
       this.clearDriver("app");
       if (given.length === 6) {
         this.memory.set("kod", given);
@@ -363,9 +365,7 @@ export class Lok {
       await this.refresh();
       if (session !== this.session) return false;
       if (card && this.state.me?.driver.linked) await this.keepCard();
-      if (session !== this.session) return false;
-      if (!this.state.me?.service) this.navigate("tag");
-      return true;
+      return session === this.session;
     } catch (error) {
       if (session !== this.session) return false;
       const needsCode = error instanceof Problem && (error.status === 422 || error.status === 404);
