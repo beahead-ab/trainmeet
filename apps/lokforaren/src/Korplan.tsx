@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
 import { clockText, DAY, timeSeconds } from "./clock";
 import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onAxis, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
@@ -7,7 +7,7 @@ import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
 import { speedText, type Text } from "./text";
 import { driverText } from "./trainText";
-import { Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
+import { chooseWithArrow, Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
 
 // Körplan (LOK-03, LOK-12, LOK-20–LOK-24, LOK-38, LOK-39, LOK-41): before the start the
 // countdown on the meet clock with the real time beside it (fore-start.jpg); then the plan as a
@@ -592,20 +592,6 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
 }
 
 // --- The sheets ----------------------------------------------------------------------------
-
-/** Tab reaches the selected choice, arrow keys move the selection in the group. */
-function chooseWithArrow(event: KeyboardEvent<HTMLDivElement>) {
-  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 :
-    event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
-  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
-  const index = buttons.findIndex(button => button === event.target);
-  if (index < 0) return;
-  event.preventDefault();
-  const next = buttons[(index + step + buttons.length) % buttons.length]!;
-  next.focus();
-  next.click();
-}
 
 /** Säg till trafikledningen (LOK-23, meddela.jpg): four ready messages, one tap and Skicka. */
 export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
