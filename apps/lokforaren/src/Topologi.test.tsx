@@ -2,9 +2,9 @@ import type { Package } from "@trainmeet/hubben";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TjanstKort } from "./Tag";
-import { lokWith, offer } from "./testdata";
+import { korplan, lokWith, me, offer } from "./testdata";
 import { TEXT } from "./text";
-import { Topologi, topologyOf, wayOf } from "./Topologi";
+import { mapPosition, Topologi, topologyOf, wayOf } from "./Topologi";
 
 // Topologin i tjänsten (LOK-28, LF15, om-taget.jpg): the line with the service's way and stops.
 
@@ -29,6 +29,45 @@ const PKG = {
   ],
   duties: [{ id: "d1", name: "1", legs: [{ train: "t101", from_call: "c1", to_call: "c4" }] }],
 } as unknown as Package;
+
+describe("Banan · the train according to the stations (LF5, LF15)", () => {
+  const settings = { reality: true, arrival: false, clearances: false };
+  const owner = me({ settings, assignment: "own", planRevision: "v1" });
+  const service = owner.service!;
+  const train = { train: "t101", train_number: "101", place: null, section: null,
+    from_place: null, to_place: null, delay: null, paper: false };
+  const aboard = { ...train, state: "on_the_way" as const, from_place: "nby", to_place: "asn", section: "s1" };
+  const plan = korplan({ settings, position: aboard, planRevision: "v1", arrivals: { context: "own", counted: [] } });
+  const place = { ...train, state: "at" as const, place: "asn" };
+
+  it("follows station reports through a halt, not the driver or the clock", () => {
+    expect(mapPosition(PKG, service, owner, plan)).toEqual(aboard);
+    expect(mapPosition(PKG, service, owner, { ...plan, position: place })).toEqual(place);
+    const done = { ...place, state: "done" as const, place: "sjv" };
+    expect(mapPosition(PKG, service, owner, { ...plan, position: done })).toEqual(done);
+    expect(mapPosition(PKG, service, owner, { ...plan, position: { ...place, state: "planned" } })).toBeNull();
+    expect(mapPosition(PKG, service, owner, { ...plan, position: null })).toBeNull();
+  });
+
+  it("does not borrow a leg outside the duty, a return train or a train with the same number", () => {
+    for (const position of [
+      { ...aboard, from_place: "sjv", to_place: "dep" }, { ...place, place: "dep" },
+      { ...aboard, from_place: "asn", to_place: "nby" }, { ...aboard, to_place: "sjv" },
+      { ...aboard, train: "t104" }, { ...place, train: "t104" }, { ...aboard, section: "s2" },
+    ]) expect(mapPosition(PKG, service, owner, { ...plan, position })).toBeNull();
+  });
+
+  it("clears the mark for a different selection, assignment, revision, day or visibility", () => {
+    const hidden = { ...settings, reality: false };
+    for (const driver of [
+      null, { ...owner, service: null }, { ...owner, assignment: "other" }, { ...owner, settings: hidden },
+      { ...owner, planRevision: "v2" }, { ...owner, clock: { ...owner.clock, game_day: 2 } },
+    ]) expect(mapPosition(PKG, service, driver, plan)).toBeNull();
+    expect(mapPosition(PKG, offer("2"), owner, plan)).toBeNull();
+    expect(mapPosition(PKG, service, owner, { ...plan, settings: hidden })).toBeNull();
+    expect(mapPosition(PKG, service, owner, { ...plan, service: offer("2").service })).toBeNull();
+  });
+});
 
 describe("Topologi in the service (LOK-28)", () => {
   it("follows the duty's legs: the places it passes, and where it stops", () => {

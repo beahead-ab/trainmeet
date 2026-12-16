@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { korplan, lokWith, me } from "./testdata";
+import { korplan, lokWith, me, offer } from "./testdata";
 
 const instructions = { text: { sv: "Använd spår 7" }, pdf: "/old.pdf", filename: "Gammal.pdf" };
 function answer(body: unknown, revision: string) {
@@ -8,6 +8,62 @@ function answer(body: unknown, revision: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("anvisningar och körplan vid versionsbyte", () => {
+  it("forgets the open duty when the dispatcher takes it back, but keeps a different preview", async () => {
+    const before = me({ planRevision: "one", assignment: "own" });
+    const other = offer("4");
+    for (const selected of [before.service, other]) {
+      const lok = lokWith({ me: before, selected, route: "banan", korplan: korplan() });
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(answer(me({ service: null, revision: 5 }), "one")));
+      await lok.refresh();
+      expect(lok.state.korplan).toBeNull();
+      expect(lok.state.selected).toEqual(selected === other ? other : null);
+    }
+  });
+
+  it("keeps a readable timetable during a disconnect but waits for a new train report", async () => {
+    const lok = lokWith({ me: me({ planRevision: "one" }), korplan: korplan() });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(answer(korplan(), "one"))
+      .mockResolvedValueOnce(Response.json({}, { status: 401 })));
+    await lok.loadKorplan();
+    expect(lok.state.planUnavailable).toBe(true);
+    expect(lok.state.korplan?.rows?.length).toBeGreaterThan(0);
+    await lok.loadKorplan();
+    expect(lok.state.planUnavailable).toBe(false);
+    expect(lok.state.korplan?.planRevision).toBe("one");
+    await lok.loadKorplan();
+    expect(lok.state.korplan).toBeNull();
+  });
+
+  it("stops presenting a live position if only the clock still answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const lok = lokWith({ me: me({ planRevision: "one" }) });
+      let send!: (response: Response) => void;
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(answer(korplan(), "one"))
+        .mockReturnValueOnce(new Promise<Response>(resolve => { send = resolve; }))
+        .mockResolvedValueOnce(answer(korplan(), "one")));
+      await lok.loadKorplan();
+      vi.advanceTimersByTime(30_000);
+      const pending = lok.loadKorplan();
+      lok.clock.accept(me().clock);
+      lok.tick();
+      expect(lok.state.planUnavailable).toBe(false);
+      vi.advanceTimersByTime(11_000);
+      lok.tick();
+      expect(lok.clock.mode()).not.toBe("lost");
+      expect(lok.state.planUnavailable).toBe(true);
+      expect(lok.state.korplan?.rows?.length).toBeGreaterThan(0);
+      await lok.loadKorplan();
+      expect(lok.state.planUnavailable).toBe(false);
+      send(Response.json({}, { status: 503 }));
+      await pending;
+      expect(lok.state.planUnavailable).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("clears the previous instructions and rows before a new körplan arrives", async () => {
     const lok = lokWith({ me: me({ planRevision: "one" }), instructions, korplan: korplan(), sheet: "checkin" });
     const observed: string[] = [];
