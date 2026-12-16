@@ -161,6 +161,12 @@ try {
     assert.match(await print.locator("h2").textContent(), /Omvänd linje · Lördag/);
     assert.deepEqual(await print.locator(".intervall .nummer").allTextContents(), ["1","2"]);
     await page.emulateMedia({ media: "print" });
+    // @page sets the same margin on every sheet. The screen padding would
+    // otherwise move the first graph down by an extra 28 px (21 pt).
+    assert.deepEqual(await print.evaluate(el => {
+      const style = getComputedStyle(el.closest("main"));
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+    }), ["0px", "0px", "0px", "0px"]);
     await axis(print, false);
     const bytes = await page.pdf({preferCSSPageSize:true, printBackground:true});
     const pdf = await PDFDocument.load(bytes);
