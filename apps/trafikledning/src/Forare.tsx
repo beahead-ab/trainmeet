@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Problem, type DriverAlarm, type DriverOverview, type DriverRow, type DriverSettings, type Joining, type Now, type PaperRow, type PaperService, type ServiceOffer, type ServiceRef } from "./api";
 import { languageOf, type Language } from "./Deltagare";
 import { placeName } from "./drift";
+import { LoginLink } from "./ui";
 
 // Förare in Drift (TRAFIK-33, LOK-30): the drivers, their services, check-ins and latest
 // messages; hand out and take back a service; the game's two settings and Framme; the alarm
@@ -368,15 +369,7 @@ function DriverSession({ loggedIn, now, navigate, onMessage, language = language
         <h1>{text.title}</h1>
         <p className="ingress">{text.logIn}</p>
         <p>
-          <a
-            href="/"
-            onClick={(event) => {
-              event.preventDefault();
-              navigate("/");
-            }}
-          >
-            {text.toLogIn}
-          </a>
+          <LoginLink navigate={navigate}>{text.toLogIn}</LoginLink>
         </p>
       </section>
     );
