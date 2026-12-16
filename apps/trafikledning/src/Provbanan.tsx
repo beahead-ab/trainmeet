@@ -1,6 +1,6 @@
 import { commandId, TrackQuestions } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Problem, provbanan, type Client, type Command, type CoupleTrack, type Preview, type PreviewCase, type PreviewClients, type PreviewLeg } from "./api";
+import { PREVIEW_TIMEOUT, Problem, provbanan, type Client, type Command, type CoupleTrack, type Preview, type PreviewCase, type PreviewClients, type PreviewLeg } from "./api";
 import { LANGUAGES, SIDES } from "./drift";
 import { ExitQuestions } from "./Klienter";
 import { Select } from "./ui";
@@ -80,6 +80,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
   const [state, setState] = useState<Preview | null>(initial?.state ?? null);
   const [loaded, setLoaded] = useState(Boolean(initial));
   const [clients, setClients] = useState<PreviewClients | null>(initial?.clients ?? null);
+  const [unreachable, setUnreachable] = useState(false);
   const [notice, setNotice] = useState("");
   const [chosen, setChosen] = useState("");
   const [speed, setSpeed] = useState(initial?.state ? String(initial.state.clock.speed) : "");
@@ -92,7 +93,20 @@ export function ProvbananPage({ initial }: ProvbananProps) {
 
   const show = useCallback((next: Preview) => {
     updated.current = performance.now();
+    setUnreachable(false);
     setState(next);
+  }, []);
+
+  const clearRun = useCallback(() => {
+    // Neither a pending read nor a late assignment belongs to the next run.
+    changes.current++;
+    clientReads.current = { sent: 0, shown: 0 };
+    setClients(null);
+    setChosen("");
+    setShownSpeed(null);
+    setSpeed("");
+    setState(null);
+    setUnreachable(false);
   }, []);
 
   const readClients = useCallback(async () => {
@@ -104,7 +118,9 @@ export function ProvbananPage({ initial }: ProvbananProps) {
       run.shown = id;
       setClients(next);
     } catch {
-      // The next round tries again.
+      if (run !== clientReads.current || id <= run.shown) return;
+      run.shown = id;
+      setClients(null);
     }
   }, []);
 
@@ -118,53 +134,83 @@ export function ProvbananPage({ initial }: ProvbananProps) {
       try {
         const next = await action();
         if (fresh) {
-          // A slow box code must not lock the first clearance or replace a later run's code.
-          clientReads.current = { sent: 0, shown: 0 };
-          setClients(null);
+          clearRun();
+          setLoaded(true);
           void readClients();
         }
         show(next);
       } catch (error) {
-        if (error instanceof Problem) setNotice(error.status === 0 ? "Kontakten med Hubben bröts. Ladda om sidan för att läsa läget." : error.message);
+        if (error instanceof Problem && error.status > 0 && error.status < 500) {
+          setNotice(error.message);
+        } else {
+          // A lost answer to a POST does not mean the hub did nothing. Read,
+          // never repeat the action or offer another start before checking.
+          if (fresh) clearRun();
+          setUnreachable(true);
+          setLoaded(false);
+          setNotice("Svaret saknades. Kontrollera läget innan du väljer igen.");
+        }
       } finally {
         busy.current = false;
       }
     },
-    [show, readClients],
+    [show, readClients, clearRun],
   );
 
-  useEffect(() => {
-    if (initial) return;
-    void (async () => {
-      try {
-        const found = await provbanan.state();
-        if (found) {
-          show(found);
-          await readClients();
-        }
-      } catch {
-        setNotice("Kontakten med Hubben bröts. Ladda om sidan för att läsa läget.");
-      }
-      setLoaded(true);
-    })();
-  }, [initial, show, readClients]);
-
-  // What the boxes do shows here too: the run is read again every other second.
+  // A 404 from the run itself means this browser no longer has an exercise.
+  // Silence (or a 404 for a single box) cannot tell us that.
   const running = state !== null;
   useEffect(() => {
-    if (initial || !running) return;
-    const poll = window.setInterval(() => {
-      if (busy.current) return;
+    if (initial || (loaded && !running)) return;
+    let sent = 0, seen = 0, stopped = false;
+    const read = async () => {
+      if (busy.current || stopped) return;
       const before = changes.current;
-      void provbanan.state().then((next) => before === changes.current && next && show(next), () => undefined);
-      void readClients();
+      const id = ++sent;
+      const outdated = () => stopped || before !== changes.current || id <= seen;
+      try {
+        const found = await provbanan.state();
+        if (outdated()) return;
+        seen = id;
+        setLoaded(true);
+        if (found) {
+          show(found);
+          if (!running) void readClients();
+        } else {
+          stopped = true;
+          clearRun();
+          if (running) setNotice("Provkörningen är inte längre tillgänglig i den här webbläsaren.");
+        }
+      } catch {
+        if (outdated()) return;
+        seen = id;
+        setUnreachable(true);
+      }
+    };
+    if (!loaded) void read();
+    const poll = window.setInterval(() => {
+      if (busy.current || stopped) return;
+      void read();
+      if (running) void readClients();
     }, 2000);
     const clock = window.setInterval(() => setTick((tick) => tick + 1), 1000);
     return () => {
+      stopped = true;
       window.clearInterval(poll);
       window.clearInterval(clock);
     };
-  }, [initial, running, show, readClients]);
+  }, [initial, loaded, running, show, readClients, clearRun]);
+
+  const elapsed = performance.now() - updated.current;
+  const stale = unreachable || (!initial && running && elapsed >= PREVIEW_TIMEOUT);
+  const changeClient = (change: PreviewAction) => {
+    const run = clientReads.current;
+    void act(change, next => {
+      if (run !== clientReads.current) return;
+      run.shown = ++run.sent;
+      setClients(next);
+    }, text => { if (run === clientReads.current) setNotice(text); });
+  };
 
   if (state && state.clock.speed !== shownSpeed) {
     setShownSpeed(state.clock.speed);
@@ -205,13 +251,14 @@ export function ProvbananPage({ initial }: ProvbananProps) {
           </button>
         )}
         <p id="notice" className="meddelande" role="status" aria-live="polite">
-          {notice}
+          {stale ? "Kontakten med Hubben bröts. Försöker igen …" : notice}
         </p>
         {state && (
-          <div id="run">
+          <fieldset id="run" aria-label="Din provkörning" disabled={stale}>
             <div className="rad">
+              {stale && <span>Senast bekräftad tid</span>}
               <output id="run-clock" className="provklocka" aria-label="Provkörningens klocka">
-                {runClock(state, performance.now() - updated.current)}
+                {runClock(state, stale ? 0 : elapsed)}
               </output>
               <button id="toggle-clock" type="button" onClick={() => void request(() => provbanan.clock({ action: state.clock.running ? "stop" : "start", speed: null, time: null, game_day: null, jump: null }))}>
                 {state.clock.running ? "Stanna klockan" : "Starta klockan"}
@@ -259,25 +306,28 @@ export function ProvbananPage({ initial }: ProvbananProps) {
             </p>
 
             <h2>Boxar</h2>
-            <p className="ingress">
-              Öppna en box i en ny flik, och anslut den med koden{" "}
-              <strong id="join-code" className="tm-mono">
-                {clients?.code ?? "–"}
-              </strong>
-              . Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.
-            </p>
-            <p>
-              <a id="box-link" title="Öppnas i ny flik" href={clients ? `/provbanan/box#kod=${clients.code}` : "/provbanan/box"} target="_blank" rel="noopener">
-                Öppna en box
-              </a>
-            </p>
-            <ul id="clients" className="lista">
-              {clients?.clients.length ? (
-                clients.clients.map((client) => <PreviewClient key={client.client_id} client={client} state={state} onChange={(action) => void act(action, setClients, setNotice)} />)
-              ) : (
-                <li className="tom">Inga boxar anslutna ännu.</li>
-              )}
-            </ul>
+            {stale || !clients ? (
+              <p className="ingress">Väntar på besked om boxarna.</p>
+            ) : (
+              <>
+                <p className="ingress">
+                  Öppna en box i en ny flik och anslut den med koden <strong id="join-code" className="tm-mono">{clients.code}</strong>.
+                  Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.
+                </p>
+                <p>
+                  <a id="box-link" title="Öppnas i ny flik" href={`/provbanan/box#kod=${clients.code}`} target="_blank" rel="noopener">
+                    Öppna en box
+                  </a>
+                </p>
+                <ul id="clients" className="lista">
+                  {clients.clients.length ? (
+                    clients.clients.map((client) => <PreviewClient key={client.client_id} client={client} state={state} onChange={changeClient} />)
+                  ) : (
+                    <li className="tom">Inga boxar anslutna ännu.</li>
+                  )}
+                </ul>
+              </>
+            )}
 
             <h2>Klareringar</h2>
             <ul id="cases" className="lista">
@@ -304,7 +354,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
             <button id="restart" type="button" onClick={start}>
               Ny provkörning
             </button>
-          </div>
+          </fieldset>
         )}
       </section>
       <p className="liten">Din provkörning sparas i ett dygn i den här webbläsaren.</p>
