@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { hub, Problem, type HubInfo } from "./api";
+
+// The header can also change through another tab while the request is in flight.
+export const Issuer = createContext<string | null>(null);
+export const issuerOf = (info: HubInfo | null) =>
+  JSON.stringify([info?.logged_in, info?.admin, info?.person, info?.meet_role, info?.may_run]);
 
 // A form owns a single request. A late reply must not cross a change of meet or role.
-export function useOneTimeCode<T extends { expires: string }>(issue: (name: string) => Promise<T>, failed: () => void) {
+export function useOneTimeCode<T extends { expires: string }>(issue: (name: string) => Promise<T>, failed: (error?: unknown) => void) {
+  const issuer = useContext(Issuer);
   const [name, setName] = useState("");
   const [given, setGiven] = useState<T | null>(null);
   const [at, setAt] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const request = useRef<object | null>(null);
-  useEffect(() => () => { request.current = null; }, []);
+  useLayoutEffect(() => () => { request.current = null; }, []);
 
   useEffect(() => {
     if (!given) return;
@@ -42,6 +49,11 @@ export function useOneTimeCode<T extends { expires: string }>(issue: (name: stri
     try {
       const answer = await issue(name);
       if (request.current !== token) return;
+      if (issuer !== null) {
+        const current = await hub.info();
+        if (request.current !== token) return;
+        if (issuerOf(current) !== issuer) throw new Problem("Inloggningen har ändrats.", 401);
+      }
       const now = Date.now();
       if (!(Date.parse(answer.expires) > now)) {
         failed();
@@ -50,8 +62,8 @@ export function useOneTimeCode<T extends { expires: string }>(issue: (name: stri
       setName(name.trim());
       setAt(now);
       setGiven(answer);
-    } catch {
-      if (request.current === token) failed();
+    } catch (error) {
+      if (request.current === token) failed(error);
     } finally {
       if (request.current === token) {
         request.current = null;
