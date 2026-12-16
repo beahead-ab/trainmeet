@@ -672,6 +672,7 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   gap: 1vw;
 }
 .klock-kort {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 1.5vw;
@@ -680,11 +681,15 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 .klock-kort .tid-stor {
   margin: 0;
   color: var(--text);
-  font-size: 9vh;
+  /* Keep HH:MM whole on 5:4 displays, leaving room for the day and status. */
+  font-size: min(9vh, 19cqi);
+  white-space: nowrap;
+  flex-shrink: 0;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.klock-kort > div { min-width: 0; }
 .klock-kort h1 {
   margin: 0;
   font-size: min(2.8vh, 1.55vw);
