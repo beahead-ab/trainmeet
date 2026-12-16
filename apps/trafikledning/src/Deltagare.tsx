@@ -1,5 +1,5 @@
-import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
@@ -38,6 +38,9 @@ export const TEXT = {
     share: "Dela träffen",
     onTheLine: "På banan nu",
     swipe: "svep i sidled",
+    chooseTrain: "Välj tåg",
+    showTrain: "Visa tåg",
+    missingTrain: "Tågnumret syns inte på banan just nu.",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
     jump: "Händelser",
@@ -95,6 +98,9 @@ export const TEXT = {
     share: "Share the meet",
     onTheLine: "On the line now",
     swipe: "swipe sideways",
+    chooseTrain: "Choose train",
+    showTrain: "Show train",
+    missingTrain: "The train number is not visible on the layout right now.",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
     jump: "Events",
@@ -325,6 +331,7 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
   now: Now; pkg: Package; t: Text; language: Language; elapsedMs: number; stale: boolean;
 }) {
   const traffic = trafficOf(pkg, now);
+  const prefix = useId();
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
@@ -334,8 +341,12 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
         </h2>
         <HelaBanan label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
           now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
+        {!stale && traffic.online.length > 0 && (
+          <FindTrain key={JSON.stringify([now.run_key, now.version, now.switch_revision, now.game_day, traffic.online.map(l => l.leg)])}
+            prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
+        )}
       </div>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} />
+      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} sectionPrefix={prefix} />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
           .slice(0, 3)
@@ -348,6 +359,50 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
           ))}
       </ul>
     </section>
+  );
+}
+
+// H49. Move the existing strip just once, when asked. A section may have
+// several fields, and an occupied field can only display one train number.
+function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; pkg: Package; t: Text }) {
+  const [open, setOpen] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const jump = (leg: Leg) => {
+    const section = document.getElementById(prefix + leg.section);
+    const field = section && Array.from(section.querySelectorAll("rect[data-leg]"))
+      .find(r => r.getAttribute("data-leg") === leg.leg);
+    setMissing(!field);
+    if (!field) return;
+    field.closest<HTMLElement>(".bana-svep")?.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center", inline: "center" });
+  };
+  const single = trains.length === 1 ? trains[0] : undefined;
+  const names = new Map(pkg.places.map(p => [p.id, p.name]));
+  return (
+    <>
+      {single ? (
+        <button className="tm-knapp hitta-tag" type="button" onClick={() => jump(single)}>
+          {t.showTrain} {single.train_number}
+        </button>
+      ) : (
+        <button className="tm-knapp hitta-tag" type="button" aria-expanded={open} onClick={() => {
+          setOpen(!open);
+          setMissing(false);
+        }}>{t.chooseTrain} ({trains.length})</button>
+      )}
+      {open && (
+        <ul className="hitta-stracka">
+          {trains.map(leg => (
+            <li key={leg.leg}>
+              <button className="tm-knapp" type="button" onClick={() => jump(leg)}>
+                <span><b>{t.showTrain} {leg.train_number}</b> · {names.get(leg.from_place)} – {names.get(leg.to_place)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing && <p className="hitta-saknas liten" role="status">{t.missingTrain}</p>}
+    </>
   );
 }
 
