@@ -202,12 +202,18 @@ def test_a_revoked_pi_is_told_to_link_again(cloud: TestClient, tmp_path: Path) -
 
 
 def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path: Path) -> None:
-    """F13: the face is an attachment of the version, and the Pi keeps the file."""
+    """F13, SKARM-11: a screen can use the Pi's copy even after losing the cloud."""
+    from unittest.mock import patch
+
+    from contracts.screen import ClockFaceShow
     from core.clock_pack import read_pack
     from core.tests.test_clock_pack import pack
     from hub.tests.test_clock_faces import send
+    from hub.tests.test_screens import join
+    from synk.follower import Unreachable
 
-    assert send(cloud, pack()).status_code == 200
+    data = pack()
+    assert send(cloud, data).status_code == 200
     assert (
         cloud.post(
             f"{API}/meets/{MEET}/clock-style",
@@ -222,7 +228,26 @@ def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path:
     [face] = [a for a in version["attachments"] if a["kind"] == "clock_face"]
     kept = pi.get(f"{API}/meets/{MEET}/versions/2/attachments/{face['id']}")
     assert kept.status_code == 200
+    assert kept.content == data
     assert read_pack(kept.content).id == "mitt-ur"
+
+    with patch.object(follower(pi), "call", side_effect=Unreachable):
+        with pytest.raises(Unreachable):
+            follow(pi)
+        assert pi.post(DRIFT + "/start", json={"meet": MEET, "version": 2}).status_code == 201
+        client, headers = join(pi)
+        view = pi.post(DRIFT + "/clients/view", json={"client_id": client, "view": "clock"})
+        assert view.status_code == 200
+        tv = TestClient(pi.app)
+        shown = ClockFaceShow.model_validate(tv.get("/api/screen/clock", headers=headers).json())
+        assert shown.style == "custom:mitt-ur"
+        assert shown.motion is not None and shown.motion.minute_bounce
+        assert shown.motion.second == "sweep" and shown.motion.sweep_seconds == 58.5
+        assert shown.layers == ["dial", "hour", "minute", "second"]
+        for name in shown.layers:
+            layer = tv.get(f"/api/screen/clock/mitt-ur/{name}", headers=headers)
+            assert layer.status_code == 200
+            assert layer.headers["X-TrainMeet-Clock"] == shown.sha256
 
 
 def test_a_version_that_does_not_come_whole_is_not_kept(cloud: TestClient, tmp_path: Path) -> None:
