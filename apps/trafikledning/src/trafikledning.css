@@ -384,7 +384,147 @@ main .slag button[aria-pressed="true"] {
 #meet > .meddelande:empty { min-height: 0; margin: 0; }
 #meet > .meddelande:not(:empty) { margin: 12px 0; }
 
-/* The start page, as before. */
+/* First start (SYNK-01). The first two cards share a single save. */
+main.startsida:has(#setup-form, .start-val) {
+  max-width: 1360px;
+  padding: clamp(20px, 4vw, 60px) clamp(14px, 3vw, 40px) 40px;
+}
+main.startsida:has(.start-val) { max-width: 1100px; }
+#setup-form, .start-val {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.45fr);
+  gap: 18px;
+}
+.start-val { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.startsida :is(#setup-form, .start-val) > .kort {
+  min-width: 0;
+  padding: clamp(18px, 1.75vw, 26px);
+  margin: 0;
+  border-radius: var(--tm-radius);
+  overflow-wrap: anywhere;
+}
+.startsida .tm-overrubrik { font-size: 12px; color: var(--tm-mute); }
+.start-val #hubben .lankar { display: grid; gap: 8px; }
+.start-val #hubben .meddelande:empty { margin: 0; min-height: 0; }
+.start-val #logout-start { color: var(--tm-blue-text); border: none; padding: 4px 0; }
+.startsida :is(.forsta-steg, .ovningsbana) h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.startsida .forsta-steg label {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  color: var(--tm-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.forsta-steg input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  background: var(--tm-panel);
+  padding: 8px 12px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.forsta-steg input[type=password] { letter-spacing: .18em; }
+.forsta-steg .primar { width: 100%; margin-top: 16px; }
+.forsta-steg .primar:disabled { cursor: wait; }
+.pin-besked { margin: 12px 0 0; color: var(--gron); font-weight: 600; font-size: 14px; }
+.pin-besked .olika { color: var(--rod); }
+.forsta-steg .meddelande:empty, .pin-besked:empty { margin: 0; min-height: 0; }
+.ovningsbana { container-type: inline-size; }
+.ovningsbana .lankar { align-items: center; gap: 10px 16px; margin-bottom: 0; font-size: 14px; }
+.ovningsbana .tm-knapp { padding-inline: 14px; }
+.ovningstips {
+  margin: 1.4em 0 0;
+  padding: .85em 1em;
+  background: var(--tm-panel-2);
+  border-radius: 8px;
+  font-size: .9em;
+}
+.prov-linje {
+  background: #0e1114;
+  color: #f4f3ef;
+  border-radius: 10px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 2.3em .75em;
+  list-style: none;
+  font-size: 14px;
+  text-align: center;
+  font-weight: 600;
+}
+.prov-linje li { position: relative; padding-bottom: 3.5em; line-height: 1.5; }
+.prov-linje li:nth-child(even) { padding: 3.5em 0 0; }
+.prov-linje li::before, .prov-linje li::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.prov-linje li:not(:last-child)::before { width: 100%; height: 4px; background: #69717b; transform: translateY(-50%); }
+.prov-linje li::after {
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background: #0e1114;
+  border: 2px solid #f4f3ef;
+  border-radius: 50%;
+}
+.prov-linje .hallplats::after { width: 6px; height: 6px; border-color: #9aa1ad; }
+@container (max-width: 20em) {
+  .prov-linje { grid-auto-flow: row; text-align: left; padding: .8em; }
+  .prov-linje li, .prov-linje li:nth-child(even) { padding: .4em 0 .4em 3em; }
+  .prov-linje li::before, .prov-linje li::after { left: 1.2em; }
+  .prov-linje li:not(:last-child)::before { height: 100%; width: 4px; transform: translateX(-50%); }
+}
+.startsida > .bygge {
+  margin-top: 24px;
+  border-top: 1px solid var(--tm-line);
+  padding-top: 16px;
+  font-size: 13px;
+}
+.startsida > .bygge .lokal { color: var(--gul-text); }
+@media (min-width: 85em) {
+  main.startsida:has(#setup-form) {
+    max-width: 1920px;
+    padding: min(9vh, 96px) min(4.17vw, 80px) 24px;
+  }
+  main.startsida:has(.start-val) { max-width: 1440px; }
+  #setup-form, .start-val { gap: min(1.25vw, 24px); font-size: clamp(16px, 1vw, 19px); }
+  .startsida :is(#setup-form, .start-val) > .kort { padding: min(1.875vw, 36px); border-radius: 16px; }
+  .startsida :is(#setup-form, .start-val) :is(h1,h2) { font-size: 1.63em; }
+  .startsida .tm-overrubrik { font-size: .78em; margin: 0 0 1em; }
+  .startsida .forsta-steg label { font-size: .94em; gap: 9px; margin-top: 1.25em; }
+  .forsta-steg input, .startsida :is(#setup-form, .start-val) .tm-knapp {
+    font-size: 1em;
+    min-height: 3em;
+  }
+  .forsta-steg .liten, .ovningsbana .lankar { font-size: .9em; }
+  .forsta-steg .primar { margin-top: 1.4em; }
+  .prov-linje { font-size: .94em; padding-block: 3.6em; }
+  .prov-linje li::after { width: 1.3em; height: 1.3em; border-width: 3px; }
+  .prov-linje .hallplats::after { width: .6em; height: .6em; border-width: 2px; }
+}
+@media (min-width: 64em) {
+  main:has(#setup-form, .start-val) > .bygge {
+    grid-template-columns: repeat(2, max-content minmax(0, auto)) max-content 1fr repeat(2, max-content minmax(0, auto));
+    gap: 8px 12px;
+  }
+}
+@media (max-width: 63em) {
+  #setup-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #setup-form .ovningsbana { grid-column: 1 / -1; }
+}
+@media (max-width: 44em) {
+  #setup-form, .start-val { grid-template-columns: minmax(0, 1fr); }
+  .startsida > .bygge { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); overflow-wrap: anywhere; }
+}
 .lankar {
   display: flex;
   gap: 16px;

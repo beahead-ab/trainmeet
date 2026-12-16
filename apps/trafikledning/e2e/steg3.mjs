@@ -92,12 +92,37 @@ try {
     return response.json();
   }
 
-  step = "Välj Provbanan";
+  step = "Välj PIN och namn på en ny Hubb";
+  const second = await session(390, 844, "light");
+  const phone = await second.newPage();
+  const otherPin = String((Number(pin) % 900000) + 100000);
+  await phone.goto("/");
+  await phone.locator("#pin").fill(otherPin);
+  await phone.locator("#pin-again").fill(otherPin);
+  await phone.locator("#hub-name").fill("Ett annat namn");
   await desk.goto("/");
-  await desk.locator("#hub-name").fill("Träffen i klubblokalen");
+  await desk.locator("#setup-form").waitFor();
+  assert.deepEqual(await desk.locator("#setup-form input").evaluateAll(fields => fields.map(f => f.id)),
+    ["pin", "pin-again", "hub-name"]);
+  assert.equal(await desk.locator("header .loggain").count(), 0);
   await desk.locator("#pin").fill(pin);
+  await desk.locator("#pin-again").fill(otherPin);
+  await desk.locator("#setup-form button[type=submit]").press("Enter");
+  await desk.locator('#pin-again[aria-invalid="true"]:focus').waitFor();
+  assert.equal((await get("/hub")).set_up, false);
   await desk.locator("#pin-again").fill(pin);
-  await desk.locator("#setup-form button[type=submit]").click();
+  await desk.locator("#hub-name").fill("Träffen i klubblokalen");
+  await desk.locator("#setup-form button[type=submit]").press("Enter");
+  await desk.locator('#open-practice:focus[href="/provbanan"]').waitFor();
+  assert.equal(await desk.locator("#setup-form").count(), 0);
+  step = "Ett andra fönster har kvar den första frågan";
+  await phone.locator("#setup-form button[type=submit]").press("Enter");
+  await phone.locator("#deltagare-pin:focus").waitFor();
+  assert.ok(!(await phone.locator("#deltagare-pin").inputValue()));
+  assert.equal(await phone.locator("#setup-form, #logout").count(), 0);
+  assert.equal((await get("/hub")).name, "Träffen i klubblokalen");
+  await second.close();
+  step = "Välj Provbanan";
   await desk.locator("#logout").click();
   await desk.locator(".deltagarsida").waitFor();
   assert.equal((await get("/hub")).logged_in, false);
