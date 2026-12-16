@@ -68,7 +68,7 @@ const R = 470;
 const C = 500;
 const at = (angle: number, radius: number): [number, number] => [C + radius * Math.sin((angle * Math.PI) / 180), C - radius * Math.cos((angle * Math.PI) / 180)];
 
-function Face({ seconds }: { seconds: number }) {
+function Face({ seconds, lastKnown }: { seconds: number; lastKnown?: string }) {
   const { hour, minute, second } = hands(seconds);
   const hand = (angle: number, length: number, back: number) => {
     const [x1, y1] = at(angle + 180, back);
@@ -76,7 +76,7 @@ function Face({ seconds }: { seconds: number }) {
     return { x1, y1, x2, y2 };
   };
   return (
-    <svg className="urtavla" viewBox="0 0 1000 1000" role="img" aria-label={`Klockan är ${Math.floor(seconds / 3600) % 24} och ${Math.floor(seconds / 60) % 60}`}>
+    <svg className="urtavla" viewBox="0 0 1000 1000" role="img" aria-label={lastKnown ? `Senast ${lastKnown}` : `Klockan är ${Math.floor(seconds / 3600) % 24} och ${Math.floor(seconds / 60) % 60}`}>
       <circle cx={C} cy={C} r={R} className="tavla" />
       {Array.from({ length: 60 }, (_, i) => {
         const long = i % 5 === 0;
@@ -112,7 +112,7 @@ export function minuteBounce(ms: number): number {
 }
 
 const rotate = (angle: number) => `rotate(${angle} 100 100)`;
-type ClockReading = { picture: ScreenPicture; fetchedAt: number; now: number };
+export type ClockReading = { picture: ScreenPicture; fetchedAt: number; now: number; notice?: string };
 
 /** The meet's own face: layers stacked, hands turned about the centre. About 90 % of the short side. */
 function OwnFace({ face, picture, fetchedAt, now, theme }: ClockReading & { face: ClockFace; theme: "morkt" | "ljust" }) {
@@ -179,12 +179,10 @@ export function Klocka({
   picture,
   fetchedAt,
   now,
+  notice,
   face = null,
   theme = "morkt",
-}: {
-  picture: ScreenPicture;
-  fetchedAt: number;
-  now: number;
+}: ClockReading & {
   face?: ClockFace | null;
   theme?: "morkt" | "ljust";
 }) {
@@ -192,9 +190,9 @@ export function Klocka({
   const digital = picture.view === "clock_digital";
   const own = !digital && face !== null;
   const { clock } = picture;
-  const reason = !clock.running && picture.stop_reason?.trim();
+  const reason = !notice && !clock.running && picture.stop_reason?.trim();
   return (
-    <section id="clock-view" className={`klocka ${theme} ${clock.running ? "gar" : "star"} ${digital ? "digital" : own ? "egen" : "analog"}`}>
+    <section id="clock-view" className={`klocka ${theme} ${notice ? "senast" : clock.running ? "gar" : "star"} ${digital ? "digital" : own ? "egen" : "analog"}`}>
       <header className="klocka-rubrik">
         <h1 id="meet">{picture.meet}</h1>
         <p id="day">{`${DAYS[picture.traffic_day]} · dag ${clock.game_day} · ×${clock.speed}`}</p>
@@ -206,10 +204,10 @@ export function Klocka({
       ) : own && face ? (
         <OwnFace key={face.id} face={face} picture={picture} fetchedAt={fetchedAt} now={now} theme={theme} />
       ) : (
-        <Face seconds={seconds} />
+        <Face seconds={seconds} lastKnown={notice ? clock.time : undefined} />
       )}
-      <p id="state" role="status" className={clock.running ? "lage" : "lage stopp"}>
-        <span>{clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
+      <p id="state" role="status" className={notice ? "lage kontaktbortfall" : clock.running ? "lage" : "lage stopp"}>
+        <span>{notice ? `${notice} · senast ${picture.clock.time}` : clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
         {reason && <span className="stopporsak">{reason}</span>}
       </p>
       {picture.share && <QrCorner share={picture.share} />}
