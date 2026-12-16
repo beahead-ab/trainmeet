@@ -19,6 +19,13 @@ import { chooseWithArrow, Icon, PageHead, Problem, Sheet, TrainMark } from "./ui
 
 const OPENS_BEFORE = 10 * 60;
 
+const messageIcons: Record<MessageKind, ReactNode> = {
+  delayed: Icon.clock,
+  stopped_on_line: Icon.stopped,
+  needs_help: Icon.help,
+  engine_trouble: Icon.wrench,
+};
+
 const hhmm = (seconds: number) => clockText(seconds, false);
 
 /** The rows of a körplan after the paper whose times could not be read (KorplanRow.unreadable,
@@ -614,13 +621,21 @@ export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
   const text = driverText(state);
   const [kind, setKind] = useState<MessageKind>("delayed");
   const service = state.me?.service;
+  const plan = state.korplan;
+  const position = plan?.settings.reality && plan.service.kind === service?.service.kind && plan.service.id === service.service.id
+    ? plan.position : null;
+  const station = (id?: string | null) => id ? rowsOf(plan).find(row => row.place === id)?.place_name : null;
+  const from = station(position?.from_place);
+  const to = station(position?.to_place);
+  const line = position?.state === "on_the_way" && from && to ? text.between(from, to) : null;
   const sub = service ? [service.service.kind === "train" ? text.trainNumber(service.number) : text.serviceNumber(service.number), trainsOf(service).length && service.service.kind !== "train" ? text.trains(trainsOf(service).join(", ")) : null].filter(Boolean).join(" · ") : null;
   return (
     <Sheet title={text.messageTitle} onClose={() => lok.open(null)} text={text}>
-      {sub && <p className="lok-ark-under">{sub}</p>}
+      {sub && <p className="lok-ark-under">{sub}{line && <span> · {line}</span>}</p>}
       <div className="lok-meddelanden" role="radiogroup" aria-label={text.messageTitle} onKeyDown={chooseWithArrow}>
         {MESSAGE_KINDS.map((choice) => (
           <button key={choice} type="button" role="radio" tabIndex={kind === choice ? 0 : -1} aria-checked={kind === choice} className="lok-meddelande" onClick={() => setKind(choice)}>
+            {messageIcons[choice]}
             <b>{text.kinds[choice]}</b>
             <span>{text.kindNotes[choice]}</span>
           </button>
