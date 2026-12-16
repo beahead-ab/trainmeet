@@ -8,7 +8,7 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  for (const width of [1920, 390]) {
+  for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1200 } });
     page.setDefaultTimeout(4500);
     page.on("pageerror", console.error);
@@ -20,6 +20,55 @@ try {
     };
     const reply = (name,action) => page.evaluate(([n,a]) => window.finish(n,a),[name,action]);
     const old = "gammal.json", current = "grimslov-2027.json";
+    const drop = names => page.locator("#drop").evaluate((target, names) => {
+      const files = new DataTransfer();
+      for (const name of names) files.items.add(new File(["{}"], name, { type: "application/json" }));
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }));
+    }, names);
+    const count = () => page.evaluate(() => window.readCount);
+    const choices = page.locator("#valj-fil");
+    const fits = async () => {
+      for (const region of [".lada-panel", ".lada-innehall", ".lada-panel footer"])
+        assert.ok(await page.locator(region).evaluate(el => el.scrollWidth <= el.clientWidth), region + " " + width);
+    };
+    // The picker is local. Nothing is sent before selecting one file, even
+    // when the Hub finishes reading the previous file at the same time.
+    await choose(old);
+    const long = "X".repeat(120) + ".json";
+    await drop([long, current, "annan.json"]);
+    assert.equal(await count(), 1);
+    await reply(old);
+    await choices.locator("h3:focus").waitFor();
+    assert.match(await choices.innerText(), /3 filer/);
+    assert.equal(await choices.locator("button").count(), 3);
+    await fits();
+    assert.ok(await page.locator("#apply").isDisabled());
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(name => window.ready(name), current);
+    assert.equal(await count(), 2);
+    await reply(current);
+    await page.locator("#changes").waitFor();
+    assert.equal(await page.locator("#files b").innerText(), current);
+    assert.equal(await choices.count(), 0);
+    assert.equal(await page.evaluate(() => window.applyCount), 0);
+    await drop([long, long]);
+    await choices.locator("h3:focus").waitFor();
+    assert.equal(await count(), 2);
+    assert.ok(await page.locator("#apply").isDisabled());
+    await page.keyboard.press("Escape");
+    await page.locator("#add-source:focus").waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator("#file").waitFor({ state: "attached" });
+    assert.equal(await choices.count(), 0);
+    assert.equal(await page.locator("#files").count(), 0);
+    assert.equal(await page.evaluate(() => window.applyCount), 0);
+    // Neither Tab nor programmatic focus should escape to Data.
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.locator("#add-source:focus, #new-area:focus").count(), 0);
+    await page.locator("#add-source").evaluate(el => el.focus());
+    assert.equal(await page.locator("#add-source:focus").count(), 0);
     await choose(old);
     await choose(current);
     assert.equal(await page.locator("#files .kalla").innerText(), "FIL");
@@ -31,6 +80,12 @@ try {
       if(process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,label+"-"+width+".png")});
     };
     await shot("import");
+    await fits();
+    if (width === 1920) {
+      const size = await page.locator(".lada-panel").boundingBox();
+      assert.ok(Math.abs(size.width - 773) < 2 && size.x === 1115);
+      assert.equal(size.y, await page.locator(".hubbhuvud").evaluate(el => el.offsetHeight));
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
     await reply(old);
@@ -145,6 +200,10 @@ try {
     await page.waitForFunction(n => window.ready(n), pdf);
     const reads = await page.evaluate(() => window.readCount);
     assert.equal(await page.evaluate(() => window.lastRequest.by), "trainmeet");
+    await drop([long, current]);
+    assert.equal(await count(), reads);
+    assert.equal(await choices.count(), 0);
+    assert.ok(await page.locator("#transcribe").isDisabled());
     await reply(pdf, "conflict");
     await page.locator("#source-review").filter({ hasText: "Granska revision 4" }).waitFor();
     await page.locator("#add-source:focus").waitFor();
