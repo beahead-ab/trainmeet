@@ -30,11 +30,12 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
 window.visa();
 
 // The same trains, time and input data as Översikt (images 11 and 12).
-window.bildprov = (participant, { language = "sv", nowStatus, run_key, version = 1, branch, double, arrived, time } = {}) => {
+window.bildprov = (participant, { language = "sv", nowStatus, run_key, version = 1, branch, double, missingSection, arrived, time } = {}) => {
   const { now, pkg } = grimslov();
   Object.assign(now, { version, run_key });
   if (branch) Object.assign(now.legs.find(l => l.train_number === "5502"), { state: "on_the_way", departure: "14:29", arrival: "14:39" });
   if (double) Object.assign(now.legs.find(l => l.train_number === "177"), { state: "on_the_way", departure: "14:24", arrival: "14:34" });
+  if (missingSection) now.legs.find(l => l.train_number === "177").section = "unknown";
   if (arrived) now.legs.find(l => l.train_number === "8042").state = "arrived";
   if (time) {
     now.clock.time = time;
