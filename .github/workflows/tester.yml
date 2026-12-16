@@ -1337,6 +1337,19 @@ jobs:
           sh -n package/pi/trainmeet-fjarr
           echo "Pi-paketet installeras, startar och visar sidorna."
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Fyra webboxar och en klocka före och efter omstart av Pi-paketet
+        timeout-minutes: 5
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          PATH="/tmp/pi/bin:$PATH" HUB_WEB_DIR="$PWD/package/web" node apps/trafikledning/e2e/steg3.mjs
+
       - name: Visa loggen om något gick fel
         if: failure()
         run: cat /tmp/pi.log /tmp/pi-tkl.log || true
