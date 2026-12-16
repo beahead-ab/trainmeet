@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { testBanan } from "./banan.mjs";
 
 const route = ["Särö","Gårdsjö","Väster","Charlottendal","Träkvista"];
 const visit = (id, place, arrival, departure, track, note) =>
@@ -160,6 +161,7 @@ try {
     console.log(width,"Hela tjänsten före val, anmärkningar, rätt trafikdag och fem språk OK");
     await page.close();
   }
+  await testBanan(browser, server.resolvedUrls.local[0]);
 } finally {
   await browser?.close();
   await server.close();

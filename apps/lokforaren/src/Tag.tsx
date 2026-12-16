@@ -1,5 +1,5 @@
 import type { Package } from "@trainmeet/hubben";
-import type { ChangeEvent } from "react";
+import { useLayoutEffect, useRef, type ChangeEvent } from "react";
 import { LEVELS, refKey, trainsOf, type Level, type ServiceOffer } from "./api";
 import { serviceSeconds, serviceTime } from "./clock";
 import { wholeMinutes } from "./korplan";
@@ -9,7 +9,7 @@ import { type Text } from "./text";
 import { driverText } from "./trainText";
 import { Bangardar, Fordon } from "./OmTjansten";
 import { Tidtabell } from "./Tidtabell";
-import { Topologi, usePackage } from "./Topologi";
+import { mapPosition, Topologi, usePackage } from "./Topologi";
 import { Icon, PageHead, Problem } from "./ui";
 
 // Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-29, LOK-31, LOK-32, LOK-40; valj-tjanst.jpg,
@@ -432,6 +432,14 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   const fetched = usePackage(state.me?.driver.id, state.me?.planRevision);
   const pkg = initialPackage !== undefined ? initialPackage : fetched;
   const offer = state.selected ?? state.me?.service ?? null;
+  const map = state.route === "banan";
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef(map);
+  useLayoutEffect(() => {
+    if (map === previous.current) return;
+    previous.current = map;
+    main.current?.querySelector<HTMLButtonElement>(map ? ".lok-tillbaka" : ".lok-till-banan")?.focus();
+  }, [map]);
   if (!offer) {
     return (
       <main className="lok-sida" id="innehall">
@@ -447,10 +455,28 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   // Instead of the paper that waits for Trafikledningen (LF16): the paper is let go.
   const instead = !isMine && me?.service?.paper === "waiting";
   const back = () => lok.navigate(isMine ? "korplan" : instead || state.comparison ? "papper" : "tag");
+  const mode = lok.clock.mode();
+  const position = pkg && !state.planUnavailable && (mode === "running" || mode === "stopped") &&
+    lok.clock.gameDay() === me?.clock.game_day ? mapPosition(pkg, offer, me, state.korplan) : null;
+  const line = <Topologi pkg={pkg} offer={offer} text={text} position={position} standalone={map} />;
+  if (map) {
+    return (
+      <main ref={main} className="lok-sida lok-banan" id="innehall">
+        <PageHead title={text.layout} sub={state.meetName} back onBack={() => lok.navigate("tjanst")} backLabel={text.back} />
+        {pkg ? (
+          <div className="lok-bankort">
+            {line}
+            <Bangardar pkg={pkg} text={text} />
+          </div>
+        ) : <p role="status">{text.loadingLayout}</p>}
+      </main>
+    );
+  }
   return (
-    <main className="lok-sida" id="innehall">
+    <main ref={main} className="lok-sida lok-tjanstekort" id="innehall">
       <PageHead
         title={trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
+        aside={<button type="button" className="lok-knapp lok-till-banan" onClick={() => lok.navigate("banan")}>{text.layout}</button>}
         sub={[!trains && trainsOf(offer).length ? text.trains(trainsOf(offer).join(", ")) : null, offer.operator].filter(Boolean).join(" · ")}
         back
         onBack={back}
@@ -460,7 +486,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
       <Front offer={offer} text={text} paper={paper} now={now} />
       <Fordon pkg={pkg} offer={offer} text={text} />
       <Tidtabell pkg={pkg} offer={offer} paper={isMine ? me?.paper : null} text={text} />
-      <Topologi pkg={pkg} offer={offer} text={text} />
+      {line}
       <Bangardar pkg={pkg} text={text} />
       <ul className="lok-lankar">
         {isMine && me?.assignment && offer.service.kind === "duty" &&
