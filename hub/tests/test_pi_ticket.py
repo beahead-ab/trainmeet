@@ -155,18 +155,23 @@ def browser(client: TestClient, base: str) -> TestClient:
     return TestClient(client.app, base_url=base, follow_redirects=False)
 
 
-def log_in_on_the_pi(pi: TestClient, cloud: TestClient, pretend: PretendIdTickets) -> TestClient:
+def log_in_on_the_pi(
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets, language: str | None = None
+) -> TestClient:
     """The whole way: the Pi's login, the cloud and ID, and back to the Pi with the ticket."""
     on_pi = browser(pi, PI)
     assert contract.HubInfo.model_validate(on_pi.get("/api/hub").json()).id_login is True
-    sent = on_pi.get("/api/hub/id/login")
+    sent = on_pi.get("/api/hub/id/login", params={"lang": language} if language else {})
     assert sent.status_code == 303, sent.text
     to_cloud = urlparse(sent.headers["location"])
     assert f"{to_cloud.scheme}://{to_cloud.netloc}" == PUBLIC
+    expected = language if language in ("sv", "en") else None
+    assert parse_qs(to_cloud.query).get("lang") == ([expected] if expected else None)
     in_cloud = browser(cloud, PUBLIC)
     at_id = in_cloud.get(to_cloud.path + "?" + to_cloud.query)
     assert at_id.status_code == 303
     query = {k: v[0] for k, v in parse_qs(urlparse(at_id.headers["location"]).query).items()}
+    assert query.get("ui_locales") == expected
     pretend.nonce = query["nonce"]
     back = in_cloud.get("/api/hub/id/callback", params={"code": "k", "state": query["state"]})
     assert back.status_code == 303, back.text
@@ -176,6 +181,14 @@ def log_in_on_the_pi(pi: TestClient, cloud: TestClient, pretend: PretendIdTicket
     home = on_pi.get(to_pi.path + "?" + to_pi.query)
     assert (home.status_code, home.headers["location"]) == (303, "/")
     return on_pi
+
+
+@pytest.mark.parametrize("language", ["sv", "en", "fr"])
+def test_the_pi_forwards_only_the_supported_languages_to_id(
+    pi: TestClient, cloud: TestClient, pretend: PretendIdTickets, language: str
+) -> None:
+    visitor = log_in_on_the_pi(pi, cloud, pretend, language)
+    assert contract.HubInfo.model_validate(visitor.get("/api/hub").json()).logged_in
 
 
 def test_logged_in_on_the_pi_through_the_cloud_with_the_roles_from_id(
