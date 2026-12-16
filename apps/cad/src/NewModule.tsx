@@ -6,7 +6,14 @@ import { api, SCALES, type Scale } from "./api";
 import { MobileHandoffPanel } from "./Mobilkod";
 import { ANYRAIL_PATH, formPath, modulePath, PATHS, SKETCH_PATH, UPLOAD_PATH } from "./routes";
 
-export function NewModulePage({ tokens, navigate, scale = "H0" }: { tokens?: number | null; navigate?: Navigate; scale?: Scale }) {
+type NewModuleProps = {
+  tokens?: number | null;
+  navigate?: Navigate;
+  scale?: Scale;
+  onBalanceChange?: () => void;
+};
+
+export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange }: NewModuleProps) {
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
       <nav className="cad-brodsmulor" aria-label="Var du är">
@@ -34,7 +41,7 @@ export function NewModulePage({ tokens, navigate, scale = "H0" }: { tokens?: num
             <span className="cad-tagg">12 tokens</span> <span className="cad-tagg">ca 10 min vid modulen</span>
           </p>
           <p className="cad-dampad">Skanna QR-koden med mobilen. Mobilen hjälper dig att fota rakt, skarpt och i jämnt ljus, och tar bilden själv.</p>
-          <MobileHandoffPanel navigate={navigate} />
+          <MobileHandoffPanel navigate={navigate} onBalanceChange={onBalanceChange} />
         </article>
         <article className="cad-kort cad-vag-aktiv" id="ladda-upp-foto">
           <h2>Ladda upp ett foto</h2>
