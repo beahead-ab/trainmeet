@@ -5,6 +5,8 @@ export const COUNTRIES: Record<string, string> = { se: "Sverige", dk: "Danmark",
 const LEVELS: Record<number, string> = { 1: "Minimum", 2: "Struktur", 3: "Exakt struktur", 4: "Facit" };
 
 export const number = (value: number) => new Intl.NumberFormat("sv-SE").format(value);
+export const sourceSize = ({ size }: { size: number }) =>
+  size < 1024 ? `${number(size)} byte` : `${number(Math.round(size / 1024))} kB`;
 
 /** The meet's days: one day, a span, or none. */
 export function dates(meet: MeetSummary["meet"]): string {
