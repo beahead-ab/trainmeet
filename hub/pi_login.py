@@ -40,6 +40,7 @@ from uuid import UUID
 import jwt
 from fastapi import APIRouter, Cookie, Header, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
+from starlette.datastructures import URL
 
 from contracts import hub
 from contracts.sync import (
@@ -52,7 +53,7 @@ from contracts.sync import (
     PiTicket,
 )
 from hub.hubben import _secure, _set_cookie
-from hub.id_login import IdLogin
+from hub.id_login import LANGUAGES, IdLogin
 from hub.id_roles import IdRoles
 from hub.local import LocalLogin, Person
 from synk.follower import Call, Unreachable
@@ -272,7 +273,7 @@ def pi_router(
         return RedirectResponse("/?inloggning=fel", status_code=303)
 
     @routes.get("/login", response_class=RedirectResponse, status_code=303)
-    def log_in(request: Request) -> Response:
+    def log_in(request: Request, lang: str | None = None) -> Response:
         """Logga in med TrainMeet ID on the Pi: through the cloud hub, with internet."""
         reach()  # 404 for a hub that follows no cloud: it has no login with ID
         origin = request.headers.get("x-forwarded-proto") or request.url.scheme
@@ -284,7 +285,12 @@ def pi_router(
             )
         except HTTPException as error:
             return fail(str(error.detail))
-        response = RedirectResponse(started.address, status_code=303)
+        # The cloud already accepts lang on its ID entry point. Keep the
+        # attempt from the cloud and leave the ticket exchange unchanged.
+        address = URL(started.address)
+        if lang in LANGUAGES:
+            address = address.include_query_params(lang=lang)
+        response = RedirectResponse(str(address), status_code=303)
         response.set_cookie(
             ATTEMPT_COOKIE,
             started.attempt,

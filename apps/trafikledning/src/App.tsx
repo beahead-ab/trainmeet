@@ -194,7 +194,7 @@ export function App() {
   return (
     <>
       <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived}
-        clockMessages={language && TEXT[language]} showLogin={participant ? () => showLogin.current?.() : undefined} />
+        language={language} clockMessages={language && TEXT[language]} showLogin={participant ? () => showLogin.current?.() : undefined} />
       <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[participant ? "deltagare" : page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
         {participant && (
