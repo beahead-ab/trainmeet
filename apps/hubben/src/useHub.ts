@@ -26,7 +26,7 @@ export type Hub = {
   say: (text: string) => void;
   /** What went wrong, in the hub's words; a session that ran out logs the page out. */
   fail: (error: unknown) => void;
-  readInfo: () => Promise<void>;
+  readInfo: (change?: "login-changed") => Promise<void>;
   readNow: () => Promise<void>;
   readClients: () => Promise<void>;
   /** Runs a call to the hub; true when it went through, else the problem is said. */
@@ -43,6 +43,7 @@ export function useHub(): Hub {
   const [now, setNow] = useState<Now | null>(null);
   const [lastRead, setLastRead] = useState(() => ({ at: performance.now(), status: "loading" as Hub["nowStatus"] }));
   const infoRead = useRef(0);
+  const loggingOut = useRef(false);
   const nowRead = useRef(0);
   const nowApplied = useRef(0);
   const [clients, setClients] = useState<Client[]>([]);
@@ -74,8 +75,16 @@ export function useHub(): Hub {
     }, () => undefined);
   }, []);
 
-  const readInfo = useCallback(async () => {
+  const readInfo = useCallback(async (change?: "login-changed") => {
+    // Focus or pageshow can arrive before the browser receives the logout
+    // cookie. A read sent then could bring the previous operator back.
+    if (loggingOut.current) return;
     const read = ++infoRead.current;
+    if (change === "login-changed") {
+      // Keep the public start page in view while rechecking a visitor. Drop
+      // a signed-in header and any local ticket immediately.
+      setInfo(old => old?.set_up && !old.logged_in ? { ...old, ticket_name: null } : null);
+    }
     try {
       const answer = await hub.info();
       if (read === infoRead.current) setInfo(answer);
@@ -246,6 +255,8 @@ export function useHub(): Hub {
   };
 
   const logOut = async () => {
+    if (loggingOut.current) return;
+    loggingOut.current = true;
     connection.current++;
     infoRead.current++;
     setInfo(null);
@@ -256,6 +267,7 @@ export function useHub(): Hub {
     await act(async () => {
       away = (await hub.logOut()).logout_url;
     });
+    loggingOut.current = false;
     // A login with TrainMeet ID logs out of ID too, which sends the browser back (KONTO-01).
     if (away) {
       window.location.assign(away);
