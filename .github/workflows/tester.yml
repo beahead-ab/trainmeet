@@ -252,22 +252,57 @@ jobs:
           path: ${{ runner.temp }}/paminnelser
           if-no-files-found: ignore
 
-      - name: Anslut, Deltagarna, Förare, Inställningar och Logg vid träffbyte
+      - name: Anslut med liten eller stor skärm
         timeout-minutes: 3
-        env:
+        env: &skarmprov
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/forare
-        run: |
-          node apps/trafikledning/e2e/anslut.mjs
-          node apps/trafikledning/e2e/klienter.mjs
-          node apps/trafikledning/e2e/deltagare.mjs
-          node apps/trafikledning/e2e/kontakt.mjs
-          node apps/trafikledning/e2e/forare.mjs
-          node apps/trafikledning/e2e/installningar.mjs
-          node apps/trafikledning/e2e/versionsbyte.mjs
-          node apps/trafikledning/e2e/loggbild.mjs
-          node apps/trafikledning/e2e/logg.mjs
-          node apps/tmbox-webb/e2e/platsbyte.mjs
+        run: node apps/trafikledning/e2e/anslut.mjs
+
+      - name: Klienter, skärmval och spår vid återkomst
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/klienter.mjs
+
+      - name: Deltagarna, dela och byt bana
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/deltagare.mjs
+
+      - name: Hubbens klocka och Deltagarna vid kontaktavbrott
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/kontakt.mjs
+
+      - name: Förare, beslut och sena svar
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/forare.mjs
+
+      - name: Inställningar vid träffbyte och ändrad behörighet
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/installningar.mjs
+
+      - name: Versionsbyte, omstart och utloggning
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/versionsbyte.mjs
+
+      - name: Loggens åtta räknare och layout
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/loggbild.mjs
+
+      - name: Logg, ny körning, filter och arkiv
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/logg.mjs
+
+      - name: Webbboxen vid platsbyte och sent svar
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/tmbox-webb/e2e/platsbyte.mjs
 
       - name: Bilder av Anslut, Förare och Inställningar
         if: always()
