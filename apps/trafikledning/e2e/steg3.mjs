@@ -65,6 +65,7 @@ const trips = [
   { number: "102", from: 3, to: 2, track: "2" },
 ];
 
+let step = "Starta Hubben";
 try {
   const baseURL = await start();
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
@@ -91,6 +92,7 @@ try {
     return response.json();
   }
 
+  step = "Välj Provbanan";
   await desk.goto("/");
   await desk.locator("#hub-name").fill("Träffen i klubblokalen");
   await desk.locator("#pin").fill(pin);
@@ -110,6 +112,7 @@ try {
   assert.equal(first.meet_id, "provbanan");
   assert.equal(first.clock.running, false);
 
+  step = "Anslut fyra boxar och en klocka";
   const log = await office.newPage();
   const clients = await office.newPage();
   await Promise.all([desk.goto("/drift"), clients.goto("/drift/klienter"), log.goto("/drift/logg")]);
@@ -142,6 +145,7 @@ try {
   const pages = await Promise.all([0, 1, 2, 3, 4].map(joinClient));
   const [north, hill, middle, lake, screen] = pages;
   const waiting = name => clients.locator("#waiting-clients > li").filter({ hasText: name });
+  step = "Tilldela driftplatser och klocka";
   await desk.locator("#waiting-count").filter({ hasText: /^5$/ }).waitFor();
   await clients.locator("#waiting-clients > li").nth(4).waitFor();
   for (const [index, station] of stations.entries()) {
@@ -190,6 +194,7 @@ try {
     }, minute, { timeout: 48000 });
   }
 
+  step = "Starta klockan";
   await desk.getByRole("group", { name: "Visa trafik" }).getByRole("button", { name: /^Tåg/ }).first().click();
   for (const trip of trips) await observe(trip, "planned");
   const controls = desk.locator("#clock-controls");
@@ -200,6 +205,7 @@ try {
   await screen.locator("#clock-view.analog.gar").waitFor();
   assert.equal((await now()).clock.speed, 12);
 
+  step = "Klarering och avgång för 101";
   await north.keyboard.type(one.number);
   await press(north, "#");
   await observe(one, "requested");
@@ -208,6 +214,7 @@ try {
   await press(north, "#", /101.*#Avg/);
   await observe(one, "on_the_way");
 
+  step = "Direktklart och avgång för 102";
   await at(5);
   await lake.keyboard.type(two.number);
   await press(lake, "#");
@@ -217,13 +224,16 @@ try {
   await observe(one, "on_the_way");
   console.log("101 och 102 är på väg samtidigt.");
 
+  step = "Ankomst för 101";
   await at(8);
   await press(hill, "#", /101.*#In/);
   await observe(one, "arrived");
+  step = "Ankomst för 102";
   await at(13);
   await press(middle, "B", /102.*B:Akt/);
   await press(middle, "#", /102.*#In/);
   await observe(two, "arrived");
+  step = "Stanna klockan och kontrollera loggen";
   await desk.locator("#clock-toggle").click();
   const face = screen.locator("#clock-view.analog.star");
   await face.waitFor();
@@ -274,6 +284,7 @@ try {
   }
 
   // A new server process opens the same database. No new clock start, PIN, codes or assignments.
+  step = "Starta om Hubben och följ återanslutningen";
   await stop();
   const reconnected = pages.map(page => {
     const endpoint = page === screen ? "/api/screen/events" : "/api/terminal/events";
@@ -289,6 +300,7 @@ try {
   assert.equal(again.clock.running, false);
   assert.equal(again.clock.seconds, paused.clock.seconds);
   // Reload separately. This exercises the session saved in each tab.
+  step = "Ladda om flikarna och jämför med före omstarten";
   await Promise.all([...pages, desk, log, clients].map(p => p.reload()));
   await checkClients();
   await desk.locator("#clock b").filter({ hasText: paused.clock.time }).waitFor();
@@ -297,6 +309,12 @@ try {
   assert.equal((await now()).clock.seconds, paused.clock.seconds);
   assert.deepEqual(errors, []);
   console.log("Efter omstarten finns samma fem klienter, två ankomster, åtta loggrader och samma klockslag.");
+} catch (error) {
+  // Only fixed steps and a line number from this file. No request, code or client data.
+  const frame = error?.stack?.match(/^\s*at [^\n]*?\/steg3\.mjs:(\d+):\d+\)?$/m);
+  const line = frame ? ",line=" + frame[1] : "";
+  console.log("::error file=apps/trafikledning/e2e/steg3.mjs" + line + "::Pi-paketet · " + step);
+  throw error;
 } finally {
   try {
     await Promise.all([browser?.close(), stop()]);
