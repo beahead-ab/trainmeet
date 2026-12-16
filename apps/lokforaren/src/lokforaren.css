@@ -793,17 +793,18 @@ section > .lok-lista {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
-.lok-topologi svg {
+.lok-topologi-ram > svg {
   display: block;
   min-width: 100%;
 }
-.lok-topologi path {
+.lok-topologi-ram > svg > path {
   fill: none;
   stroke-width: 3;
   stroke-linejoin: round;
 }
 .lok-topologi path.linje {
-  stroke: var(--tm-line);
+  stroke: var(--tm-mute);
+  stroke-opacity: .6;
 }
 .lok-topologi path.pa-vagen {
   stroke: var(--tm-blue);
@@ -862,6 +863,10 @@ section > .lok-lista {
 .lok-topologi text {
   fill: var(--tm-mute);
   font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--tm-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 .lok-topologi .pa-vagen text {
   fill: var(--tm-text);
@@ -869,11 +874,41 @@ section > .lok-lista {
 }
 .lok-topologi-forklaring {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
   margin: 10px 0 0;
   color: var(--tm-mute);
   font-size: 14px;
+}
+.lok-topologi-forklaring span, .lok-bantag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lok-topologi-forklaring i { flex: none; }
+.lok-topologi .pa-vagen.aktiv { stroke-width: 7; }
+.lok-banmarke { color: var(--tm-on-blue); }
+.lok-banmarke > rect {
+  fill: var(--tm-blue);
+  stroke: var(--tm-panel);
+  stroke-width: 2px;
+}
+.lok-bantag {
+  margin: 10px 0 0;
+  color: var(--tm-mute);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.lok-bantag b { color: var(--tm-blue-text); }
+.lok-bantag svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 6px;
+  color: var(--tm-on-blue);
+  background: var(--tm-blue);
 }
 .lok-topologi-forklaring .streck {
   width: 24px;
@@ -884,9 +919,54 @@ section > .lok-lista {
 .lok-topologi-forklaring .prick {
   width: 10px;
   height: 10px;
-  margin-left: 8px;
   border-radius: 50%;
   background: var(--tm-blue);
+}
+
+/* Banan (LOK-20, LOK-28). Keep the destinations next to the line where they fit. */
+.lok-tjanstekort .lok-sidhuvud { flex-wrap: wrap; }
+.lok-till-banan { min-height: 44px; padding: 8px 14px; color: var(--tm-blue-text); }
+.lok-banan .lok-tillbaka { margin-left: -5px; }
+.lok-banan .lok-tillbaka:focus-visible { outline-offset: 0; }
+.lok-banan { max-width: 1536px; }
+.lok-bankort { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.lok-bankort .lok-kort { margin: 0; min-width: 0; }
+.lok-bankort .lok-topologi-ram { padding-block: 4px; }
+.lok-bankort .lok-topologi-ram > svg { height: auto; max-height: 58svh; }
+.lok-bankort .lok-bangardar { container-type: inline-size; }
+.lok-bankort .lok-bangardar .lok-uppgifter li { padding-block: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.lok-bankort .lok-bangardar .lok-uppgifter span { color: var(--tm-mute); }
+@container (min-width: 300px) {
+  .lok-bankort .lok-bangardar .lok-uppgifter li {
+    display: grid;
+    grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  .lok-bankort .lok-bangardar .lok-uppgifter span { grid-column: 2; }
+}
+@media (max-width: 770px) {
+  .lok-banan .lok-sidhuvud, .lok-tjanstekort .lok-sidhuvud { padding-block: 8px; margin-bottom: 14px; }
+  .lok-banan .lok-rubrik h1, .lok-tjanstekort .lok-rubrik h1 { font-size: 23px; }
+  .lok-banan .lok-rubrik p, .lok-tjanstekort .lok-rubrik p { margin: 0; font-size: 14px; }
+  .lok-bankort .lok-bangardar .lok-uppgifter { font-size: 15px; }
+}
+@media (max-width: 365px) {
+  .lok-banan { padding-inline: 12px; }
+  .lok-banan .lok-sidhuvud { margin-inline: -12px; }
+  .lok-bankort .lok-kort { padding: 12px 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lok-banmarke { transition: transform 300ms ease-in-out; }
+}
+@media (min-width: 960px) {
+  .lok-bankort { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); align-items: start; gap: 20px; }
+  .lok-bankort .lok-kort { padding: 24px; }
+  .lok-bankort .lok-bantag, .lok-bankort .lok-topologi-forklaring { font-size: 17px; }
+  .lok-bankort .lok-topologi-ram { padding-block: 28px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .lok-bankort .lok-topologi-ram { padding-block: 0; }
+  .lok-bankort .lok-topologi-ram > svg { max-height: 35svh; }
 }
 
 /* The paper's front (sok-nummer.jpg, taget.jpg). */
