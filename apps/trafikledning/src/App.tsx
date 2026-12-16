@@ -63,19 +63,22 @@ export function App() {
   const issuer = issuerOf(info);
   const [login, setLogin] = useState(0);
   useEffect(() => {
-    if (page !== "klienter" && page !== "forare") return;
+    const visitor = page === "start" || page === "deltagare";
+    if (!visitor && page !== "klienter" && page !== "forare") return;
     const check = () => { if (!document.hidden) void readInfo(); };
     // Even two consecutive code logins can have the same displayed role.
     const stop = hub.onLoginChange(() => {
       setLogin(n => n + 1);
-      void readInfo();
+      void readInfo(visitor ? "login-changed" : undefined);
     });
     window.addEventListener("focus", check);
+    window.addEventListener("online", check);
     window.addEventListener("pageshow", check);
     document.addEventListener("visibilitychange", check);
     return () => {
       stop();
       window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
       window.removeEventListener("pageshow", check);
       document.removeEventListener("visibilitychange", check);
     };
@@ -207,7 +210,8 @@ export function App() {
             elapsedMs={hubState.elapsedMs}
             nowStatus={hubState.nowStatus}
             message={hubState.message}
-            accessKey={JSON.stringify([info?.logged_in, info?.person, info?.meet_role])}
+            checkingLogin={!info}
+            accessKey={JSON.stringify([login, info?.logged_in, info?.person, info?.meet_role])}
             onLogIn={(pin) => void act(() => hub.logIn(pin)).then((done) => (done ? readInfo() : undefined))}
             onLogInWithCode={(code) => void act(() => hub.logInWithCode(code)).then((done) => (done ? readInfo() : undefined))}
             idLogin={info?.id_login ?? false}
