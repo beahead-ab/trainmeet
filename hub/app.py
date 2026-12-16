@@ -399,11 +399,9 @@ def create_app(
     def screen_share(request: Request) -> ScreenShare:
         """The clock's QR codes (SKARM-18): the Wi-Fi only on the meet's network (S8)."""
         wifi = login.meet_wifi()
-        here = f"{request.headers.get('x-forwarded-proto') or request.url.scheme}://"
-        here += request.headers.get("host") or request.url.netloc
         return ScreenShare(
             wifi=bool(wifi and wifi.name) and deltagare.on_meet_network(request),
-            link=meet_link() or f"{here}/",
+            link=meet_link() or screen_web.meet_link(request),
         )
 
     app.include_router(screen_web.router(runs, screen_share, plans.file, clock.screen_stop))
