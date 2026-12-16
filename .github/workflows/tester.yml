@@ -277,26 +277,69 @@ jobs:
           path: ${{ runner.temp }}/forare
           if-no-files-found: ignore
 
-      - name: Data vid ångra, fördröjt svar och ändrat utkast
+      - name: Utkast med två planerare och fördröjda svar
         timeout-minutes: 3
-        env:
+        env: &hubbprov
           CHROME_PATH: /usr/bin/google-chrome
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: |
-          node apps/planering/e2e/utkast.mjs
-          node apps/planering/e2e/data.mjs
-          node apps/planering/e2e/import.mjs
-          node apps/planering/e2e/bana.mjs
-          docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
-          node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
-          node apps/planering/e2e/trafikkontroll.mjs
-          node apps/planering/e2e/samma-falt.mjs
-          node apps/hubben/e2e/byt-traff.mjs
-          node apps/hubben/e2e/flikar.mjs
-          node apps/hubben/e2e/en-start.mjs
-          node apps/trafikledning/e2e/loggkorningsbyte.mjs
+        run: node apps/planering/e2e/utkast.mjs
+
+      - name: Data med filter, ångra och tangentbord
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/data.mjs
+
+      - name: Import till utkastet i Data
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/import.mjs
+
+      - name: Bana med driftplatser och sträckor
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/bana.mjs
+
+      - name: Underlag till Graf från Hubbens trafikkontroll
+        timeout-minutes: 3
+        env: *hubbprov
+        run: docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
+
+      - name: Graf med fynd och utskrift
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
+
+      - name: Samma revision i Graf, Data och Versioner
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/trafikkontroll.mjs
+
+      - name: Två planerare ändrar samma fält
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/samma-falt.mjs
+
+      - name: Byt träff och välj trafikdag
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/hubben/e2e/byt-traff.mjs
+
+      - name: Hubbens flikar, klocka och träffval
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/hubben/e2e/flikar.mjs
+
+      - name: Två trafikledare startar samma körning
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/hubben/e2e/en-start.mjs
+
+      - name: Logg och stationsblad vid byte av körning
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/trafikledning/e2e/loggkorningsbyte.mjs
 
       - name: Standardspår i Data från två planerare till publicerad version
         timeout-minutes: 2
