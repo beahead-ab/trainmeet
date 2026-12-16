@@ -89,6 +89,46 @@ try {
     for (const place of ["Fy Norr", "Västby", "Mellby", "Östby", "Fy Syd", "Sjöhagen"]) assert.ok(names.includes(place), place);
     for (const number of ["8042", "116", "41", "6131"]) assert.ok(numbers.some(text => text.includes(number)), number);
     assert.match(await page.locator(".banoversikt desc").textContent(), /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
+    if (view === "tracks") {
+      const board = page.locator("#tracks-view");
+      const line = board.getByRole("region", { name: "Banöversikt", exact: true });
+      const left = board.locator(".bana-vanster button").first();
+      const right = board.locator(".bana-hoger button").first();
+      for (const [width, height] of [[390, 844], [320, 568], [844, 390], [912, 1368]]) {
+        await page.setViewportSize({ width, height });
+        await line.waitFor({ timeout: 3000 });
+        await line.evaluate(el => el.scrollLeft = 0);
+        await board.evaluate(el => el.scrollTop = 0);
+        await left.waitFor({ state: "hidden" });
+        await right.waitFor();
+        assert.equal(await board.evaluate(el => el.scrollWidth <= el.clientWidth && el.tabIndex === 0), true);
+        assert.ok(await board.evaluate(el => {
+          const bottom = el.querySelector(".bana-grannar").getBoundingClientRect().bottom;
+          return bottom <= el.querySelector(".remsa").getBoundingClientRect().top;
+        }), "The train lists must never cover the neighbours at " + width);
+        assert.ok(await line.locator(".tagnummer").evaluateAll(nodes =>
+          nodes.length > 0 && nodes.every(el => el.getBoundingClientRect().height >= 14)));
+        await capture("tracks-" + width);
+        await right.press("Enter");
+        await left.waitFor();
+        assert.ok(await line.evaluate(el => el.scrollLeft > 0 && el === document.activeElement));
+        const x = await line.evaluate(el => el.scrollLeft);
+        await page.evaluate(() => window.showTraffic("tracks", 60000, { silent: true }));
+        assert.equal(await line.evaluate(el => el.scrollLeft), x);
+        assert.equal(await board.locator(".tid-liten").innerText(), "14:32");
+        assert.match(await board.locator(".banoversikt desc").textContent(), /8042.*Torp/);
+        await left.press("Enter");
+        assert.ok(await line.evaluate((el, x) => el.scrollLeft < x && el === document.activeElement, x));
+        await board.press("End");
+        await page.waitForFunction(() => document.querySelector("#tracks-view footer").getBoundingClientRect().bottom <= innerHeight + 1);
+        await capture("tracks-listor-" + width);
+        await page.evaluate(() => window.showTraffic("tracks"));
+      }
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await line.waitFor({ state: "detached" });
+      assert.ok(await board.evaluate(el => el.tabIndex === -1 && el.scrollHeight <= el.clientHeight));
+      assert.equal(await board.locator(".banoversikt").count(), 1);
+    }
     if (view === "overview") {
       const overview = page.locator("#overview-view");
       assert.deepEqual(await overview.locator(".tal").allTextContents(), ["1", "9", "1", "1"]);
