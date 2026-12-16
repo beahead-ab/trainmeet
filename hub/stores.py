@@ -13,8 +13,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from contracts import station
 from contracts.terminal import DisplaySize
-from drift.engine import Drift
-from drift.store import MissingRun, PreviewStore, UnknownBox, UnknownClient
+from drift.store import MissingRun, PreviewStore, ScreenState, UnknownBox, UnknownClient
 
 T = TypeVar("T")
 
@@ -90,5 +89,5 @@ class AnyRun:
         """The Pi's outputs join the hub's own meet, never a Provbanan run in a browser."""
         return self.stores[0]().screen_output(output)
 
-    def screen_picture(self, key: str) -> tuple[str, str | None, Drift, str]:
+    def screen_picture(self, key: str) -> ScreenState:
         return self._first(UnknownClient, lambda store: store.screen_picture(key))

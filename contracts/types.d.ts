@@ -19320,6 +19320,11 @@ export interface components {
             traffic_day: components["schemas"]["trainmeet.screen-1.picture.Weekday"];
             clock: components["schemas"]["trainmeet.screen-1.picture.Clock"];
             /**
+             * Leader Silent
+             * @description Hubben saknar kontakt med den som leder träffen. Tiden och trafiken gäller vid senaste kontakt. Räkna inte fram tiden mellan bilderna.
+             */
+            leader_silent?: boolean;
+            /**
              * Stop Reason
              * @description Paus eller avbrott på den tilldelade klockan, om orsaken är känd.
              */
