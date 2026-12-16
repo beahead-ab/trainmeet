@@ -62,6 +62,7 @@ export const TEXT = {
     give: "Ge en kod",
     leadRole: "Lokledare",
     codeFailed: "Det gick inte att ge en kod. Försök igen.",
+    codeChanged: "Kontrollera träffen och din behörighet innan du försöker igen.",
     who: "Vem, om du vill",
     given: (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`,
     lead: "Du är lokledare: du ser förarna och delar ut tjänster.",
@@ -157,6 +158,7 @@ export const TEXT = {
     give: "Give a code",
     leadRole: "Loco lead",
     codeFailed: "Could not issue a code. Try again.",
+    codeChanged: "Check the meet and your access before trying again.",
     who: "Who, if you like",
     given: (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`,
     lead: "You are loco lead: you see the drivers and hand out services.",
@@ -282,7 +284,7 @@ export function paperMark(offer: ServiceOffer | null | undefined, text: Text): s
 
 export function ForarePage(props: ForareProps) {
   // Clear names, paper photos, local choices and the invitation synchronously on switch.
-  const key = JSON.stringify([props.loggedIn, props.now?.meet_id, props.now?.version]);
+  const key = JSON.stringify([props.loggedIn, props.now?.meet_id, props.now?.version, props.now?.run_key]);
   return <DriverSession key={key} {...props} />;
 }
 
@@ -388,13 +390,14 @@ function DriverSession({ loggedIn, now, navigate, onMessage, language = language
     );
   }
   if (!overview) return null;
-  return <DriverBoard {...{ overview, now, text, joining, act, say }} />;
+  return <DriverBoard {...{ overview, now, text, joining, act, say, deny }} />;
 }
 
 type Action = (doing: () => Promise<DriverOverview>) => Promise<void>;
 
-function DriverBoard({ overview, now, text, joining, act, say }: {
+function DriverBoard({ overview, now, text, joining, act, say, deny }: {
   overview: DriverOverview; now: Now; text: Text; joining: Joining | null; act: Action; say: (error: unknown) => void;
+  deny: () => void;
 }) {
   const papers = overview.papers ?? [];
   const waiting = papers.filter((p) => p.status === "waiting");
@@ -532,7 +535,7 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
         )}
         <div className="forarval">
           <Settings settings={overview.settings} disabled={!overview.may_set} text={text} onChange={(settings) => void act(() => api.driverSettings(settings))} />
-          {overview.may_set && <LetInLead text={text} onMessage={say} />}
+          {overview.may_set && <LetInLead text={text} onMessage={say} run={now.run_key} deny={deny} />}
           {(spare.length > 0 || !drivers.length) && (
             <section className="kort">
               <h2>{text.without} <span className="antal">{spare.length}</span></h2>
@@ -814,8 +817,18 @@ function Paper({ paper, text, decides, onApprove, onReject, onHandOut }: { paper
   );
 }
 
-function LetInLead({ text, onMessage }: { text: Text; onMessage: (error: unknown) => void }) {
-  const { name, setName, given, busy, give, dismiss } = useOneTimeCode(api.locoLeadCode, () => onMessage(text.codeFailed));
+function LetInLead({ text, onMessage, run, deny }: {
+  text: Text; onMessage: (error: unknown) => void; run: Now["run_key"]; deny: () => void;
+}) {
+  const { name, setName, given, busy, give, dismiss } = useOneTimeCode(
+    name => api.locoLeadCode(name, run),
+    error => {
+      if (error instanceof Problem && [401, 403, 412].includes(error.status)) {
+        deny();
+        onMessage(text.codeChanged);
+      } else onMessage(text.codeFailed);
+    },
+  );
   return (
     <section id="slapp-in-lokledare" className="kort" aria-labelledby="lokledare-rubrik">
       <h2 id="lokledare-rubrik">{text.letIn}</h2>

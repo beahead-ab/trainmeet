@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { waitingCount } from "@trainmeet/hubben";
 import type { Automation, Client, Now } from "./api";
 import { waits, wantedRows } from "./drift";
-import { ExitQuestions, KlienterPage, remaining, SlappIn } from "./Klienter";
+import { ExitQuestions, KlienterPage } from "./Klienter";
+import { remaining, SlappIn } from "./SlappIn";
 
 const tkl: Client = {
   client_id: "tkl-1a2b3c",
