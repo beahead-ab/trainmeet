@@ -46,6 +46,28 @@ def test_settings_are_bound_to_the_run_the_dispatcher_saw(
     assert status(running, current) == 200
 
 
+@pytest.mark.parametrize("path", ["/codes", "/let-in", "/let-in/example/remove"])
+def test_restart_while_checking_the_issuer_cancels_the_old_action(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    selection: Running = running.app.state.running  # type: ignore[attr-defined]
+    old = nu(running).run_key
+    assert old
+    check = Rights.require_runner
+
+    def restart(rights: Rights, token: str | None, run: str | None, id_meet: UUID | None) -> None:
+        check(rights, token, run, id_meet)
+        selection.start(PROVBANAN, 1, None, 1, expected_run=old)
+
+    monkeypatch.setattr(Rights, "require_runner", restart)
+    headers = {"X-TrainMeet-Run": old}
+    if path == "/let-in":
+        answer = running.get(API + path, headers=headers)
+    else:
+        answer = running.post(API + path, headers=headers, json={})
+    assert answer.status_code == 412
+
+
 def test_a_restart_during_authorisation_cannot_change_even_the_archive(
     running: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

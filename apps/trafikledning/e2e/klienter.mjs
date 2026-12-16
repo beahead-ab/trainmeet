@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { remoteArea } from "./fjarrstyrning.mjs";
+import { admission } from "./inslappta.mjs";
 
 const places = ["Västby", "Mellby", "Sjöhagen", "Östby", "Fy Norr", "Fy Syd"].map((name, i) => ({
   place: ["v", "m", "s", "o", "n", "f"][i], code: name.slice(0, 3), name,
@@ -281,6 +282,7 @@ try {
     await page.close();
   }
   await remoteArea(browser, server.resolvedUrls.local[0]);
+  await admission(browser, server.resolvedUrls.local[0]);
 } finally {
   await browser?.close();
   await server.close();

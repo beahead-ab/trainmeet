@@ -246,6 +246,12 @@ try {
       await complete(null);
       await page.waitForFunction(() => !!window.notice);
       assert.ok(!((await page.evaluate(() => window.notice)).includes("Private detail")));
+      await button.waitFor({ state: "detached" });
+      assert.equal(await section.locator("#inslappta").count(), 0);
+      await open(role + "-again");
+      await button.waitFor();
+      assert.equal(await section.locator("input").inputValue(), "");
+      await section.locator("input").fill("Sara Holm");
       if (width === 390) await button.tap();
       else await button.click();
       await complete(-1);

@@ -123,7 +123,8 @@ export const api = {
   rejectPaper: (paper: string, reason: string) => call<DriverOverview>(`${DRIFT}/drivers/paper/${encodeURIComponent(paper)}/reject`, { reason }),
   driverJoining: () => call<Joining>(`${DRIFT}/drivers/connect`),
   /** Släpp in en lokledare (LOK-30): a one-time code with that role. */
-  locoLeadCode: (name: string) => call<OneTimeCodeAnswer>(`${DRIFT}/codes`, { name: name.trim() || null, role: "loco_lead" }),
+  locoLeadCode: (name: string, run?: string | null) =>
+    call<OneTimeCodeAnswer>(`${DRIFT}/codes`, { name: name.trim() || null, role: "loco_lead" }, runHeaders(run)),
 };
 export type OneTimeCodeAnswer = Schemas["trainmeet.hub-1.one-time-code"];
 
