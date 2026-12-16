@@ -143,6 +143,58 @@ async function checkWidth(page, language) {
   check(!outside.length, `För bred i ${language} vid ${page.viewportSize().width} px · ${outside.join(", ")}`);
 }
 
+/** Jag (lok/jag.jpg). Two names on one phone must not leave a stale
+ * edit behind. Check the visible photo choice and the driver's state too. */
+async function myChoices(page) {
+  const rename = page.getByRole("button", { name: "Byt namn" });
+  const name = page.getByRole("textbox", { name: "Namn", exact: true });
+  const focused = button => button.evaluate(el => el === document.activeElement);
+  await rename.press("Enter");
+  check(await focused(name), "Byt namn tappade fokus.");
+  await name.fill("Ändra inte");
+  await name.press("Escape");
+  await rename.waitFor();
+  check(await focused(rename), "Efter Escape kom vi inte tillbaka till Byt namn.");
+  await rename.press("Enter");
+  check(await name.inputValue() === "Anna", "Det avbrutna namnet låg kvar.");
+  await name.fill("Anna Ek");
+  await name.press("Enter");
+  await page.locator(".lok-jag b").filter({ hasText: "Anna Ek" }).waitFor();
+  await rename.waitFor();
+  check(await focused(rename), "Efter Spara kom vi inte tillbaka till Byt namn.");
+  const picker = page.locator(".lok-jag input[type=file]");
+  await picker.focus();
+  check(await picker.evaluate(el => getComputedStyle(el.parentElement).outlineStyle === "solid"), "Fotovalet saknar synligt fokus.");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 48;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#175C90";
+    ctx.fillRect(0, 0, 48, 48);
+    ctx.fillStyle = "white";
+    ctx.font = "24px sans-serif";
+    ctx.fillText("A", 16, 34);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await picker.setInputFiles({ name: "ikon.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  const avatar = page.locator(".lok-jag img.lok-ikon");
+  await avatar.waitFor();
+  await avatar.evaluate(el => el.decode());
+  await screenshot(page, "anna-ikon");
+  await page.getByRole("button", { name: "Ta bort fotot" }).click();
+  await avatar.waitFor({ state: "detached" });
+  const current = page.locator('[role=radio][aria-checked=true]');
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft"]) {
+    const before = await current.innerText();
+    await current.press(key);
+    const selected = page.locator('[role=radio][aria-checked=true][aria-disabled=false]:focus');
+    await selected.waitFor();
+    check(await selected.innerText() !== before, "Valet i Jag ändrades inte.");
+  }
+  await page.getByRole("radio", { name: "Inget", checked: true }).waitFor();
+  await screenshot(page, "anna-val");
+}
+
 async function languages(page) {
   const setting = page.locator("select").filter({ has: page.locator('option[value="nb"]') });
   check(await setting.locator("option").count() === 5, "Jag saknar ett språk.");
@@ -270,6 +322,7 @@ try {
   await anna.locator(".lok-installningar").waitFor();
   await languages(anna);
   await guest(browser);
+  await myChoices(anna);
 
   check(errors.length === 0, `Fel i sidan:\n${errors.join("\n")}`);
   console.log("Lokföraren: två telefoner, den första tar tjänsten, den andra får beskedet att den är tagen, och trafikledningen ser Försenad.");
