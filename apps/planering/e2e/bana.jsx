@@ -3,7 +3,12 @@ import "./data.jsx";
 import { hub } from "@trainmeet/hubben";
 import { planning } from "../src/api";
 const original = planning.draft;
-planning.picture = async () => null;
+const points = Object.fromEntries(["FyN", "Vby", "Eku", "Mly", "Trp", "Öby", "FyS"].map((code, i) => [code, { x: i*45, y: 20 }]));
+points.Sjö = { x: 195, y: 95 };
+const withImage = () => ["picture", "incomplete", "cad", "other"].includes(window.mode);
+planning.picture = async () => withImage()
+  ? { source: window.mode === "other" ? "changed" : "2", page: 1, points, links: [{ a: "Mly", b: "Öby", double: true }] }
+  : null;
 planning.draft = async id => {
   const draft = structuredClone(await original(id));
   if (draft.revision === 6) window.refreshed = true;
@@ -33,6 +38,14 @@ planning.draft = async id => {
       pkg.places.find(p => p.id === "Öby").station = null;
     }
     draft.facts.push({ref:"part:C.1",certainty:"unsure",origins:[{source:"2",at:"Torp"}]});
+  }
+  if (withImage()) {
+    pkg.display = { reference_layout: { ...points } };
+    if (window.mode === "incomplete") delete pkg.display.reference_layout.Sjö;
+    if (window.mode === "cad") {
+      draft.assembly = { source: "5", name: "Provhallen" };
+      draft.facts.push({ ref: "display:map", certainty: "sure", origins: [{ source: "5", at: "CAD" }] });
+    }
   }
   if (window.mode === "reader") {
     draft.facts = [];
