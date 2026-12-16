@@ -185,7 +185,7 @@ try {
       page.locator('button[data-key="' + key + '"]').click(),
     ]);
     const ack = await sent.json();
-    assert.equal(ack.status, "accepted", ack.reason);
+    assert.equal(ack.status, "accepted");
   }
   async function at(minute) {
     await desk.waitForFunction(m => {
@@ -204,6 +204,11 @@ try {
   await desk.locator("#clock-toggle").click();
   await screen.locator("#clock-view.analog.gar").waitFor();
   assert.equal((await now()).clock.speed, 12);
+  // Each box has its own stream. The clock can be running on the big screen
+  // while a box still shows Paus and its key would belong to the old frame.
+  await Promise.all([north, hill, middle, lake].map(page =>
+    page.locator(".boxfart.gar").filter({ hasText: "×12" }).waitFor(),
+  ));
 
   step = "Klarering och avgång för 101";
   await north.keyboard.type(one.number);
