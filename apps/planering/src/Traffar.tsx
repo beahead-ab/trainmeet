@@ -13,7 +13,7 @@ export type TraffarProps = {
   person?: boolean;
   idMeets?: IdMeetChoice[] | null;
   meets: MeetSummary[] | null;
-  now?: Pick<Now, "meet_id" | "version"> | null;
+  now?: Pick<Now, "meet_id" | "version" | "leader" | "withdrawn"> | null;
   navigate: (href: string) => void;
   onCreate?: (fresh: NewMeet) => void;
 };
@@ -35,7 +35,7 @@ const examples = [
 ] as const;
 
 // The header clock ticks every second. The dates and destinations do not.
-const MeetRow = memo(function MeetRow({ row, current }: { row: MeetSummary; current?: number }) {
+const MeetRow = memo(function MeetRow({ row, current }: { row: MeetSummary; current?: TraffarProps["now"] }) {
   const { meet, home, versions } = row;
   const latest = versions?.at(-1);
   const available = versions?.filter(v => !v.withdrawn).at(-1);
@@ -47,7 +47,13 @@ const MeetRow = memo(function MeetRow({ row, current }: { row: MeetSummary; curr
         <div className="liten">{dates(meet)} · {COUNTRIES[meet.country] ?? meet.country}</div>
       </td>
       <td>
-        {current !== undefined ? <span className="planlage drift">I Drift här · v{current}</span> :
+        {current ? <>
+          <span className={current.leader ? "planlage" : "planlage drift"}>
+            {current.leader ? "Senast följd" : "I Drift här"} · v{current.version}
+          </span>
+          {current.leader && <div className="liten">Besked från ledaren {when(current.leader.heard)}</div>}
+          {(current.withdrawn || versions?.find(v => v.number === current.version)?.withdrawn) && <div className="liten">Tillbakadragen</div>}
+        </> :
           !latest ? <span className="planlage utkast">Utkast</span> :
           latest.withdrawn ? <span className="planlage">Tillbakadragen</span> :
           <span className="planlage publicerad">Publicerad</span>}
@@ -146,12 +152,12 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
             ) : (
               <>
                 {rows.map(row => (
-                  <MeetRow key={row.meet.id} row={row} current={now?.meet_id === row.meet.id ? now.version : undefined} />
+                  <MeetRow key={row.meet.id} row={row} current={now?.meet_id === row.meet.id ? now : undefined} />
                 ))}
                 {trial && (filter === "all" || filter === "trial") ? (
                   <tr>
                     <td><a href="/provbanan">Provbanan</a><div className="liten">Inbyggd provbana · Alltid</div></td>
-                    <td><span className="planlage">{now?.meet_id === "provbanan" ? "Prov · I Drift här" : "Prov"}</span></td>
+                    <td><span className="planlage">{now?.meet_id !== "provbanan" ? "Prov" : now.leader ? "Prov · Senast följd" : "Prov · I Drift här"}</span></td>
                     <td className="svag">–</td>
                     <td>Version {PROVBANAN.version}</td>
                     {/* The built-in package has four stations and a halt (contracts/examples/provbanan.meet.json). */}
