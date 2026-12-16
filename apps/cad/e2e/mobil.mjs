@@ -14,9 +14,10 @@
 //    övre långsidan, priset och ja:et, och Läs av med AI.
 // 5. 4 Kontroll: längden ur fotot, AI:n frågar om ett osäkert parti (4b: en korsning), stickspårets
 //    stoppbock, och Godkänn spårplanen. 5 Klart.
-// 6. Datorn har följt med hela vägen och visar resultatet; Klar i mobilen avslutar telefonens session.
+// 6. Datorn visar samma godkända version, mått och spår som telefonen även efter omladdning.
 // 7. Från modulens sida gäller koden bara modulen och går direkt till 3 Fota; datorn avslutar den.
 import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -201,8 +202,22 @@ export async function mobil(page, { base, shot, check, chrome }) {
     for (let i = 0; i < (await keep.count()); i += 1) await keep.nth(i).click();
     await phone.getByRole("radio", { name: "Det är en stoppbock" }).scrollIntoViewIfNeeded();
     await mshot("49-mobil-4-att-kolla");
+    const approval = phone.waitForResponse(r =>
+      r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/drawing/approve"),
+    );
     await phone.getByRole("button", { name: "Godkänn spårplanen" }).click();
     await phone.getByRole("heading", { name: "Modulen är godkänd" }).waitFor({ timeout: 30_000 });
+    const saved = await (await approval).json();
+    assert.equal(saved.status, "approved");
+    assert.equal(saved.shape.length, length);
+    assert.equal(saved.shape.width, 600);
+    assert.equal(saved.graph.switches.length, 3);
+    for (const type of ["crossing", "buffer_stop"]) {
+      assert.equal(saved.graph.nodes.filter(n => n.type === type).length, 1, type);
+    }
+    const photo = phone.getByRole("img", { name: "Mätbilden av Mobilstation" });
+    const image = await photo.locator("image").getAttribute("href");
+    assert.ok(image);
     await phone.getByText("tokens använda").waitFor();
     await mshot("50-mobil-5-klart");
 
@@ -216,6 +231,24 @@ export async function mobil(page, { base, shot, check, chrome }) {
     await page.getByText("Mobilen är klar").waitFor();
     await page.getByRole("link", { name: "Foto och kontroll" }).click();
     await page.getByRole("heading", { name: "Foto och kontroll" }).waitFor();
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await page.getByText(`Version ${saved.version} godkänd`, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Godkänn spårplanen" }).count(), 0);
+      const drawing = page.getByRole("img", { name: "Uträtad ritning" });
+      for (const [end, positions] of [["A", [140, 197, 450]], ["B", [140, 197, 260]]]) {
+        assert.deepEqual(saved.gables.find(g => g.end === end).tracks, positions);
+        for (const [i, offset] of positions.entries()) {
+          const mark = drawing.locator(`[data-matt="gavel.${end.toLowerCase()}.${i + 1}"]`).first();
+          assert.equal(await mark.getAttribute("data-egen"), String(offset));
+        }
+      }
+      await page.getByRole("button", { name: "Fotot under" }).press("Enter");
+      assert.equal(await drawing.locator("image").getAttribute("href"), image);
+      await page.getByRole("button", { name: "Fotot under" }).press("Enter");
+      assert.equal(await drawing.locator("image").count(), 0);
+    }
+    await shot(page, "51-mobilens-matt-pa-datorn");
 
     // 7. From the module's page: a code for a photo of this module only, straight to 3 Fota.
     await page.goto(`${new URL(page.url()).origin}${new URL(page.url()).pathname.replace(/\/foto\/[^/]+$/, "")}/foto`);

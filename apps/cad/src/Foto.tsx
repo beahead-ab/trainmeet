@@ -572,7 +572,7 @@ function CornerEditor({
 /** The photo as taken in, with the AI's tracks over it when the job is read. */
 function PhotoWithTracks({ job, tracks }: { job: PhotoJob; tracks: boolean }) {
   const preview = job.preview;
-  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget.{job.measure && " Mätbilden finns kvar under Ritningen."}</p>;
+  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget.</p>;
   const unit = Math.max(preview.width, preview.height) / 100;
   const corners = (job.corners?.corners ?? []) as Point[];
   return (
@@ -610,6 +610,22 @@ export function PhotoImage({ layer, opacity = 1 }: { layer: PhotoLayer; opacity?
   return grid.matrix ? <g transform={`matrix(${grid.matrix.join(" ")})`}>{image}</g> : image;
 }
 
+/** The same rectified measurement image on the phone and computer, even after
+ * the original is gone. Never draw the original camera's pixel paths on it. */
+export function MeasurementImage({ layer, name }: { layer: PhotoLayer; name: string }) {
+  const { grid } = layer;
+  return (
+    <svg
+      className="cad-fotobild"
+      viewBox={`${f(grid.x0)} ${f(grid.y0)} ${f(grid.width / grid.ppm)} ${f(grid.height / grid.ppm)}`}
+      role="img"
+      aria-label={`Mätbilden av ${name}`}
+    >
+      <PhotoImage layer={layer} />
+    </svg>
+  );
+}
+
 /** The rectified drawing in module millimetres. Keep the image on its own
  * layer so toggling it never changes the scale or the measurement markers. */
 function Straightened({ module, job, measures, under }: { module: Module; job: PhotoJob; measures: PhotoMeasure[]; under: boolean }) {
@@ -632,7 +648,7 @@ function Straightened({ module, job, measures, under }: { module: Module; job: P
   const segs = segsOf(module.graph);
   const marked = (module.graph.nodes ?? []).filter(n => n.type === "buffer_stop" || n.type === "switch");
   return (
-    <svg className="cad-ritning cad-kontrollbild" viewBox={view} role="img" aria-label="Uträtad ritning">
+    <svg className="cad-ritning cad-kontrollbild" data-status={module.status} viewBox={view} role="img" aria-label="Uträtad ritning">
       <path className="cad-skiva" d={poly(board, p => p, true)} strokeWidth={unit * 0.25} />
       {under && job.measure && <PhotoImage layer={job.measure} opacity={0.55} />}
       <path className="cad-kant1" d={poly(kantOne(shape, track1), p => p, false)} strokeWidth={unit * 0.68} />
@@ -640,7 +656,9 @@ function Straightened({ module, job, measures, under }: { module: Module; job: P
         <g key={i}>
           <path className="cad-spar" d={pathOf(seg, p => p)} strokeWidth={unit * 1.45} />
           <path className="cad-spar-mitt" d={pathOf(seg, p => p)} strokeWidth={unit * 1.03} />
-          <path className="cad-aispar" d={pathOf(seg, p => p)} strokeWidth={unit * 0.32} strokeDasharray={`${unit * 1.2} ${unit * 0.8}`} />
+          {module.status !== "approved" && (
+            <path className="cad-aispar" d={pathOf(seg, p => p)} strokeWidth={unit * 0.32} strokeDasharray={`${unit * 1.2} ${unit * 0.8}`} />
+          )}
         </g>
       ))}
       <g className="cad-texter" fontSize={unit * 1.86}>
@@ -1004,7 +1022,20 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
   const others = open.filter((q) => !q.topology);
   const quality = job.quality;
   const gauge = job.gauge;
-  const summary = job.summary;
+  // A photo can outlive several edits. The accepted plan is the graph of this
+  // version, while the original observation still supplies the photo measurements.
+  const approved = module.status === "approved";
+  const savedImage = !job.preview && job.measure?.job === job.id ? job.measure : null;
+  const overview = modulePath(module.id, "oversikt", module.version !== module.latest ? module.version : undefined);
+  const summary = approved ? {
+    tracks_a: module.gables.find(g => g.end === "A")?.tracks.length ?? 0,
+    tracks_b: module.gables.find(g => g.end === "B")?.tracks.length ?? 0,
+    switches: module.graph.switches?.length ?? 0,
+    crossings: module.graph.nodes?.filter(n => n.type === "crossing").length ?? 0,
+    ends: module.graph.nodes?.filter(n => n.type === "buffer_stop").length ?? 0,
+    track_length: module.track_length,
+    deviation: null,
+  } : job.summary;
   const length = job.length;
   const shape = module.shape;
   const width = shape.kind === "trapezoid" ? shape.width_a : shape.kind === "straight" ? shape.width : 0;
@@ -1053,11 +1084,12 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
         <div className="cad-hoger">
           <div className="cad-kort cad-fotokort">
             <div className="cad-kortrubrik">
-              <h2>{sketch ? "Skissen" : "Fotot"}</h2>
+              <h2>{savedImage ? "Mätbilden" : sketch ? "Skissen" : "Fotot"}</h2>
               <span className="cad-dampad">
-                {sketch ? "inläst" : "taget"} {dayText(job.created_at)}
+                {savedImage ? "från" : sketch ? "inläst" : "taget"} {dayText(job.created_at)}
                 {job.ai ? ` · läst av ${job.ai}` : " · läst utan AI"}
               </span>
+              {savedImage && <span className="cad-dampad">{sketch ? "Originalskissen är borttagen." : "Originalfotot är borttaget."}</span>}
               <span className="cad-fyll" />
               {job.preview && <div className="cad-vaxel" role="group" aria-label="Visa">
                 <button type="button" aria-pressed={!tracks} onClick={() => setTracks(false)}>
@@ -1069,7 +1101,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               </div>}
             </div>
             <div className="cad-kontrollfoto">
-              <PhotoWithTracks job={job} tracks={tracks} />
+              {savedImage ? <MeasurementImage layer={savedImage} name={module.name} /> : <PhotoWithTracks job={job} tracks={tracks} />}
               {job.preview && <span className="cad-fotonyckel" aria-hidden="true">
                 {!!job.corners?.corners?.length && <span>hörn</span>}
                 {tracks && !!job.tracks_on_photo?.length && <span className="cad-fotosparet">{job.ai && !sketch ? "AI-spår" : "spår"}</span>}
@@ -1082,7 +1114,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               <span className="cad-dampad">fotot omräknat till millimeter</span>
               <span className="cad-fyll" />
               <span className="cad-legend">
-                <i className="streckad orange" /> {sketch ? "Förslag ur skissen" : job.ai ? "AI-förslag" : "Spårförslag"}
+                {approved ? <><i /> Godkända spår</> : (
+                  <><i className="streckad orange" /> {sketch ? "Förslag ur skissen" : job.ai ? "AI-förslag" : "Spårförslag"}</>
+                )}
               </span>
               <span className="cad-legend">
                 <i className="egen" /> Dina mått
@@ -1107,6 +1141,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               <span className="cad-fyll" />
               <span className="cad-dampad">du · fotot</span>
             </div>
+            {approved && module.may_edit && module.version === module.latest && (
+              <p className="cad-dampad">Dina mått gäller. Sparar du nya mått får du ett nytt utkast.</p>
+            )}
             <ul className="cad-mattlista">
               {measures.map((m) => (
                 <MeasureRow key={JSON.stringify([job.id, module.version, m.key, m.owner, m.photo])}
@@ -1153,7 +1190,9 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
           <div className="cad-kort">
             <div className="cad-kortrubrik">
               <h2>Spårplanen</h2>
-              <span className="cad-tagg forslag">{sketch ? "Förslag ur skissen, ± 20 mm" : job.ai ? "AI-förslag" : "Spårförslag"}</span>
+              {approved ? <span className="cad-status godkand">Godkänd</span> : (
+                <span className="cad-tagg forslag">{sketch ? "Förslag ur skissen, ± 20 mm" : job.ai ? "AI-förslag" : "Spårförslag"}</span>
+              )}
             </div>
             {summary ? (
               <dl className="cad-fakta-lista">
@@ -1187,7 +1226,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
                 ) : null}
               </dl>
             ) : null}
-            {topology.length ? (
+            {!approved && topology.length ? (
               <p className="cad-ruta">
                 {count(topology.length, "parti", "partier")} att kontrollera innan spårplanen kan godkännas.{" "}
                 <a href={photoPath(module.id, job.id, "osakert", topology[0]?.key)} onClick={linkClick(navigate, photoPath(module.id, job.id, "osakert", topology[0]?.key))}>
@@ -1196,14 +1235,20 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
               </p>
             ) : null}
             <div className="cad-knappstapel">
-              <button type="button" className="tm-knapp primar" disabled={busy || !module.may_edit || topology.length > 0 || module.version !== module.latest} onClick={() => onApprovePlan?.()}>
-                Godkänn spårplanen
-              </button>
+              {approved ? (
+                <a className="tm-knapp primar" href={overview} onClick={linkClick(navigate, overview)}>
+                  Visa modulen
+                </a>
+              ) : (
+                <button type="button" className="tm-knapp primar" disabled={busy || !module.may_edit || topology.length > 0 || module.version !== module.latest} onClick={() => onApprovePlan?.()}>
+                  Godkänn spårplanen
+                </button>
+              )}
               <a className="tm-knapp" href={drawingPath(module.id)} onClick={linkClick(navigate, drawingPath(module.id))}>
                 Rätta i ritningen
               </a>
             </div>
-            <p className="cad-dampad">Spårplanen sparas som förslag tills du godkänt den. Dina mått ändras bara om du själv väljer det.</p>
+            {!approved && <p className="cad-dampad">Spårplanen sparas som förslag tills du godkänt den. Dina mått ändras bara om du själv väljer det.</p>}
           </div>
         </div>
       </div>
@@ -1222,7 +1267,9 @@ function Kontroll(props: PhotoPageProps) {
       <div className="cad-rubrikrad">
         <h1 id="rubrik">Foto och kontroll</h1>
         <span className="cad-pill tm-mono">{module.number}</span>
-        {job?.state === "done" && toCheck ? <span className="cad-tagg orange">{count(toCheck, "sak att kolla", "saker att kolla")}</span> : null}
+        {job?.state === "done" && (module.status === "approved" ? (
+          <span className="cad-status godkand">Version {module.version} godkänd</span>
+        ) : toCheck ? <span className="cad-tagg orange">{count(toCheck, "sak att kolla", "saker att kolla")}</span> : null)}
         <span className="cad-fyll" />
         <a className="tm-knapp" href={modulePath(module.id, "foto")} onClick={linkClick(navigate, modulePath(module.id, "foto"))}>
           Byt foto
@@ -1691,14 +1738,7 @@ export function PhotoTab({ module, consent, storage, busy, error, navigate, now 
                 uträtad till millimeter · {dayText(photo.taken_at)} · bildkedjan {photo.chain}
               </span>
             </div>
-            <svg
-              className="cad-fotobild"
-              viewBox={`${f(photo.grid.x0)} ${f(photo.grid.y0)} ${f(photo.grid.width / photo.grid.ppm)} ${f(photo.grid.height / photo.grid.ppm)}`}
-              role="img"
-              aria-label={`Mätbilden av ${module.name}`}
-            >
-              <PhotoImage layer={{ job: photo.job, url: photo.display_url, grid: photo.grid }} />
-            </svg>
+            <MeasurementImage name={module.name} layer={{ job: photo.job, url: photo.display_url, grid: photo.grid }} />
             <p className="cad-knapprad">
               <a className="tm-knapp" href={photoPath(module.id, photo.job)} onClick={linkClick(navigate, photoPath(module.id, photo.job))}>
                 Foto och kontroll
