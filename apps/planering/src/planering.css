@@ -579,22 +579,50 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 }
 
 /* Lägg till underlag: a panel from the right, over Data. */
-.lada { position: fixed; inset: 0; z-index: 40; }
+.lada { position: fixed; inset: 0; margin: 0; padding: 0; max-width: none; max-height: none;
+  width: 100%; height: 100%; overflow: hidden; border: 0; background: transparent; color: inherit; }
+.lada::backdrop { background: transparent; }
+html:has(.lada[open]) { overflow: hidden; }
 .lada-bakgrund { position: absolute; inset: 0; background: rgb(10 10 10 / 28%); }
-.lada-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 100%);
+.lada-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(773px, 100%);
   background: var(--tm-panel); display: flex; flex-direction: column;
-  box-shadow: -8px 0 28px rgb(10 10 10 / 18%); }
+  box-shadow: -8px 0 28px rgb(10 10 10 / 18%); overflow-wrap: anywhere; }
+@media (min-width: 1000px) and (min-height: 700px) {
+  .lada-panel { top: min(25%, calc(var(--planering-header, 6px) - 6px)); right: 24px; }
+}
+@media (min-width: 1600px) and (min-height: 700px) {
+  .lada-panel { right: max(32px, (100% - 1920px) / 2 + 32px); }
+}
 .lada-panel > header { display: flex; justify-content: space-between; align-items: center;
   padding: 18px 22px; border-bottom: 1px solid var(--tm-line); }
 .lada-panel > header h2 { font-size: 20px; margin: 0; }
-.lada-innehall { padding: 18px 22px; overflow-y: auto; flex: 1; }
+.lada-innehall { padding: 18px 22px; overflow-y: auto; overscroll-behavior: contain; flex: 1; }
+.lada-panel summary, main.planering .lada-panel button { min-height: 44px; max-width: 100%; white-space: normal; }
+main.planering .lada-panel .ikon { min-width: 44px; }
+.lada-panel :is(button, summary, #filval):focus-visible, .slapp:focus-within {
+  outline: 3px solid var(--tm-focus); outline-offset: 2px; }
+.lada-panel .filformat { margin-top: 12px; }
+.filformat summary { cursor: pointer; color: var(--tm-blue-text); font-weight: 600; padding-block: 11px; }
+.filformat p { margin: 0 0 8px; }
+#valj-fil { margin-top: 20px; }
+#filval { font-size: 1.05rem; margin: 0; }
+#valj-fil p { margin: 6px 0; }
+#valj-fil ol { margin: 0; padding: 0; list-style: none; }
+#valj-fil li { border-bottom: 1px solid var(--tm-line); }
+#valj-fil button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
+  width: 100%; gap: 4px 16px; align-items: center; padding: 12px 8px; text-align: left;
+  background: transparent; color: inherit; font: inherit; border: 0; white-space: normal; }
+#valj-fil button:is(:hover, :focus-visible) { background: var(--tm-blue-soft); }
+#valj-fil bdi { font-weight: 600; }
+#valj-fil strong { color: var(--tm-blue-text); }
 .lada-panel > footer { display: flex; gap: 12px; align-items: center; padding: 16px 22px;
   border-top: 1px solid var(--tm-line); }
-.slapp { display: flex; flex-direction: column; align-items: center; gap: 4px;
+main.planering .slapp { display: flex; flex-direction: column; align-items: center; gap: 4px;
   text-align: center; border: 2px dashed var(--tm-line); border-radius: 14px; padding: 22px;
-  cursor: pointer; color: #3d3d3a; }
-.slapp span { color: var(--tm-mute); font-size: 13.5px; max-width: 420px; }
-.slapp.over, .slapp:hover { border-color: var(--tm-blue); background: #f6f9fe; }
+  cursor: pointer; color: var(--tm-text); font-size: 16px; }
+.slapp span { color: var(--tm-mute); font-size: 14px; }
+main.planering .slapp:is(.over, :hover) { border-color: var(--tm-blue); background: #f6f9fe; }
+main.planering .slapp:has(:disabled) { cursor: default; opacity: .7; border-color: var(--tm-line); background: transparent; }
 .filer { list-style: none; margin: 14px 0 0; padding: 0; }
 .filer li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
   padding: 12px 0; border-bottom: 1px solid var(--tm-line); }
@@ -609,6 +637,13 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 .kostnad { display: flex; gap: 12px; align-items: baseline; border: 1px solid var(--tm-line);
   border-radius: 12px; padding: 12px 16px; margin-top: 12px; }
 .kostnad span { color: var(--tm-mute); font-size: 13.5px; }
+.lada-panel .kostnad { flex-wrap: wrap; }
+.lada-panel .kostnad > span { flex: 1 1 300px; }
+.lada-panel .kostnad > span.liten { flex-basis: 100%; color: var(--rod); }
+main.planering .kostnad .val { flex-direction: row; align-items: center; gap: 8px; min-height: 44px;
+  font-size: 15px; color: var(--tm-text); }
+main.planering .kostnad .val input { margin: 0; padding: 0; width: 20px; height: 20px; min-height: 0; flex-shrink: 0; }
+.kostnad:has(input:checked) { border-color: var(--tm-blue); background: #f6f9fe; }
 /* Anläggning från CAD (CAD-11): beside the drop, grey with the reason when it cannot be used. */
 .fran-cad { border: 1px solid var(--tm-line); border-radius: 14px; padding: 14px 16px;
   margin-top: 14px; }
@@ -630,6 +665,11 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
 .lada .filer li > div { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 440px) {
   .lada-innehall { padding: 14px; }
+  main.planering .slapp { padding: 14px; }
+  .lada-panel .kostnad { gap: 4px; }
+  #valj-fil button { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; }
+  #valj-fil button span:nth-of-type(2) { grid-column: 2; }
+  #valj-fil strong { grid-column: 3; grid-row: 1 / 3; }
   .lada-panel > footer { flex-wrap: wrap; padding: 12px 14px; }
   .lada .nivaer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #cad-review li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; }
