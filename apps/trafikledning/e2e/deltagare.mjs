@@ -323,9 +323,17 @@ try {
       assert.match(await rows.last().innerText(), /41.*väntar på svar/s);
       assert.ok(await counts.evaluate(el => new Set(Array.from(el.children, li => li.offsetTop)).size === 1));
     }
-    await pan.locator(".strecka text.tagnummer").filter({ hasText: "8042" }).evaluate(el =>
-      el.scrollIntoView({ block: "nearest", inline: "center" }));
-    await page.evaluate(() => window.scrollTo(0, 0));
+    const findTrain = page.getByRole("button", { name: /Visa tåg 8042/ });
+    const onScreen = number => pan.locator("rect[data-leg='t" + number + "-from']").evaluate(field => {
+      const area = field.closest(".bana-svep");
+      const r = field.getBoundingClientRect(), b = area.getBoundingClientRect();
+      return document.activeElement === area && r.left >= b.left && r.right <= b.right && r.top >= 0 && r.bottom <= innerHeight;
+    });
+    if (width <= 390) {
+      await shot("hitta");
+      await findTrain.press("Enter");
+      assert.ok(await onScreen("8042"), "Tåg 8042 vid Torp ska synas efter ett tryck");
+    } else assert.equal(await findTrain.count(), 0);
     assert.ok(await fits());
     await shot("grimslov");
     if (width === 1440) {
@@ -344,6 +352,54 @@ try {
       await page.setViewportSize({ width: 320, height: 760 });
       assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Skärmen efter byte till stående");
       await sheet.getByRole("button", { name: "Stäng" }).click();
+    }
+    if (width <= 390) {
+      const publicMap = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
+      const two = { language: "en", branch: true };
+      await publicMap(two);
+      const choose = page.getByRole("button", { name: /Choose train/ });
+      await choose.press("Enter");
+      const branch = page.getByRole("button", { name: /Show train 5502.*Mellby.*Sjöhagen/ });
+      await branch.waitFor();
+      assert.equal(await page.locator("#dela-traffen, #snabb-anslut, #anslut-box, img").count(), 0);
+      await page.locator("#bara-trafiken").waitFor();
+      await shot("val");
+      await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+      assert.ok(await fits());
+      await shot("val-stor");
+      await branch.click();
+      assert.ok(await onScreen("5502"), "5502 ska synas på grenen vid 200 %");
+      await page.evaluate(() => document.documentElement.style.fontSize = "");
+      await shot("grenen");
+      await pan.evaluate(el => el.scrollLeft = 0);
+      await publicMap({ ...two, time: "14:37" });
+      await page.locator(".stor-klocka").filter({ hasText: "14:37" }).waitFor();
+      assert.equal(await pan.evaluate(el => el.scrollLeft), 0, "Klockan får inte flytta tillbaka kartan");
+      await page.getByRole("button", { name: /Show train 8042.*Östby.*Mellby/ }).press("Enter");
+      assert.ok(await onScreen("8042"), "Samma tåg i nästa fält efter Torp");
+      await shot("andra-faltet");
+      await publicMap({ ...two, nowStatus: "stale" });
+      await choose.waitFor({ state: "detached" });
+      await branch.waitFor({ state: "detached" });
+      for (const update of [two, { ...two, run_key: "ny" }, { ...two, run_key: "ny", version: 2 }]) {
+        await publicMap(update);
+        await branch.waitFor({ state: "detached" });
+        await choose.press("Enter");
+        await branch.waitFor();
+      }
+      await publicMap({ arrived: true, time: "14:40" });
+      await branch.waitFor({ state: "detached" });
+      assert.equal(await findTrain.count(), 0);
+      assert.equal(await choose.count(), 0);
+      // Two trains can share a field. Don't send the reader to the other number.
+      await publicMap({ double: true });
+      await page.getByRole("button", { name: "Välj tåg (2)" }).click();
+      const position = await pan.evaluate(el => el.scrollLeft);
+      await page.getByRole("button", { name: /Visa tåg 177/ }).click();
+      await page.getByRole("status").filter({ hasText: "Tågnumret" }).waitFor();
+      assert.equal(await pan.evaluate(el => el.scrollLeft), position);
+      await findTrain.click();
+      assert.ok(await onScreen("8042"));
     }
     // The last scheduled train has passed. Participants can still find a
     // departure outside the three-hour window or a halt between two boxes.
@@ -418,7 +474,7 @@ try {
     await page.evaluate(() => document.documentElement.style.fontSize = "");
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
-    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy och tidtabell OK");
+    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy, tåg på banan och tidtabell OK");
     await page.close();
   }
 } finally {
