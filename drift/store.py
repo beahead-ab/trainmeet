@@ -201,6 +201,18 @@ END;
 )
 
 
+@dataclass(frozen=True)
+class ScreenState:
+    """The assignment and the traffic observed by one screen in a single read."""
+
+    name: str
+    view: str | None
+    drift: Drift
+    run_id: str
+    at: datetime
+    leader_silent: bool
+
+
 class MissingRun(Exception):
     """The browser has no live preview run."""
 
@@ -644,19 +656,7 @@ class PreviewStore:
     def now_picture(self, run_id: str) -> events.Now:
         """Share a replay with the station polls, never return the mutable engine."""
         with self._transaction() as db, self._picture_state(db, run_id, now_utc()) as drift:
-            # Read the heartbeat and the events in the same transaction. Even a new
-            # visitor must see the last known picture once the leader goes silent.
-            at = now_utc()
-            contact = _leader(db, run_id)
-            leader = None
-            if contact is not None:
-                name, heard = contact
-                age = at - heard
-                leader = events.Leader(
-                    hub_name=name, heard=heard, silent=max(0, int(age.total_seconds()))
-                )
-                if age >= LEADER_SILENCE:
-                    at = heard
+            at, leader, _ = _picture_time(db, run_id)
             return traffic_now(drift, at).model_copy(
                 update={
                     "leader": leader,
@@ -3153,8 +3153,7 @@ class PreviewStore:
                 raise UnknownClient()
         return self.clients(run_id)
 
-    def screen_picture(self, key: str) -> tuple[str, str | None, Drift, str]:
-        """The screen's name, view, state and internal run id from the same read."""
+    def screen_picture(self, key: str) -> ScreenState:
         with self._transaction() as db:
             row = db.execute(
                 "SELECT s.name, s.view, s.run_id, s.client_id FROM screen s "
@@ -3167,7 +3166,24 @@ class PreviewStore:
             run_id = str(row[2])
             state = self._load(db, run_id, now_utc())
             self.automatik(run_id).touch(str(row[3]))  # A screen never operates a place.
-            return str(row[0]), row[1], state, run_id
+            at, _, silent = _picture_time(db, run_id)
+            return ScreenState(str(row[0]), row[1], state, run_id, at, silent)
+
+
+def _picture_time(
+    db: sqlite3.Connection, run_id: str
+) -> tuple[datetime, events.Leader | None, bool]:
+    """Nu, Deltagarna and the screens read the heartbeat with the events. A follower
+    that lost its leader shows the last known picture, including on a first visit."""
+    at = now_utc()
+    contact = _leader(db, run_id)
+    if contact is None:
+        return at, None, False
+    name, heard = contact
+    age = at - heard
+    leader = events.Leader(hub_name=name, heard=heard, silent=max(0, int(age.total_seconds())))
+    silent = age >= LEADER_SILENCE
+    return (heard if silent else at), leader, silent
 
 
 def _leader(db: sqlite3.Connection, run_id: str) -> tuple[str, datetime] | None:

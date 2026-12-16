@@ -359,6 +359,16 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   content: "● ";
   color: var(--green);
 }
+.klocka .lage.kontaktbortfall,
+.klocka.ljust .lage.kontaktbortfall {
+  background: var(--yellow);
+  color: #171512;
+  padding: 0.4em 0.8em;
+  border-radius: 0.4em;
+  font-size: min(3.2vh, 4.4vw);
+  font-weight: 700;
+  text-align: center;
+}
 .klocka.star .tid,
 .klocka.star .visare {
   opacity: 0.75;
@@ -704,6 +714,11 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 }
 .klock-kort .gar::before {
   content: "● ";
+}
+.bana-rubrik .kontaktbortfall,
+.klock-kort .kontaktbortfall {
+  color: var(--yellow);
+  font-weight: 700;
 }
 .tal-kort {
   container-type: inline-size;
