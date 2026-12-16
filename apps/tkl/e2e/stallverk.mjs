@@ -663,6 +663,21 @@ try {
       const titles = page.locator(".kolumner > .kolumn > h2");
       check(await titles.count() === 3 && await titles.evaluateAll(nodes => nodes.every(h => h.getBoundingClientRect().bottom + 30 <= innerHeight)), "Nederraden syns inte samtidigt med panelen.");
       await screenshot(page, "95-liten-skarm");
+      // The headings alone fit even if the train and both status rows are
+      // below the screen. Read the running panel with both routes set (#918).
+      await page.evaluate(() => document.fonts.ready);
+      const firstRows = page.locator([
+        '.kolumn [data-train="102"]',
+        '[aria-labelledby="kol-klarering"] .chip.gron',
+        '.stv-handelser li:first-child',
+      ].join(", "));
+      for (const [width, height] of [[1024, 768], [1280, 720]]) {
+        await page.setViewportSize({ width, height });
+        check(await firstRows.count() === 3 && await firstRows.evaluateAll(nodes => nodes.every(node => {
+          const box = node.getBoundingClientRect();
+          return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+        })), `Tåg 102, Linjen fri och senaste händelsen ska synas samtidigt på ${width} × ${height}.`);
+      }
       await page.setViewportSize({ width: 320, height: 844 });
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Ställverket blir bredare än skärmen utanför spårplanen.");
       await screenshot(page, "95-smal");
