@@ -29,8 +29,9 @@ export type ScreenProps = {
   code: string;
   /** The screen's name before it has one: Pi:ns skärm 1 on the Pi's first output. */
   name?: string;
-  /** The Pi's output is joining the hub on its own, before it has a key. */
+  /** Joining the Hub or waiting for the first picture with a known key. */
   connecting?: boolean;
+  onReconnect?: () => void;
   onJoin?: (name: string, code: string) => void;
 };
 
@@ -52,15 +53,16 @@ export class RefreshGenerations {
 }
 
 /** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
-export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, onJoin }: ScreenProps) {
+export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, onJoin, onReconnect }: ScreenProps) {
   if (connecting) {
     return (
       <section id="connecting" className="vantar">
         <Skylt className="skylt" />
         <h1>Ansluter</h1>
-        <p id="message" role="alert">
+        <p id="message" role="status">
           {message || `${name} väntar på hubben.`}
         </p>
+        {onReconnect && message && <button type="button" onClick={onReconnect}>Anslut på nytt</button>}
       </section>
     );
   }
@@ -70,7 +72,8 @@ export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetc
         <Skylt className="skylt" />
         <h1>Väntar på en vy</h1>
         <p>
-          <b id="screen-name">{picture.name}</b> är ansluten. Välj vad den ska visa under Klienter.
+          <b id="screen-name">{picture.name}</b> är ansluten.
+          <span>Välj vad den ska visa under Klienter.</span>
         </p>
       </section>
     );
@@ -128,7 +131,8 @@ export function App() {
   const output = outputOf(window.location.search);
   // Anslut på nytt asks for the code. Until then a Pi output joins by itself.
   const [manual, setManual] = useState(false);
-  const [connecting, setConnecting] = useState(output !== null && savedKey === null);
+  const automatic = output !== null && !manual;
+  const connecting = !picture && (automatic || key !== null);
   // Locked until the hub says it has no PIN yet; out of reach, it stays locked.
   const [setUp, setSetUp] = useState(true);
 
@@ -150,12 +154,11 @@ export function App() {
       if ("key" in joined) {
         saveKey(joined.key);
         setMessage("");
-        setConnecting(false);
         setKey(joined.key);
         return;
       }
       if ("form" in joined) {
-        setConnecting(false);
+        setMessage("");
         setManual(true);
         return;
       }
@@ -239,6 +242,7 @@ export function App() {
     let loading: { mark: string } | null = null;
     const show = (next: ScreenPicture) => {
       if (stopped) return;
+      setMessage("");
       setPicture(next);
       setFetchedAt(Date.now());
       // Do not starve a slow map or dial on every tick. A different view or
@@ -260,7 +264,7 @@ export function App() {
       pkgKey.current = null;
       setFace(null);
       faceKey.current = null;
-      setMessage("Skärmen är inte ansluten längre. Anslut igen med koden.");
+      setMessage(automatic ? "" : "Skärmen är inte ansluten längre. Anslut igen med koden.");
     };
     const ask = async () => {
       if (stopped) return;
@@ -276,6 +280,8 @@ export function App() {
           const result = await followPictures(key, connection, show);
           if (!stopped && result === "gone") return gone();
         }
+      } else {
+        setMessage("Väntar på den första bilden från hubben. Försöker igen.");
       }
       if (!stopped) asking = window.setTimeout(() => void ask(), 2000);
     };
@@ -289,7 +295,7 @@ export function App() {
       window.clearInterval(ticking);
     };
     return stopWatching.current;
-  }, [key, refreshAssets]);
+  }, [key, refreshAssets, automatic]);
 
   const onJoin = async (name: string, typed: string) => {
     const joined = await join({ name, code: typed });
@@ -302,7 +308,7 @@ export function App() {
     setKey(joined.key);
   };
 
-  /** Anslut på nytt, on an unlocked output: the screen forgets its key and asks for the code. */
+  /** Forget the key and ask for the code. On the Pi this requires an unlocked output. */
   const reconnect = () => {
     stopWatching.current();
     saveKey(null);
@@ -313,13 +319,14 @@ export function App() {
     setFace(null);
     faceKey.current = null;
     setMessage("");
-    setConnecting(false);
     setManual(true);
   };
 
   return (
     <main>
-      <Screen picture={picture} pkg={pkg} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code} name={output === null ? undefined : outputName(output)} connecting={connecting && !key} onJoin={onJoin} />
+      <Screen picture={picture} pkg={pkg} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code}
+        name={output === null ? undefined : outputName(output)} connecting={connecting} onJoin={onJoin}
+        onReconnect={output === null ? reconnect : undefined} />
       {output !== null && <Skarmlas output={output} setUp={setUp} joined={key !== null} onReconnect={reconnect} />}
     </main>
   );
