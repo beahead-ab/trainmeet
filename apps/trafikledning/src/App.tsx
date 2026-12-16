@@ -236,7 +236,11 @@ export function App() {
             onPlace={(change) => void onPlace(change)}
           />
         )}
-        {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say} />}
+        {page === "klienter" && (
+          <KlienterPage key={now?.meet_id} admin={admin && !settings.denied} automation={automation}
+            now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say}
+            onPlace={now?.run_key && hubState.nowStatus === "ready" ? onPlace : undefined} />
+        )}
         {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
           allowArchive={owner || !!info?.person} onArchive={setArchived} onDenied={logDenied} now={now} pkg={pkg} clients={clients}
           navigate={navigate} onClock={(control) => void onClock(control)} />}

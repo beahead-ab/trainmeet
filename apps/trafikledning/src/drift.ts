@@ -115,7 +115,7 @@ export const DRIVER_MESSAGES: Record<string, string> = {
 // Automatiken (F14): the place's mode, who left it, and the choices (F15, H42). The operating form
 // (driftform, FR5) adds Erbjuden and Fjärrstyrd (#36).
 export const MODES: Record<string, string> = { manned: "Bemannad", offered: "Erbjuden", remote: "Fjärrstyrd", no_contact: "Kontakt saknas", automatic: "Automatiken" };
-const LEFT_BY: Record<string, string> = {
+export const LEFT_BY: Record<string, string> = {
   dispatcher: "lämnad av trafikledningen",
   operator: "lämnad av boxen eller TKL",
   lost_contact: "tog över efter Kontakt saknas",
