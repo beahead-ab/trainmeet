@@ -124,6 +124,20 @@ Kontrollen *ID:s bild* startar bilden med en PostgreSQL och den låtsade mejlser
 
 Bredvid Keycloak, på samma adress, finns ID:s eget API (#67): klubbarna och medlemmarna, rollerna per resurs och inbjudningarna, och frågan apparna ställer om vilken roll en person har (KONTO-34). Kontraktet står i `contracts/id.py` och `contracts/id.openapi.json`. Det körs med `uv run uvicorn id.app:app --port 8002` och inställningarna i `id/settings.py`, med en egen databas; bilden byggs med `docker build -f id/api.Dockerfile -t trainmeet-idapi .`. ID:s webbapp ligger i `apps/id` (React, med flikarna Konto, Klubbar, Träffar och Tokens) och byggs in i samma bild: `npm run build -w apps/id`, eller `npm run dev -w apps/id` mot ett API på port 8002. Testerna behöver en PostgreSQL i `ID_TEST_DATABASE_URL` eller `CATALOG_TEST_DATABASE_URL`.
 
+## En lokal provträff med fyra webboxar och en klocka
+
+Provet för steg 3 använder en egen tillfällig databas och startar Hubben två gånger på samma lokala adress. Det går igenom första inloggningen, ansluter fyra webboxar och en skärm, kör två tåg och stannar träffklockan. Efter omstarten kontrolleras alla fem anslutningar, spåren, klockans visare och loggen igen.
+
+Kör från repots rot med Chrome eller Chromium installerat. Ange sökvägen till webbläsaren i `CHROME_PATH`.
+
+```sh
+npm ci
+npm run build
+CHROME_PATH=/usr/bin/google-chrome uv run node apps/trafikledning/e2e/steg3.mjs
+```
+
+Kontrollen **Pi-paketet** kör samma prov med programmet och webbsidorna som ska installeras på Pi:n. Hemmaprovet med fysiska boxar och skärmar beskrivs i [Hemmaprovet](deploy/pi/HEMMAPROVET.md).
+
 ## Testmiljön
 
 https://hub.trainmeet.se, https://test.tkl.trainmeet.app, https://test.catalog.trainmeet.app, https://test.cad.trainmeet.app och https://test.id.trainmeet.app visar alltid det som ligger på `main`. När en PR slås ihop och kontrollerna är gröna lägger jobbet *Testmiljön* ut hubben av sig själv. Det tar några minuter.
