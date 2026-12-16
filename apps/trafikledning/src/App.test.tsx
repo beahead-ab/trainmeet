@@ -37,6 +37,20 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(show(true, "annan")).not.toContain("Banan just nu");
   });
 
+  it("freezes a lost leader's time without blocking a deliberate takeover (#900)", () => {
+    const quiet = { ...now, clock: { ...now.clock, running: true },
+      leader: { hub_name: "Pi:n hemma", heard: "2026-11-16T05:00:00Z", silent: 45 } };
+    const read = (stale: boolean) => renderToStaticMarkup(<NuPage admin stale={stale} elapsedMs={60000}
+      now={quiet} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
+    const html = read(false);
+    expect(html).toContain("senast bekräftad tid");
+    expect(html).toContain('dateTime="06:00"');
+    expect(html).toContain("Kontakt saknas med Pi:n hemma");
+    expect(html).toContain('id="take-over-name"');
+    expect(html).not.toMatch(/klockan går|Går ·|clock-toggle/);
+    expect(read(true)).not.toContain('id="take-over-name"');
+  });
+
   it("shows everyone Nu, and the administrator the clock's buttons", () => {
     const looking = renderToStaticMarkup(<NuPage admin={false} now={now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
     expect(looking).toContain("Trafikdag måndag · dag 1 · klockan står still");

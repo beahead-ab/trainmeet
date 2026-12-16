@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { planChangeText } from "@trainmeet/design";
-import { WEEKDAYS } from "@trainmeet/hubben";
+import { leaderSilent, WEEKDAYS } from "@trainmeet/hubben";
 import type { Now, PlanVersion, SwitchPreview, SwitchVersion, TakeOver } from "./api";
 import { changeText, type ChangeNow, type Package } from "./changes";
 import { Chip, Chips } from "./ui";
@@ -95,15 +95,12 @@ export function Tillbakadragen({ now }: { now: Now }) {
 
 /** Molnhubben följer Pi:n live (SYNK-04, SYNK-14): another hub leads the meet; this one shows
  * the same and decides nothing. How long since the leader was heard says if it is still there. */
-/** How long the leader may be silent before Ta över i molnet is offered (TRAFIK-08). */
-export const SILENT = 45;
-
 type FollowProps = { now: Now; admin?: boolean; stale?: boolean; onTakeOver?: (choice: TakeOver) => void };
 
 export function Följer({ now, admin, stale, onTakeOver }: FollowProps) {
   if (!now.leader) return null;
   const { hub_name: name, silent } = now.leader;
-  const quiet = silent >= SILENT;
+  const quiet = leaderSilent(now);
   const heard = silent < 5 ? "Hörd nyss" : silent < 120 ? `Hörd för ${silent} s sedan` : `Hörd för ${Math.round(silent / 60)} min sedan`;
   return (
     <section id="leader" className={"kort" + (quiet || stale ? " varning" : "")} role="status" aria-labelledby="leader-title">

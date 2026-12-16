@@ -666,6 +666,47 @@ def test_while_the_pi_is_home_its_driftandringar_are_proposals_there(
     assert cloud.get(f"{API}/meets/{MEET}/proposals").json() == []
 
 
+def test_a_silent_follower_shows_the_clock_at_the_last_contact(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Visitors may arrive long after the connection was lost (#900, H8, H72)."""
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).is_success
+    assert pi.post(DRIFT + "/clock", json={"action": "start"}).is_success
+    follower(pi).push()
+    assert start_meet(cloud, meet=MEET).is_success
+
+    def picture() -> drift.Now:
+        return drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
+
+    first = picture()
+    assert first.leader and first.clock.running
+    current = first.leader.heard + timedelta(seconds=20)
+    monkeypatch.setattr("drift.store.now_utc", lambda: current)
+    # A heartbeat without events confirms a later time than the clock start.
+    length = count(cloud)
+    assert follower(pi).push() == length
+    recent = picture()
+    assert recent.leader and recent.leader.silent == 0
+    assert recent.clock.seconds > first.clock.seconds
+    current += timedelta(seconds=44, microseconds=999999)
+    assert picture().clock.seconds > recent.clock.seconds
+    current += timedelta(microseconds=1)
+    at_limit = picture()
+    assert at_limit.leader and at_limit.leader.silent == 45
+    assert at_limit.clock == recent.clock
+    current += timedelta(hours=1)
+    assert picture().clock == recent.clock and count(cloud) == length
+
+    # The Pi stayed in charge. Its stop, never seen by the cloud, comes through now.
+    assert pi.post(DRIFT + "/clock", json={"action": "stop"}).is_success
+    follower(pi).push()
+    again = picture()
+    assert again.leader and again.leader.silent == 0
+    assert not again.clock.running
+    assert again.clock.time == pi.get(DRIFT + "/now").json()["clock"]["time"]
+
+
 def test_takeover_requires_the_same_silence_even_if_the_pi_goes_quiet_twice(
     cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -678,7 +719,6 @@ def test_takeover_requires_the_same_silence_even_if_the_pi_goes_quiet_twice(
     assert first.leader and first.leader.silent < 45
     current = first.leader.heard + timedelta(seconds=44, microseconds=999999)
     monkeypatch.setattr("drift.store.now_utc", lambda: current)
-    monkeypatch.setattr("hub.drift_api.now_utc", lambda: current)
     take = DRIFT + "/takeover"
     name = {"confirm": first.name}
     assert cloud.post(take, json=name).status_code == 409
