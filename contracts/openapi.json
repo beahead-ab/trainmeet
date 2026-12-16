@@ -19828,6 +19828,20 @@
             "minLength": 1,
             "title": "Confirm",
             "type": "string"
+          },
+          "heard": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Senaste kontakten enligt Nu när trafikledaren valde att ta över.",
+            "title": "Heard"
           }
         },
         "required": [

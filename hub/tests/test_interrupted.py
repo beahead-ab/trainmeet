@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -127,10 +128,15 @@ def test_repeated_restarts_stop_the_clock_once_and_keep_the_lock(tmp_path: Path)
     assert nu(again).clock.running
 
 
-def test_a_mirror_taking_over_cannot_bypass_the_lock(tmp_path: Path) -> None:
+def test_a_mirror_taking_over_cannot_bypass_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     hub, _ = interrupted(tmp_path)
     store: PreviewStore = hub.app.state.running.store  # type: ignore[attr-defined]
     store.receive("copy", "Pi", events(tmp_path))
+    leader = store.leader("copy")
+    assert leader
+    monkeypatch.setattr("drift.store.now_utc", lambda: leader[1] + timedelta(seconds=45))
     state = store.take_over("copy", "Molnet")
     assert state.locked == "jump" and state.epoch == 1
     setting = drift.AutomationSettings(answer_seconds=0)
