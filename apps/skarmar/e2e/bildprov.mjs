@@ -234,6 +234,57 @@ try {
   }
   console.log("Four views, Grimslöv 14:32, 8 train numbers, 2 started, no overlap, 14:33 OK");
   assert.deepEqual(errors, []);
+  const graph = page.locator("#graph-view");
+  const times = graph.getByRole("region", { name: "Tidsaxel", exact: true });
+  const digits = graph.locator(".nu-text");
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.showTraffic("graph"));
+    await times.waitFor({ timeout: 3000 });
+    await graph.evaluate(el => el.scrollTop = 0);
+    assert.ok(await graph.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const visibleTime = () => digits.evaluate(text => {
+      const r = text.getBoundingClientRect();
+      const names = document.querySelector(".diagram-platser").getBoundingClientRect();
+      return r.left >= names.right && r.right <= innerWidth && r.height >= 12;
+    });
+    assert.ok(await visibleTime());
+    assert.equal(await digits.textContent(), "14:32");
+    assert.ok((await graph.locator("text.tagnr").allTextContents()).includes("8042"));
+    const clipped = () => times.evaluate(el => {
+      const left = el.querySelector(".diagram-platser").getBoundingClientRect().right;
+      const right = el.getBoundingClientRect().right;
+      return Array.from(el.querySelectorAll(".diagram text")).filter(node => {
+        const r = node.getBoundingClientRect();
+        return r.height < 12 || (r.left < right && r.right > left && (r.left < left || r.right > right));
+      }).map(node => node.textContent);
+    });
+    assert.deepEqual(await clipped(), [], "Only whole train numbers and times");
+    await capture("graph-" + width);
+    await times.press("End");
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".diagram-tid");
+      return el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+    });
+    const axis = graph.locator(".diagram-platser");
+    assert.ok(await axis.evaluate(el => Math.abs(el.getBoundingClientRect().left) < 1));
+    assert.match(await axis.textContent(), /Västby.*Ekudden.*Mellby.*Torp.*Östby/);
+    const far = await times.evaluate(el => el.scrollLeft);
+    assert.deepEqual(await clipped(), []);
+    await page.evaluate(() => window.showTraffic("graph", 60000, { silent: true }));
+    assert.equal(await times.evaluate(el => el.scrollLeft), far);
+    assert.match(await graph.getByRole("status").innerText(), /senast 14:32/);
+    await graph.getByRole("button", { name: "Visa senast kända tid" }).press("Enter");
+    assert.equal(await digits.textContent(), "14:32");
+    assert.ok(await visibleTime());
+    assert.ok(await times.evaluate(el => el === document.activeElement));
+    await capture("graph-senast-" + width);
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await times.waitFor({ state: "detached" });
+  assert.equal(await graph.locator("text.tagnr").count(), 8);
+  assert.equal(await graph.locator(".platslinje text").count(), 7);
+  assert.deepEqual(errors, []);
 } finally {
   await browser?.close();
   await server.close();
