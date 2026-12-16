@@ -259,6 +259,12 @@ try {
   await nightTrain({ page, reader, open, get, path });
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
+} catch (error) {
+  // Only a known test file and a line number in the annotation. No page or request data.
+  const frame = error?.stack?.match(/^\s*at [^\n]*?\/(trafikkontroll|nattag)\.mjs:(\d+):\d+\)?$/m);
+  const source = frame ? frame[1] + ".mjs,line=" + frame[2] : "trafikkontroll.mjs";
+  console.log("::error file=apps/planering/e2e/" + source + "::Planering · Graf, Data och Versioner");
+  throw error;
 } finally {
   await browser.close();
 }
