@@ -15,6 +15,11 @@ async function checkSheets(page, width) {
     await sheet.waitFor();
     const options = sheet.getByRole("radio");
     assert.equal(await options.count(), count);
+    if (name === "meddela") {
+      const icons = await options.locator('svg[aria-hidden="true"]').evaluateAll(items => items.map(item => item.innerHTML));
+      assert.equal(new Set(icons).size, 4);
+      assert.match(await sheet.locator(".lok-ark-under").textContent(), /Tjänst 20 · tåg 2231 · På linjen mellan Gårdsjö och Charlottendal/);
+    }
     if (process.env.PROV_BILDER) {
       await page.screenshot({path:join(process.env.PROV_BILDER,"plan-"+width+"-"+name+".png")});
     }
@@ -29,6 +34,21 @@ async function checkSheets(page, width) {
       assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         el.scrollTop === 0 && el.querySelector(".lok-avbryt").getBoundingClientRect().bottom <= innerHeight),
         "Hela valet på " + width + " " + name + " " + language);
+      if (name === "meddela") {
+        // Two equal columns, even when the phone spaces letters a little wider.
+        const layout = await sheet.evaluate(el => {
+          const group = el.querySelector(".lok-meddelanden");
+          const labels = group.querySelectorAll("b, span");
+          labels.forEach(item => { item.style.letterSpacing = "0.04em"; });
+          const bounds = group.getBoundingClientRect();
+          const buttons = [...group.querySelectorAll("button")].map(b => b.getBoundingClientRect());
+          const fits = buttons.every(r => r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
+          const result = [fits, el.scrollWidth <= el.clientWidth + 1, Math.abs(buttons[0].width - buttons[1].width) <= 1];
+          labels.forEach(item => item.style.removeProperty("letter-spacing"));
+          return result;
+        });
+        assert.deepEqual(layout, [true, true, true], "Meddelandenas bredd " + width + " " + language);
+      }
     }
     await page.keyboard.press("ArrowUp");
     assert.ok(await options.first().evaluate(active));
@@ -39,7 +59,28 @@ async function checkSheets(page, width) {
     await page.keyboard.press("Escape");
     await sheet.waitFor({state:"detached"});
     assert.ok(await open.evaluate(active));
-    if (name === "slapp") {
+    if (name === "meddela" && width === 320) {
+      await page.setViewportSize({width, height:568});
+      await open.press("Enter");
+      await sheet.waitFor();
+      assert.ok(await sheet.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+      const large = await page.addStyleTag({content:".lok-meddelande { font-size: 32px }"});
+      const single = await options.evaluateAll(choices => choices.every((button, i) =>
+        button.scrollWidth <= button.clientWidth + 1 && (i === 0 ||
+          button.getBoundingClientRect().top >= choices[i-1].getBoundingClientRect().bottom)));
+      assert.ok(single, "Ett val per rad vid dubbel textstorlek på den korta telefonen");
+      await page.keyboard.press("ArrowUp");
+      assert.ok(await options.last().evaluate(active));
+      await page.keyboard.press("Tab");
+      assert.ok(await sheet.locator(".primar").evaluate(active));
+      await page.keyboard.press("Tab");
+      assert.ok(await sheet.locator(".lok-avbryt").evaluate(active));
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({state:"detached"});
+      await large.evaluate(el => el.remove());
+      await page.setViewportSize({width, height:844});
+    }
+    if (name === "slapp" || width === 320) {
       await page.setViewportSize({width:844, height:320});
       await open.press("Enter");
       await sheet.waitFor();
@@ -53,16 +94,19 @@ async function checkSheets(page, width) {
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 let browser;
+let page;
+let testCase;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
     const errors = [];
     page.setDefaultTimeout(5000);
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", r => { if (r.method() !== "GET") errors.push(r.method()); });
     const panel = page.locator(".lok-nasta");
     for (const mode of ["plan","linjen","ljust","klart","vantar","nej"]) {
+      testCase = width + " " + mode;
       await page.goto(server.resolvedUrls.local[0] + "apps/lokforaren/e2e/banbyte.html");
       // On this phone the fallback font took 340px, Inter 262px. Reproduce the
       // transition deterministically even when the browser already has the font.
@@ -198,6 +242,24 @@ try {
     assert.deepEqual(errors,[]);
     await page.close();
   }
+} catch (error) {
+  // Report only synthetic geometry and focus. No browser content or user input.
+  const details = page && await page.evaluate(() => {
+    const panel = document.querySelector("dialog");
+    const view = panel?.querySelector(".lok-meddelanden") ? "Säg till" : panel ? "Släpp" : "Körplan";
+    const lang = String(window.lok.getState().language);
+    const box = selector => document.querySelector(selector)?.getBoundingClientRect();
+    const bounds = panel ?? document.documentElement;
+    const positions = panel ? [box(".lok-avbryt")?.bottom] : [box(".tm-sidhuvud")?.bottom, box(".lok-nu")?.top,
+      box(".lok-passage .lok-innehall b")?.bottom, box(".lok-nasta")?.top];
+    return [view, ["sv","da","nb","de","en"].includes(lang) ? lang : "?", "bredd", bounds.scrollWidth,
+      "rullning", bounds.scrollTop, "höjder", ...positions.map(Math.round),
+      "val i fokus", document.activeElement?.getAttribute("role") === "radio"].join(" ");
+  }).catch(() => "Sidan svarade inte");
+  const source = error.stack?.match(/trafiklage\.mjs:(\d+):/);
+  const line = source ? ",line=" + source[1] : "";
+  console.log(`::error file=apps/lokforaren/e2e/trafiklage.mjs${line}::${testCase} · ${details}`);
+  throw error;
 } finally {
   await browser?.close();
   await server.close();
