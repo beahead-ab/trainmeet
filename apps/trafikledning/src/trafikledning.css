@@ -1094,7 +1094,9 @@ ul.chips {
 /* Släpp in en person (H56): the code large enough to read out across the table. */
 #slapp-in {
   margin-top: 1.5rem;
+  overflow-wrap: anywhere;
 }
+#ge-kod :is(label, input, button) { min-width: 0; max-width: 100%; }
 #slapp-in h2 {
   margin-top: 0;
 }
@@ -1535,6 +1537,108 @@ main.klientsida {
   border-color: var(--tm-blue);
   color: var(--tm-on-blue);
 }
+/* Klienter · fjärrstyrning (TRAFIK-34). One station per row, with its
+   current operator and the dispatcher's choices alongside one another. */
+.fjarrintro, .fjarromrade, .klientko.fjarrko {
+  max-width: 1216px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.klientsida .fjarrintro { display: block; margin-bottom: 22px; }
+.fjarrintro h1 { font-size: clamp(23px, 2.45vw, 34px); letter-spacing: -.025em; }
+.fjarrintro p { margin: 9px 0 0; max-width: 840px; font-size: 17px; line-height: 1.5; }
+.fjarromrade { margin-bottom: 28px; }
+.fjarromrade h2 { font-size: 20px; margin: 24px 0 14px; }
+.fjarromrade p { margin: 12px 0 0; font-size: 14px; }
+.fjarrko {
+  background: color-mix(in srgb, var(--gul) 5%, var(--tm-panel));
+}
+.fjarrko .ko-rubrik { padding: 12px 18px 0; }
+.fjarrko .lista > li { gap: 10px; padding-block: 10px 16px; }
+.fjarrko .lista > li:first-child { border: 0; }
+.fjarrko .lista > li > .kontroller:empty { display: none; }
+.fjarrko .lista > li > .vem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.fjarrko .lista li .driftplatser {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.fjarrko .lista li .driftplatser li { margin: 0; border-color: var(--tm-line); min-width: 0; }
+.fjarrko .driftplatser .kontroller { width: auto; }
+.fjarrko .liten { margin-top: 0; font-size: 14px; }
+.fjarrko .driftplatser button:not(.fara) {
+  color: var(--tm-on-blue);
+  border-color: var(--gron);
+  background: var(--gron);
+}
+.fjarrlista {
+  background: var(--tm-panel);
+  border: 1px solid var(--tm-line);
+  border-radius: 14px;
+}
+.fjarrlista table {
+  table-layout: fixed;
+  width: 100%;
+  text-align: left;
+  border-spacing: 0;
+}
+.fjarrlista th, .fjarrlista td {
+  border-top: 1px solid var(--tm-line);
+  padding: 6px 18px;
+}
+.fjarrlista th { font-weight: 600; }
+.fjarrlista thead th {
+  border: 0;
+  padding-block: 15px;
+  color: var(--tm-mute);
+  font-size: 13px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.fjarrlista thead th:first-child { width: 18%; }
+.fjarrlista thead th:nth-child(2) { width: 21%; }
+.fjarrlista thead th:nth-child(4) { width: 30%; }
+.fjarrlista .liten { display: block; font-weight: 400; }
+.driftform {
+  display: inline-block;
+  border-radius: 15px;
+  padding: 5px 11px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.driftform.remote { color: var(--tm-blue-text); }
+.driftform.manned { color: var(--gron); }
+.driftform.offered { color: var(--gul-text); }
+.driftform.no_contact { color: var(--rod); }
+.fjarrval { display: flex; flex-wrap: wrap; gap: 6px; }
+.fjarrlista .fjarrval button, .fjarrko button {
+  max-width: 100%;
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+.klientsida :is(button, input, select, summary, a) { scroll-margin-block: 130px 20px; }
+@media (max-width: 880px) {
+  .fjarrlista :is(table, tbody, th, td) { display: block; }
+  .fjarrlista thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fjarrlista tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 14px;
+  }
+  .fjarrlista tbody tr + tr { border-top: 1px solid var(--tm-line); }
+  .fjarrlista :is(td, th) { padding: 0; min-width: 0; border: 0; }
+  .fjarrlista tbody th { flex: 1 1 100px; font-size: 16px; }
+  .fjarrlista td:nth-child(n+3) { flex: 1 1 100%; }
+  .fjarrval button { flex: 1 1 auto; }
+  .klientsida :is(button, input, select, summary, a) { scroll-margin-block: 152px 86px; }
+}
 .klientplatser ul { list-style: none; margin: 0; padding: 0; }
 .klientplatser h2 span { font-weight: 400; margin-left: 6px; }
 .klientplatser li { display: grid; padding-left: 34px; position: relative; }
@@ -1587,6 +1691,21 @@ main.klientsida {
 #clients .smal { display: none; }
 #clients .klientval td { background: var(--tm-panel-2); }
 #clients .klientval .kontroller { justify-content: flex-start; }
+#clients .driftplatser {
+  padding: 0;
+  margin: 0 0 8px;
+  list-style: none;
+}
+#clients .driftplatser li, #clients .driftplatser .vem {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+#clients .driftplatser li { padding: 6px 0; }
+#clients .driftplatser .vem { min-width: 0; flex: 1 1 160px; }
+#clients .driftplatser .kontroller:empty { display: none; }
+#clients .driftplatser button { min-height: 44px; max-width: 100%; }
 .klientsida .boxplatser { min-width: 0; max-width: 100%; }
 .klientsida .boxplatser summary {
   color: var(--tm-blue-text);
