@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { instructionParts } from "@trainmeet/hubben";
 import { planning, reviewConflict, type Draft, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
@@ -10,7 +11,8 @@ import { Originals } from "./Originals";
 // tokens read a duty a driver photographs because it is missing from the plan (LOK-33): the
 // meet's or the driver's own, kept in the hub, not in the package. Swedish and English (ST10).
 
-export type Language = "sv" | "en";
+const languages = ["sv", "en"] as const;
+export type Language = (typeof languages)[number];
 
 export const LEVELS: [string, Record<Language, string>][] = [
   ["easy", { sv: "Lätt", en: "Easy" }],
@@ -24,14 +26,21 @@ export const TEXT = {
     title: "Förarna",
     unavailable: "Det går inte att bekräfta vem som betalar just nu.",
     retry: "Försök igen",
-    under: "köruppdragen per nivå och de allmänna instruktionerna",
     empty: "Lägg till underlag i Data först.",
     duties: "Köruppdragen per nivå",
-    dutiesNote: "Föraren anger sin nivå i Lokföraren, och listan visar de passande först (LOK-32).",
+    dutiesNote: "Föraren anger sin nivå i Lokföraren, och listan visar de passande först.",
     none: "Träffen har inga köruppdrag. Förarna väljer då ett tåg och kör efter tidtabellen.",
     count: (count: number) => (count === 1 ? "1 köruppdrag" : `${count} köruppdrag`),
-    instructions: "De allmänna instruktionerna",
-    instructionsNote: "Det köruppdragen hänvisar till. Text eller PDF, eller båda. De följer med nästa version till Lokföraren.",
+    instructions: "Allmänna instruktioner till förarna",
+    instructionsLink: "Instruktioner",
+    payerLink: "Vem betalar?",
+    dutiesLink: "Köruppdrag",
+    unsaved: "Osparad text",
+    preview: "Förhandsvisa texten",
+    dismiss: "Dölj förhandsvisningen",
+    previewTitle: "Så delar Lokföraren upp texten i rutan",
+    noText: "Det finns ingen text på det här språket.",
+    instructionsNote: "Lägg in det som köruppdragen hänvisar till. Både text och PDF följer med nästa version till Lokföraren.",
     language: "Språk",
     languages: { sv: "Svenska", en: "Engelska" } as Record<string, string>,
     text: "Instruktionerna som text",
@@ -48,14 +57,14 @@ export const TEXT = {
     pdfRemoved: "PDF:en är borttagen ur utkastet.",
     size: (kilobytes: number) => `${kilobytes} kB`,
     paper: "När en förare fotar ett köruppdrag",
-    paperNote: "Saknas tjänsten i planen läser Lokföraren tidtabellen ur förarens foton. AI-läsningen kostar tokens. Välj vem som står för dem på den här träffen.",
+    paperNote: "Saknas tjänsten i planen kan Lokföraren läsa tidtabellen från förarens foton.",
     paperLegend: "AI-läsning av köruppdrag som saknas",
     meetTokens: "Träffens tokens",
-    meetTokensNote: "Föraren behöver inget konto. Väljs inloggad med TrainMeet ID: klubben betalar för en träff i ID.",
+    meetTokensNote: "Föraren behöver inget konto. Klubben betalar för sin träff i TrainMeet ID. Annars betalar den som gör valet.",
     driverTokens: "Förarens egna tokens",
     driverTokensNote: "Kräver att föraren har TrainMeet ID. Förval.",
     balance: (title: string, available: number) => `${title} har ${available} tokens kvar.`,
-    price: (perPage: number) => `En läsning kostar ${perPage} tokens per sida, så fyra sidor kostar ${perPage * 4}.`,
+    price: (perPage: number) => `Med TrainMeets AI kostar en sida ${perPage} tokens och fyra sidor ${perPage * 4}. Med egen AI på kontot går det inte åt några tokens.`,
     ownAi: (model: string) => `Hubben har egen AI (${model}): den läser fotona utan tokens.`,
     noAi: "Hubben har ingen egen AI och når inte TrainMeets AI. Förarna kan inte få pappret läst här.",
     paperSaved: (meet: boolean): string => (meet ? "Träffens tokens läser fotade köruppdrag." : "Förarens egna tokens läser fotade köruppdrag."),
@@ -65,14 +74,21 @@ export const TEXT = {
     title: "Drivers",
     unavailable: "The payer could not be confirmed.",
     retry: "Try again",
-    under: "the duties by level and the general instructions",
     empty: "Add a source in Data first.",
     duties: "The duties by level",
-    dutiesNote: "The driver gives a level in Lokföraren, and the list shows the fitting duties first (LOK-32).",
+    dutiesNote: "The driver gives a level in Lokföraren, and the list shows matching duties first.",
     none: "The meet has no duties. The drivers then choose a train and drive by the timetable.",
     count: (count: number) => (count === 1 ? "1 duty" : `${count} duties`),
-    instructions: "The general instructions",
-    instructionsNote: "What the duties refer to. Text or PDF, or both. They go with the next version to Lokföraren.",
+    instructions: "General instructions for drivers",
+    instructionsLink: "Instructions",
+    payerLink: "Who pays?",
+    dutiesLink: "Duties",
+    unsaved: "Unsaved text",
+    preview: "Preview text",
+    dismiss: "Hide preview",
+    previewTitle: "How Lokföraren displays the text in the field",
+    noText: "There is no text in this language.",
+    instructionsNote: "Add the instructions referenced by the duties. The next version includes both text and PDF in Lokföraren.",
     language: "Language",
     languages: { sv: "Swedish", en: "English" } as Record<string, string>,
     text: "The instructions as text",
@@ -89,14 +105,14 @@ export const TEXT = {
     pdfRemoved: "The PDF is removed from the draft.",
     size: (kilobytes: number) => `${kilobytes} kB`,
     paper: "When a driver photographs a duty",
-    paperNote: "When the service is missing from the plan, Lokföraren reads the timetable from the driver's photos. The AI reading costs tokens. Choose who pays for them at this meet.",
+    paperNote: "If the plan lacks a duty, Lokföraren can read the timetable from the driver’s photos.",
     paperLegend: "AI reading of missing duties",
     meetTokens: "The meet's tokens",
-    meetTokensNote: "The driver needs no account. Chosen logged in with TrainMeet ID: the club pays for a meet in ID.",
+    meetTokensNote: "The driver needs no account. The club pays for its meet in TrainMeet ID. Otherwise, the person making this choice pays.",
     driverTokens: "The driver's own tokens",
     driverTokensNote: "The driver needs TrainMeet ID. The default.",
     balance: (title: string, available: number) => `${title} has ${available} tokens left.`,
-    price: (perPage: number) => `A reading costs ${perPage} tokens a page, so four pages cost ${perPage * 4}.`,
+    price: (perPage: number) => `With TrainMeet AI, one page costs ${perPage} tokens and four pages cost ${perPage * 4}. Using the account’s own AI costs no tokens.`,
     ownAi: (model: string) => `The hub has its own AI (${model}): it reads the photos without tokens.`,
     noAi: "The hub has no AI of its own and does not reach TrainMeets AI. The drivers cannot have a paper read here.",
     paperSaved: (meet: boolean): string => (meet ? "The meet's tokens read photographed duties." : "The driver's own tokens read photographed duties."),
@@ -174,13 +190,13 @@ function PayerChoice({ meet, admin, onFail, onTell, paperReading, text }: Pick<F
     }
   };
   if (failed) return (
-    <section className="kort" id="forarna-papper">
+    <section className="kort" id="forarna-papper" tabIndex={-1}>
       <h2>{text.paper}</h2>
       <p role="status">{text.unavailable}</p>
       <button type="button" onClick={() => { setFailed(false); setReading(null); retry(n => n + 1); }}>{text.retry}</button>
     </section>
   );
-  if (!reading) return null;
+  if (!reading) return <section className="kort" id="forarna-papper" tabIndex={-1} aria-busy="true"><h2>{text.paper}</h2></section>;
   return <PaperReading reading={{ ...reading, may_change: admin && reading.may_change }} busy={choosing} text={text} onChoose={(payer) => void choose(payer)} />;
 }
 
@@ -188,11 +204,14 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
   const text: Text = TEXT[language];
   const pkg = draft?.package ?? null;
   const [lang, setLang] = useState<Language>("sv");
+  const [preview, setPreview] = useState(false);
   const kept = pkg?.about?.[lang]?.instructions ?? "";
   const [edits, setEdits] = useState<Partial<Record<Language, string>>>({});
   const [saving, setSaving] = useState(false);
   const written = edits[lang] ?? kept;
-  const dirty = Object.keys(edits).length > 0;
+  const pending = languages.filter(key => edits[key] !== undefined &&
+    (saving || edits[key] !== (pkg?.about?.[key]?.instructions ?? "")));
+  const dirty = pending.length > 0;
   useLayoutEffect(() => {
     onPending?.(dirty);
     return () => onPending?.(false);
@@ -255,13 +274,10 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
   };
 
   return (
-    <>
+    <div className="forarsida">
       <div className="sidrubrik">
-        <div>
-          {draft && <p className="overrubrik">{draft.meet.name}</p>}
-          <h1>{text.title}</h1>
-        </div>
-        <span className="under">{text.under}</span>
+        <h1>{text.title}</h1>
+        {draft && <span className="under">{draft.meet.name}</span>}
       </div>
       {!pkg ? (
         <section className="kort">
@@ -269,90 +285,126 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
         </section>
       ) : (
         <>
-          <section id="forarna-nivaer" className="kort" aria-labelledby="nivaer-rubrik">
-            <h2 id="nivaer-rubrik">{text.duties}</h2>
-            <p className="liten">{text.dutiesNote}</p>
-            {(pkg.duties ?? []).length === 0 ? (
-              <p className="tom">{text.none}</p>
-            ) : (
-              byLevel(pkg).map(([level, duties]) => (
-                <details key={level || "none"} className="forarniva" open={duties.length <= 12}>
-                  <summary>
-                    <b>{LEVELS.find(([key]) => key === level)?.[1][language] ?? level}</b> <span className="liten">{text.count(duties.length)}</span>
-                  </summary>
-                  <ul className="lista">
-                    {duties.map((duty) => (
-                      <li key={duty.id}>
-                        <b>{duty.name}</b> <span className="liten">{dutyFront(duty, pkg)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))
-            )}
-          </section>
-          {admin && draft && !!pkg.duties?.length && (
-            <Originals key={meet} meet={meet} revision={draft.revision ?? 0} language={language}
-              duties={pkg.duties.map(d => ({id:d.id, label:d.name + " · " + dutyFront(d, pkg), attached:!!d.original_sha256}))}
-              saving={saving} setSaving={setSaving} onDraft={onDraft} onFail={onFail} onTell={onTell} />
-          )}
-          <PayerChoice key={JSON.stringify([meet, admin])} admin={admin} meet={meet} text={text} paperReading={paperReading} onTell={onTell} onFail={onFail} />
-          <section id="forarna-instruktioner" className="kort" aria-labelledby="instruktioner-rubrik">
-            <h2 id="instruktioner-rubrik">{text.instructions}</h2>
-            <p className="liten">{admin ? text.instructionsNote : text.readOnly}</p>
-            <form onSubmit={(event) => void save(event)}>
-              <label>
-                {text.language}{" "}
-                <select value={lang} onChange={(event) => setLang(event.target.value as Language)}>
-                  {(["sv", "en"] as Language[]).map((key) => (
-                    <option key={key} value={key}>
-                      {text.languages[key]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                {text.text}
-                <textarea id="instruktioner-text" rows={10} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
-              </label>
-              {admin && (
-                <button type="submit" className="tm-knapp primar" disabled={saving || written === kept}>
-                  {text.save}
-                </button>
-              )}
-            </form>
-            <h3>{text.pdf}</h3>
-            {pdf ? (
-              <p id="instruktioner-pdf">
-                <a href={`/api/planering/1/meets/${encodeURIComponent(meet)}/attachments/${encodeURIComponent(pdf.id)}`} target="_blank" rel="noreferrer">
-                  {`${text.show} ${pdf.filename}`}
-                </a>{" "}
-                <span className="liten">{text.size(Math.max(1, Math.round(pdf.size / 1024)))}</span>
-              </p>
-            ) : (
-              <p className="tom">{text.noPdf}</p>
-            )}
-            {admin && (
-              <div className="rad">
-                <label className="tm-knapp">
-                  {pdf ? text.replace : text.upload}
-                  <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    void upload(file);
-                  }} />
-                </label>
-                {pdf && (
-                  <button type="button" className="fara" disabled={saving} onClick={() => void remove()}>
-                    {text.remove}
-                  </button>
+          <nav className="forarlankar" aria-label={text.title}>
+            <a href="#forarna-instruktioner">{text.instructionsLink}</a>
+            <a href="#forarna-papper">{text.payerLink}</a>
+            <a href="#forarna-nivaer">{text.dutiesLink}</a>
+          </nav>
+          <div className="forarkolumner">
+            <section id="forarna-instruktioner" className="kort" tabIndex={-1} aria-labelledby="instruktioner-rubrik">
+              <h2 id="instruktioner-rubrik">{text.instructions}</h2>
+              <p className="liten">{admin ? text.instructionsNote : text.readOnly}</p>
+              <h3>{text.pdf}</h3>
+              <div className="instruktionsfil">
+                {pdf ? (
+                  <p id="instruktioner-pdf">
+                    <a href={`/api/planering/1/meets/${encodeURIComponent(meet)}/attachments/${encodeURIComponent(pdf.id)}`} target="_blank" rel="noreferrer">
+                      {`${text.show} ${pdf.filename}`}
+                    </a>{" "}
+                    <span className="liten filstorlek">{text.size(Math.max(1, Math.round(pdf.size / 1024)))}</span>
+                  </p>
+                ) : (
+                  <p className="tom">{text.noPdf}</p>
+                )}
+                {admin && (
+                  <div className="rad filval">
+                    <label className="tm-knapp">
+                      {pdf ? text.replace : text.upload}
+                      <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        void upload(file);
+                      }} />
+                    </label>
+                    {pdf && (
+                      <button type="button" className="fara" disabled={saving} onClick={() => void remove()}>
+                        {text.remove}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </section>
+              <form onSubmit={(event) => void save(event)}>
+                <label className="instruktionssprak">
+                  {text.language}
+                  <select value={lang} onChange={(event) => setLang(event.target.value as Language)}>
+                    {languages.map((key) => (
+                      <option key={key} value={key}>
+                        {text.languages[key]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div role="status" className="sprakstatus">
+                  {dirty && <span id="osparat-sprak">{text.unsaved} · {pending.map(key => text.languages[key]).join(", ")}</span>}
+                </div>
+                <label className="block">
+                  {text.text}
+                  <textarea id="instruktioner-text" lang={lang} rows={12} placeholder={text.noText} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
+                </label>
+                <div className="textval">
+                  {admin && (
+                    <button type="submit" className="tm-knapp primar" disabled={saving || written === kept}>
+                      {text.save}
+                    </button>
+                  )}
+                  <button type="button" id="forhandsvisa-text" aria-expanded={preview} aria-controls="forarprov"
+                    onClick={() => setPreview(open => !open)}>
+                    {preview ? text.dismiss : text.preview}
+                  </button>
+                </div>
+                <section id="forarprov" hidden={!preview} aria-labelledby="provtext-rubrik">
+                  <h3 id="provtext-rubrik">{text.previewTitle} · {text.languages[lang]}</h3>
+                  {preview && (written.trim() ? (
+                    <div id="forartext" lang={lang}>
+                      {instructionParts(written).map((part, index) => (
+                        <div key={index}>
+                          {part.heading && <h3>{part.heading}</h3>}
+                          <p>{part.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="liten">{text.noText}</p>)}
+                </section>
+              </form>
+            </section>
+            <div className="foraruppdrag">
+              <PayerChoice key={JSON.stringify([meet, admin])} admin={admin} meet={meet} text={text} paperReading={paperReading} onTell={onTell} onFail={onFail} />
+              <section id="forarna-nivaer" className="kort" tabIndex={-1} aria-labelledby="nivaer-rubrik">
+                <div className="uppdragshuvud">
+                  <h2 id="nivaer-rubrik">{text.duties}</h2>
+                  <span className="antal-tjanster">{text.count(pkg.duties?.length ?? 0)}</span>
+                </div>
+                <p className="liten">{text.dutiesNote}</p>
+                {(pkg.duties ?? []).length === 0 ? (
+                  <p className="tom">{text.none}</p>
+                ) : (
+                  byLevel(pkg).map(([level, duties]) => (
+                    <details key={level || "none"} className="forarniva" open={duties.length <= 12}>
+                      <summary>
+                        <b>{LEVELS.find(([key]) => key === level)?.[1][language] ?? level}</b> <span className="liten">{text.count(duties.length)}</span>
+                      </summary>
+                      <ul className="lista">
+                        {duties.map((duty) => (
+                          <li key={duty.id}>
+                            <b>{duty.name}</b> <span className="liten">{dutyFront(duty, pkg)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))
+                )}
+              </section>
+              {admin && draft && !!pkg.duties?.length && (
+                <Originals key={meet} meet={meet} revision={draft.revision ?? 0} language={language}
+                  duties={pkg.duties.map(d => ({id:d.id, label:d.name + " · " + dutyFront(d, pkg), attached:!!d.original_sha256}))}
+                  saving={saving} setSaving={setSaving} onDraft={onDraft} onFail={onFail} onTell={onTell} />
+              )}
+            </div>
+          </div>
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -368,7 +420,7 @@ export function PaperReading({ reading, text, onChoose, busy = false }: { busy?:
     </label>
   );
   return (
-    <section id="forarna-papper" className="kort" aria-labelledby="papper-rubrik">
+    <section id="forarna-papper" className="kort" tabIndex={-1} aria-labelledby="papper-rubrik">
       <h2 id="papper-rubrik">{text.paper}</h2>
       <p className="liten">{text.paperNote}</p>
       <fieldset>
@@ -376,9 +428,12 @@ export function PaperReading({ reading, text, onChoose, busy = false }: { busy?:
         {option("meet", text.meetTokens, text.meetTokensNote)}
         {option("driver", text.driverTokens, text.driverTokensNote)}
       </fieldset>
-      {reading.payer === "meet" && reading.payer_title && reading.available != null && <p className="liten">{text.balance(reading.payer_title, reading.available)}</p>}
-      <p className="liten">{text.price(reading.per_page)}</p>
-      {reading.own_ai ? <p className="liten">{text.ownAi(reading.own_ai)}</p> : !reading.trainmeet_ai && <p className="liten">{text.noAi}</p>}
+      {reading.may_change && reading.payer === "meet" && reading.payer_title && reading.available != null && (
+        <p className="liten">{text.balance(reading.payer_title, reading.available)}</p>
+      )}
+      <p className="liten">
+        {reading.own_ai ? text.ownAi(reading.own_ai) : reading.trainmeet_ai ? text.price(reading.per_page) : text.noAi}
+      </p>
       {!reading.may_change && <p className="liten">{text.paperReadOnly}</p>}
     </section>
   );

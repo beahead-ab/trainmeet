@@ -53,6 +53,9 @@ describe("Förarna in Planering (PLAN-40)", () => {
 
   it("has the general instructions as text and as PDF (LOK-34)", () => {
     const html = renderToStaticMarkup(<ForarnaPage admin meet="grimslov" draft={draft} onDraft={nothing} onTell={nothing} onFail={nothing} />);
+    expect(html.indexOf('id="instruktioner-pdf"')).toBeLessThan(html.indexOf('id="instruktioner-text"'));
+    expect(html.indexOf('id="instruktioner-text"')).toBeLessThan(html.indexOf('id="forarna-nivaer"'));
+    expect(html).toContain('class="antal-tjanster">3 köruppdrag');
     expect(html).toContain("Körpapper per tjänst");
     expect(html).toContain("Lägg tillbaka tjänsten när du är klar.");
     expect(html).toContain('href="/api/planering/1/meets/grimslov/attachments/instruktioner"');
@@ -70,12 +73,16 @@ describe("Förarna in Planering (PLAN-40)", () => {
     expect(html).toContain("readOnly");
     expect(html).not.toContain("Spara texten");
     expect(html).not.toContain("Ta bort PDF:en");
+    expect(html).not.toContain('type="file"');
+    expect(html).toContain("Visa Allmänt.pdf");
+    expect(html).toContain('class="antal-tjanster">3 köruppdrag');
   });
 
   it("says when the meet has no duties, and speaks English", () => {
     const without = { ...draft, package: { ...pkg, duties: [], attachments: [] } } as unknown as Draft;
     const html = renderToStaticMarkup(<ForarnaPage admin meet="grimslov" draft={without} language="en" onDraft={nothing} onTell={nothing} onFail={nothing} />);
     expect(html).toContain("The meet has no duties.");
+    expect(html).toContain('class="antal-tjanster">0 duties');
     expect(html).toContain("No PDF is added.");
     expect(html).toContain("Add PDF");
   });
@@ -95,7 +102,9 @@ describe("Who pays for reading a photographed duty (LOK-33, PLAN-40)", () => {
     expect(html).toContain("Kräver att föraren har TrainMeet ID.");
     expect(html).toContain('checked="" value="driver"');
     expect(html).not.toContain('checked="" value="meet"');
-    expect(html).toContain("En läsning kostar 12 tokens per sida, så fyra sidor kostar 48.");
+    expect(html).toContain("Med TrainMeets AI kostar en sida 12 tokens och fyra sidor 48.");
+    expect(html).toContain("Med egen AI på kontot går det inte åt några tokens.");
+    expect(page(settings({ per_page: 9 }))).toContain("en sida 9 tokens och fyra sidor 36");
   });
 
   it("shows the meet's balance when the meet pays", () => {
@@ -105,8 +114,22 @@ describe("Who pays for reading a photographed duty (LOK-33, PLAN-40)", () => {
   });
 
   it("says when the hub's own AI reads for nothing, or when nothing can read", () => {
-    expect(page(settings({ own_ai: "en-modell", trainmeet_ai: false }))).toContain("Hubben har egen AI (en-modell): den läser fotona utan tokens.");
-    expect(page(settings({ trainmeet_ai: false }))).toContain("Hubben har ingen egen AI och når inte TrainMeets AI.");
+    const local = page(settings({ own_ai: "en-modell", trainmeet_ai: false }));
+    const both = page(settings({ own_ai: "en-modell" }));
+    const offline = page(settings({ trainmeet_ai: false }));
+    expect(local).toContain("Hubben har egen AI (en-modell): den läser fotona utan tokens.");
+    expect(offline).toContain("Hubben har ingen egen AI och når inte TrainMeets AI.");
+    expect(both).toContain("utan tokens");
+    for (const html of [local, both, offline]) {
+      expect(html).not.toContain("12 tokens");
+      expect(html).not.toContain("AI-läsningen kostar tokens");
+    }
+  });
+
+  it("keeps balances out of the read-only view", () => {
+    const html = page(settings({ may_change: false, payer: "meet", payer_title: "Västby MJK", available: 4200 }));
+    expect(html).not.toContain("Västby MJK");
+    expect(html).not.toContain("4200");
   });
 
   it("lets only the organiser choose", () => {
