@@ -124,9 +124,27 @@ try {
   };
   const upload = b.locator("#add-source");
   const applyPreview = b.locator("#apply:enabled");
-  const compare = async (choice = file) => {
+  const compare = async (choice = file, pickOne = false) => {
     await upload.press("Enter");
-    const result = await send(b, "sources", 201, () => b.locator("#file").setInputFiles(choice));
+    const input = b.locator("#file");
+    if (pickOne) {
+      // Two local files, only Åsen should reach the Hub.
+      await input.setInputFiles([
+        { name: "varnamo.json.gz", mimeType: "application/gzip", buffer: await readFile("integrationer/tests/fixtures/varnamo.json.gz") },
+        choice,
+      ]);
+      await b.locator("#filval:focus").waitFor();
+      assert.equal(attempts.length, 2);
+      assert.ok(await b.locator("#apply").isDisabled());
+      await snapshot("underlag-filval");
+    }
+    const result = await send(b, "sources", 201, () => pickOne
+      ? b.locator("#valj-fil button").filter({ hasText: choice.name }).press("Enter")
+      : input.setInputFiles(choice));
+    if (pickOne) {
+      assert.equal(attempts.length, 3);
+      assert.equal(new URL(attempts[2].url()).searchParams.get("name"), choice.name);
+    }
     const compared = await result.json();
     await b.locator("#preview-revision").filter({ hasText: "revision " + compared.review.revision + "." }).waitFor();
     await applyPreview.waitFor();
@@ -168,7 +186,7 @@ try {
   assert.deepEqual(attempts[1].postDataJSON(), first.review);
   await snapshot("underlag-efter");
 
-  const second = await compare();
+  const second = await compare(file, true);
   assert.equal(await notice.count(), 0);
   assert.equal(second.review.revision, saved.revision);
   assert.notEqual(first.review.fingerprint, second.review.fingerprint);
@@ -177,6 +195,11 @@ try {
   assert.deepEqual(attempts[3].postDataJSON(), second.review);
   assert.equal(added.revision, saved.revision + 1);
   assert.equal(added.sources.filter(s => s.id === second.source.id).length, 1);
+  // Chromium may omit the File payload from request events. Check the
+  // original saved by the Hub, before the later replacement of Åsen.
+  const selected = await b.request.get(path + "/sources/" + second.source.id);
+  assert.equal(selected.status(), 200);
+  assert.deepEqual(await selected.body(), file.buffer);
   assert.equal(added.package.places.find(p => p.id === "p4").phone, "317");
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   console.log("Lägg till underlag · gammal jämförelse stoppad, nummer 317 kvar, filen inlagd efter nytt val, version 1 orörd");
