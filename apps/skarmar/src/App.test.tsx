@@ -202,6 +202,28 @@ describe("a meet screen (SKARM-14)", () => {
 });
 
 describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
+  it("keeps the last reading through either break without changing the running clock", () => {
+    const last = picture({ view: "clock_digital" });
+    const show = (shown: ScreenPicture, offline = false) => renderToStaticMarkup(
+      <Screen picture={shown} fetchedAt={0} now={30000} offline={offline} message="" code="" />,
+    );
+    const silent = { ...last, leader_silent: true };
+    expect(show(silent)).toContain("Inga nya besked · senast 06:00");
+    for (const shown of [last, silent]) {
+      const html = show(shown, true);
+      expect(html).toContain("Kontakt saknas · senast 06:00");
+      expect(html).not.toMatch(/06:02|Klockan går|Klockan står still|lage stopp/);
+    }
+    expect(last.clock.running).toBe(true);
+    expect(show(last)).toContain(">06:02<");
+    expect(show(last)).toContain("Klockan går");
+    expect(show({ ...last, view: null }, true)).toContain("väntar på kontakt");
+    expect(show({ ...last, view: "clock", leader_silent: true })).toContain('aria-label="Senast 06:00"');
+    const stopped = { ...last, clock: { ...last.clock, running: false }, stop_reason: "Lunch" };
+    expect(show(stopped, true)).not.toMatch(/Lunch|Klockan står still/);
+    expect(show(stopped)).toContain("Lunch");
+  });
+
   it("ignores delayed A after newer B and invalidates B on disconnect", async () => {
     const refreshes = new RefreshGenerations();
     const aIsCurrent = refreshes.start();

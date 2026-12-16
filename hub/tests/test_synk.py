@@ -23,6 +23,8 @@ from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
 from hub.tests.test_forarna import OTHER_PDF, PDF
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft, revision, upload
+from hub.tests.test_screens import join
+from hub.tests.test_screens import picture as on_screen
 from planering.store import Planning
 from synk.follower import Call, Follower, check_address
 from synk.link import LinkError
@@ -681,6 +683,9 @@ def test_a_silent_follower_shows_the_clock_at_the_last_contact(
 
     first = picture()
     assert first.leader and first.clock.running
+    client, headers = join(cloud)
+    assign = DRIFT + "/clients/view"
+    assert cloud.post(assign, json={"client_id": client, "view": "clock_digital"}).is_success
     current = first.leader.heard + timedelta(seconds=20)
     monkeypatch.setattr("drift.store.now_utc", lambda: current)
     # A heartbeat without events confirms a later time than the clock start.
@@ -691,12 +696,22 @@ def test_a_silent_follower_shows_the_clock_at_the_last_contact(
     assert recent.clock.seconds > first.clock.seconds
     current += timedelta(seconds=44, microseconds=999999)
     assert picture().clock.seconds > recent.clock.seconds
+    fresh = on_screen(cloud, headers)
+    assert fresh.clock == picture().clock and not fresh.leader_silent
+    assert "leader_silent" not in fresh.model_fields_set
     current += timedelta(microseconds=1)
     at_limit = picture()
     assert at_limit.leader and at_limit.leader.silent == 45
     assert at_limit.clock == recent.clock
+    clock = on_screen(cloud, headers)
+    assert clock.leader_silent and clock.clock == recent.clock and clock.clock.running
+    assert clock.now is None and clock.stop_reason is None
     current += timedelta(hours=1)
     assert picture().clock == recent.clock and count(cloud) == length
+    assert cloud.post(assign, json={"client_id": client, "view": "tracks"}).is_success
+    tracks = on_screen(cloud, headers)
+    assert tracks.leader_silent and tracks.clock == recent.clock
+    assert tracks.now and tracks.now.leader is None and tracks.now.clock == tracks.clock
 
     # The Pi stayed in charge. Its stop, never seen by the cloud, comes through now.
     assert pi.post(DRIFT + "/clock", json={"action": "stop"}).is_success
@@ -705,6 +720,9 @@ def test_a_silent_follower_shows_the_clock_at_the_last_contact(
     assert again.leader and again.leader.silent == 0
     assert not again.clock.running
     assert again.clock.time == pi.get(DRIFT + "/now").json()["clock"]["time"]
+    resumed = on_screen(cloud, headers)
+    assert not resumed.leader_silent and resumed.clock == again.clock
+    assert resumed.now and resumed.now.clock == again.clock
 
 
 def test_takeover_requires_the_same_silence_even_if_the_pi_goes_quiet_twice(
