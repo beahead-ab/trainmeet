@@ -266,6 +266,7 @@ try {
   await screenshot(cleo, "korplan-efter-pappret");
   await cleo.getByText("oläslig").first().scrollIntoViewIfNeeded();
   await screenshot(cleo, "korplan-olaslig-tid");
+  await cleo.locator(".lok-fotoval summary").tap();
   await cleo.getByRole("button", { name: "Sida 1 av 2" }).first().click();
   await cleo.getByRole("dialog", { name: "Sida 1 av 2" }).waitFor();
   await screenshot(cleo, "fotot");

@@ -64,6 +64,10 @@ try {
     const panel = page.locator(".lok-nasta");
     for (const mode of ["plan","linjen","ljust","klart","vantar","nej"]) {
       await page.goto(server.resolvedUrls.local[0] + "apps/lokforaren/e2e/banbyte.html");
+      // On this phone the fallback font took 340px, Inter 262px. Reproduce the
+      // transition deterministically even when the browser already has the font.
+      const fallback = width === 320 && mode === "ljust"
+        ? await page.addStyleTag({content:".lok-nasta { min-height:340px }"}) : null;
       await page.evaluate(mode => {
         const lok = window.lok;
         const me = window.answer("a", "20");
@@ -104,6 +108,13 @@ try {
       },mode);
       await panel.waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => true));
+      if (fallback) {
+        assert.equal(await panel.evaluate(el => getComputedStyle(el).position), "static");
+        await fallback.evaluate(el => el.remove());
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".lok-nasta")).position === "sticky");
+      }
+      // Let both the panel and the timeline finish their resize observations.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const info = await panel.innerText();
       if (mode === "plan") {
         assert.match(info,/Ankomst Charlottendal/);
@@ -171,6 +182,17 @@ try {
           return errors;
         });
         assert.deepEqual(overlap, [], language + " " + mode);
+      }
+      if (fallback) {
+        await page.mouse.move(190, 210);
+        await page.mouse.wheel(0, -900);
+        await page.waitForFunction(() => scrollY === 0);
+        const tall = await page.addStyleTag({content:".lok-nasta { min-height:340px }"});
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".lok-nasta")).position === "static");
+        await tall.evaluate(el => el.remove());
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".lok-nasta")).position === "sticky");
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(() => scrollY), 0, "Låt föraren läsa vidare efter egen rullning");
       }
     }
     assert.deepEqual(errors,[]);
