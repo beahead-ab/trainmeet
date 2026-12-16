@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
 import { LEVELS, describePreview, plural, sourceType } from "./data";
+import { sourceSize } from "./text";
 
 // Lägg till underlag (S6), opened from Data: drop or choose Tellurian's planning file (JSON) or
 // the station lists. They are read with code, without AI, and nothing is put in before Lägg in
@@ -53,7 +54,10 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
   const locked = busy || read?.state === "writing";
   useEffect(() => () => { latest.current++; }, [meet]);
   const [problem, setProblem] = useState("");
-  const panel = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [choices, setChoices] = useState<File[]>([]);
+  const choose = useRef<HTMLHeadingElement>(null);
   // An older preview can no longer be applied, even if fetching the draft
   // fails. Only refresh Data. Never repeat an upload or a paid transcription.
   const failed = async (error: unknown, request: number) => {
@@ -68,15 +72,28 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
 
   // Checking the home refreshes Data's callbacks. Only focus the panel when
   // it opens, so the person reading the module list keeps their place.
-  useEffect(() => { panel.current?.focus(); }, []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && !busy && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, busy]);
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  useLayoutEffect(() => { if (choices.length) choose.current?.focus(); }, [choices]);
 
-  const take = async (file: File | undefined) => {
-    if (!file || locked) return;
+  // Only the chosen file leaves the browser. Invalidate an older preview
+  // and its pending response as soon as a new selection is made.
+  const select = (files: FileList | null) => {
+    if (!files?.length || locked) return;
+    if (files.length === 1) return void take(files[0]!);
+    latest.current++;
+    setRead(null);
+    setProblem("");
+    setChoices(Array.from(files));
+  };
+
+  const take = async (file: File) => {
+    if (locked) return;
+    if (choices.length) input.current?.focus();
+    setChoices([]);
     const request = ++latest.current;
     setRead({ name: file.name, state: "reading" });
     setProblem("");
@@ -94,6 +111,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
   // Anläggning från CAD (CAD-11): fetched with the planner's login, read, nothing put in yet.
   const fromCad = async (choice: CadChoice) => {
     if (locked) return;
+    setChoices([]);
     const request = ++latest.current;
     setRead({ name: choice.name, state: "reading", cad: true });
     setProblem("");
@@ -178,9 +196,11 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
     selection.current?.scrollIntoView({ block: "nearest" });
   }, [assembly]);
   return (
-    <div id="drawer" className="lada">
+    <dialog id="drawer" className="lada" ref={dialog} aria-labelledby="drawer-title"
+      onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
+      onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
       <div className="lada-bakgrund" onClick={busy ? undefined : onClose} />
-      <div className="lada-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={panel}>
+      <div className="lada-panel">
         <header>
           <h2 id="drawer-title">Lägg till underlag</h2>
           <button type="button" className="ikon" aria-label="Stäng" disabled={busy} onClick={onClose}>
@@ -193,26 +213,45 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
             id="drop"
             onDragOver={(event) => {
               event.preventDefault();
-              setOver(true);
+              if (!locked) setOver(true);
             }}
             onDragLeave={() => setOver(false)}
             onDrop={(event) => {
               event.preventDefault();
               setOver(false);
-              void take(event.dataTransfer.files[0]);
+              select(event.dataTransfer.files);
             }}
           >
-            <input id="file" disabled={locked} type="file" accept=".json,.gz,application/json,.odt,.zip,.xlsx,.csv,.pdf,application/pdf,.jpg,.jpeg,.png,image/jpeg,image/png" className="osynlig" onChange={(event) => (void take(event.target.files?.[0]), (event.target.value = ""))} />
-            <b>Släpp filen här</b>
-            <span>eller välj den. Tellurians planeringsfil (JSON), stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden, sidan Topologi i Tellurians PDF. Utan planeringsfilen bygger listorna utkastet och banbilden bekräftar banan. Skannade listor, foton av banan och grafen som bild (JPEG eller PNG) kan skrivas av med AI. Du får se alternativen först.</span>
+            <input id="file" ref={input} disabled={locked} type="file" multiple
+              accept=".json,.gz,application/json,.odt,.zip,.xlsx,.csv,.pdf,application/pdf,.jpg,.jpeg,.png,image/jpeg,image/png"
+              className="osynlig" onChange={event => { select(event.target.files); event.target.value = ""; }} />
+            <b>Släpp filer här eller välj på enheten</b>
+            <span>Planeringsfil, stationslistor, graf eller banbild. Du granskar en fil i taget.</span>
           </label>
-          <FranCad meet={meet} busy={locked || read?.state === "reading"} onRead={(choice) => void fromCad(choice)} initial={cad ?? null} />
+          {choices.length > 0 && (
+            <section id="valj-fil" aria-labelledby="filval">
+              <h3 id="filval" ref={choose} tabIndex={-1}>{choices.length} filer · välj en att läsa</h3>
+              <p className="liten">Filerna finns kvar på din enhet. Bara den du väljer skickas till Hubben.</p>
+              <ol>
+                {choices.map((file, index) => (
+                  <li key={index}>
+                    <button type="button" onClick={() => void take(file)}>
+                      <span className="liten">{index + 1}</span>
+                      <bdi>{file.name}</bdi>
+                      <span className="liten">{sourceSize(file)}</span>
+                      <strong>Läs</strong>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {read && (
-            <ul id="files" className="filer">
+            <ul id="files" className="filer" aria-live="polite">
               <li>
                 <span className="kalla">{read.state === "read" ? sourceType(read.preview.source.kind).tag : "cad" in read && read.cad ? "CAD" : "FIL"}</span>
                 <div>
-                  <b>{read.name}</b>
+                  <b dir="auto">{read.name}</b>
                   <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Underlag"}</div>
                 </div>
                 {read.state === "reading" && <span className="pill likely">Läser …</span>}
@@ -319,6 +358,12 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
             </div>
           )}
           {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind, rewrite) => void price(kind, rewrite)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
+          <details className="filformat">
+            <summary>Vilka filer kan jag använda?</summary>
+            <p>Tellurians planeringsfil (JSON), stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden på sidan Topologi i Tellurians PDF. Utan planeringsfilen bygger listorna utkastet och banbilden bekräftar banan.</p>
+            <p>Skannade listor, foton av banan och grafen som bild (JPEG eller PNG) kan skrivas av med AI. Du får se alternativen först.</p>
+          </details>
+          <FranCad meet={meet} busy={locked || read?.state === "reading"} onRead={(choice) => void fromCad(choice)} initial={cad ?? null} />
         </div>
         <footer>
           <button id="apply" type="button" className="primar" disabled={!preview?.review || busy} onClick={() => void apply()}>
@@ -329,7 +374,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
           </button>
         </footer>
       </div>
-    </div>
+    </dialog>
   );
 }
 
