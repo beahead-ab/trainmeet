@@ -651,6 +651,37 @@ try {
     await driver.waitFor();
     const duties = page.locator("#forarna-nivaer");
     const originals = page.locator("#forarna-original");
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const pdf = page.locator("#instruktioner-pdf");
+    const payment = page.locator("#forarna-papper");
+    const editor = page.locator("#forarna-instruktioner");
+    const [left, right, links, paper, dutiesList] = await Promise.all(
+      [editor, payment, pdf, originals, duties].map(card => card.boundingBox()),
+    );
+    if (width === 1920) {
+      assert.ok(Math.abs(left.x - 32) <= 1 && Math.abs(left.width - 1224) <= 1);
+      assert.ok(Math.abs(right.x - 1288) <= 1 && Math.abs(right.y - left.y) <= 1);
+      assert.ok(dutiesList.y >= right.y + right.height && dutiesList.x === right.x);
+      assert.ok(links.y + links.height < 1245 && left.y + left.height < 1245);
+      assert.ok(await field.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    } else {
+      assert.ok(links.y + links.height < 844);
+      assert.ok(right.y > left.y && dutiesList.y > right.y);
+    }
+    assert.ok(paper.y > dutiesList.y);
+    assert.equal(await duties.locator(".antal-tjanster").innerText(), "48 köruppdrag");
+    assert.equal(await duties.locator(".lista li").count(), 48);
+    assert.equal(await payment.locator("input[value=meet]").isChecked(), true);
+    const unsaved = page.locator("#osparat-sprak");
+    assert.equal(await unsaved.count(), 0);
+    const preview = page.locator("#forhandsvisa-text");
+    const sample = page.locator("#forartext");
+    await preview.press("Enter");
+    assert.deepEqual(await sample.locator("h3").allTextContents(), ["Före start", "På linjen", "Om något händer"]);
+    assert.equal(await sample.getAttribute("lang"), "sv");
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
+    await preview.press("Space");
+    assert.ok(await sample.isHidden());
     await duties.locator("details:not([open]) summary").click();
     await originals.locator("select").selectOption("d0");
     await originals.locator('input[type="file"]').setInputFiles({
@@ -675,9 +706,18 @@ try {
     const original = await field.inputValue();
     await field.fill("Svensk text");
     await language.selectOption("en");
+    assert.equal(await unsaved.innerText(), "Osparad text · Svenska");
     assert.equal(await field.inputValue(), width === 320 ? original : "Read first.");
     await field.fill("English notes");
+    assert.equal(await unsaved.innerText(), "Osparad text · Svenska, Engelska");
+    await preview.click();
+    assert.equal(await sample.locator("p").innerText(), "English notes");
+    assert.equal(await sample.getAttribute("lang"), "en");
+    assert.equal(await sample.locator("h3").count(), 0);
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
     await language.selectOption("sv");
+    assert.equal(await sample.locator("p").innerText(), "Svensk text");
+    await preview.click();
     assert.equal(await field.inputValue(), "Svensk text");
     await submit.click();
     await page.waitForFunction(() => window.sent.length === 1);
