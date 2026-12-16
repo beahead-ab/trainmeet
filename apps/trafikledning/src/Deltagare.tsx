@@ -357,7 +357,7 @@ function ParticipantView({
         )}
       </section>
 
-      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
+      {now && pkg && <TrafficLine now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} stale={stale}>
         {pkg && <Tidtabell key={JSON.stringify([now.run_key, now.game_day, now.traffic_day, now.version, now.switch_revision])}
@@ -398,7 +398,7 @@ function ParticipantView({
   );
 }
 
-function Line({ now, pkg, t, language, elapsedMs, stale }: {
+export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
   now: Now; pkg: Package; t: Text; language: Language; elapsedMs: number; stale: boolean;
 }) {
   const traffic = trafficOf(pkg, now);

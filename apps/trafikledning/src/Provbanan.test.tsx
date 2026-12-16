@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { provbanan, type Preview, type PreviewCase } from "./api";
-import { caseActions, caseStatus, legInfo, legLabel, ProvbananPage, runClock, shownCases } from "./Provbanan";
+import { provbanan, type Now, type Preview, type PreviewCase } from "./api";
+import { caseActions, caseStatus, legInfo, legLabel, practicePicture, ProvbananPage, runClock, shownCases } from "./Provbanan";
 
 const places = { nby: "Norrby", asn: "Åsen" };
 const leg = (change: Record<string, unknown> = {}) =>
@@ -49,6 +49,39 @@ describe("A private run belongs to the browser for a day (H51)", () => {
     await expect(provbanan.clients()).rejects.toMatchObject({ status: 404 });
     await expect(provbanan.start()).rejects.toMatchObject({ status: 0 });
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("The practice map (H47, H51)", () => {
+  const picture = {
+    meet_id: "provbanan", name: "Provbanan", version: 1, game_day: 1, traffic_day: state.traffic_day,
+    clock: { ...state.clock, game_day: 1 }, places: [], clearances: [],
+    legs: [{ leg: "t101-nby", train: "t101", train_number: "101", from_place: "nby", to_place: "asn", section: "s-nby-asn", state: "on_the_way" }],
+  } as unknown as Now;
+  const draw = (snapshot: Preview) => renderToStaticMarkup(<ProvbananPage initial={{ state: snapshot, clients: null }} />);
+
+  it("shows the train on the line only after departure in this exercise", () => {
+    const html = draw({ ...state, picture, cases: [item({ status: "approved", departed: true })] });
+    expect(html).toContain('data-leg="t101-nby"');
+    expect(html).toContain("Hela banan");
+    expect(html).toContain("Visa tåg 101");
+    expect(html).toContain("Åsen: Ankom");
+    expect(html).not.toContain("Dela träffen");
+    expect(html).not.toContain('id="join-code"');
+  });
+
+  it("leaves the controls available on an older hub without borrowing the public map", () => {
+    const html = draw(state);
+    expect(html).toContain("Banbilden saknas");
+    expect(html).not.toContain("Hela banan");
+    expect(html).toContain("Åsen: Ge klart");
+    for (const different of [
+      { run_key: "delad" }, { version: 2 }, { meet_id: "annan" }, { game_day: 2 },
+      { clock: { ...picture.clock, running: !picture.clock.running } },
+      { clock: { ...picture.clock, seconds: 1 } },
+    ]) {
+      expect(practicePicture({ ...state, picture: { ...picture, ...different } })).toBeNull();
+    }
   });
 });
 
