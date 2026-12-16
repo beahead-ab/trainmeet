@@ -197,7 +197,16 @@ describe("a meet screen (SKARM-14)", () => {
     expect(html).toContain("tåg inne på driftplatserna");
     expect(html).toContain('class="banoversikt"');
     expect(html).toContain("Nästa händelser");
-    expect(html).toContain("Norrby → Åsen");
+    expect(html).toContain('class="vad">Norrby → Åsen</span>');
+    expect(html).not.toContain("s-nby-asn ·");
+    const named = { ...pkg, sections: pkg.sections?.map(s =>
+      s.id === "s-nby-asn" ? { ...s, source_ids: { planning_json: "C" } } : s
+    ) };
+    const offline = renderToStaticMarkup(
+      <Screen picture={picture({ view: "overview", now: seen, package: "k1" })} pkg={named} fetchedAt={0} now={0} offline message="" code="" />,
+    );
+    expect(offline).toContain("På linjen vid senaste kontakt");
+    expect(offline).toContain('class="vad">C · Norrby → Åsen</span>');
   });
 });
 
