@@ -5,6 +5,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { nightTrain } from "./nattag.mjs";
+import { printedGraph } from "./utskrift.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -240,9 +241,7 @@ try {
   }
   for (const [selector, labels] of [["#print-line", [main]], ["#print-all", names]]) {
     await reader.locator(selector).press("Enter");
-    await reader.waitForFunction(() => window.printed);
-    const print = reader.locator("#print");
-    await print.evaluate(el => { el.innerHTML = window.printed; window.printed = null; });
+    const print = await printedGraph(reader);
     assert.deepEqual(await print.locator("h2").allTextContents(), labels.map(l => meet.name + " · " + l + " · Lördag"));
     const bytes = await reader.pdf({ preferCSSPageSize: true, printBackground: true });
     const pdf = await PDFDocument.load(bytes);
