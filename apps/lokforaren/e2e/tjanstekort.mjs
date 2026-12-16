@@ -44,7 +44,11 @@ try {
     page.on("pageerror",err=>errors.push(err.message));
     page.on("request",r=>{if(r.method()!=="GET")errors.push(r.method());});
     let plan=pkg;
-    await page.route("**/api/drift/1/package",r=>r.fulfill({headers:{"X-TrainMeet-Revision":"v1","X-TrainMeet-Traffic-Day":"sat"},json:plan}));
+    let held;
+    await page.route("**/api/drift/1/package",async r=>{
+      if(held) await held;
+      await r.fulfill({headers:{"X-TrainMeet-Revision":"v1","X-TrainMeet-Traffic-Day":"sat"},json:plan});
+    });
     const url=server.resolvedUrls.local[0]+"apps/lokforaren/e2e/banbyte.html";
     await page.goto(url);
     const show=(night=false)=>page.evaluate(night=>{
@@ -96,9 +100,41 @@ try {
     await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
     await take.waitFor();
     assert.match(await summary.innerText(),/34 på ditt papper/);
-    await page.setViewportSize({width,height:width===390?2200:844});
-    assert.equal(await page.locator(".lok-tidtabell").count(),1,"Tidtabellen saknas före Ta tjänsten");
+    // Returning remounts the card. Even a cached plan arrives after the buttons.
     const table=page.locator(".lok-tidtabell");
+    await table.waitFor();
+
+    // #902. Read the instructions longer than the one-minute cache lifetime.
+    // The front and actions belong to the offer; the details need the plan.
+    await note.press("Enter");
+    await page.locator(".lok-anvisningar").waitFor();
+    await page.clock.setFixedTime(new Date(Date.now()+65000));
+    let release;
+    held=new Promise(resolve=>release=resolve);
+    const reading=page.waitForRequest("**/package");
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    await reading;
+    await take.waitFor();
+    await read.press("Enter");
+    const loading=page.locator("#lok-hela:focus [role=status]");
+    await loading.waitFor();
+    assert.equal(await loading.innerText(),"Hämtar tidtabell och bana …");
+    assert.equal(await page.locator(".lok-tidtabell, .lok-startadress, #topologi").count(),0);
+    await shot("vantar");
+    for (const lang of ["da","nb","en","de","sv"]) {
+      await page.evaluate(l=>window.lok.setLanguage(l),lang);
+      assert.ok(await loading.evaluate(el=>el.innerText.length>0 && el.scrollWidth<=el.clientWidth+1),lang);
+    }
+    release();
+    held=null;
+    await table.waitFor();
+    await page.locator("#topologi").waitFor();
+    assert.equal(await page.locator("#lok-hela [role=status]").count(),0);
+    assert.equal(await page.locator("#lok-hela:focus").count(),1);
+    assert.equal(await summary.locator(".lok-startadress b").textContent(),"0031");
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    await page.setViewportSize({width,height:width===390?2200:844});
+    assert.equal(await table.count(),1,"Tidtabellen saknas före Ta tjänsten");
     if(width===320) {
       await table.evaluate(node=>node.scrollIntoView({block:"center"}));
       await shot("tider");
@@ -180,6 +216,7 @@ try {
     await page.goto(url);
     await show(true);
     await table.getByText("00:02",{exact:true}).waitFor();
+    await page.evaluate(()=>document.fonts.ready.then(()=>true));
     for (const lang of ["da","nb","en","de","sv"]) {
       await page.evaluate(l=>window.lok.setLanguage(l),lang);
       assert.deepEqual(await table.locator("td.tm-mono").allTextContents(),
@@ -206,6 +243,12 @@ try {
   }
   await testBanan(browser, server.resolvedUrls.local[0]);
   await testPapper(browser, server.resolvedUrls.local[0]);
+} catch (error) {
+  // Only a known source file and its line. No request, input or page content.
+  const place=error.stack?.match(/\/(tjanstekort|banan|papper)\.mjs:(\d+):\d+/);
+  const source=place ? place[1]+".mjs,line="+place[2] : "tjanstekort.mjs";
+  console.log("::error file=apps/lokforaren/e2e/"+source+"::Lokföraren · tjänstens kort, banan och pappret");
+  throw error;
 } finally {
   await browser?.close();
   await server.close();
