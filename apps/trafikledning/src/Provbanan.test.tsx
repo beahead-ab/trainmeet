@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import type { Preview, PreviewCase } from "./api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { provbanan, type Preview, type PreviewCase } from "./api";
 import { caseActions, caseStatus, legInfo, legLabel, ProvbananPage, runClock, shownCases } from "./Provbanan";
 
 const places = { nby: "Norrby", asn: "Åsen" };
@@ -19,6 +19,38 @@ const state = {
   legs: [leg()],
   cases: [item()],
 } as unknown as Preview;
+
+describe("A private run belongs to the browser for a day (H51)", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("distinguishes a missing run from a broken reply and reads the same run again", async () => {
+    const get = vi.fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 404 }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Response("{"))
+      .mockResolvedValueOnce(Response.json({ ...state, clock: {} }))
+      .mockResolvedValueOnce(Response.json(state));
+    vi.stubGlobal("fetch", get);
+    await expect(provbanan.state()).resolves.toBeNull();
+    for (let n = 0; n < 3; n++) await expect(provbanan.state()).rejects.toMatchObject({ status: 0 });
+    await expect(provbanan.state()).resolves.toEqual(state);
+    expect(get.mock.calls.map(([path, options]) => [path, options.method])).toEqual(
+      Array(5).fill(["/api/provbanan", "GET"]),
+    );
+  });
+
+  it("never invents a join link or a new run on a missing box list or lost POST reply", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ clients: [] }))
+      .mockResolvedValueOnce(Response.json({}, { status: 404 }))
+      .mockResolvedValueOnce(new Response(""));
+    vi.stubGlobal("fetch", fetch);
+    await expect(provbanan.clients()).rejects.toMatchObject({ status: 0 });
+    await expect(provbanan.clients()).rejects.toMatchObject({ status: 404 });
+    await expect(provbanan.start()).rejects.toMatchObject({ status: 0 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
 
 describe("Provbanan (steg 2)", () => {
   it("names a leg and says how it is cleared, where it arrives and why it cannot be asked for", () => {
