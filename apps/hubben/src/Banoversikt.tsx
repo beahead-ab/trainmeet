@@ -1,6 +1,6 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
-import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections between them with a field per part,
@@ -87,9 +87,13 @@ const TRACK_CLASS: Record<OnTrack["state"], string> = { here: "inne", requested:
 
 // In a scrolling view the picture and its edge buttons need the same unwrapped
 // coordinates. The large view can use the screen's folded line when it fits better.
-export function lineStrip(pkg: Package, aspect?: number) {
+export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
   const drawn = drawing(pkg, aspect ? bestBands(pkg, aspect, 2 * MARGIN + CALLOUT) : 1);
-  return { drawn, margin: MARGIN, width: drawn.width + 2 * MARGIN, height: drawn.height + 2 * MARGIN + CALLOUT };
+  // Where only one station and its approaches fit, start with the next
+  // column just outside the window. The same inset works at the far end.
+  const margin = phoneWidth < drawn.width && phoneWidth <= BOX_W + 2 * GAP_X
+    ? Math.max(MARGIN, phoneWidth - BOX_W - GAP_X + 6) : MARGIN;
+  return { drawn, margin, width: drawn.width + 2 * margin, height: drawn.height + 2 * MARGIN + CALLOUT };
 }
 
 export type BanoversiktProps = {
@@ -113,9 +117,10 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
     : `${drawn.boxes.size} driftplatser och ${sections} sträckor`;
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
-  const width = drawn.width + 2 * MARGIN;
+  const margin = strip?.margin ?? MARGIN;
+  const width = drawn.width + 2 * margin;
   const height = drawn.height + 2 * MARGIN + CALLOUT;
-  const shift = (point: Point): Point => [point[0] + MARGIN, point[1] + MARGIN + CALLOUT];
+  const shift = (point: Point): Point => [point[0] + margin, point[1] + MARGIN + CALLOUT];
   const name = (id: string) => places.get(id)?.name ?? id;
   const trackLabel = (entry: OnTrack, box: Box) => {
     const toward = entry.toward ? drawn.boxes.get(entry.toward) : undefined;

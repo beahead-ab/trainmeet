@@ -1,5 +1,5 @@
 import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
@@ -332,9 +332,17 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
 }) {
   const traffic = trafficOf(pkg, now);
   const prefix = useId();
+  const card = useRef<HTMLElement>(null);
+  const [phoneWidth, setPhoneWidth] = useState(0);
+  useLayoutEffect(() => {
+    const pan = card.current?.querySelector<HTMLElement>(".bana-svep");
+    const map = pan?.querySelector<SVGSVGElement>(".banoversikt");
+    if (!pan || !map) return;
+    return fitStrip(pan, map, setPhoneWidth);
+  }, [pkg, now, language, phoneWidth]);
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   return (
-    <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
+    <section ref={card} className="kort deltagare-bana" aria-labelledby="deltagare-bana">
       <div className="banrubrik">
         <h2 id="deltagare-bana">
           {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
@@ -346,7 +354,7 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
             prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
         )}
       </div>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} sectionPrefix={prefix} />
+      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} sectionPrefix={prefix} phoneWidth={phoneWidth} />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
           .slice(0, 3)
@@ -362,6 +370,43 @@ function Line({ now, pkg, t, language, elapsedMs, stale }: {
   );
 }
 
+// H49. A branch far outside the phone's viewport can be many rows deep.
+// Trim only empty space above and below. Keep even a partly visible place,
+// and measure the whole section including its reminder, labels and fields.
+function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth: (width: number) => void) {
+  const phone = matchMedia("(max-width: 760px)");
+  const update = () => {
+    if (!phone.matches) return;
+    const view = pan.getBoundingClientRect();
+    const bounds = map.getBoundingClientRect();
+    let top = bounds.bottom, bottom = bounds.top;
+    for (const node of map.children) {
+      const r = node.getBoundingClientRect();
+      if (r.right < view.left || r.left > view.right) continue;
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+    }
+    const trim = (gap: number) => Math.min(0, 12 - Math.floor(gap)) + "px";
+    map.style.setProperty("--tomt-uppe", trim(bottom > top ? top - bounds.top : 0));
+    map.style.setProperty("--tomt-nere", trim(bottom > top ? bounds.bottom - bottom : 0));
+  };
+  // Changing the trim resizes the scroll area itself. Listen to the window
+  // and fonts instead so the observer cannot trigger its own resize.
+  const resize = () => {
+    setWidth(phone.matches ? pan.clientWidth : 0);
+    update();
+  };
+  window.addEventListener("resize", resize);
+  document.fonts.addEventListener("loadingdone", update);
+  pan.addEventListener("scroll", update, { passive: true });
+  resize();
+  return () => {
+    window.removeEventListener("resize", resize);
+    document.fonts.removeEventListener("loadingdone", update);
+    pan.removeEventListener("scroll", update);
+  };
+}
+
 // H49. Move the existing strip just once, when asked. A section may have
 // several fields, and an occupied field can only display one train number.
 function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; pkg: Package; t: Text }) {
@@ -373,8 +418,18 @@ function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; 
       .find(r => r.getAttribute("data-leg") === leg.leg);
     setMissing(!field);
     if (!field) return;
-    field.closest<HTMLElement>(".bana-svep")?.focus({ preventScroll: true });
+    const pan = field.closest<HTMLElement>(".bana-svep");
+    pan?.focus({ preventScroll: true });
     field.scrollIntoView({ block: "center", inline: "center" });
+    // On a divided horizontal line leave room for the station at this end
+    // of the section. Keep the number and the adjacent halt in view.
+    const rail = section.querySelector("polyline.spar")?.getBoundingClientRect();
+    if (!pan || !rail || rail.height > 1) return;
+    const box = field.getBoundingClientRect();
+    const side = (box.left + box.right - rail.left - rail.right) / 2;
+    // Aim for a third of the width, with space on both sides of the number.
+    const shift = Math.min(pan.clientWidth / 6, (pan.clientWidth - box.width) / 2 - 36);
+    if (Math.abs(side) > 1 && shift > 0) pan.scrollLeft += Math.sign(side) * shift;
   };
   const single = trains.length === 1 ? trains[0] : undefined;
   const names = new Map(pkg.places.map(p => [p.id, p.name]));

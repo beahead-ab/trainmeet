@@ -12,6 +12,15 @@ const names = (x: number, width: number, line = strip) => {
 };
 
 describe("Deltagarna visar grannen utanför utsnittet (H49)", () => {
+  it("keeps a sliver of the next column from reserving a whole branch on a phone", () => {
+    const width = 344;
+    const phone = lineStrip(pkg, undefined, width);
+    expect(phone.drawn).toEqual(strip.drawn);
+    expect(phone.drawn.boxes.get("asn")!.x + phone.margin).toBeGreaterThan(width);
+    expect(names(0, width, phone)).toEqual([[], ["Åsen"]]);
+    expect(names(phone.width - width, width, phone)).toEqual([["Mellanå"], []]);
+    expect(lineStrip(pkg, undefined, strip.width)).toEqual(strip);
+  });
   it("shows each end and skips the halt without a station box", () => {
     expect(names(0, 320)).toEqual([[], ["Åsen"]]);
     expect(names(strip.width - 320, 320)).toEqual([["Mellanå"], []]);
