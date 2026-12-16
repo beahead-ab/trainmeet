@@ -190,6 +190,8 @@ export const da: Text = {
   finishNote: "Tjenestens sidste stop. Meld dig færdig, når du er klar til at afslutte tjenesten.",
   sayToDispatch: "Giv trafikledelsen besked",
   wholeService: "Tjenestekort",
+  readAll: "Læs hele tjenesten",
+  backToCard: "Tilbage til kortet",
   messageTitle: "Giv trafikledelsen besked",
   kinds: { delayed: "Forsinket", stopped_on_line: "Stoppet på strækningen", needs_help: "Brug for hjælp", engine_trouble: "Lokomotivfejl" },
   kindNotes: { delayed: "Toget bliver forsinket", stopped_on_line: "Toget holder stille", needs_help: "Der skal komme nogen", engine_trouble: "Toget kan gå i stå" },

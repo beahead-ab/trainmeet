@@ -1047,6 +1047,86 @@ section > .lok-lista {
   color: var(--lok-red);
 }
 
+/* Tjänstens kort (taget.jpg). Keep the choice near the cover, even on a
+   duty with hundreds of calls. The complete duty follows it in reading order. */
+.lok-tjanstval, .lok-hela { min-width: 0; overflow-wrap: anywhere; }
+.lok-tjanstval .lok-framsida { gap: 0; padding: 12px; line-height: 1.3; }
+.lok-tjanstval .lok-framsida-ord { font-size: 15px; }
+.lok-tjanstval .lok-framsida-nummer { font-size: 72px; }
+.lok-tjanstval .lok-framsida p { margin: 2px 0; font-size: 18px; }
+.lok-tjanstval .lok-pa-papper { font-size: 15px; margin: 2px 0 5px; }
+.lok-tjanstval .lok-framsida .lok-framsida-bolag { color: var(--tm-text); margin: 7px 0 0; font-size: 15px; }
+.lok-tjanstval .lok-framsida .lok-svarighet { font-size: 15px; }
+.lok-forstalok {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--tm-line);
+  border-radius: 18px;
+  background: var(--tm-panel);
+}
+.lok-forstalok > div { min-width: 0; }
+.lok-forstalok .lok-overrubrik { margin-bottom: 7px; font-size: 12px; }
+.lok-forstalok b { font-size: 18px; }
+.lok-forstalok p { margin: 1px 0 0; color: var(--tm-mute); font-size: 14px; }
+.lok-startadress {
+  display: grid;
+  justify-items: center;
+  flex: none;
+  max-width: 42%;
+  padding: 7px 10px;
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  background: var(--tm-panel-2);
+}
+.lok-startadress span { color: var(--tm-mute); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.lok-startadress b { font-size: 23px; }
+.lok-tjanstval .lok-lankar, .lok-tjanstval .lok-knappar { margin-block: 10px; }
+.lok-tjanstval .lok-lankar :is(button, a) { min-height: 48px; padding: 10px 14px; gap: 10px; font-size: 16px; }
+.lok-tjanstval .lok-lankar svg { width: 19px; height: 19px; }
+.lok-tjanstval .lok-lankar :focus-visible { outline-offset: -4px; }
+.lok-tjanstval .lok-knapp.stor { min-width: 0; padding: 10px; font-size: 17px; min-height: 52px; }
+.lok-tjanstval .lok-knapp.primar { flex-grow: 2; }
+.lok-hela { scroll-margin-top: 86px; }
+.lok-hela:focus-visible { outline: 2px solid var(--tm-blue-text); outline-offset: 3px; border-radius: 18px; }
+@media (min-width: 960px) {
+  .lok-tjanstekort {
+    display: grid;
+    max-width: 1200px;
+    grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr);
+    column-gap: 20px;
+    align-items: start;
+  }
+  .lok-tjanstekort > :is(.lok-sidhuvud, .lok-problem, .lok-varning) { grid-column: 1 / -1; }
+}
+@media (max-width: 380px), (max-height: 730px) {
+  .lok-tjanstval .lok-framsida { padding: 7px 8px; }
+  .lok-tjanstval .lok-framsida-nummer { font-size: 54px; }
+  .lok-tjanstval .lok-framsida p { font-size: 16px; margin: 1px 0; }
+  .lok-tjanstval .lok-framsida .lok-framsida-bolag { font-size: 14px; margin-top: 3px; }
+  .lok-tjanstval .lok-pa-papper { margin: 0 0 3px; }
+  .lok-forstalok { margin-block: 7px; padding: 8px 10px; }
+  .lok-forstalok .lok-overrubrik { margin: 0 0 2px; }
+  .lok-forstalok b { font-size: 16px; }
+  .lok-startadress { padding: 5px 7px; }
+  .lok-startadress b { font-size: 20px; }
+  .lok-tjanstval .lok-lankar, .lok-tjanstval .lok-knappar { margin-block: 7px; }
+  .lok-tjanstval .lok-lankar :is(button, a) { min-height: 44px; padding: 6px 10px; gap: 7px; font-size: 15px; }
+  .lok-tjanstval .lok-knapp.stor { padding: 7px; min-height: 46px; font-size: 16px; }
+}
+@media (max-width: 380px) and (max-height: 700px) {
+  .lok:has(.lok-tjanstekort) .tm-sidhuvud { min-height: 58px; padding-block: 4px; }
+  .lok-tjanstekort { padding-inline: 12px; }
+  .lok-tjanstekort .lok-sidhuvud { margin: 0 -12px 7px; padding: 4px 12px; align-items: center; }
+  .lok-tjanstekort .lok-rubrik h1 { font-size: 20px; }
+  /* The same train and operator are on the cover just below. */
+  .lok-tjanstekort .lok-rubrik p { display: none; }
+  .lok-tjanstval .lok-lankar :is(button, a) > svg:last-child { display: none; }
+}
+
 /* Körplan: the time axis (korplan-plan.jpg). */
 .lok-andrat-banner {
   display: flex;
@@ -2378,7 +2458,8 @@ b + .lok-olaslig {
 
 /* Hela tjänsten (LOK-28): the plan can be read before taking the duty. */
 .lok-framsida + .lok-kort { margin-top: 12px; }
-.lok-tidtabell { padding: 14px 0 4px; }
+.lok-tidtabell { padding: 14px 0 4px; container: tidtabell / inline-size; }
+.lok-spartext { display: none; }
 .lok-tidtabell h2 { margin-inline: 14px; }
 .lok-tidtabell table {
   width: 100%;
@@ -2408,14 +2489,43 @@ b + .lok-olaslig {
 .lok-tidtabell .lok-tidslag { font-size: 12px; }
 .lok-tidtabell :is(th,td):first-child { width: 16%; padding-left: 12px; }
 .lok-tidtabell :is(th,td):nth-child(3) { width: 17%; text-align: center; }
-.lok-tidtabell :is(th,td):nth-child(4) { width: 4.8rem; text-align: right; padding-right: 12px; }
-.lok-tidtabell small { color: var(--tm-mute); margin-left: 3px; }
+.lok-tidtabell :is(th,td):nth-child(4) { width: max(4.8rem, 4em + 20px); text-align: right; padding-right: 12px; }
+.lok-tidtabell small { display: inline-block; color: var(--tm-mute); margin-left: 3px; }
 .lok-tidtabell table:has(td small) :is(th,td):nth-child(3) { width: 14%; }
-.lok-tidtabell table:has(td small) :is(th,td):nth-child(4) { width: 5.4rem; }
-.lok-tidtabell td.tm-mono { white-space: nowrap; }
+.lok-tidtabell table:has(td small) :is(th,td):nth-child(4) { width: max(5.4rem, 4em + 20px); }
+.lok-tidtabell time { white-space: nowrap; }
 .lok-tidtabell .lok-besoksnot td {
   padding: 0 14px 10px;
   border-top: none;
   color: var(--tm-mute);
   line-height: 1.45;
+}
+/* Very large text on a narrow phone. Keep the stop and its time together
+   without breaking the time, or splitting each heading into several rows. */
+@container tidtabell (width < 15em) {
+  .lok-tidtabell thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .lok-tidtabell tbody { display: block; }
+  .lok-tidtabell tbody tr:not(.lok-besoksnot) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--tm-line);
+  }
+  .lok-tidtabell tbody tr:not(.lok-besoksnot) td:nth-child(n) {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .lok-tidtabell tbody td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+  .lok-tidtabell .lok-spartext { display: inline; font-size: 12px; }
+  .lok-tidtabell .lok-besoksnot,
+  .lok-tidtabell .lok-besoksnot td:first-child { display: block; width: auto; }
 }
