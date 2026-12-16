@@ -134,6 +134,31 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       {names.get(place)?.name ?? place}
     </text>
   ));
+  // Keep each interval at its exact minutes. When two numbers meet, move the
+  // circle along its own band first. Only a full band needs a leader to the side.
+  const badges: { x: number; y: number; r: number }[] = [];
+  function* positions(centre: number, low: number, high: number, step: number) {
+    yield centre;
+    for (let d = step; centre + d <= high || centre - d >= low; d += step) {
+      if (centre + d <= high) yield centre + d;
+      if (centre - d >= low) yield centre - d;
+    }
+  }
+  function badgeAt(cx: number, y1: number, y2: number, number: number) {
+    const r = Math.max(10, 4 * String(number).length + 2);
+    const gap = 2 * r + 4;
+    const min = left + r + 2;
+    const max = left + width - r - 2;
+    const x0 = Math.min(max, Math.max(min, cx));
+    const y0 = (y1 + y2) / 2;
+    for (const px of positions(x0, min, max, gap)) {
+      for (const py of positions(y0, y1 + r + 2, y2 - r - 2, gap)) {
+        if (badges.some(b => Math.hypot(px - b.x, py - b.y) < r + b.r + 4)) continue;
+        return { x: px, y: py, r };
+      }
+    }
+    return { x: x0, y: y0, r };
+  }
   const findings = (
     <g className="fyndlager">
       {marks.map((mark) => {
@@ -146,14 +171,18 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
           if (mark.intervals) {
             return mark.intervals.filter((p) => p.day === props.day).map(({ start, end }, i) => {
               const cx = x((start + end) / 2);
-              const cy = (y1 + y2) / 2;
-              const labelX = Math.min(left + width - 10, Math.max(left + 10, cx));
-              occupied.push({ x: labelX - 11, y: cy + 4, width: 22 });
+              const badge = badgeAt(cx, y1, y2, mark.number);
+              badges.push(badge);
+              const { x: labelX, y: cy, r } = badge;
+              occupied.push({ x: labelX - r - 1, y: cy + 4, width: 2 * (r + 1) });
               return (
                 <g key={`${mark.number}-${i}`} className="intervall" data-fynd={mark.number}>
                   <title>{`${mark.number}. ${mark.message} · ${clock(start)}–${endTime(end)}`}</title>
                   <rect x={x(start)} y={y1} width={x(end) - x(start)} height={y2 - y1} className={`band ${mark.severity}`} />
-                  <circle cx={labelX} cy={cy} r={10} className={`ring ${mark.severity}`} />
+                  {Math.abs(labelX - cx) > r + 2 && (
+                    <line x1={cx} y1={cy} x2={labelX} y2={cy} stroke={mark.severity === "conflict" ? "var(--rod)" : "var(--gul)"} strokeDasharray="3 2" />
+                  )}
+                  <circle cx={labelX} cy={cy} r={r} className={`ring ${mark.severity}`} />
                   <text x={labelX} y={cy + 4} className={`nummer ${mark.severity}`}>{mark.number}</text>
                 </g>
               );

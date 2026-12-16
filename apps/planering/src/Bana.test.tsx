@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Draft } from "./api";
 import { BanaPage, Karta } from "./Bana";
 import type { Package } from "./data";
-import { GrafPage, sheet } from "./Graf.tsx";
+import { GrafBlad, GrafPage, sheet } from "./Graf.tsx";
 import { DAY, lines, marksOf, onLine, runs, times, trafficDays } from "./graf";
 import { layout, links } from "./karta";
 
@@ -166,6 +166,31 @@ describe("Graf (S6)", () => {
     expect(runs(train, rows, "sun")[0]?.map(([t]) => t)).toEqual([1432, 1446]);
     expect(runs(train, rows, "mon")[0]?.map(([t]) => t)).toEqual([-8, 6]);
     expect(runs(train, rows, "tue")).toEqual([]);
+  });
+
+  it.each([false, true])("keeps the interval numbers apart at both edges without changing the minutes (print %s)", compact => {
+    const line = lines(pkg)[0]!;
+    const spans = [[0, 1], [0, 1], [1, 2], [1237, 1243], [1247, 1248], [1438, 1440], [1439, 1440]] as const;
+    const marks = spans.map(([start, end], i) => ({
+      from: "a", to: "b", number: i + 1, severity: "observation", message: "Tätt",
+      intervals: [{ day: "fri", start, end }, { day: "sat", start: 20, end: 30 }],
+    }));
+    for (const scale of [1, 2, 3, 8]) {
+      const html = renderToStaticMarkup(
+        <GrafBlad pkg={pkg} day="fri" line={line} marks={marks} kinds={new Map()} perMinute={scale} compact={compact} />,
+      );
+      const left = compact ? 150 : 0;
+      const bands = [...html.matchAll(/<rect x="([^"]+)" y="[^"]+" width="([^"]+)" [^>]*class="band /g)];
+      expect(bands.map(m => [Number(m[1]), Number(m[2])])).toEqual(spans.map(([a, b]) => [left + scale * a, scale * (b - a)]));
+      const rings = [...html.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)" class="ring /g)]
+        .map(([, x, y, r]) => ({ x: Number(x), y: Number(y), r: Number(r) }));
+      expect(rings).toHaveLength(spans.length);
+      for (const [i, a] of rings.entries()) {
+        expect(a.x - a.r).toBeGreaterThanOrEqual(left);
+        expect(a.x + a.r).toBeLessThanOrEqual(left + DAY * scale);
+        for (const b of rings.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r + 2);
+      }
+    }
   });
 
   it("numbers the check's findings, on the line or not", () => {
