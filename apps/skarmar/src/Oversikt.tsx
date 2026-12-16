@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Banoversikt, BanaSvep, nextHappenings, numbers, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
+import { Banoversikt, BanaSvep, nextHappenings, numbers, sectionLabel, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockText, type ClockReading } from "./Klocka";
@@ -27,8 +27,12 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
   const happenings = notice ? [] : nextHappenings(seen, names);
-  const sections = new Map((pkg.sections ?? []).map((section) => [section.id, section]));
-  const label = (leg: Leg) => (sections.get(leg.section)?.source_ids as Record<string, string> | undefined)?.["planning_json"] ?? leg.section;
+  const sections = new Map((hub.sections ?? []).map((section) => [section.id, section]));
+  const route = (leg: Leg) => {
+    const section = sections.get(leg.section);
+    const label = section && sectionLabel(section);
+    return [label, `${name(leg.from_place)} → ${name(leg.to_place)}`].filter(Boolean).join(" · ");
+  };
   const days = (pkg.meet as { traffic_week?: { days?: number } | null }).traffic_week?.days ?? 1;
   return (
     <section id="overview-view" className="oversikt-vy" aria-labelledby="meet" tabIndex={swipe ? 0 : undefined}>
@@ -84,7 +88,7 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
             {traffic.online.slice(0, 4).map((leg) => (
               <li key={leg.leg}>
                 <b>{leg.train_number}</b>
-                <span className="vad">{`${label(leg)} · ${name(leg.from_place)} → ${name(leg.to_place)}`}</span>
+                <span className="vad">{route(leg)}</span>
                 <span className="not">{`ankomst ${leg.arrival ?? "–"}`}</span>
               </li>
             ))}
