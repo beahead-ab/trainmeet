@@ -126,6 +126,26 @@ describe("coming in (LOK-01, LOK-16, LOK-32)", () => {
     expect(JSON.stringify(lok.state)).not.toContain("telefonens-nyckel");
   });
 
+  it.each(["jag", "instruktioner", "forare"] as const)("keeps %s if chosen before the first reply about the driver", async route => {
+    const lok = lokWith({ phase: "join" });
+    let reply!: (r: Response) => void;
+    const pending = new Promise<Response>(resolve => { reply = resolve; });
+    const requested = new Promise<void>(resolve => {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(Response.json({ driver: me().driver }, { status: 201 }))
+        .mockImplementationOnce(() => { resolve(); return pending; }));
+    });
+    const joining = lok.join("Kim", "medium", "sv", null);
+    await requested;
+    expect(lok.state.phase).toBe("app");
+    expect(lok.state.route).toBe("tag");
+    lok.navigate(route);
+    reply(Response.json(me({ service: null, start: null })));
+    expect(await joining).toBe(true);
+    expect(lok.state.me?.driver.id).toBe(me().driver.id);
+    expect(lok.state.route).toBe(route);
+  });
+
   it("asks for the code when the hub wants it, off the meet's network", async () => {
     const lok = lokWith({ phase: "join", code: null });
     hub({ "POST /api/drift/1/drivers/join": { status: 422, body: { detail: "Skanna QR-koden på träffen, eller skriv koden." } } });
