@@ -20,6 +20,7 @@ export type AiPages = Schemas["trainmeet.planning-1.ai-pages"] & {
   expired?: number[];
 };
 export type Changes = Schemas["trainmeet.planning-1.changes"];
+export type InstructionLanguage = Schemas["trainmeet.planning-1.changes.Language"];
 export type TrackPicture = Schemas["trainmeet.planning-1.track-picture"];
 export type Answer = Schemas["trainmeet.planning-1.answer"];
 export type Proposal = Schemas["trainmeet.planning-1.proposal"];

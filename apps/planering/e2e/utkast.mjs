@@ -51,7 +51,8 @@ try {
     const response = await result;
     assert.equal(response.status(), expected, endpoint);
     if (expected === 412) {
-      await tab.locator("#message").filter({ hasText: "Granska det nya underlaget" }).waitFor();
+      const notice = endpoint === "changes" ? "Någon annan har sparat utkastet" : "Granska det nya underlaget";
+      await tab.locator("#message").filter({ hasText: notice }).waitFor();
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, endpoint);
     }
     return response;
@@ -255,6 +256,76 @@ try {
   assert.equal(await readonly.locator("a").count(), 0);
   assert.ok([401, 403].includes((await reader.request.get(original)).status()));
   console.log("Underlag · planens rapport, rätt utgåva av Åsen, originalfil bara för planeraren");
+
+  // #856, #858. Two changes to the same translation need two separate decisions.
+  await b.goto("/planering/" + meet + "/forarna");
+  const language = b.locator("#forarna-instruktioner select");
+  const field = b.locator("#instruktioner-text");
+  const save = b.locator("#forarna-instruktioner button[type=submit]");
+  const reviewText = b.locator("#jamfor-instruktioner");
+  const otherText = (revision, text) => post(path + "/changes", { data: {
+    revision, changes: [{ instructions: "text", language: "de", text, pdf: null }],
+  } });
+  const mine = "Vor der Abfahrt\nDienstplan kontrollieren.";
+  const theirs = "Vor der Abfahrt\nPlan Nummer neun lesen.";
+  await language.selectOption("nb");
+  await field.fill("Før avgang");
+  await language.selectOption("de");
+  await field.fill(mine);
+  const other = await otherText(won.revision, theirs);
+  await send(b, "changes", 412, () => save.click());
+  await reviewText.filter({ hasText: theirs }).waitFor();
+  assert.equal(await field.inputValue(), mine);
+  assert.equal(await save.isDisabled(), true);
+  assert.ok(await reviewText.evaluate(el => el.clientWidth >= el.scrollWidth &&
+    el.getBoundingClientRect().bottom <= innerHeight &&
+    document.querySelector("#instruktioner-text").getBoundingClientRect().top >= document.querySelector(".hubbhuvud").getBoundingClientRect().bottom));
+  await snapshot("sprak-jamfor");
+  await language.selectOption("nb");
+  assert.equal(await field.inputValue(), "Før avgang");
+  assert.equal(await reviewText.count(), 0);
+  await language.selectOption("de");
+  await reviewText.getByRole("button", { name: "Behåll min text" }).press("Enter");
+  assert.equal(await field.inputValue(), mine);
+  assert.equal(await save.isEnabled(), true);
+  assert.deepEqual(await (await a.request.get(path)).json(), other);
+  const empty = await otherText(other.revision, null);
+  await send(b, "changes", 412, () => save.press("Enter"));
+  await reviewText.filter({ hasText: "Texten har tagits bort" }).waitFor();
+  assert.equal(await save.isDisabled(), true);
+  await snapshot("sprak-borta");
+  await reviewText.getByRole("button", { name: "Använd det tomma fältet" }).click();
+  assert.equal(await field.inputValue(), "");
+  assert.deepEqual(await (await a.request.get(path)).json(), empty);
+  assert.equal(await b.locator("#osparat-sprak").innerText(), "Osparad text · Norska");
+  await field.fill(mine);
+  const latestText = await otherText(empty.revision, theirs);
+  await send(b, "changes", 412, () => save.click());
+  await reviewText.getByRole("button", { name: "Behåll min text" }).click();
+  const chosen = await (await send(b, "changes", 200, () => save.click())).json();
+  assert.equal(chosen.revision, latestText.revision + 1);
+  assert.equal(chosen.package.about.de.instructions, mine);
+  assert.deepEqual(chosen.package.about.nb, won.package.about.nb);
+  await language.selectOption("nb");
+  assert.equal(await field.inputValue(), "Før avgang");
+  // Saving the same words independently must not leave a hidden stale edit.
+  await language.selectOption("de");
+  await field.fill(theirs);
+  const same = await otherText(chosen.revision, theirs);
+  await send(b, "changes", 412, () => save.click());
+  await b.locator("#osparat-sprak").filter({hasText: /^Osparad text · Norska$/}).waitFor();
+  assert.ok(await save.isDisabled());
+  assert.equal(await reviewText.count(), 0);
+  await language.selectOption("nb");
+  const later = await otherText(same.revision, mine);
+  await send(b, "changes", 412, () => save.click());
+  await language.selectOption("de");
+  await b.waitForFunction(text => document.querySelector("#instruktioner-text").value === text, mine);
+  assert.equal(await reviewText.count(), 0);
+  assert.ok(await save.isDisabled());
+  assert.deepEqual(await (await a.request.get(path)).json(), later);
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  console.log("Förarna · ny text, borttagning, eget val, norsk text kvar lokalt och version 1 orörd");
 } finally {
   await browser.close();
 }
