@@ -120,6 +120,30 @@ function TrainLine({ train }: { train: ServiceTrain }) {
 }
 
 /** Fordon och vagnsätt: the turns the service's trains belong to, and trains with no turn. */
+/** The first leg of the selected duty on the traffic day. Never use another
+ * leg's address as a fallback, even for the same train number. */
+export function ForstaLok({ pkg, offer, text }: { pkg: Package | null; offer: ServiceOffer; text: Text }) {
+  if (!pkg || offer.service.kind !== "duty") return null;
+  const part = partsOf(pkg, offer)[0];
+  const leg = part?.leg;
+  const first = part?.calls[0];
+  if (!part || !first || (!leg?.locomotive && !leg?.dcc_address)) return null;
+  const place = pkg.places.find(p => p.id === first.place);
+  return (
+    <section className="lok-forstalok" aria-labelledby="lok-startlok">
+      <div>
+        <h2 id="lok-startlok" className="lok-overrubrik">{text.locomotive}</h2>
+        {leg.locomotive && <b>{leg.locomotive}</b>}
+        <p>{[text.trainNumber(part.train.number), place?.name, first.track && text.track(first.track)].filter(Boolean).join(" · ")}</p>
+      </div>
+      {leg.dcc_address && <div className="lok-startadress">
+        <span>{text.dccAddress}</span>
+        <b className="tm-mono">{leg.dcc_address}</b>
+      </div>}
+    </section>
+  );
+}
+
 export function Fordon({ pkg, offer, text }: { pkg: Package | null; offer: ServiceOffer; text: Text }) {
   if (!pkg) return null;
   const { turns, loose } = consistsOf(pkg, offer);

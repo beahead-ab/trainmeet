@@ -76,6 +76,7 @@ export type LokState = {
   presenceServices: ServiceList | null;
   presenceProblem: string | null;
   instructions: Instructions | null;
+  instructionsFor: string | null;
   instructionsUnavailable: boolean;
   /** The service whose card is open (taget.jpg). */
   selected: ServiceOffer | null;
@@ -165,6 +166,7 @@ export class Lok {
       presenceServices: null,
       presenceProblem: null,
       instructions: null,
+      instructionsFor: null,
       instructionsUnavailable: false,
       selected: null,
       problem: null,
@@ -259,6 +261,11 @@ export class Lok {
       if (change.services === undefined && this.state.services) {
         change = { ...change, services: { ...this.state.services, services: [], pending: true } };
       }
+    }
+    if (change.route && change.route !== this.state.route) {
+      const card = this.state.selected ?? this.state.me?.service;
+      change.instructionsFor = change.route === "instruktioner" && this.state.route === "tjanst" && card
+        ? refKey(card.service) : null;
     }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
@@ -501,6 +508,12 @@ export class Lok {
       this.state.presenceServices?.revision ?? 0);
   }
 
+  private readingOffer(): boolean {
+    const { route, selected, instructionsFor } = this.state;
+    return !!selected && (route === "tjanst" || route === "banan" ||
+      (route === "instruktioner" && instructionsFor === refKey(selected.service)));
+  }
+
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
     if (query !== this.state.query) this.set({ query, problem: null });
@@ -512,7 +525,7 @@ export class Lok {
         // A driver may still be comparing the selected card with a photo
         // when a claim is refused. Refresh that card as well as the list.
         const selected = this.state.selected;
-        const updated = selected && (this.state.route === "tjanst" || this.state.route === "banan")
+        const updated = selected && this.readingOffer()
           ? services.services?.find(o => refKey(o.service) === refKey(selected.service))
           : null;
         this.set({ services, selected: updated ?? selected });
@@ -609,7 +622,9 @@ export class Lok {
     const session = this.session;
     await this.refresh();
     if (session !== this.session || this.state.phase !== "app") return;
-    if (this.state.route === "tag" || (this.state.route === "papper" && this.state.comparison)) await this.loadServices();
+    if (this.state.route === "tag" || this.readingOffer() || (this.state.route === "papper" && this.state.comparison)) {
+      await this.loadServices();
+    }
     if (this.state.route === "forare") await this.loadPresence();
   }
 

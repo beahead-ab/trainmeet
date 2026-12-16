@@ -69,6 +69,33 @@ try {
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
     const shot=async label=>{if(process.env.PROV_BILDER)await page.screenshot({path:join(process.env.PROV_BILDER,"tjanst-"+width+"-"+label+".png")});};
     await shot("sv");
+    // taget.jpg. All choices fit above the tabs, regardless of how many
+    // calls come after them. No claim is made while reading the duty.
+    await page.setViewportSize({width, height:width===390 ? 844 : 640});
+    const summary=page.locator(".lok-tjanstval");
+    const take=summary.getByRole("button",{name:"Ta tjänsten",exact:true});
+    const read=summary.getByRole("button",{name:"Läs hela tjänsten"});
+    const note=summary.getByRole("button",{name:/Allmänna instruktioner/});
+    const bottom=(await page.locator(".tm-bottenmeny").boundingBox()).y;
+    for (const button of [note,read,take]) {
+      const box=await button.boundingBox();
+      assert.ok(box.y >= 0 && box.y+box.height <= bottom, "Knappar på första skärmen");
+    }
+    assert.match(await summary.innerText(),/34 på ditt papper/);
+    assert.equal(await summary.locator(".lok-startadress b").textContent(),"0031");
+    assert.doesNotMatch(await summary.innerText(),/Du 2/);
+    assert.equal(await summary.locator("a[download]").count(),0);
+    await shot("kort");
+    await read.press("Enter");
+    await page.locator("#lok-hela:focus").waitFor();
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    assert.ok(await read.evaluate(el=>el.matches(":focus")));
+    await note.press("Enter");
+    await page.locator(".lok-anvisningar").waitFor();
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    await take.waitFor();
+    assert.match(await summary.innerText(),/34 på ditt papper/);
+    await page.setViewportSize({width,height:width===390?2200:844});
     assert.equal(await page.locator(".lok-tidtabell").count(),1,"Tidtabellen saknas före Ta tjänsten");
     const table=page.locator(".lok-tidtabell");
     if(width===320) {
@@ -93,6 +120,19 @@ try {
       assert.equal(await equipment.locator(".lok-adress").innerText(),"0031");
       assert.equal(await table.locator("time").count(),7);
     }
+    // Large text must not cut off the minutes or squeeze a note into
+    // the narrow arrival column. Keep the table accessible.
+    const large=await page.addStyleTag({content:`
+      .lok-tidtabell { font-size:32px }
+      .lok-tidtabell table { font-size:30px }
+      .lok-tidtabell th, .lok-tidtabell .lok-tidslag, .lok-tidtabell .lok-spartext { font-size:24px }
+    `});
+    assert.ok(await table.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+      [...el.querySelectorAll("td.tm-mono")].every(td=>td.scrollWidth<=td.clientWidth+1) &&
+      [...el.querySelectorAll(".lok-besoksnot td")].every(td=>td.clientWidth>=el.clientWidth-2)));
+    assert.equal(await table.getByRole("row").count(),11);
+    assert.equal(await table.getByRole("cell").count(),31);
+    await large.evaluate(el=>el.remove());
     const map=page.locator(".lok-topologi-ram");
     const visible=async name=>map.evaluate((box,name)=>{
       const rect=box.getBoundingClientRect();
@@ -119,6 +159,8 @@ try {
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
     assert.ok(await map.evaluate(box=>box.scrollWidth>box.clientWidth));
     assert.ok(await equipment.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await summary.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await summary.locator(".lok-startadress b").textContent(),"01234567");
     assert.ok(await visible("Särö"));
     await map.focus();
     await page.keyboard.press("Home");

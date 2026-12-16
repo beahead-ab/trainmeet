@@ -204,6 +204,8 @@ const sv = {
   finishNote: "Sista tågbesöket i tjänsten. Säg till när du är klar, så blir tjänsten klar.",
   sayToDispatch: "Säg till trafikledningen",
   wholeService: "Tjänstens kort",
+  readAll: "Läs hela tjänsten",
+  backToCard: "Tillbaka till kortet",
   // The four messages (LOK-23, meddela.jpg).
   messageTitle: "Säg till trafikledningen",
   kinds: { delayed: "Försenad", stopped_on_line: "Står på linjen", needs_help: "Behöver hjälp", engine_trouble: "Loket krånglar" } as Record<MessageKind, string>,
@@ -563,6 +565,8 @@ const en: Text = {
   finishNote: "The service's last call. Say when you are done, and the service is done.",
   sayToDispatch: "Tell the dispatcher",
   wholeService: "The service's card",
+  readAll: "Read the full service",
+  backToCard: "Back to the card",
   messageTitle: "Tell the dispatcher",
   kinds: { delayed: "Delayed", stopped_on_line: "Stopped on the line", needs_help: "Needs help", engine_trouble: "Engine trouble" },
   kindNotes: { delayed: "The train will be late", stopped_on_line: "The train stands still", needs_help: "Someone needs to come", engine_trouble: "The train may stop" },

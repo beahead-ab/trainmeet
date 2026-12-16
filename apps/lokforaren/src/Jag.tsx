@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { InstructionText } from "@trainmeet/hubben";
-import { idLoginAddress, LEVELS, trainsOf, type DriverState, type Instructions, type Level } from "./api";
+import { idLoginAddress, LEVELS, refKey, trainsOf, type DriverState, type Instructions, type Level } from "./api";
 import { shrinkPhoto } from "./photo";
 import type { Lok, LokState, Theme } from "./store";
 import { LANGUAGES, LANGUAGE_NAMES, type Language } from "./text";
@@ -216,9 +216,12 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
   const texts = instructions?.text;
   const language = texts?.[state.language] != null ? state.language : Object.keys(texts ?? {})[0];
   const said = language && texts?.[language];
+  const card = state.selected ?? state.me?.service;
+  const fromCard = card && state.instructionsFor === refKey(card.service);
   return (
     <main className="lok-sida lok-anvisningar" id="innehall">
-      <PageHead title={text.instructionsTitle} sub={state.meetName ?? ""} back onBack={() => lok.navigate(state.me?.service ? "korplan" : "jag")} backLabel={text.back} />
+      <PageHead title={text.instructionsTitle} sub={state.meetName ?? ""} back
+        onBack={() => lok.navigate(fromCard ? "tjanst" : state.me?.service ? "korplan" : "jag")} backLabel={text.back} />
       <p className="lok-not">{text.instructionsNote}</p>
       {state.instructionsUnavailable && (
         <div role="status">
@@ -256,7 +259,11 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
           </li>
         )}
       </ul>
-      {state.me?.service && (
+      {fromCard ? (
+        <button type="button" className="lok-knapp stor" onClick={() => lok.navigate("tjanst")}>
+          {text.backToCard}
+        </button>
+      ) : state.me?.service && (
         <button type="button" className="lok-knapp stor" onClick={() => lok.navigate("korplan")}>
           {text.backToService}
         </button>
