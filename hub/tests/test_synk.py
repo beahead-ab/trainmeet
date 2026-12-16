@@ -238,7 +238,9 @@ def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path:
         client, headers = join(pi)
         view = pi.post(DRIFT + "/clients/view", json={"client_id": client, "view": "clock"})
         assert view.status_code == 200
-        tv = TestClient(pi.app)
+        tv = TestClient(pi.app, base_url="http://127.0.0.1", client=("127.0.0.1", 9))
+        share = tv.get("/api/screen/picture", headers=headers).json()["share"]
+        assert share["link"] == "http://moln", "the meet's configured link still takes precedence"
         shown = ClockFaceShow.model_validate(tv.get("/api/screen/clock", headers=headers).json())
         assert shown.style == "custom:mitt-ur"
         assert shown.motion is not None and shown.motion.minute_bounce
