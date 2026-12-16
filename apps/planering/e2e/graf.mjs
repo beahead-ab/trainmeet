@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { printedGraph } from "./utskrift.mjs";
 
 const trial = JSON.parse(await readFile(process.argv[2], "utf8"));
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
@@ -155,13 +156,12 @@ try {
     assert.deepEqual(await numbers(), []);
     await button("Lördag").click();
     await button("Den här linjen").click();
-    await page.waitForFunction(() => window.printed);
-    await page.locator("#print").evaluate(el => { el.innerHTML = window.printed; });
-    assert.equal(await page.locator("#print section").count(), 1);
-    assert.match(await page.locator("#print h2").textContent(), /Omvänd linje · Lördag/);
-    assert.deepEqual(await page.locator("#print .intervall .nummer").allTextContents(), ["1","2"]);
+    const print = await printedGraph(page);
+    assert.equal(await print.locator("section").count(), 1);
+    assert.match(await print.locator("h2").textContent(), /Omvänd linje · Lördag/);
+    assert.deepEqual(await print.locator(".intervall .nummer").allTextContents(), ["1","2"]);
     await page.emulateMedia({ media: "print" });
-    await axis(page.locator("#print"), false);
+    await axis(print, false);
     const bytes = await page.pdf({preferCSSPageSize:true, printBackground:true});
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), 1);
