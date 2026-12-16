@@ -270,7 +270,9 @@ function ParticipantView({
   }, [initial]);
 
   useEffect(() => {
+    const previous = document.documentElement.lang;
     document.documentElement.lang = language;
+    return () => { document.documentElement.lang = previous; };
   }, [language]);
 
   const full = participant?.full ?? false;
@@ -359,7 +361,7 @@ function ParticipantView({
           <>
             <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode}
               withCode={withCode} onSwitch={() => setWithCode(!withCode)} />
-            {idLogin && <IdLogIn label={t.idLogIn} failedText={t.idFailed} ticketName={ticketName} againLabel={t.again} againNote={t.againNote} onAgain={onLogInAgain} />}
+            {idLogin && <IdLogIn language={language} label={t.idLogIn} failedText={t.idFailed} ticketName={ticketName} againLabel={t.again} againNote={t.againNote} onAgain={onLogInAgain} />}
           </>
         ) : (
           <button id="deltagare-logga-in" type="button" className="tm-knapp" onClick={openLogin}>

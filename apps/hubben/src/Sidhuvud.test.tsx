@@ -23,6 +23,19 @@ const header = (change: Partial<HeaderProps> = {}) =>
   );
 
 describe("the header (S2, TRAFIK-12)", () => {
+  it("speaks the visitor's language on the participant page, including the clock and its state", () => {
+    const en = header({ current: "/", language: "en" });
+    for (const label of ["Settings", "Log in", "Skip to content", "Planning", "Meets", "Operations",
+      "Now", "Clients", "Log", "Drivers", "Mon · ×4", "Meet clock", "The clock is stopped."]) expect(en).toContain(label);
+    expect(en).not.toMatch(/Inställningar|Logga in|Klienter|Klockan står|Träffar|mån/);
+    const meet = header({ language: "en", now: { ...now, meet_id: "vardag", clock: { ...now.clock, running: true } } });
+    expect(meet).toContain('href="/planering/vardag/bana">Layout</a>');
+    expect(meet).toContain('href="/planering/vardag/forarna">For drivers</a>');
+    expect(meet).toContain('href="/drift/forare">Drivers</a>');
+    expect(meet).toContain("The clock is running.");
+    expect(header({ language: "en", now: null })).toContain("No meet is running.");
+  });
+
   it("does not claim that a disconnected clock is running or paused", () => {
     const lost = header({ nowStatus: "stale" });
     expect(lost).toContain("Återansluter");
