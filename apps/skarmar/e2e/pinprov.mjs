@@ -17,6 +17,8 @@ try {
     await page.clock.install({ time });
     await page.clock.pauseAt(new Date(+time + 1000));
     const state = { logouts: 0, logins: 0, view: null, wait: null, fail: false };
+    const join = Promise.withResolvers();
+    const firstPicture = Promise.withResolvers();
     await page.route("**/api/**", async (route) => {
       const req = route.request();
       const path = new URL(req.url()).pathname;
@@ -24,9 +26,11 @@ try {
         case "/api/hub": return route.fulfill({ json: { set_up: true } });
         case "/api/screen/output":
           assert.equal(req.postDataJSON().output, number);
+          await join.promise;
           return route.fulfill({ status: 201, json: { session_key: "test-output-" + number } });
         case "/api/screen/picture":
           assert.equal(req.headers().authorization, "Bearer test-output-" + number);
+          await firstPicture.promise;
           return route.fulfill({ json: { name: "Pi:ns skärm " + number, view: state.view, meet: "Provbanan",
             clock: { time: "14:32", seconds: 52320, speed: 4, game_day: 2, running: false },
             traffic_day: "sat", package: null, now: null } });
@@ -42,9 +46,21 @@ try {
         default: throw Error(path);
       }
     });
+    const joining = page.waitForRequest("**/api/screen/output");
     await page.goto(server.resolvedUrls.local[0] + "?utgang=" + number);
+    await joining;
+    assert.equal(await page.locator("#login").count(), 0, "A Pi output should not ask for a code while joining");
+    await page.locator("#connecting").waitFor();
+    const picture = page.waitForRequest("**/api/screen/picture");
+    join.resolve();
+    await picture;
+    assert.equal(await page.locator("#login").count(), 0, "The key is valid, only the picture is late");
+    await page.locator("#connecting").waitFor();
+    firstPicture.resolve();
     await page.locator("#waiting").waitFor();
     assert.equal(await page.locator("#screen-name").textContent(), "Pi:ns skärm " + number);
+    const heading = await page.locator("#waiting h1").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(heading >= 48, "The status should be readable across the room on a 1920 × 1080 screen");
     return { page, state };
   };
   const [{ page, state }, other] = await Promise.all([output(1), output(2)]);
@@ -106,6 +122,25 @@ try {
   await page.locator("#lock-open").waitFor({ state: "detached" });
   assert.equal((await relock).status(), 200);
   assert.equal(state.logouts, 5);
+  // A deliberate reconnect from an unlocked output still gives the form. The
+  // lock controls must leave room for both fields and Anslut on a short screen.
+  await page.keyboard.press("Enter");
+  await submit();
+  await page.locator("#reconnect").click();
+  await page.locator("#code").waitFor();
+  for (const [width, height] of [[640, 320], [320, 568], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.evaluate(() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const bar = rect("#lock-open");
+      return bar.left >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight + 1 &&
+        ["#name", "#code", "#login-form button"].every(s => {
+          const field = rect(s);
+          return field.top >= 0 && field.bottom <= bar.top && field.left >= 0 && field.right <= innerWidth;
+        });
+    }), `Lock controls hide the login at ${width} × ${height}`);
+  }
+  assert.equal(await other.page.locator("#time").textContent(), "14:32");
   assert.deepEqual(errors, []);
   console.log("Two outputs, waiting, analog and digital, Escape, timeout, normal unlock and relock OK");
 } finally {
