@@ -66,6 +66,30 @@ describe("Förarna in Planering (PLAN-40)", () => {
     expect(html).toContain("Spara texten");
   });
 
+  it("lists only saved texts, including those outside the two planning interface languages", () => {
+    const about = { sv: { instructions: "   " }, en: {}, da: { instructions: "Før start" }, nb: { instructions: "På linjen" }, de: { instructions: "Vor dem Start" } };
+    const plan = { ...draft, package: { ...pkg, about } } as unknown as Draft;
+    const html = renderToStaticMarkup(<ForarnaPage admin={false} meet="grimslov" draft={plan} onDraft={nothing} onTell={nothing} onFail={nothing} />);
+    expect(html).toContain("Sparad text · Danska, Norska, Tyska");
+    expect(html).toContain("Lokföraren kan visa text på ett annat språk");
+    expect(html).toContain('value="nb">Norska</option>');
+    expect(html).toContain('lang="sv"');
+    expect(html).not.toContain("Vor dem Start");
+    expect(html).not.toContain("Osparad text");
+    expect(html).not.toContain("Spara texten");
+    const en = renderToStaticMarkup(<ForarnaPage admin language="en" meet="grimslov" draft={plan} onDraft={nothing} onTell={nothing} onFail={nothing} />);
+    expect(en).toContain("Saved text · Danish, Norwegian, German");
+    expect(en).toContain("Lokföraren may show text in another language");
+  });
+
+  it("does not claim a fallback when the draft contains only a PDF", () => {
+    const plan = { ...draft, package: { ...pkg, about: {} } } as Draft;
+    const html = renderToStaticMarkup(<ForarnaPage admin meet="grimslov" draft={plan} onDraft={nothing} onTell={nothing} onFail={nothing} />);
+    expect(html).toContain("Ingen text är sparad i utkastet.");
+    expect(html).toContain("Allmänt.pdf");
+    expect(html).not.toContain("Lokföraren kan visa text på ett annat språk");
+  });
+
   it("lets only the organiser change them", () => {
     const html = renderToStaticMarkup(<ForarnaPage admin={false} meet="grimslov" draft={draft} onDraft={nothing} onTell={nothing} onFail={nothing} />);
     expect(html).toContain("Bara arrangören ändrar instruktionerna.");
