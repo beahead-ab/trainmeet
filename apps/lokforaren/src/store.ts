@@ -33,8 +33,8 @@ import { beep, browserNotifier, type Notifier } from "./remind";
 import { guessLanguage, languageOf, TEXT, type Language, type Text } from "./text";
 import { driverText } from "./trainText";
 
-export type Route = "korplan" | "tag" | "forare" | "jag" | "instruktioner" | "tjanst" | "papper";
-export const ROUTES: Route[] = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper"];
+export const ROUTES = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper", "banan"] as const;
+export type Route = typeof ROUTES[number];
 export type Sheet = "messages" | "release" | "checkin" | null;
 export type Theme = "morkt" | "ljust" | "auto";
 export type Phase = "loading" | "join" | "nomeet" | "app" | "left";
@@ -65,6 +65,7 @@ export type LokState = {
   places: Place[];
   me: DriverMe | null;
   korplan: Korplan | null;
+  planUnavailable: boolean;
   services: (ServiceList & { pending?: true }) | null;
   serviceFilters: { from?: string; station?: string; level?: Level | "all" | "" };
   query: string;
@@ -116,6 +117,7 @@ export class Lok {
   private session = 0;
   private refreshAsked = 0;
   private planAsked = 0;
+  private planExpires = Infinity;
   private instructionsAsked = 0;
   private presenceRequest: AbortController | null = null;
   private priceAsked = 0;
@@ -154,6 +156,7 @@ export class Lok {
       places: [],
       me: null,
       korplan: null,
+      planUnavailable: false,
       services: null,
       serviceFilters: {},
       query: "",
@@ -215,6 +218,12 @@ export class Lok {
       this.planAsked++;
       this.marks.clear();
       this.priceAsked++;
+      // Tjänstens kort and Banan share the open card. Do not keep an
+      // obsolete copy of the driver's own offer when it is taken back.
+      const selected = this.state.selected;
+      if (selected && previous.service && refKey(selected.service) === refKey(previous.service.service)) {
+        change = { ...change, selected: null };
+      }
       change = { ...change, sheet: null, korplan: null, sent: null, notice: null, showKorplan: false,
         comparison: null, pages: [], price: null };
     }
@@ -435,6 +444,9 @@ export class Lok {
   async loadKorplan(): Promise<void> {
     const session = this.session;
     const asked = ++this.planAsked;
+    // Allow the next scheduled read one clock interval to answer.
+    // A working clock by itself cannot confirm the train's location.
+    const expires = performance.now() + KORPLAN_EVERY_MS + CLOCK_EVERY_MS;
     const current = () => session === this.session && asked === this.planAsked;
     if (!this.state.me?.service) {
       this.set({ korplan: null });
@@ -442,17 +454,27 @@ export class Lok {
     }
     try {
       const korplan = await api.korplan();
-      if (!current() || !this.state.me?.service || refKey(korplan.service) !== refKey(this.state.me.service.service)) return;
-      if (korplan.planRevision !== this.state.me.planRevision ||
+      if (!current() || !this.state.me?.service) return;
+      if (performance.now() > expires) {
+        this.set({ planUnavailable: true });
+        return;
+      }
+      if (refKey(korplan.service) !== refKey(this.state.me.service.service) ||
+          korplan.planRevision !== this.state.me.planRevision ||
           (this.state.me.assignment && korplan.arrivals?.context !== this.state.me.assignment)) {
         this.set({ korplan: null });
         return;
       }
       this.clock.accept(korplan.clock);
+      this.planExpires = expires;
       this.marks.note(rowsOf(korplan), this.clock.seconds() ?? korplan.clock.seconds);
-      this.set({ korplan });
+      this.set({ korplan, planUnavailable: false });
     } catch (error) {
-      if (current() && error instanceof Problem && error.status === 404) this.set({ korplan: null });
+      if (!current()) return;
+      // Keep the paper timetable to read offline. The map must not claim
+      // a current location on the strength of an older report.
+      if (error instanceof Problem && [401, 403, 404].includes(error.status)) this.set({ korplan: null });
+      else this.set({ planUnavailable: true });
     }
   }
 
@@ -490,7 +512,7 @@ export class Lok {
         // A driver may still be comparing the selected card with a photo
         // when a claim is refused. Refresh that card as well as the list.
         const selected = this.state.selected;
-        const updated = selected && this.state.route === "tjanst"
+        const updated = selected && (this.state.route === "tjanst" || this.state.route === "banan")
           ? services.services?.find(o => refKey(o.service) === refKey(selected.service))
           : null;
         this.set({ services, selected: updated ?? selected });
@@ -642,6 +664,9 @@ export class Lok {
   /** Called each second. Gives the reminder 20 and 10 game minutes before the start, once each
    * per service, with the real time beside it. */
   tick(): void {
+    if (this.state.korplan && !this.state.planUnavailable && performance.now() > this.planExpires) {
+      this.set({ planUnavailable: true });
+    }
     const me = this.state.me;
     const seconds = this.clock.seconds();
     if (!me?.service || !me.start || seconds === null || this.clock.mode() !== "running" || !this.state.remindersOn) return;
@@ -1088,7 +1113,7 @@ export function paperDecided(before: PaperService | null | undefined, after: Pap
 
 export function routeOf(pathname: string): Route | null {
   const part = pathname.startsWith(BASE) ? pathname.slice(BASE.length).split("/")[0] : "";
-  return (ROUTES as string[]).includes(part ?? "") ? (part as Route) : null;
+  return ROUTES.find(route => route === part) ?? null;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
