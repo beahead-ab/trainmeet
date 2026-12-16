@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { testBanan } from "./banan.mjs";
+import { testPapper } from "./papper.mjs";
 
 const route = ["Särö","Gårdsjö","Väster","Charlottendal","Träkvista"];
 const visit = (id, place, arrival, departure, track, note) =>
@@ -204,6 +205,7 @@ try {
     await page.close();
   }
   await testBanan(browser, server.resolvedUrls.local[0]);
+  await testPapper(browser, server.resolvedUrls.local[0]);
 } finally {
   await browser?.close();
   await server.close();

@@ -244,6 +244,51 @@ describe("the paper beside the plan first (LF16, foto-saknas.jpg)", () => {
 });
 
 describe("the körplan after the paper (LOK-13, LOK-29, papper.jpg)", () => {
+  it("shows a known service start on the proper side of NU, separate from the departure", () => {
+    const state = { me: paperMe(), korplan: paperKorplan(), route: "korplan" as const, showKorplan: true };
+    const from = draw(state, "06:30:00").html;
+    const until = draw(state, "06:33:00").html;
+    expect(from).toMatch(/lok-nu-tid.*06:31.*Tjänsten börjar.*06:41/);
+    expect(until).toMatch(/06:31.*Tjänsten börjar.*lok-nu-tid.*G 4521.*06:41/);
+    expect(until).toContain("<summary");
+    expect(until).toContain('aria-label="Dina foton (2)"');
+    expect(until).not.toContain("<details open");
+  });
+
+  it("does not add an unknown time or repeat the departure, or open a different paper", () => {
+    const plan = paperKorplan();
+    const run = paperMe();
+    if (!run.paper) throw new Error("paper");
+    const render = () => draw({ me: run, korplan: plan, route: "korplan", showKorplan: true }, "06:32:00").html;
+    run.paper.start.unreadable = true;
+    expect(render()).not.toContain("Tjänsten börjar");
+    run.paper.start.unreadable = false;
+    run.paper.start.time = "06:41";
+    expect(render()).not.toContain("Tjänsten börjar");
+    run.paper.start.time = "06:55";
+    expect(render()).not.toContain("Tjänsten börjar");
+    run.paper.start.time = "06:24";
+    plan.service = { kind: "paper", id: "other" };
+    expect(render()).not.toContain("Tjänsten börjar");
+    expect(render()).not.toContain("lok-tagbricka");
+    run.paper.paper = "other";
+    expect(render()).not.toContain("Sida 1 av 2");
+  });
+
+  it("places a late start before an early departure across midnight", () => {
+    const me = paperMe("waiting", { start: { time: "23:59", place: "nby", place_name: "Norrby", unreadable: false } });
+    const korplan = paperKorplan();
+    const first = korplan.rows?.[0];
+    if (!first) throw new Error("missing departure");
+    first.departure = "00:09";
+    const state = { me, korplan, route: "korplan" as const, showKorplan: true };
+    expect(draw(state, "23:54:00").html).toMatch(/lok-nu-tid.*23:59.*Tjänsten börjar.*00:09/);
+    expect(draw(state, "00:02:00").html).toMatch(/23:59.*Tjänsten börjar.*lok-nu-tid.*00:09/);
+    first.departure = null;
+    first.unreadable = true;
+    expect(draw(state, "00:02:00").html).not.toContain("Tjänsten börjar");
+  });
+
   it("is marked Efter pappret in the head, with where it stands and the photos to compare", () => {
     const { html } = draw({ me: paperMe(), korplan: paperKorplan(), route: "korplan" }, "06:45:00");
     expect(html).toContain("Tjänst 24");
