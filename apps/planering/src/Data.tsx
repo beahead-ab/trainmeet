@@ -41,7 +41,7 @@ import { Kolumnfilter, matchesColumns, type ColumnValues } from "./Kolumnfilter"
 import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { sectionLabel } from "./karta";
-import { levelText, number, when } from "./text";
+import { levelText, number, sourceSize, when } from "./text";
 import { Underlag } from "./Underlag";
 
 // Data (S6, PLAN-37): everything in the meet, in blocks, each row with where it comes from and
@@ -104,8 +104,6 @@ export function clockValue(text: string): string {
 }
 
 type Column<Row> = { name: string; cls?: string; text: (row: Row) => string; cell?: (row: Row) => ReactNode };
-
-const sourceSize = ({ size }: Source) => size < 1024 ? `${number(size)} byte` : `${number(Math.round(size / 1024))} kB`;
 
 type DetailRow = [label: string, value: ReactNode, className?: string];
 
