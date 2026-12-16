@@ -938,7 +938,8 @@ function LibraryApp() {
       }, photoFailed);
     },
     onApprovePhotoPlan: () => {
-      if (!module || !photoJob || busy || !module.may_edit || module.version !== module.latest || !samePhoto(module, photoJob)) return;
+      if (!module || !photoJob || busy || !module.may_edit || module.status === "approved" ||
+          module.version !== module.latest || !samePhoto(module, photoJob)) return;
       setBusy(true);
       api.approvePlan(module.id, { base: module.latest, operations: [] }).then((saved) => {
         setBusy(false);
