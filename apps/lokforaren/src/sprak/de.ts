@@ -190,6 +190,8 @@ export const de: Text = {
   finishNote: "Letzter Halt deines Dienstes. Melde dich fertig, um den Dienst zu beenden.",
   sayToDispatch: "Betriebsleitung informieren",
   wholeService: "Dienstkarte",
+  readAll: "Ganzen Dienst lesen",
+  backToCard: "Zurück zur Karte",
   messageTitle: "Betriebsleitung informieren",
   kinds: { delayed: "Verspätet", stopped_on_line: "Halt auf der Strecke", needs_help: "Hilfe nötig", engine_trouble: "Lokstörung" },
   kindNotes: { delayed: "Der Zug verspätet sich", stopped_on_line: "Der Zug steht still", needs_help: "Jemand muss kommen", engine_trouble: "Der Zug könnte stehen bleiben" },
