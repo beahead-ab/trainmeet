@@ -65,6 +65,11 @@ try {
           if (reason === "Lunch" || reason?.length === 160) await capture(view + "-" + width + "-" + reason.length);
         }
       }
+      await show({ view, theme, silent: true, reason: "Lunch" });
+      await check();
+      assert.equal(await state.textContent(), "Inga nya besked · senast 14:32");
+      assert.equal(await why.count(), 0);
+      if (width === 1920 || width === 320) await capture(view + "-senast-" + width);
       await show({ view, theme, running: true, reason: "Lunch", wifi: false });
       await check();
       assert.equal(await state.textContent(), "Klockan går i 4×");
@@ -123,6 +128,15 @@ try {
           return word.getClientRects().length === 1 && p.scrollWidth <= p.clientWidth + 1;
         }), "No single letter on its own below the number of trains at " + width);
         await capture("overview-" + width);
+        await page.evaluate(() => window.showTraffic("overview", 60000, { silent: true }));
+        assert.ok(await clockFits(), "Last known time and status at " + width);
+        assert.equal(await overview.locator(".tid-stor").textContent(), "14:32");
+        assert.match(await overview.locator("#next").innerText(), /Visas när kontakten är tillbaka/);
+        assert.match(await overview.locator("#online").innerText(), /8042.*Östby → Mellby/s);
+        assert.doesNotMatch(await overview.innerText(), /just nu|om \d+ min|Klockan går/);
+        await capture("overview-senast-" + width);
+        await page.evaluate(() => window.showTraffic("overview"));
+        assert.equal(await overview.locator("#next li").count(), 4);
         if (width === 1280 || width === 320) {
           await page.evaluate(() => window.showTraffic("overview", 60000, {
             meet:"Vinterträffen i Charlottendal 2027", running:false,
@@ -167,6 +181,14 @@ try {
   assert.equal(await page.locator(".nu-text").textContent(), "14:32", "14:32:56 is still 14:32");
   await page.evaluate(() => window.showTraffic("graph", 10000));
   assert.equal(await page.locator(".nu-text").textContent(), "14:33");
+  for (const view of ["tracks", "graph"]) {
+    await page.evaluate(v => window.showTraffic(v, 60000, { silent: true }), view);
+    assert.match(await state.innerText(), /Inga nya besked/);
+    assert.equal(await page.locator(view === "tracks" ? ".tid-liten" : ".nu-text").textContent(), "14:32");
+    assert.match(await page.locator(view === "tracks" ? ".banoversikt" : ".diagram").textContent(), /8042/);
+    if (view === "graph") assert.equal(await page.locator(".nu-teckning").innerText(), "senast");
+    await capture(view + "-senast");
+  }
   console.log("Four views, Grimslöv 14:32, 8 train numbers, 2 started, no overlap, 14:33 OK");
   assert.deepEqual(errors, []);
 } finally {

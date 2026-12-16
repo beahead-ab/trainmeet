@@ -1,7 +1,7 @@
 import { Skylt } from "@trainmeet/design";
 import { hub, outputOf } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { fetchClock, fetchLayer, fetchPackage, fetchPicture, followPictures, join, joinOutput, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
+import { fetchClock, fetchLayer, fetchPackage, fetchPicture, followPictures, join, joinOutput, PICTURE_TIMEOUT, savedKey, saveKey, type Package, type ScreenPicture } from "./api";
 import { BanaView } from "./Bana";
 import { DiagramView } from "./Diagram";
 import { OversiktView } from "./Oversikt";
@@ -31,6 +31,8 @@ export type ScreenProps = {
   name?: string;
   /** Joining the Hub or waiting for the first picture with a known key. */
   connecting?: boolean;
+  /** No valid screen picture over either transport for four intervals. */
+  offline?: boolean;
   onReconnect?: () => void;
   onJoin?: (name: string, code: string) => void;
 };
@@ -53,7 +55,7 @@ export class RefreshGenerations {
 }
 
 /** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
-export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, onJoin, onReconnect }: ScreenProps) {
+export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, offline = false, onJoin, onReconnect }: ScreenProps) {
   if (connecting) {
     return (
       <section id="connecting" className="vantar">
@@ -66,23 +68,30 @@ export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetc
       </section>
     );
   }
-  if (picture && !picture.view) {
+  if (!picture) return <JoinForm message={message} code={code} given={name} onJoin={onJoin} />;
+  if (!picture.view) {
     return (
       <section id="waiting" className="vantar">
         <Skylt className="skylt" />
         <h1>Väntar på en vy</h1>
-        <p>
-          <b id="screen-name">{picture.name}</b> är ansluten.
-          <span>Välj vad den ska visa under Klienter.</span>
+        <p role="status">
+          <b id="screen-name">{picture.name}</b>{offline ? " väntar på kontakt med Hubben." : " är ansluten."}
+          {!offline && <span>Välj vad den ska visa under Klienter.</span>}
         </p>
       </section>
     );
   }
-  if (picture?.view === "tracks") return <BanaView picture={picture} pkg={pkg} fetchedAt={fetchedAt} now={now} />;
-  if (picture?.view === "graph") return <DiagramView picture={picture} pkg={pkg} fetchedAt={fetchedAt} now={now} />;
-  if (picture?.view === "overview") return <OversiktView picture={picture} pkg={pkg} fetchedAt={fetchedAt} now={now} />;
-  if (picture) return <Klocka picture={picture} fetchedAt={fetchedAt} now={now} face={face} theme={theme} />;
-  return <JoinForm message={message} code={code} given={name} onJoin={onJoin} />;
+  // The screen can lose the Hub, or the Hub can lose its leader. Keep the
+  // original reading and assignment intact. Stop interpolation only on screen.
+  const notice = offline ? "Kontakt saknas" : picture.leader_silent ? "Inga nya besked" : undefined;
+  const reading = {
+    picture: notice ? { ...picture, clock: { ...picture.clock, running: false } } : picture,
+    fetchedAt, now, notice,
+  };
+  if (picture.view === "tracks") return <BanaView {...reading} pkg={pkg} />;
+  if (picture.view === "graph") return <DiagramView {...reading} pkg={pkg} />;
+  if (picture.view === "overview") return <OversiktView {...reading} pkg={pkg} />;
+  return <Klocka {...reading} face={face} theme={theme} />;
 }
 
 function JoinForm({ message, code, given, onJoin }: { message: string; code: string; given: string; onJoin?: ScreenProps["onJoin"] }) {
@@ -269,7 +278,7 @@ export function App() {
     const ask = async () => {
       if (stopped) return;
       connection = new AbortController();
-      const timeout = window.setTimeout(() => connection.abort(), 8000);
+      const timeout = window.setTimeout(() => connection.abort(), PICTURE_TIMEOUT);
       const fetched = await fetchPicture(key, connection.signal);
       window.clearTimeout(timeout);
       if (stopped) return;
@@ -325,6 +334,7 @@ export function App() {
   return (
     <main>
       <Screen picture={picture} pkg={pkg} face={face} theme={theme} fetchedAt={fetchedAt} now={now} message={message} code={code}
+        offline={now - fetchedAt >= PICTURE_TIMEOUT}
         name={output === null ? undefined : outputName(output)} connecting={connecting} onJoin={onJoin}
         onReconnect={output === null ? reconnect : undefined} />
       {output !== null && <Skarmlas output={output} setUp={setUp} joined={key !== null} onReconnect={reconnect} />}

@@ -1,6 +1,6 @@
 import { DAY, WEEK, lines, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
-import { clockSeconds } from "./Klocka";
+import { clockSeconds, type ClockReading } from "./Klocka";
 
 // Skärm · Tågdiagram (SKARM-18): three hours of the main line (the plan's graph line with the
 // most traffic), from half an hour before now.
@@ -80,9 +80,9 @@ function labels(nowX: number) {
   };
 }
 
-export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenPicture; pkg: Package | null; fetchedAt: number; now: number }) {
+export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
   const seen = picture.now as Now | null | undefined;
-  if (!seen || !pkg) return <p className="laddar">Hämtar tidtabellen …</p>;
+  if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar tidtabellen …"}</p>;
   const hub = pkg as unknown as HubPackage;
   const line = mainLine(hub);
   if (!line) return <p className="laddar">Träffen har ingen linje att rita.</p>;
@@ -137,6 +137,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenP
           <h1 id="meet">{picture.meet}</h1>
           <p id="summary">{`Tågdiagram · ${line.name}`}</p>
         </div>
+        {notice && <p className="kontaktbortfall" role="status">{notice} · senast {hhmm(clock)}</p>}
       </header>
       <svg className="diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tågdiagram för ${line.name}, tre timmar från ${hhmm(start)}`}>
         <defs>
@@ -181,10 +182,10 @@ export function DiagramView({ picture, pkg, fetchedAt, now }: { picture: ScreenP
         </text>
       </svg>
       <footer className="bana-fot">
-        <span id="graph-count">{`${online.size} tåg på linjen · ${planned.size} planerade inom tre timmar`}</span>
+        <span id="graph-count">{`${online.size} tåg på linjen · ${planned.size} planerade`}{!notice && " inom tre timmar"}</span>
         <span className="teckning kort-teckning">kört</span>
         <span className="teckning">planerat</span>
-        <span className="teckning nu-teckning">nu</span>
+        <span className="teckning nu-teckning">{notice ? "senast" : "nu"}</span>
       </footer>
     </section>
   );

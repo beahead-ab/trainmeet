@@ -2354,6 +2354,11 @@
     "clock": {
       "$ref": "#/$defs/Clock"
     },
+    "leader_silent": {
+      "description": "Hubben saknar kontakt med den som leder träffen. Tiden och trafiken gäller vid senaste kontakt. Räkna inte fram tiden mellan bilderna.",
+      "title": "Leader Silent",
+      "type": "boolean"
+    },
     "stop_reason": {
       "anyOf": [
         {
