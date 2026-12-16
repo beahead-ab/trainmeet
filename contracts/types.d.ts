@@ -9386,6 +9386,12 @@ export interface components {
         "trainmeet.drift-1.take-over": {
             /** Confirm */
             confirm: string;
+            /**
+             * Heard
+             * @description Senaste kontakten enligt Nu när trafikledaren valde att ta över.
+             * @default null
+             */
+            heard: string | null;
         } & {
             [key: string]: unknown;
         };

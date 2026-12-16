@@ -676,6 +676,9 @@ class TakeOver(Contract):
     """Ta över: the dispatcher writes the meet's name, so it is never done by mistake."""
 
     confirm: Text = Field(max_length=200)
+    heard: datetime | None = Field(
+        default=None, description="Senaste kontakten enligt Nu när trafikledaren valde att ta över."
+    )
 
 
 class TimeJumped(Contract):

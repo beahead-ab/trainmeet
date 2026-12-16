@@ -16,6 +16,11 @@ window.tick = ms => [...timers.values()].filter(t => t.delay === ms).forEach(t =
 let revision = "a1";
 let admin = true;
 let waiting = false;
+let leader;
+window.contact = (heard, silent) => {
+  leader = { hub_name: "Pi:n", heard, silent };
+  window.tick(2000);
+};
 let allow = true;
 let held = {};
 window.hold = name => { held[name] = true; };
@@ -37,6 +42,7 @@ const correction = {
   after: { arrival: null, departure: "08:10", day_offset: 0, track: "2" },
 };
 hub.now = () => respond("now", {
+  ...(leader && { leader, run_key: "samma" }),
   meet_id: revision[0], name: "Träff " + revision[0], version: revision === "a-f5" ? 2 : 1, switch_revision: revision,
   corrections: revision === "a-f5" ? [correction] : [],
   traffic_day: "sat", game_day: 1, places: [], legs: [], clearances: [],
