@@ -1913,13 +1913,17 @@ section > .lok-lista {
   margin: 0 0 4px;
   font-size: 16px;
 }
-.lok-instruktioner p {
+.lok-instruktioner :is(p, ul) {
   margin: 0;
   white-space: pre-line;
   color: var(--tm-mute);
   font-size: 16px;
   line-height: 1.4;
 }
+.lok-instruktioner ul { padding-inline-start: 1.25em; }
+.lok-instruktioner :is(p, ul) + :is(p, ul),
+.lok-instruktioner li + li { margin-top: 4px; }
+.lok-instruktioner strong { color: var(--tm-text); }
 @media (max-width: 360px) {
   .lok-anvisningar .lok-sidhuvud { margin-bottom: 8px; }
   .lok-anvisningar .lok-not { margin-block: 8px; }
@@ -1927,7 +1931,7 @@ section > .lok-lista {
   .lok-anvisningar .lok-lankar :is(a, button) { padding: 8px 10px; gap: 6px; }
   .lok-anvisningar > .lok-knapp.stor { min-height: 48px; }
   .lok-instruktioner > div { padding: 8px 12px; }
-  .lok-instruktioner p { line-height: 1.35; }
+  .lok-instruktioner :is(p, ul) { line-height: 1.35; }
 }
 
 /* A word to the driver: the reminders when notifications are not allowed (LOK-41). */

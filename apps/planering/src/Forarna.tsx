@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { instructionParts } from "@trainmeet/hubben";
+import { InstructionText } from "@trainmeet/hubben";
 import { planning, reviewConflict, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
@@ -437,12 +437,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
                   <h3 id="provtext-rubrik">{text.previewTitle} · {text.languages[lang]}</h3>
                   {preview && (written.trim() ? (
                     <div id="forartext" lang={lang}>
-                      {instructionParts(written).map((part, index) => (
-                        <div key={index}>
-                          {part.heading && <h3>{part.heading}</h3>}
-                          <p>{part.body}</p>
-                        </div>
-                      ))}
+                      <InstructionText text={written} heading="h3" />
                     </div>
                   ) : <p className="liten">{text.noText}</p>)}
                 </section>

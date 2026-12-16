@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { instructionParts } from "@trainmeet/hubben";
+import { InstructionText } from "@trainmeet/hubben";
 import { idLoginAddress, LEVELS, trainsOf, type DriverState, type Instructions, type Level } from "./api";
 import { shrinkPhoto } from "./photo";
 import type { Lok, LokState, Theme } from "./store";
@@ -213,7 +213,9 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
  * the organiser's PDF. Lokföraren shows what there is. */
 export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: LokState; instructions: Instructions | null }) {
   const text = driverText(state);
-  const said = instructions ? (instructions.text?.[state.language] ?? Object.values(instructions.text ?? {})[0] ?? null) : null;
+  const texts = instructions?.text;
+  const language = texts?.[state.language] != null ? state.language : Object.keys(texts ?? {})[0];
+  const said = language && texts?.[language];
   return (
     <main className="lok-sida lok-anvisningar" id="innehall">
       <PageHead title={text.instructionsTitle} sub={state.meetName ?? ""} back onBack={() => lok.navigate(state.me?.service ? "korplan" : "jag")} backLabel={text.back} />
@@ -225,13 +227,8 @@ export function Instruktioner({ lok, state, instructions }: { lok: Lok; state: L
         </div>
       )}
       {said ? (
-        <section className="lok-kort lok-instruktioner">
-          {instructionParts(said).map((part, index) => (
-            <div key={index}>
-              {part.heading && <h2>{part.heading}</h2>}
-              <p>{part.body}</p>
-            </div>
-          ))}
+        <section className="lok-kort lok-instruktioner" lang={language}>
+          <InstructionText text={said} heading="h2" />
         </section>
       ) : (
         instructions && !instructions.pdf && <p className="lok-upplysning">{text.noInstructions}</p>

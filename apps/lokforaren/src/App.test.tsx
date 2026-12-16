@@ -485,4 +485,19 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
     expect(html).toContain('href="/api/drift/1/drivers/instructions.pdf"');
     expect(html).toContain("Arrangörens PDF · instruktioner.pdf");
   });
+
+  it("keeps the three sections of a Värnamo import with no blank lines (LOK-34)", () => {
+    const sv = "## Allmänt\nStart 05:00.\n## Tjänster\n- **Lägg tillbaka** tjänsten.\n- **Fråga** om något är oklart.\n## Tågklarering\n- Läs numret.";
+    const instructions = { text: { sv }, pdf: null, filename: null };
+    const { html } = draw({ me: me(), route: "instruktioner", instructions });
+    expect(html).toContain("<h2>Allmänt</h2><p>Start 05:00.</p>");
+    expect(html).toContain("<h2>Tjänster</h2><ul><li><strong>Lägg tillbaka</strong> tjänsten.</li><li><strong>Fråga</strong> om något är oklart.</li></ul>");
+    expect(html).toContain("<h2>Tågklarering</h2><ul><li>Läs numret.</li></ul>");
+  });
+
+  it("identifies the language of the available instructions to a screen reader", () => {
+    const instructions = { text: { de: "## Vor dem Start\r\nFahrplan lesen." }, pdf: null, filename: null };
+    const { html } = draw({ me: me(), language: "sv", route: "instruktioner", instructions });
+    expect(html).toMatch(/lok-instruktioner" lang="de"><div><h2>Vor dem Start<\/h2><p>Fahrplan lesen\.<\/p>/);
+  });
 });
