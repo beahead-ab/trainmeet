@@ -1,4 +1,4 @@
-import { changeText } from "@trainmeet/hubben";
+import { changeText, type Now } from "@trainmeet/hubben";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Finding, type Follower, type Home, type LinkCode, type Proposal, type StationProposal, type Version } from "./api";
 import { days } from "./data";
@@ -37,6 +37,9 @@ export type VersionerProps = {
   /** Dra tillbaka (PLAN-24): only Administratör. Default: admin. */
   mayWithdraw?: boolean;
   meet: string;
+  now?: Pick<Now, "meet_id" | "version" | "leader" | "withdrawn"> | null;
+  outdated?: boolean;
+  onReview?: () => void;
   draft: Draft | null;
   check: Check | null;
   versions: Version[] | null;
@@ -99,9 +102,19 @@ function Contents({ draft }: { draft: Draft }) {
   );
 }
 
-export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
+export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, now, outdated = false, onReview, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
-  const next = versions === null ? null : (versions.at(-1)?.number ?? 0) + 1;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (outdated) setAsking(null);
+    else if (asking !== null) confirm.current?.focus();
+  }, [asking, outdated]);
+  // The latest publication is not necessarily in Drift. A follower only
+  // knows the last version reported by its leader.
+  const current = now?.meet_id === meet ? now : null;
+  const listed = versions?.find(v => v.number === current?.version);
+  const next = versions === null || outdated ? null : (versions.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
@@ -116,8 +129,16 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
       <div className="sidrubrik">
         <h1>Versioner</h1>
         {draft && <span className="under">{draft.meet.name} · utkastets revision {draft.revision}</span>}
+        {current && <span className="aktiv-version">
+          {current.leader ? `Senaste besked från ledaren · v${current.version} · ${when(current.leader.heard)}` : `I Drift här · v${current.version}`}
+          {(current.withdrawn || listed?.withdrawn) && " · Tillbakadragen"}
+        </span>}
         {planned && <a className="exportval" href="#export-from">Ladda ner paketet</a>}
       </div>
+      {outdated && <div className="att-kolla">
+        <p role="status">Drift har visat en uppgift som saknas i listan. Hämta och granska underlaget igen.</p>
+        <button type="button" disabled={busy} onClick={onReview}>Hämta versioner och utkast</button>
+      </div>}
       {home?.here && (
         <section className="kort versionshem" aria-labelledby="hem-rubrik">
           <div>
@@ -189,7 +210,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
         </section>
         <section className="kort nasta" aria-labelledby="nasta-rubrik">
           <h2 tabIndex={-1} id="nasta-rubrik">Nästa version</h2>
-          {next === null ? (
+          {outdated ? <p>Kontrollera versionslistan först.</p> : next === null ? (
             <p className="liten">Hämtar versionerna …</p>
           ) : (
             <div className="versionsnummer">
@@ -219,11 +240,11 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
           )}
           {mayPublish && (
             <div className="rad">
-              <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || versions === null || blocking.length > 0} onClick={onPublish}>
+              <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || next === null || blocking.length > 0} onClick={onPublish}>
                 {next === null ? "Publicera" : `Publicera version ${next}`}
               </button>
               <span className="liten" id="publish-text">
-                {!planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Hämta utkastet och granska igen." :
+                {outdated || !planned || !check ? "" : !reviewed ? "Kontrollen gäller ett annat utkast. Hämta utkastet och granska igen." :
                   blocking.length ? "Rätta det som stoppar först." : `Utkastets revision ${check.revision} fryses som en ny version. Den ändras aldrig.`}
               </span>
             </div>
@@ -235,72 +256,83 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
       <section className="kort lista-kort" aria-labelledby="versioner-rubrik">
         <h2 tabIndex={-1} id="versioner-rubrik">Versioner</h2>
         <p className="liten">En version ändras aldrig och tas aldrig bort. En tillbakadragen version kan inte startas eller väljas vid byte. En träff som redan kör den fortsätter med en varning i Nu.</p>
-        <table className="tabell">
-          <thead>
-            <tr>
-              <th>Version</th>
-              <th>Publicerad</th>
-              <th className="tal">Konflikter</th>
-              <th className="tal">Iakttagelser</th>
-              <th>Kontrollsumma</th>
-              <th>
+        <table className="tabell" role="table" aria-labelledby="versioner-rubrik">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Version</th>
+              <th role="columnheader">Publicerad</th>
+              <th role="columnheader" className="tal">Konflikter</th>
+              <th role="columnheader" className="tal">Iakttagelser</th>
+              <th role="columnheader">Kontrollsumma</th>
+              <th role="columnheader">
                 <span className="osynlig">Kör</span>
               </th>
             </tr>
           </thead>
-          <tbody id="versions">
+          <tbody id="versions" role="rowgroup">
             {versions && versions.length ? (
               versions
                 .slice()
                 .reverse()
-                .map((version) => (
-                  <Fragment key={version.number}>
-                    <tr className={version.withdrawn ? "tillbakadragen" : undefined}>
-                      <td>
-                        <b>{`Version ${version.number}`}</b>
-                      </td>
-                      <td>{when(version.published)}</td>
-                      <td className="tal">{String(version.conflicts ?? 0)}</td>
-                      <td className="tal">{String(version.observations ?? 0)}</td>
-                      <td className="kod" title={version.checksum}>
-                        {version.checksum.slice(0, 12)}
-                      </td>
-                      <td>
-                        {version.withdrawn ? (
-                          <span className="pill tillbaka">{`Tillbakadragen ${when(version.withdrawn)}`}</span>
-                        ) : (
-                          <span className="rad">
-                            <a href={`/drift?traff=${encodeURIComponent(meet)}&version=${version.number}#ny-traff`}>Kör i Drift →</a>
-                            {mayWithdraw && (
-                              <button type="button" className="fara" aria-expanded={asking === version.number} aria-controls={`withdraw-${version.number}`} disabled={busy} onClick={() => setAsking(asking === version.number ? null : version.number)}>
-                                Dra tillbaka
-                              </button>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                    {mayWithdraw && asking === version.number && !version.withdrawn && (
-                      <tr id={`withdraw-${version.number}`} className="bekrafta">
-                        <td colSpan={6}>
-                          <p>{`Version ${version.number} kan sedan inte startas eller tas i drift. Den finns kvar, och en träff som redan kör den fortsätter, med en varning i Nu.`}</p>
-                          <span className="rad">
-                            <button type="button" className="fara" id="withdraw-confirm" disabled={busy} onClick={() => (setAsking(null), onWithdraw?.(version.number))}>
-                              {`Dra tillbaka version ${version.number}`}
-                            </button>
-                            <button type="button" onClick={() => setAsking(null)}>
-                              Avbryt
-                            </button>
-                          </span>
+                .map((version) => {
+                  const live = current?.version === version.number;
+                  const withdrawn = version.withdrawn || (live && current.withdrawn);
+                  return (
+                    <Fragment key={version.number}>
+                      <tr role="row" className={withdrawn ? "tillbakadragen" : undefined}>
+                        <td role="rowheader">
+                          <b>{`Version ${version.number}`}</b>
+                          {live && <span className={current.leader ? "planlage" : "planlage drift"}>{current.leader ? "Senast följd" : "I Drift här"}</span>}
+                        </td>
+                        <td role="cell"><span aria-hidden="true">Publicerad</span>{when(version.published)}</td>
+                        <td role="cell" className="tal"><span aria-hidden="true">Konflikter</span>{String(version.conflicts ?? 0)}</td>
+                        <td role="cell" className="tal"><span aria-hidden="true">Iakttagelser</span>{String(version.observations ?? 0)}</td>
+                        <td role="cell" className="kod" title={version.checksum}>
+                          <span aria-hidden="true">Kontrollsumma</span>
+                          {version.checksum.slice(0, 12)}
+                        </td>
+                        <td role="cell">
+                          {withdrawn ? (
+                            <span className="pill tillbaka">{version.withdrawn ? `Tillbakadragen ${when(version.withdrawn)}` : "Tillbakadragen"}</span>
+                          ) : outdated ? (
+                            <span className="liten">Kontrollera listan</span>
+                          ) : (
+                            <span className="rad">
+                              <a href={`/drift?traff=${encodeURIComponent(meet)}&version=${version.number}#ny-traff`}>Kör i Drift →</a>
+                              {mayWithdraw && (
+                                <button type="button" className="fara" aria-expanded={asking === version.number} aria-controls={`withdraw-${version.number}`} disabled={busy} onClick={event => {
+                                  trigger.current = event.currentTarget;
+                                  setAsking(asking === version.number ? null : version.number);
+                                }}>
+                                  Dra tillbaka
+                                </button>
+                              )}
+                            </span>
+                          )}
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                ))
+                      {mayWithdraw && asking === version.number && !withdrawn && !outdated && (
+                        <tr id={`withdraw-${version.number}`} className="bekrafta" role="row">
+                          <td colSpan={6} role="cell">
+                            <p tabIndex={-1} ref={confirm}>{`Version ${version.number} kan sedan inte startas eller tas i drift. Den finns kvar, och en träff som redan kör den fortsätter, med en varning i Nu.`}</p>
+                            <span className="rad">
+                              <button type="button" className="fara" id="withdraw-confirm" disabled={busy} onClick={() => (setAsking(null), onWithdraw?.(version.number))}>
+                                {`Dra tillbaka version ${version.number}`}
+                              </button>
+                              <button type="button" onClick={() => { setAsking(null); trigger.current?.focus(); }}>
+                                Avbryt
+                              </button>
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })
             ) : (
-              <tr>
-                <td colSpan={6} className="tom">
-                  {versions ? "Ingen version är publicerad än." : "Hämtar versionerna …"}
+              <tr role="row">
+                <td colSpan={6} role="cell" className="tom">
+                  {outdated ? "Kontrollera versionslistan." : versions ? "Ingen version är publicerad än." : "Hämtar versionerna …"}
                 </td>
               </tr>
             )}
