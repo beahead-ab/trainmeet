@@ -22,10 +22,11 @@ try {
     const time = new Date("2026-12-13T14:32:00Z");
     await page.clock.install({ time });
     await page.clock.pauseAt(new Date(+time + 1000));
-    let mode = "ok", minute = 32, release;
+    let mode = "ok", minute = 32, release, sent = 0;
     const held = new Promise(resolve => { release = resolve; });
     const path = "/api/drift/1/now";
     await page.route("**/api/**", async route => {
+      if (route.request().method() !== "GET") sent++;
       const url = new URL(route.request().url()).pathname;
       if (url === "/api/hub") return route.fulfill({ json: { set_up: true, name: "Hubben", logged_in: false, admin: false } });
       if (url === "/api/deltagare") return route.fulfill({ json: { full: false, logged_in: false, wifi: null, link: null } });
@@ -49,6 +50,18 @@ try {
     };
     const show = text => page.locator(".deltagare-live").filter({ hasText: text }).waitFor();
     const clocks = () => page.locator("#clock b,.stor-klocka").allTextContents();
+    const openLogin = async (field = "pin") => {
+      const link = page.locator("header .loggain");
+      await link.focus();
+      await page.keyboard.press("Enter");
+      const input = page.locator("#deltagare-" + field);
+      await input.waitFor();
+      assert.ok(await input.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return el === document.activeElement && box.top >= 0 && box.bottom <= innerHeight;
+      }), "Logga in ska ge det aktuella fältet fokus i bild");
+      assert.equal(sent, 0);
+    };
     // Both routes must mount the full participant page, including its outer
     // layout. The isolated participant fixture supplies <main> itself.
     for (const route of ["", "deltagare"]) {
@@ -70,6 +83,14 @@ try {
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.equal(await page.locator("#dela-traffen, #anslut-box, #snabb-anslut").count(), 0);
+      // #892. Same page and existing login choices, even on a second visit.
+      const here = page.url();
+      assert.equal(await page.locator("#deltagare-login").count(), 0);
+      await openLogin();
+      await page.locator("#deltagare-kodval").click();
+      await openLogin("code");
+      assert.equal(await page.locator("#deltagare-login").count(), 1);
+      assert.equal(page.url(), here);
     }
     await show("Live");
     await page.locator(".stor-klocka").waitFor();
@@ -111,11 +132,27 @@ try {
     mode = "empty";
     await tick();
     await page.locator("#deltagare-ingen").waitFor();
+    await openLogin();
     assert.equal(await page.locator(".deltagare-live .prick, .stor-klocka").count(), 0);
     mode = "fail";
     await tick();
     await show(stale);
     assert.equal(await page.locator("#deltagare-ingen").count(), 0);
+    if (width === 320) {
+      mode = "ok";
+      for (const from of ["klienter", "logg", "forare", ""]) {
+        await page.goto(server.resolvedUrls.local[0] + "drift/" + from);
+        const login = page.locator(from ? 'main a[href="/#deltagare-login"]' : "header .loggain");
+        await login.click();
+        await page.locator(".bana-svep").waitFor();
+        assert.equal(new URL(page.url()).hash, "#deltagare-login");
+        assert.ok(await page.locator("#deltagare-pin").evaluate(el => {
+          const box = el.getBoundingClientRect();
+          return el === document.activeElement && box.top >= 0 && box.bottom <= innerHeight;
+        }), "Från " + from + " ska det gå att skriva direkt");
+        assert.equal(sent, 0);
+      }
+    }
     assert.deepEqual(errors, []);
     console.log(width, "Avbrott, återkomst, tystnad, trasigt svar, sen bild och tomt läge OK");
     await page.close();

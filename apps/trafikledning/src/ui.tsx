@@ -1,3 +1,5 @@
+import { linkClick } from "@trainmeet/design";
+import { LOGIN_FRAGMENT } from "@trainmeet/hubben";
 import type { ReactNode } from "react";
 
 /** A filter chip: pressed or not, with a count when there is one (TRAFIK-32). */
@@ -31,6 +33,11 @@ export function Select({ label, options, value, onChange }: { label: string; opt
   );
 }
 
+export function LoginLink({ navigate, children }: { navigate: (href: string) => void; children: ReactNode }) {
+  const href = "/" + LOGIN_FRAGMENT;
+  return <a href={href} onClick={linkClick(navigate, href)}>{children}</a>;
+}
+
 /** For a page that shows who is connected and what they did: only for the administrator. */
 export function LoginFirst({ navigate }: { navigate: (href: string) => void }) {
   return (
@@ -38,15 +45,7 @@ export function LoginFirst({ navigate }: { navigate: (href: string) => void }) {
       <h1>Logga in</h1>
       <p className="ingress">Logga in med hubbens PIN-kod eller med TrainMeet ID om du har rätt roll på träffen. Du kan också använda en engångskod för trafikledare.</p>
       <p>
-        <a
-          href="/"
-          onClick={(event) => {
-            event.preventDefault();
-            navigate("/");
-          }}
-        >
-          Till inloggningen
-        </a>
+        <LoginLink navigate={navigate}>Till inloggningen</LoginLink>
       </p>
     </section>
   );
