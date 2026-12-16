@@ -94,6 +94,7 @@ export const nb: Text = {
   topology: "Topologi",
   layout: "Banen",
   loadingLayout: "Henter banen …",
+  loadingPlan: "Henter rutetabell og bane …",
   noLayout: "Det er ingen sammenhengende strekning å vise i denne planen.",
   topologyLabel: (names: string[]) => (names.length ? `Tjenestens rute gjennom ${names.join(", ")}` : "Strekningen"),
   stop: "Opphold",

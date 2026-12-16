@@ -538,6 +538,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
         {instead && <p className="lok-not">{offer.done || takenByOther ? text.paperStatus.waiting : text.paperGoes}</p>}
       </div>
       <section ref={details} className="lok-hela" id="lok-hela" aria-label={text.readAll} tabIndex={-1}>
+        {!pkg && me?.driver.id && <p className="lok-upplysning" role="status">{text.loadingPlan}</p>}
         <Fordon pkg={pkg} offer={offer} text={text} />
         <Tidtabell pkg={pkg} offer={offer} paper={isMine ? me?.paper : null} text={text} />
         {line}
