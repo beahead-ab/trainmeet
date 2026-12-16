@@ -1,5 +1,6 @@
 // Real participant page and Hub header with a controlled Drift clock.
 import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -207,7 +208,109 @@ try {
     console.log(width, "Avbrott, återkomst, tystnad, trasigt svar, sen bild och tomt läge OK");
     await page.close();
   }
+  await participantWindows();
 } finally {
   await browser?.close();
   await server.close();
+}
+
+// DELT-05 and DELT-20. Same browser, two windows. A changed login must
+// close an open sheet before the new access arrives, even when the response takes time.
+async function participantWindows() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "sv-SE" });
+  context.setDefaultTimeout(5500);
+  const page = await context.newPage();
+  const other = await context.newPage();
+  const errors = [];
+  for (const tab of [page, other]) tab.on("pageerror", e => errors.push(e.message));
+  let loggedIn = true, hold, changes = 0;
+  let logout, finishLogout, earlyReads = 0;
+  const url = server.resolvedUrls.local[0] + "deltagare";
+  await context.route("**/api/**", async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() === "POST") {
+      if (path === "/api/hub/logout") {
+        await logout;
+        loggedIn = false;
+      }
+      else if (path === "/api/hub/login") loggedIn = true;
+      else return route.fulfill({ status: 404, json: {} });
+      changes++;
+      return route.fulfill({ json: {} });
+    }
+    const here = req.frame().page() === page;
+    if (path === "/api/hub" || path === "/api/deltagare") {
+      if (!here && logout) earlyReads++;
+      const json = path === "/api/hub"
+        ? { set_up: true, name: "Hubben", logged_in: loggedIn, admin: false }
+        : { full: loggedIn, logged_in: loggedIn, wifi: null, link: null };
+      if (here && hold) await hold;
+      return route.fulfill({ json });
+    }
+    if (path === "/api/drift/1/now") return route.fulfill({ json: {
+      meet_id: pkg.meet.id, name: "Provbanan", version: 1, traffic_day: "mon", game_day: 1,
+      clock: { time: "06:05", seconds: 6 * 3600 + 300, speed: 4, running: false, game_day: 1 },
+      places: [], changes: [], legs: [], clearances: [],
+    } });
+    if (path === "/api/drift/1/package") {
+      if (here && hold) await hold;
+      return route.fulfill({ json: pkg });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await Promise.all([page.goto(url), other.goto(url)]);
+  await page.locator(".bana-svep").waitFor();
+  const sheet = page.locator("dialog.blad[open]");
+  const share = page.locator("#dela-traffen");
+  await share.click();
+  await sheet.waitFor();
+  let release;
+  hold = new Promise(resolve => { release = resolve; });
+  logout = new Promise(resolve => { finishLogout = resolve; });
+  const leaving = other.waitForRequest("**/api/hub/logout");
+  await other.locator("#logout").click();
+  await leaving;
+  await other.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await other.locator(".deltagare-anslut [role=status]").waitFor();
+  assert.equal(await other.locator("#logout, #dela-traffen, #anslut-box").count(), 0);
+  assert.equal(earlyReads, 0);
+  logout = null;
+  finishLogout();
+  await other.locator("header .loggain").waitFor();
+  try {
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await page.locator("#dela-traffen, #anslut-box, #logout").count(), 0);
+    assert.ok(await page.locator(".bana-svep").isVisible(), "Den publika banan ska ligga kvar.");
+  } finally {
+    hold = null;
+    release();
+  }
+  await page.locator("#bara-trafiken").waitFor();
+  await other.locator("#bara-trafiken").waitFor();
+  await other.locator("header .loggain").click();
+  await other.locator("#deltagare-pin").fill(String(randomInt(100000, 1000000)));
+  await other.locator("#deltagare-pin").press("Enter");
+  await other.locator("#logout").waitFor();
+  await share.waitFor();
+  await page.locator("#logout").waitFor();
+  assert.equal(await sheet.count(), 0);
+  // A restored tab also rechecks its session without a login broadcast.
+  await share.click();
+  await sheet.waitFor();
+  loggedIn = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await sheet.waitFor({ state: "detached" });
+  await page.locator("header .loggain").waitFor();
+  await page.locator("#bara-trafiken").waitFor();
+  assert.equal(await share.count(), 0);
+  loggedIn = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.locator("#logout").waitFor();
+  await share.waitFor();
+  assert.equal(await sheet.count(), 0);
+  assert.equal(changes, 2);
+  assert.deepEqual(errors, []);
+  console.log("Deltagarna i två fönster följer utloggning och nästa inloggning.");
+  await context.close();
 }
