@@ -28,6 +28,7 @@ export const TEXT = {
     title: "Träffen",
     live: "Live",
     loading: "Hämtar träffen",
+    checkingLogin: "Väntar på besked om inloggningen.",
     reconnecting: "Återansluter",
     pausedUpdates: "Trafiken uppdateras inte",
     last: "Senast bekräftad tid",
@@ -92,6 +93,7 @@ export const TEXT = {
     title: "The meet",
     live: "Live",
     loading: "Loading the meet",
+    checkingLogin: "Checking your sign-in status.",
     reconnecting: "Reconnecting",
     pausedUpdates: "No traffic updates",
     last: "Last confirmed time",
@@ -166,6 +168,8 @@ export type DeltagareProps = {
   initial?: { participant: Participant; pkg: Package | null };
   /** Changes as soon as the hub changes this browser's authentication state. */
   accessKey?: string | number | boolean | null;
+  /** Do not ask with the old session while a logout is pending. */
+  checkingLogin?: boolean;
   showLogin?: Ref<() => void>;
   onLogIn: (pin: string) => void;
   /** Engångskoden från trafikledningen (H56). */
@@ -202,6 +206,9 @@ export class ParticipantReads {
 type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
 
 export function DeltagarePage(props: DeltagareProps) {
+  // The line is public (S8). Keep it during a change of login. A new run,
+  // version or driftändring still invalidates it in usePackage.
+  const line = usePackage(props.initial ? null : props.now, props.now?.run_key ?? "");
   // When the very first traffic picture arrives we remount below, even if
   // the visitor has already opened the login. Carry only the choice of field.
   const [early, remember] = useState<LoginChoice | null>(null);
@@ -210,12 +217,13 @@ export function DeltagarePage(props: DeltagareProps) {
     if (!waiting) remember(null);
   }, [waiting]);
   // Drop the open sheet and its contents on the very render that changes access or meet.
-  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props}
+  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} line={line}
     firstChoice={early?.access === props.accessKey ? early?.withCode : undefined}
     remember={waiting ? remember : undefined} />;
 }
 
 type ParticipantProps = DeltagareProps & {
+  line: ReturnType<typeof usePackage>;
   firstChoice?: boolean;
   remember?: (choice: LoginChoice) => void;
 };
@@ -223,7 +231,7 @@ type ParticipantProps = DeltagareProps & {
 function ParticipantView({
   now, nowStatus = "ready", elapsedMs, message,
   language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]),
-  initial, showLogin, accessKey, firstChoice, remember, onLogIn, onLogInWithCode,
+  initial, line, showLogin, accessKey, checkingLogin, firstChoice, remember, onLogIn, onLogInWithCode,
   idLogin = false, ticketName = null, onLogInAgain,
 }: ParticipantProps) {
   const t = TEXT[language];
@@ -246,11 +254,11 @@ function ParticipantView({
     return () => window.removeEventListener("hashchange", follow);
   }, []);
   useImperativeHandle(showLogin, () => openLogin, [openLogin]);
-  const { pkg: current, failed } = usePackage(initial ? null : now, now?.run_key ?? "");
-  const pkg = initial ? initial.pkg : current;
+  const { failed } = line;
+  const pkg = initial ? initial.pkg : line.pkg;
 
   useEffect(() => {
-    if (initial) return;
+    if (initial || checkingLogin) return;
     const reads = new ParticipantReads();
     const hide = () => {
       reads.cancel();
@@ -277,7 +285,7 @@ function ParticipantView({
       document.removeEventListener("visibilitychange", read);
       reads.cancel();
     };
-  }, [initial]);
+  }, [initial, checkingLogin]);
 
   useEffect(() => {
     const previous = document.documentElement.lang;
@@ -357,14 +365,14 @@ function ParticipantView({
       </Happenings>}
 
       <section className="kort deltagare-anslut" ref={login}>
-        {full ? (
+        {checkingLogin ? <p role="status">{t.checkingLogin}</p> : full ? (
           <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => setSheet("connect")}>
             {t.connect}
           </button>
         ) : (
           <p id="bara-trafiken">{t.onlyTraffic}</p>
         )}
-        {participant?.logged_in ? (
+        {checkingLogin ? null : participant?.logged_in ? (
           <p className="lankar">
             <a href="/drift">{t.toDrift}</a>
           </p>
