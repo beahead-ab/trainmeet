@@ -6,6 +6,12 @@ import { planning } from "../src/api";
 let home = { here: true, hub_name: "Molnet", generation: 0 };
 let release;
 let owner = true;
+const current = hub.now;
+window.current = {};
+hub.now = async () => {
+  if (window.current === null) throw new Error("Ingen kontakt med Drift");
+  return { ...await current(), ...window.current };
+};
 hub.info = async () => ({ name: "Pi", admin: owner, logged_in: true, person: owner ? null : "Planerare" });
 planning.meets = async () => [{ meet: { id: "grimslov" }, may_plan: true, may_publish: true, may_withdraw: false }];
 planning.publish = async () => {
@@ -47,7 +53,8 @@ planning.check = async () => ({
   deviations: [{ id: "d", title: "Uppehåll", train_number: "116", days: ["sat"], message: "Kortare uppehåll i Mellby" }],
 });
 planning.proposals = async () => ["waiting", "waiting", "taken", "taken", "taken", "taken", "rejected"].map((status, i) => ({
-  id: "p" + i, status, version: 4, made: "2027-03-12T" + (i === 0 ? "13:58" : "11:20") + ":00Z",
+  id: "p" + i, status, version: 4, train_number: i === 0 ? "9801" : "43",
+  made: "2027-03-12T" + (i === 0 ? "13:58" : "11:20") + ":00Z",
   change: i === 0
     ? { kind: "extra", number: "9801", copy_of: "41", departure: "15:10" }
     : { kind: "cancel", train: "43" },
