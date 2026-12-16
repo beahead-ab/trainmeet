@@ -17,14 +17,17 @@ try {
   await page.route("**/api/screen/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/screen/picture") {
-      const clock = { time: "14:32", seconds: 52320, speed: 4, game_day: 2, running: false };
+      const clock = mode === "running"
+        ? { time: "14:32", seconds: 52378, speed: 2, game_day: 2, running: true }
+        : { time: "14:32", seconds: 52320, speed: 4, game_day: 2, running: false };
       return route.fulfill({ json: { name: "Entrén", meet: "Provbanan", view: "clock",
         traffic_day: "sat", clock, package: null, now: null } });
     }
     if (path === "/api/screen/clock") {
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
       if (mode === "builtin") return route.fulfill({ json: { style: "analog" } });
-      return route.fulfill({ json: { id: "mitt-ur", style: "custom:mitt-ur", sha256: mark, motion: {},
+      const motion = { minute: "jump", minute_bounce: true, second: "sweep", sweep_seconds: 58.5 };
+      return route.fulfill({ json: { id: "mitt-ur", style: "custom:mitt-ur", sha256: mark, motion,
         layers: ["dial", "hour", "minute", "second"], dark: ["dial"] } });
     }
     assert.ok(path.startsWith("/api/screen/clock/mitt-ur/"));
@@ -80,8 +83,65 @@ try {
   assert.equal(await face.locator("image").count(), 4);
   await tick("builtin");
   await checkBuiltIn();
+
+  // A real animation frame, with controlled time. The next poll is two seconds away.
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  mode = "running";
+  await page.reload();
+  await face.waitFor();
+  const angle = i => face.locator("image").nth(i).evaluate(el =>
+    Number(el.getAttribute("transform").split("(")[1].split(" ")[0]));
+  assert.equal(await angle(2), 192);
+  const initial = await angle(3);
+  await page.clock.runFor(150);
+  assert.ok(await angle(3) > initial && await angle(3) < 360, "The second hand should sweep between ticks");
+  await page.clock.runFor(350);
+  assert.equal(await angle(3), 360, "Wait at twelve for the minute change");
+  assert.equal(await angle(2), 192);
+  await page.clock.runFor(550);
+  assert.ok(await angle(3) < 1);
+  assert.ok(Math.abs(await angle(2) - 198) > 0.01, "A jump should bounce briefly when requested");
+  await page.clock.runFor(850);
+  assert.equal(await angle(2), 198);
+  mode = "ok";
+  const stopped = page.waitForResponse("**/api/screen/picture");
+  await page.clock.runFor(150);
+  await stopped;
+  await page.locator("#clock-view.star.egen").waitFor();
+  await page.clock.runFor(600);
+  assert.equal(await angle(2), 192);
+  assert.equal(await angle(3), 0);
+  // The screen still shows the meet time with reduced motion. No sweep between
+  // readings and no recoil at the next minute. Changing the preference works live.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  mode = "running";
+  await page.reload();
+  await face.waitFor();
+  const start = await angle(3);
+  await page.clock.runFor(160);
+  assert.equal(await angle(3), start);
+  await page.clock.runFor(900);
+  assert.equal(await angle(2), 198);
+  const afterJump = await angle(3);
+  assert.ok(afterJump >= 0 && afterJump < 1, "A minute has passed at double speed");
+  await page.clock.runFor(150);
+  assert.equal(await angle(3), afterJump);
+  // The browser dispatches media changes on its own rendering cycle. Wait
+  // for the visible response before advancing the controlled meet clock.
+  const before = await face.locator("[data-hand=second]").getAttribute("transform");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForFunction(last => {
+    const hand = document.querySelector("[data-hand=second]");
+    return hand && hand.getAttribute("transform") !== last;
+  }, before);
+  const resumed = await angle(3);
+  assert.ok(resumed > afterJump);
+  await page.clock.runFor(150);
+  assert.ok(await angle(3) > resumed);
+  assert.equal(await angle(2), 198);
   assert.deepEqual(errors, []);
-  console.log("Whole clock pack, retry, both themes, changed pack, broken reply, older Hub and built-in clock OK");
+  console.log("Clock packs, retry, themes, changes, fallback, sweep, bounce, stop and reduced motion OK");
 } finally {
   await browser?.close();
   await server.close();
