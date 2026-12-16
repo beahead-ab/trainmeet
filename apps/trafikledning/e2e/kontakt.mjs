@@ -28,7 +28,7 @@ try {
     await page.route("**/api/**", async route => {
       if (route.request().method() !== "GET") sent++;
       const url = new URL(route.request().url()).pathname;
-      if (url === "/api/hub") return route.fulfill({ json: { set_up: true, name: "Hubben", logged_in: false, admin: false } });
+      if (url === "/api/hub") return route.fulfill({ json: { set_up: true, name: "Hubben", logged_in: false, admin: false, id_login: true } });
       if (url === "/api/deltagare") return route.fulfill({ json: { full: false, logged_in: false, wifi: null, link: null } });
       if (url === "/api/drift/1/package") return route.fulfill({ json: pkg });
       if (url !== path) return route.fulfill({ status: 404, json: {} });
@@ -87,7 +87,13 @@ try {
       // #892. Same page and existing login choices, even on a second visit.
       const here = page.url();
       assert.equal(await page.locator("#deltagare-login").count(), 0);
+      assert.equal(await page.locator("header .loggain").innerText(), en ? "Log in" : "Logga in");
+      assert.equal(await page.locator("#gear").getAttribute("aria-label"), en ? "Settings" : "Inställningar");
+      assert.equal(await page.locator("html").getAttribute("lang"), en ? "en" : "sv");
       await openLogin();
+      const login = new URL(await page.locator("#id-login").getAttribute("href"), here);
+      assert.equal(login.searchParams.get("lang"), en ? "en" : "sv");
+      assert.equal(login.searchParams.get("next"), new URL(here).pathname);
       await page.locator("#deltagare-kodval").click();
       await openLogin("code");
       assert.equal(await page.locator("#deltagare-login").count(), 1);
@@ -139,6 +145,11 @@ try {
     await tick();
     await show(stale);
     assert.equal(await page.locator("#deltagare-ingen").count(), 0);
+    if (en) {
+      await page.locator("#gear").click();
+      await page.locator("main.installningssida").waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), "sv");
+    }
     if (width === 320) {
       mode = "ok";
       for (const route of ["", "deltagare"]) {

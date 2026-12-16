@@ -12,6 +12,7 @@ export const WEEKDAYS: [Weekday, string][] = [
   ["sun", "Söndag"],
 ];
 const SHORT_DAYS: Record<Weekday, string> = { mon: "mån", tue: "tis", wed: "ons", thu: "tor", fri: "fre", sat: "lör", sun: "sön" };
+const SHORT_DAYS_EN: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -25,7 +26,8 @@ export function clockText(now: Now | null, elapsedMs: number): string {
 }
 
 /** The small text after the clock in the header: the traffic day and the speed. */
-export const clockNote = (now: Now) => `${SHORT_DAYS[now.traffic_day]} · ×${now.clock.speed}`;
+export const clockNote = (now: Now, language: "sv" | "en" = "sv") =>
+  `${(language === "en" ? SHORT_DAYS_EN : SHORT_DAYS)[now.traffic_day]} · ×${now.clock.speed}`;
 
 export const dayName = (day: Weekday) => (WEEKDAYS.find(([key]) => key === day)?.[1] ?? day).toLowerCase();
 

@@ -87,6 +87,18 @@ try {
   assert.deepEqual(await order(), ["clock", "gear", "Logga in"]);
   await picture("gast-1920");
   await planning(false);
+  // The participant's English labels need room even at a change of type size.
+  await show({ language: "en" });
+  assert.equal(await tabs.getByText("For drivers", { exact: true }).getAttribute("href"), "/planering/grimslov/forarna");
+  assert.equal(await tabs.getByText("Drivers", { exact: true }).getAttribute("href"), "/drift/forare");
+  for (const width of [520, 536, 651, 821, 910, 960]) {
+    await tabs.evaluate((nav, px) => { nav.style.flex = "0 0 " + px + "px"; }, width);
+    await settle();
+    const size = await tabs.evaluate(nav => [nav.clientWidth, nav.scrollWidth]);
+    assert.deepEqual(size, [width, width]);
+  }
+  await tabs.evaluate(nav => nav.style.removeProperty("flex"));
+  await show({ language: "sv" });
   await show({ admin: true, owner: true, loggedIn: true });
   await show({ current: "/drift/logg" });
 
