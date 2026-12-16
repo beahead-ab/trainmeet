@@ -704,6 +704,18 @@ try {
       await page.screenshot({path:join(process.env.PROV_BILDER,"instruktioner-"+width+".png")});
     }
     const original = await field.inputValue();
+    // The general instructions in both Värnamo fixtures use explicit
+    // headings, emphasis and list items without intervening blank lines.
+    const imported = "## Allmänt\nStart 05:00.\n## Tjänster\n- **Fråga** om något är oklart.\n## Tågklarering\n- Läs numret.";
+    await field.fill(imported);
+    await preview.press("Enter");
+    assert.deepEqual(await sample.locator("h3").allTextContents(), ["Allmänt", "Tjänster", "Tågklarering"]);
+    assert.deepEqual(await sample.locator("li").allTextContents(), ["Fråga om något är oklart.", "Läs numret."]);
+    assert.equal(await sample.locator("strong").innerText(), "Fråga");
+    assert.equal(await field.inputValue(), imported);
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
+    await preview.press("Space");
+    await field.fill(original);
     const saved = page.locator("#sparade-sprak");
     const fallback = page.locator("#annat-sprak");
     assert.equal(await saved.innerText(), "Sparad text · Svenska, Engelska");
