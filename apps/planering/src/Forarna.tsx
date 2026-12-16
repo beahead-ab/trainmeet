@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { instructionParts } from "@trainmeet/hubben";
-import { planning, reviewConflict, type Draft, type PaperReadingPayer, type PaperReadingSettings } from "./api";
+import { planning, reviewConflict, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
 
@@ -11,8 +11,9 @@ import { Originals } from "./Originals";
 // tokens read a duty a driver photographs because it is missing from the plan (LOK-33): the
 // meet's or the driver's own, kept in the hub, not in the package. Swedish and English (ST10).
 
-const languages = ["sv", "en"] as const;
-export type Language = (typeof languages)[number];
+export type Language = "sv" | "en";
+// The meet package can carry more languages than the planning interface (ST10).
+const languages: InstructionLanguage[] = ["sv", "en", "da", "nb", "de"];
 
 export const LEVELS: [string, Record<Language, string>][] = [
   ["easy", { sv: "Lätt", en: "Easy" }],
@@ -42,7 +43,19 @@ export const TEXT = {
     noText: "Det finns ingen text på det här språket.",
     instructionsNote: "Lägg in det som köruppdragen hänvisar till. Både text och PDF följer med nästa version till Lokföraren.",
     language: "Språk",
-    languages: { sv: "Svenska", en: "Engelska" } as Record<string, string>,
+    languages: { sv: "Svenska", en: "Engelska", da: "Danska", nb: "Norska", de: "Tyska" } satisfies Record<InstructionLanguage, string>,
+    inDraft: "Sparad text",
+    noSaved: "Ingen text är sparad i utkastet.",
+    fallback: "Lokföraren kan visa text på ett annat språk om förarens språk saknas.",
+    review: "Granska ändringen",
+    mine: "Din text",
+    changed: "Nu i utkastet",
+    removed: "Texten har tagits bort ur utkastet.",
+    compare: "Du sparar i nästa steg.",
+    keep: "Behåll min text",
+    keepEmpty: "Behåll fältet tomt",
+    take: "Använd sparad text",
+    clear: "Använd det tomma fältet",
     text: "Instruktionerna som text",
     save: "Spara texten",
     saved: "Instruktionerna är sparade i utkastet. De följer med nästa version.",
@@ -90,7 +103,19 @@ export const TEXT = {
     noText: "There is no text in this language.",
     instructionsNote: "Add the instructions referenced by the duties. The next version includes both text and PDF in Lokföraren.",
     language: "Language",
-    languages: { sv: "Swedish", en: "English" } as Record<string, string>,
+    languages: { sv: "Swedish", en: "English", da: "Danish", nb: "Norwegian", de: "German" } satisfies Record<InstructionLanguage, string>,
+    inDraft: "Saved text",
+    noSaved: "No text is saved in the draft.",
+    fallback: "Lokföraren may show text in another language if the driver’s language is missing.",
+    review: "Review the change",
+    mine: "Your text",
+    changed: "Now in the draft",
+    removed: "The text was removed from the draft.",
+    compare: "Save in the next step.",
+    keep: "Keep my text",
+    keepEmpty: "Keep the field empty",
+    take: "Use saved text",
+    clear: "Use the empty field",
     text: "The instructions as text",
     save: "Save the text",
     saved: "The instructions are saved in the draft. They go with the next version.",
@@ -121,6 +146,7 @@ export const TEXT = {
 };
 
 type Text = (typeof TEXT)["sv"];
+type Edit = { base: string; value: string };
 
 /** A duty as the paper's front says it: start and end with time and place, and the trains. */
 export function dutyFront(duty: Duty, pkg: Package): string {
@@ -203,15 +229,43 @@ function PayerChoice({ meet, admin, onFail, onTell, paperReading, text }: Pick<F
 export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
   const text: Text = TEXT[language];
   const pkg = draft?.package ?? null;
-  const [lang, setLang] = useState<Language>("sv");
+  const [lang, setLang] = useState<InstructionLanguage>("sv");
   const [preview, setPreview] = useState(false);
   const kept = pkg?.about?.[lang]?.instructions ?? "";
-  const [edits, setEdits] = useState<Partial<Record<Language, string>>>({});
+  const [edits, setEdits] = useState<Partial<Record<InstructionLanguage, Edit>>>({});
   const [saving, setSaving] = useState(false);
-  const written = edits[lang] ?? kept;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const comparison = useRef<HTMLElement>(null);
+  const focusReview = useRef<InstructionLanguage | null>(null);
+  const written = edits[lang]?.value ?? kept;
+  const saved = languages.filter(key => pkg?.about?.[key]?.instructions?.trim());
   const pending = languages.filter(key => edits[key] !== undefined &&
-    (saving || edits[key] !== (pkg?.about?.[key]?.instructions ?? "")));
+    (saving || edits[key].value !== (pkg?.about?.[key]?.instructions ?? "")));
+  // A newer draft may arrive via a PDF change or another language too. Never
+  // let that revision alone authorise overwriting a changed translation.
+  const review = pending.filter(key => edits[key]?.base !== (pkg?.about?.[key]?.instructions ?? ""));
+  const conflict = review.includes(lang);
   const dirty = pending.length > 0;
+  // If another planner saved exactly our text, it is no longer a local edit.
+  // Do not bring it back when the same language changes again later.
+  useLayoutEffect(() => {
+    if (saving || !pkg) return;
+    setEdits(current => {
+      const same = languages.filter(key => current[key]?.value === (pkg.about?.[key]?.instructions ?? ""));
+      if (!same.length) return current;
+      const remaining = { ...current };
+      for (const key of same) delete remaining[key];
+      return remaining;
+    });
+  }, [pkg, saving]);
+  useLayoutEffect(() => {
+    if (saving) return;
+    if (focusReview.current === lang && document.activeElement !== field.current) {
+      comparison.current?.focus({ preventScroll: true });
+      comparison.current?.scrollIntoView({ block: "end" });
+    }
+    focusReview.current = null;
+  }, [saving, lang, conflict]);
   useLayoutEffect(() => {
     onPending?.(dirty);
     return () => onPending?.(false);
@@ -222,28 +276,40 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const edit = (value: string) => {
-    const next = { ...edits, [lang]: value };
+  const edit = (value: string, base = edits[lang]?.base ?? kept) => {
+    const next = { ...edits, [lang]: { value, base } };
     if (value === kept && !saving) delete next[lang];
     setEdits(next);
+  };
+  const chooseText = (value: string) => {
+    edit(value, kept);
+    field.current?.focus({ preventScroll: true });
+    field.current?.scrollIntoView({ block: "center" });
   };
   const pdf = (pkg?.attachments ?? []).find((attachment) => attachment.kind === "instructions") ?? null;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!admin || !draft || saving || written === kept) return;
+    if (!admin || !draft || saving || conflict || written === kept) return;
     setSaving(true);
     try {
-      onDraft(await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "text", language: lang, text: written.trim() || null, pdf: null }] }));
+      const next = await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "text", language: lang, text: written.trim() || null, pdf: null }] });
+      onDraft(next);
       setEdits(current => {
-        if (current[lang] !== written) return current;
+        const value = current[lang]?.value;
+        const base = next.package?.about?.[lang]?.instructions ?? "";
+        // A later keystroke is based on our own successful save.
+        if (value !== undefined && value !== written && value !== base) return { ...current, [lang]: { base, value } };
         const remaining = { ...current };
         delete remaining[lang];
         return remaining;
       });
       onTell(text.saved, true);
     } catch (error) {
-      onFail(await reviewConflict(error, meet, onDraft));
+      onFail(await reviewConflict(error, meet, fresh => {
+        focusReview.current = lang;
+        onDraft(fresh);
+      }));
     } finally {
       setSaving(false);
     }
@@ -327,7 +393,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
               <form onSubmit={(event) => void save(event)}>
                 <label className="instruktionssprak">
                   {text.language}
-                  <select value={lang} onChange={(event) => setLang(event.target.value as Language)}>
+                  <select value={lang} onChange={(event) => setLang(event.target.value as InstructionLanguage)} aria-describedby="sparade-sprak">
                     {languages.map((key) => (
                       <option key={key} value={key}>
                         {text.languages[key]}
@@ -336,15 +402,29 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
                   </select>
                 </label>
                 <div role="status" className="sprakstatus">
+                  <span id="sparade-sprak">{saved.length ? `${text.inDraft} · ${saved.map(key => text.languages[key]).join(", ")}` : text.noSaved}</span>
                   {dirty && <span id="osparat-sprak">{text.unsaved} · {pending.map(key => text.languages[key]).join(", ")}</span>}
+                  {review.length > 0 && <span className="granska-sprak">{text.review} · {review.map(key => text.languages[key]).join(", ")}</span>}
+                  {!written.trim() && saved.some(key => key !== lang) && <span id="annat-sprak">{text.fallback}</span>}
                 </div>
                 <label className="block">
-                  {text.text}
-                  <textarea id="instruktioner-text" lang={lang} rows={12} placeholder={text.noText} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
+                  {conflict ? `${text.mine} · ${text.languages[lang]}` : text.text}
+                  <textarea ref={field} id="instruktioner-text" lang={lang} rows={conflict ? 3 : 12} placeholder={text.noText} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
                 </label>
+                {conflict && admin && (
+                  <section ref={comparison} id="jamfor-instruktioner" className="block" tabIndex={-1} aria-labelledby="jamfor-rubrik">
+                    <h3 id="jamfor-rubrik">{text.changed} · {text.languages[lang]}</h3>
+                    {kept ? <div className="sparad-text" lang={lang} tabIndex={0}>{kept}</div> : <p>{text.removed}</p>}
+                    <p>{text.compare}</p>
+                    <div className="textval">
+                      <button type="button" disabled={saving} onClick={() => chooseText(kept)}>{kept ? text.take : text.clear}</button>
+                      <button type="button" disabled={saving} onClick={() => chooseText(written)}>{written.trim() ? text.keep : text.keepEmpty}</button>
+                    </div>
+                  </section>
+                )}
                 <div className="textval">
                   {admin && (
-                    <button type="submit" className="tm-knapp primar" disabled={saving || written === kept}>
+                    <button type="submit" className="tm-knapp primar" disabled={saving || conflict || written === kept}>
                       {text.save}
                     </button>
                   )}
