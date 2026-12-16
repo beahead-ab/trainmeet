@@ -4,9 +4,9 @@ import { neighbours, type Neighbour } from "./grannar";
 
 // H49. The line scrolls at its natural size. The buttons use the same coordinates
 // as the track fields, in Nu, Deltagarna and the narrow overview.
-export function BanaSvep(props: Omit<BanoversiktProps, "strip" | "aspect">) {
+export function BanaSvep({ phoneWidth, ...props }: Omit<BanoversiktProps, "strip" | "aspect"> & { phoneWidth?: number }) {
   const { pkg, language, label } = props;
-  const strip = useMemo(() => lineStrip(pkg), [pkg]);
+  const strip = useMemo(() => lineStrip(pkg, undefined, phoneWidth), [pkg, phoneWidth]);
   const scroll = useRef<HTMLDivElement>(null);
   const t = language === "en" ? { left: "To the left", right: "To the right" } : { left: "Till vänster", right: "Till höger" };
   return (
