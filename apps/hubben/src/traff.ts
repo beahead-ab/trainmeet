@@ -30,7 +30,11 @@ export const clockNote = (now: Now) => `${SHORT_DAYS[now.traffic_day]} · ×${no
 export const dayName = (day: Weekday) => (WEEKDAYS.find(([key]) => key === day)?.[1] ?? day).toLowerCase();
 
 /** The meet's name in the header: Provbanan as it is, a meet from Planering with its version. */
-export const meetTitle = (now: Now) => (now.meet_id === "provbanan" ? now.name : `${now.name} · version ${now.version}`);
+export const meetVersion = (now: Now) => now.meet_id === "provbanan" ? null : `version ${now.version}`;
+export const meetTitle = (now: Now) => {
+  const version = meetVersion(now);
+  return version ? `${now.name} · ${version}` : now.name;
+};
 
 /** One meet the hub can run: a published version from Planering, or Provbanan (steg 4a). */
 export type MeetChoice = { value: string; meet: string; version: number; name: string; note: string; startDay?: Weekday };
