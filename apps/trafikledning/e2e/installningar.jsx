@@ -73,5 +73,5 @@ api.setPhone = change => {
   return answer("phone", phones().map(row => row.place === change.place ? change : row));
 };
 api.daySettings = async settings => { window.sent.push([meet, settings]); };
-history.replaceState(null, "", "/installningar");
+history.replaceState(null, "", "/installningar" + location.hash);
 createRoot(document.getElementById("root")).render(<App />);
