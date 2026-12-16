@@ -453,6 +453,7 @@ function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth: (width: number
     const bounds = map.getBoundingClientRect();
     let top = bounds.bottom, bottom = bounds.top;
     for (const node of map.children) {
+      if (!(node instanceof SVGGraphicsElement)) continue; // The map's description has no painted bounds.
       const r = node.getBoundingClientRect();
       if (r.right < view.left || r.left > view.right) continue;
       top = Math.min(top, r.top);
