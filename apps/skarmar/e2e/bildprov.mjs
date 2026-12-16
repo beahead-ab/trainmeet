@@ -90,7 +90,7 @@ try {
       assert.equal(await overview.locator("#next li").count(), 4);
       assert.match(await overview.locator("#online").textContent(), /8042.*Östby → Mellby/);
       assert.equal(await page.locator("#qr-koder").count(), 0);
-      for (const [width, height] of [[1920, 1080], [1366, 768], [768, 1024], [390, 844], [320, 568]]) {
+      for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 1024], [1024, 960], [768, 1024], [390, 844], [320, 568]]) {
         await page.setViewportSize({ width, height });
         const narrow = width < height;
         const pan = overview.locator(".bana-svep");
@@ -106,7 +106,33 @@ try {
             && box(".oversikt-ritning").height >= 200;
         }, narrow);
         assert.ok(fits, "Overview layout at " + width);
+        const clockFits = () => overview.locator(".tid-stor").evaluate(clock => {
+          const digits = document.createRange();
+          digits.selectNodeContents(clock);
+          const name = clock.nextElementSibling;
+          return digits.getClientRects().length === 1
+            && digits.getBoundingClientRect().right <= name.getBoundingClientRect().left
+            && name.scrollWidth <= name.clientWidth + 1;
+        });
+        assert.ok(await clockFits(), "The whole time next to the meet at " + width + "×" + height);
+        const label = overview.locator(".tal-kort p").filter({ hasText: "driftplatserna" });
+        assert.ok(await label.evaluate(p => {
+          const word = document.createRange();
+          word.selectNodeContents(p);
+          word.setStart(p.firstChild, p.textContent.indexOf("driftplatserna"));
+          return word.getClientRects().length === 1 && p.scrollWidth <= p.clientWidth + 1;
+        }), "No single letter on its own below the number of trains at " + width);
         await capture("overview-" + width);
+        if (width === 1280 || width === 320) {
+          await page.evaluate(() => window.showTraffic("overview", 60000, {
+            meet:"Vinterträffen i Charlottendal 2027", running:false,
+          }));
+          assert.match(await overview.locator(".klock-kort").innerText(), /Klockan står still/);
+          assert.equal(await overview.locator(".tid-stor").textContent(), "14:32");
+          assert.ok(await clockFits(), "Whole time, long name and stopped clock at " + width);
+          await capture("overview-still-" + width);
+          await page.evaluate(() => window.showTraffic("overview"));
+        }
         if (!narrow) continue;
         const left = overview.locator(".bana-vanster button").first();
         await left.waitFor({ state: "hidden" });
