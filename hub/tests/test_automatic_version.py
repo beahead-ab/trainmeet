@@ -1,6 +1,7 @@
 """Small corrections (F5) belong to the run that was selected before the lookup."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 from threading import Event
 
@@ -102,7 +103,9 @@ def test_small_correction_defers_to_the_dispatcher_instead_of_losing_a_change(
     assert hub.get(DRIFT + "/now").json()["version"] == 2
 
 
-def test_one_fresh_decision_after_takeover(hub: TestClient) -> None:
+def test_one_fresh_decision_after_takeover(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     running: Running = hub.app.state.running  # type: ignore[attr-defined]
     publish(running, "a", 1, 3)
     assert start_meet(hub, meet="a").is_success
@@ -111,6 +114,9 @@ def test_one_fresh_decision_after_takeover(hub: TestClient) -> None:
     store.give_way(run, "Pi", store.events_after(run, 0))
     assert not running.take_small_corrections()
     assert store.state(run).version == 1
+    leader = store.leader(run)
+    assert leader
+    monkeypatch.setattr("drift.store.now_utc", lambda: leader[1] + timedelta(seconds=45))
     store.take_over(run, "Molnet")
     assert running.take_small_corrections()
     assert not running.take_small_corrections()
