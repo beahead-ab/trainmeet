@@ -570,10 +570,10 @@ class PreviewStore:
 
     @contextmanager
     def _picture_state(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Iterator[Drift]:
-        """Only for polls under _writer. Keep one replay, never an answer or credentials.
+        """Borrow one replay under _writer. Never share an answer or credentials.
         A higher epoch can replace events without changing their count or the last
         event. The log stamp changes even then. Recompute time, contact, permissions
-        and the picture itself on every poll.
+        and the picture itself on every call. Do not return the borrowed engine.
         """
         previous, self._last_picture = self._last_picture, None
         if self._boot(db, run_id, now) != self.boot:
@@ -588,7 +588,8 @@ class PreviewStore:
             history, size = self._picture_events(db, run_id)
             state = self._replay(history, now)
         yield state
-        # A first contact can man a place. Never keep a changed or failed poll.
+        # Contact, a command or a timer can add events. Never retain a changed
+        # or failed operation, even if the transaction is later rolled back.
         if stamp is not None and size is not None and len(state.history) == size:
             self._last_picture = (run_id, stamp, state)
             self._last_clock = (run_id, stamp, state.clock, size)
@@ -2245,10 +2246,10 @@ class PreviewStore:
         """One command from an approved client, answered with the place's snapshot. The same
         message id answers the same, without a second effect (v2). The client's level is the
         one its station connected with; a reconnect brings the new one."""
-        with self._transaction() as db:
+        with self._transaction() as db, ExitStack() as borrow:
             client_id, run_id, places, _ = self._approved(db, key)
             now = now_utc()
-            drift = self._load(db, run_id, now)
+            drift = borrow.enter_context(self._picture_state(db, run_id, now))
             if command.client_id != client_id or command.place not in self._reach(
                 drift, client_id, places
             ):
@@ -2336,11 +2337,11 @@ class PreviewStore:
         """One round every second or so while the hub runs: the reminders of unanswered
         requests (H39), the automatic day change (F7) and the automation (F14). Nothing
         happens while the clock stands, nor in a run another hub leads."""
-        with self._transaction() as db:
+        with self._transaction() as db, ExitStack() as borrow:
             if _mirrored(db, run_id):
                 return
             now = now_utc()
-            drift = self._load(db, run_id, now)
+            drift = borrow.enter_context(self._picture_state(db, run_id, now))
             if drift.locked is not None:
                 return
             size = len(drift.history)
