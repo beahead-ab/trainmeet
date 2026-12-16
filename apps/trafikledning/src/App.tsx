@@ -4,6 +4,7 @@ import { api, type AiService, type AiServiceChange, type ClockControl, type NewD
 import type { DriftChange } from "./changes";
 import { usePackage } from "./usePackage";
 import { useMeetSettings } from "./useMeetSettings";
+import { Issuer, issuerOf } from "./useOneTimeCode";
 import { SettingsPage } from "./Installningar";
 import { KlienterPage, type ClientAction } from "./Klienter";
 import { LoggPage } from "./Logg";
@@ -59,6 +60,26 @@ export function App() {
   const settings = useMeetSettings(page, hubState);
   const [archived, setArchived] = useState(false);
   const { automation, onPlace } = settings;
+  const issuer = issuerOf(info);
+  const [login, setLogin] = useState(0);
+  useEffect(() => {
+    if (page !== "klienter" && page !== "forare") return;
+    const check = () => { if (!document.hidden) void readInfo(); };
+    // Even two consecutive code logins can have the same displayed role.
+    const stop = hub.onLoginChange(() => {
+      setLogin(n => n + 1);
+      void readInfo();
+    });
+    window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      stop();
+      window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [page, readInfo]);
   const logDenied = useCallback((exporting: boolean) => {
     say((exporting ? "Exporten avbröts. " : "") + "Du har inte längre tillgång till loggen.");
     void readInfo();
@@ -237,14 +258,20 @@ export function App() {
           />
         )}
         {page === "klienter" && (
-          <KlienterPage key={now?.meet_id} admin={admin && !settings.denied} automation={automation}
-            now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say}
-            onPlace={now?.run_key && hubState.nowStatus === "ready" ? onPlace : undefined} />
+          <Issuer.Provider value={issuer} key={JSON.stringify([now?.meet_id, now?.run_key, login, issuer])}>
+            <KlienterPage admin={admin && !settings.denied} automation={automation}
+              now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say}
+              onPlace={now?.run_key && hubState.nowStatus === "ready" ? onPlace : undefined} />
+          </Issuer.Provider>
         )}
         {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
           allowArchive={owner || !!info?.person} onArchive={setArchived} onDenied={logDenied} now={now} pkg={pkg} clients={clients}
           navigate={navigate} onClock={(control) => void onClock(control)} />}
-        {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
+        {page === "forare" && (
+          <Issuer.Provider value={issuer} key={JSON.stringify([login, issuer])}>
+            <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />
+          </Issuer.Provider>
+        )}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
           <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? "Hubben"} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
