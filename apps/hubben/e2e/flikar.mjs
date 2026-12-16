@@ -64,7 +64,7 @@ try {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await show({ current: "/drift" });
   await picture("nu-1920");
-  const controls = page.locator(".hubbhuvud .tm-hoger > *");
+  const controls = page.locator(".hubbhuvud .tm-hoger > #clock, .hubbhuvud .hubbknappar > *");
   const order = () => controls.evaluateAll((items) => items.map((item) => item.id || item.innerText));
   assert.deepEqual(await order(), ["clock", "connect", "waiting", "gear", "logout"]);
   assert.equal(await page.locator("#waiting-count").textContent(), "3");
@@ -163,6 +163,45 @@ try {
     document.activeElement.blur();
     document.body.classList.add("biblioteket");
   });
+  // #861. The title of a button is not visible on touch. Keep the running
+  // version and the meet picker visible even when the name is much too long.
+  const running = async (owner, number) => {
+    const meet = page.locator(owner ? "#change-meet" : "#meet-name");
+    assert.equal(await meet.getByText("version " + number, { exact: true }).isVisible(), true);
+    assert.equal(await meet.locator('[aria-hidden="true"]').count(), Number(owner));
+    assert.ok(await meet.evaluate((el) => {
+      // isVisible alone also sees text hidden by overflow or under the arrow.
+      const button = el.getBoundingClientRect();
+      const arrow = el.querySelector('[aria-hidden="true"]')?.getBoundingClientRect();
+      const range = new Range();
+      range.selectNodeContents(el.querySelector(".traff-version"));
+      const text = range.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth && text.top >= button.top && text.bottom <= button.bottom &&
+        text.left >= button.left && text.right <= (arrow?.left ?? button.right) &&
+        (!arrow || (arrow.width > 0 && arrow.right <= button.right));
+    }), "Läsbar version " + number + " på " + page.viewportSize().width + " px");
+  };
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+    for (const owner of [true, false]) {
+      await show({ owner, admin: owner, loggedIn: owner, viewed: "mellby", current: "/planering/mellby/graf" });
+      await running(owner, 4);
+      if (owner) {
+        assert.ok(await page.locator(".hubbhuvud").evaluate(el => el.offsetHeight <= 160));
+        const actions = await page.locator("#connect, #waiting, #gear, #logout").evaluateAll(els =>
+          els.map(el => Math.round(el.getBoundingClientRect().top)));
+        assert.equal(actions.length, 4);
+        assert.equal(new Set(actions).size, 1);
+      }
+      await visible("Graf", "annan plan än i Drift");
+    }
+  }
+  await page.evaluate(() => window.updateNow({ name: "Provbanan", meet_id: "provbanan", version: 1 }));
+  await show({ owner: true, admin: true, loggedIn: true, viewed: "grimslov" });
+  assert.equal(await page.locator("#change-meet").getAttribute("title"), "Provbanan");
+  assert.equal(await page.locator("#change-meet .traff-version").count(), 0);
+  await page.evaluate(() => window.updateNow({ name: "Grimslöv 2027", meet_id: "grimslov", version: 4 }));
+  await settle();
   for (const width of [760, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     for (const [label, slug] of [
@@ -189,10 +228,19 @@ try {
     await page.setViewportSize({ width, height: 844 });
     await settle();
     await show({ current: "/planering/grimslov/versioner" });
+    await running(true, 4);
     await visible("Versioner", "dubbel textstorlek");
     await show({ current: "/planering/grimslov/forarna" });
     await visible("Förarna", "dubbel textstorlek");
     await picture("stor-" + width);
+  }
+  await page.evaluate(() => window.updateNow({ name: "Västra stationens modulträff i Grimslöv", version: 2037 }));
+  await show({ person: "Långt efternamn på kontot", tokens: 125000, tokensUrl: "/konto" });
+  for (const width of [320, 761, 1281]) {
+    await page.setViewportSize({ width, height: 844 });
+    await settle();
+    await running(true, 2037);
+    await visible("Förarna", "uppdaterad version");
   }
   assert.deepEqual(failed, []);
   assert.deepEqual(errors, []);

@@ -1,7 +1,7 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
-import { clockNote, clockText, dayName, meetTitle, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
+import { clockNote, clockText, dayName, meetTitle, meetVersion, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
 
 // The header (S2, TRAFIK-12): the same for everyone. It always has the meet with Byt träff,
@@ -132,6 +132,13 @@ export function Sidhuvud(props: HeaderProps) {
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
   const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
+  const version = now && meetVersion(now);
+  const meetLabel = (
+    <span className="traff-etikett">
+      <span className="traff-namn">{now ? now.name : hubName}</span>
+      {version && <span className="traff-version">{version}</span>}
+    </span>
+  );
   const stale = props.nowStatus === "stale";
   const progress = stale ? props.clockMessages?.reconnecting ?? "Återansluter"
     : props.nowStatus === "loading" ? props.clockMessages?.loading ?? "Hämtar träffen" : null;
@@ -154,13 +161,13 @@ export function Sidhuvud(props: HeaderProps) {
           <div className="tm-meny-ankare">
             <button id="change-meet" type="button" className="traffval" title={now ? meetTitle(now) : hubName} aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
               <span className="osynlig">Byt träff: </span>
-              {now ? meetTitle(now) : hubName} <span aria-hidden="true">▾</span>
+              {meetLabel} <span aria-hidden="true">▾</span>
             </button>
             {menu === "byt" && <BytTraff key={JSON.stringify([now?.run_key, now?.meet_id, now?.version, now?.traffic_day, now?.game_day, now?.withdrawn, props.nowStatus, currentChoice?.value, currentChoice?.startDay, owner, admin, person])} {...props} />}
           </div>
         ) : (
           <span id="meet-name" className="traffval" title={now ? meetTitle(now) : hubName}>
-            {now ? meetTitle(now) : hubName}
+            {meetLabel}
           </span>
         )}
         <nav ref={tabs} className="tm-flikar" aria-label="Hubben" onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
@@ -184,39 +191,41 @@ export function Sidhuvud(props: HeaderProps) {
             {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now)}</span>}
             <span className="osynlig">{progress ?? (now ? (now.clock.running ? " Klockan går." : " Klockan står still.") : " Ingen träff är startad.")}</span>
           </span>}
-          {lockOutput && (
-            <button id="lock-output" type="button" className="hknapp" title="Pi:ns skärm visar sin vy igen, och tangentbordet och musen låses." onClick={lockOutput}>
-              Lås skärmen
-            </button>
-          )}
-          {admin && !props.archive && (
-            <>
-              <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-haspopup="dialog" aria-controls="connect-panel" onClick={() => toggle("anslut")}>
-                Anslut
+          <div className="hubbknappar">
+            {lockOutput && (
+              <button id="lock-output" type="button" className="hknapp" title="Pi:ns skärm visar sin vy igen, och tangentbordet och musen låses." onClick={lockOutput}>
+                Lås skärmen
               </button>
-              <a id="waiting" className={"hknapp" + (waiting > 0 ? " har" : "")} href="/drift/klienter" onClick={linkClick(navigate, "/drift/klienter")}>
-                Väntar <b id="waiting-count">{waiting}</b>
+            )}
+            {admin && !props.archive && (
+              <>
+                <button id="connect" type="button" className="hknapp" aria-expanded={menu === "anslut"} aria-haspopup="dialog" aria-controls="connect-panel" onClick={() => toggle("anslut")}>
+                  Anslut
+                </button>
+                <a id="waiting" className={"hknapp" + (waiting > 0 ? " har" : "")} href="/drift/klienter" onClick={linkClick(navigate, "/drift/klienter")}>
+                  Väntar <b id="waiting-count">{waiting}</b>
+                </a>
+              </>
+            )}
+            {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
+            <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
+              <Gear />
+            </a>
+            {loggedIn && tokens != null && tokensUrl ? (
+              <a id="tokens" className="hknapp" href={tokensUrl} title="Saldot i TrainMeet ID. Där köper du fler.">
+                {tokens.toLocaleString("sv-SE")} tokens
               </a>
-            </>
-          )}
-          {/* Inställningar, always to the left of the account (TRAFIK-30, H48). */}
-          <a id="gear" className="hknapp kugge" href="/installningar" aria-label="Inställningar" title="Inställningar" {...tab("/installningar")}>
-            <Gear />
-          </a>
-          {loggedIn && tokens != null && tokensUrl ? (
-            <a id="tokens" className="hknapp" href={tokensUrl} title="Saldot i TrainMeet ID. Där köper du fler.">
-              {tokens.toLocaleString("sv-SE")} tokens
-            </a>
-          ) : null}
-          {loggedIn ? (
-            <button id="logout" type="button" className="hknapp" title={person ? `Inloggad som ${person}` : undefined} onClick={props.onLogOut}>
-              {person ? <span className="tm-person">{person} · </span> : null}Logga ut
-            </button>
-          ) : (
-            <a className="tm-knapp primar loggain" href="/" onClick={linkClick(navigate, "/")}>
-              Logga in
-            </a>
-          )}
+            ) : null}
+            {loggedIn ? (
+              <button id="logout" type="button" className="hknapp" title={person ? `Inloggad som ${person}` : undefined} onClick={props.onLogOut}>
+                {person ? <span className="tm-person">{person} · </span> : null}Logga ut
+              </button>
+            ) : (
+              <a className="tm-knapp primar loggain" href="/" onClick={linkClick(navigate, "/")}>
+                Logga in
+              </a>
+            )}
+          </div>
         </div>
       </header>
       {owner && props.startNotice && (
