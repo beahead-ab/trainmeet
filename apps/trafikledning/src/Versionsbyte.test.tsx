@@ -103,12 +103,17 @@ describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
 
   it("offers Ta över i molnet to the administrator once the leader has been silent (TRAFIK-08)", () => {
     const leader = (silent: number) => ({ ...now, name: "Värnamo Moduldagar", leader: { hub_name: "Låtsas-Pi", heard: "2026-11-16T05:00:00Z", silent } }) as Now;
-    expect(renderToStaticMarkup(<Följer now={leader(10)} admin />)).not.toContain("Ta över i molnet");
+    expect(renderToStaticMarkup(<Följer now={leader(44)} admin />)).not.toContain("Ta över i molnet");
     expect(renderToStaticMarkup(<Följer now={leader(60)} />)).not.toContain("Ta över i molnet");
-    const silent = renderToStaticMarkup(<Följer now={leader(60)} admin />);
+    const silent = renderToStaticMarkup(<Följer now={leader(45)} admin />);
+    expect(silent).not.toContain("Följer Låtsas-Pi live");
+    expect(silent).toContain("Kontakt saknas med Låtsas-Pi");
     expect(silent).toContain("Ta över i molnet");
     expect(silent).toContain('id="take-over-button" type="button" class="fara" disabled=""');
     expect(silent).toContain("Klockan stannar där Låtsas-Pi senast var");
+    const offline = renderToStaticMarkup(<Följer now={leader(45)} admin stale />);
+    expect(offline).toContain("Senast kända läge");
+    expect(offline).not.toContain("Ta över i molnet");
   });
 });
 

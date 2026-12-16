@@ -156,6 +156,39 @@ try {
     await visit("a5");
     await panel.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => window.sent), []);
+    // The Pi can make contact between polls. Even if both polls show a silent leader,
+    // confirmation is for one interruption only (TRAFIK-08, #898).
+    const contact = async (heard, silent) => {
+      await page.evaluate(([heard, silent]) => window.contact(heard, silent), [heard, silent]);
+      await settle();
+    };
+    const first = "2026-12-16T08:00:00Z", again = "2026-12-16T08:03:00Z";
+    const field = page.locator("#take-over-name"), button = page.locator("#take-over-button");
+    await contact(first, 44);
+    await page.locator("#leader-title").filter({ hasText: "live" }).waitFor();
+    assert.equal(await field.count(), 0);
+    await contact(first, 45);
+    await field.fill("Träff a");
+    await contact(first, 48);
+    assert.ok(await button.isEnabled());
+    await contact(again, 45);
+    assert.equal(await field.inputValue(), "");
+    assert.ok(await button.isDisabled());
+    await field.fill("Träff a");
+    let sent;
+    await page.route("**/api/drift/1/takeover", async route => {
+      sent = [route.request().postDataJSON(), route.request().headers()["x-trainmeet-run"]];
+      await route.fulfill({ status: 409, json: { detail: "Hubben fick kontakt igen." } });
+    });
+    await button.press("Enter");
+    const notice = page.locator("#message").filter({ hasText: "Hubben fick kontakt igen." });
+    await notice.waitFor();
+    assert.deepEqual(sent, [{ confirm: "Träff a", heard: again }, "samma"]);
+    await contact("2026-12-16T08:04:00Z", 1);
+    await field.waitFor({ state: "detached" });
+    assert.ok(await notice.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    await contact("2026-12-16T08:04:00Z", 46);
+    assert.equal(await field.inputValue(), "");
     assert.deepEqual(errors, []);
     console.log("Versionsbyte", width, "poll, sena svar, omstart, väntande byte, rättigheter och utloggning OK");
     await page.close();

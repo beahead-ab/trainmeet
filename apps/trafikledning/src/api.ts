@@ -16,6 +16,7 @@ export type Automation = Schemas["trainmeet.drift-1.automation"];
 export type AutomationSettings = Schemas["trainmeet.drift-1.automation-settings"];
 export type AutomationPlace = Schemas["trainmeet.drift-1.automation.AutomationPlaceStatus"];
 export type ClockControl = Schemas["trainmeet.drift-1.clock"];
+export type TakeOver = Schemas["trainmeet.drift-1.take-over"] & { heard: string };
 export type NewDay = Schemas["trainmeet.drift-1.new-day"];
 export type DaySettings = Schemas["trainmeet.drift-1.day-settings"];
 export type DayStatus = Schemas["trainmeet.drift-1.day"];
@@ -81,7 +82,7 @@ export const api = {
   callOffSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/call-off`, check),
   unlock: (run?: string | null) => call<DriftEvent>(`${DRIFT}/unlock`, {}, runHeaders(run)),
   // Ta över i molnet (TRAFIK-08, H8, H9): only by hand, with the meet's name written.
-  takeOver: (confirm: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/takeover`, { confirm }, runHeaders(run)),
+  takeOver: (choice: TakeOver, run?: string | null) => call<DriftEvent>(`${DRIFT}/takeover`, choice, runHeaders(run)),
   assign: (change: Assign) => call<Client>(`${DRIFT}/clients/assign`, change),
   approve: (change: Approve) => call<Client>(`${DRIFT}/clients/approve`, change),
   /** Neka a driftplats, each on its own (TRAFIK-35). */
