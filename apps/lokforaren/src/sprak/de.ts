@@ -94,6 +94,7 @@ export const de: Text = {
   topology: "Streckennetz",
   layout: "Anlage",
   loadingLayout: "Anlage wird geladen …",
+  loadingPlan: "Fahrplan und Anlage werden geladen …",
   noLayout: "Dieser Plan enthält keine zusammenhängende Strecke.",
   topologyLabel: (names: string[]) => (names.length ? `Streckenverlauf über ${names.join(", ")}` : "Strecke"),
   stop: "Halt",
