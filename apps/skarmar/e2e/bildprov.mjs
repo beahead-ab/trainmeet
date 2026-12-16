@@ -132,11 +132,12 @@ try {
         assert.ok(await clockFits(), "Last known time and status at " + width);
         assert.equal(await overview.locator(".tid-stor").textContent(), "14:32");
         assert.match(await overview.locator("#next").innerText(), /Visas när kontakten är tillbaka/);
-        assert.match(await overview.locator("#online").innerText(), /8042.*Östby → Mellby/s);
+        assert.match(await overview.locator("#online").innerText(), /8042.*C · Östby → Mellby/s);
         assert.doesNotMatch(await overview.innerText(), /just nu|om \d+ min|Klockan går/);
         await capture("overview-senast-" + width);
         await page.evaluate(() => window.showTraffic("overview"));
         assert.equal(await overview.locator("#next li").count(), 4);
+        assert.equal(await overview.locator("#online .vad").first().textContent(), "C · Östby → Mellby");
         if (width === 1280 || width === 320) {
           await page.evaluate(() => window.showTraffic("overview", 60000, {
             meet:"Vinterträffen i Charlottendal 2027", running:false,
