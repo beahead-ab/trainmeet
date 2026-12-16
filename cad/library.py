@@ -735,6 +735,22 @@ class Modules:
             for r in rows
         ]
 
+    def _record_approval(
+        self, conn: Connection[DictRow], who: Who, module: UUID, version: int, text: str
+    ) -> None:
+        """Both approval paths hold the module lock. Keep the first approval of this version."""
+        first = conn.execute(
+            "UPDATE module_version SET approved_at = now(), approved_by_name = %s "
+            "WHERE module_id = %s AND version = %s AND approved_at IS NULL RETURNING version",
+            (who.name, module, version),
+        ).fetchone()
+        if first is None:
+            return
+        conn.execute("UPDATE module SET approved_version = %s WHERE id = %s", (version, module))
+        self._event(conn, who, module, ModuleEventKind.APPROVED, version, text)
+        if self.photos is not None:
+            self.photos.approved(conn, module)
+
     def approve(self, who: Who, module: UUID, approval: ModuleApproval) -> Module:
         self._work(who, module, Right.EDIT)
         with self.db.transaction() as conn:
@@ -752,24 +768,9 @@ class Modules:
             )
             if unanswered:
                 raise invalid(self._unanswered(len(unanswered)))
-            conn.execute(
-                "UPDATE module_version SET approved_at = now(), approved_by_name = %s "
-                "WHERE module_id = %s AND version = %s AND approved_at IS NULL",
-                (who.name, module, approval.version),
+            self._record_approval(
+                conn, who, module, approval.version, f"Version {approval.version} godkänd"
             )
-            conn.execute(
-                "UPDATE module SET approved_version = %s WHERE id = %s", (approval.version, module)
-            )
-            self._event(
-                conn,
-                who,
-                module,
-                ModuleEventKind.APPROVED,
-                approval.version,
-                f"Version {approval.version} godkänd",
-            )
-            if self.photos is not None:
-                self.photos.approved(conn, module)
         return self._answer(who, module, Right.EDIT)
 
     def set_visibility(self, who: Who, module: UUID, change: VisibilityChange) -> Module:
@@ -907,24 +908,9 @@ class Modules:
                     f"Version {version}: {_what_was_drawn(edit.operations)}",
                 )
             if approve:
-                conn.execute(
-                    "UPDATE module_version SET approved_at = now(), approved_by_name = %s "
-                    "WHERE module_id = %s AND version = %s",
-                    (who.name, module, version),
+                self._record_approval(
+                    conn, who, module, version, f"Version {version}: spårplanen godkänd"
                 )
-                conn.execute(
-                    "UPDATE module SET approved_version = %s WHERE id = %s", (version, module)
-                )
-                self._event(
-                    conn,
-                    who,
-                    module,
-                    ModuleEventKind.APPROVED,
-                    version,
-                    f"Version {version}: spårplanen godkänd",
-                )
-                if self.photos is not None:
-                    self.photos.approved(conn, module)
         return self._answer(who, module, Right.EDIT)
 
     # --- Gable profiles -----------------------------------------------------------------------
