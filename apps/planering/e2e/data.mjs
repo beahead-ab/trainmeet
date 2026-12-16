@@ -704,6 +704,43 @@ try {
       await page.screenshot({path:join(process.env.PROV_BILDER,"instruktioner-"+width+".png")});
     }
     const original = await field.inputValue();
+    const saved = page.locator("#sparade-sprak");
+    const fallback = page.locator("#annat-sprak");
+    assert.equal(await saved.innerText(), "Sparad text · Svenska, Engelska");
+    for (const [lang, name] of [["da", "Danska"], ["nb", "Norska"], ["de", "Tyska"]]) {
+      await language.selectOption(lang);
+      assert.equal(await field.getAttribute("lang"), lang);
+      assert.equal(await field.inputValue(), "");
+      assert.ok(await fallback.isVisible());
+      await field.fill(name);
+      assert.ok(await fallback.isHidden());
+      assert.equal(await unsaved.innerText(), "Osparad text · " + name);
+      await field.fill("");
+    }
+    assert.equal(await unsaved.count(), 0);
+    await field.fill("Vor dem Start\nFahrplan lesen.");
+    await submit.click();
+    await page.waitForFunction(() => window.sent.length === 1);
+    await language.selectOption("nb");
+    await field.fill("Før avgang");
+    await page.evaluate(() => window.finishText(true));
+    await saved.filter({ hasText: "Tyska" }).waitFor();
+    assert.equal(await saved.innerText(), "Sparad text · Svenska, Engelska, Tyska");
+    assert.equal(await unsaved.innerText(), "Osparad text · Norska");
+    assert.equal(await field.inputValue(), "Før avgang");
+    await field.fill("");
+    await language.selectOption("de");
+    assert.equal(await field.inputValue(), "Vor dem Start\nFahrplan lesen.");
+    await field.fill("");
+    assert.ok(await fallback.isVisible());
+    await submit.click();
+    await page.waitForFunction(() => window.sent.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.sent.map(item => [item.language,item.text])),
+      [["de","Vor dem Start\nFahrplan lesen."],["de",null]]);
+    await page.evaluate(() => { window.sent = []; window.finishText(true); });
+    await page.getByText("Sparad text · Svenska, Engelska", { exact: true }).waitFor();
+    await language.selectOption("sv");
+    assert.equal(await field.inputValue(), original);
     await field.fill("Svensk text");
     await language.selectOption("en");
     assert.equal(await unsaved.innerText(), "Osparad text · Svenska");

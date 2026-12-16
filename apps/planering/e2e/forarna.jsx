@@ -27,7 +27,7 @@ planning.change = async (id, body) => {
   const d = await planning.draft(id);
   const edit = body.changes[0];
   window.sent.push(edit);
-  d.package.about[edit.language].instructions = edit.text;
+  d.package.about[edit.language] = { ...d.package.about[edit.language], instructions: edit.text };
   d.revision++;
   return new Promise((resolve, reject) => {
     window.finishText = ok => ok ? resolve(d) : reject(new Error("Avbrott"));
