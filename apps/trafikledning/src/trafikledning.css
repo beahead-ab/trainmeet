@@ -737,8 +737,23 @@ main.deltagare {
   padding: 6px 4px;
 }
 .banrubrik .oppna-bana:hover { text-decoration: underline; }
+.banrubrik :is(.hitta-tag, .hitta-stracka, .hitta-saknas) { display: none; }
 @media (max-width: 760px) {
   .banrubrik .oppna-bana { display: none; }
+  .banrubrik .tm-knapp { padding: 6px 10px; font-size: 0.875rem; overflow-wrap: anywhere; }
+  .banrubrik .hitta-tag { display: inline-flex; margin-left: auto; color: var(--tm-blue-text); }
+  .banrubrik :is(.hitta-stracka, .hitta-saknas) {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .hitta-stracka .tm-knapp { width: 100%; text-align: left; justify-content: flex-start; }
+  .hitta-stracka b { color: var(--tm-blue-text); }
+  .deltagare-bana:has(.bana-grannar):has(.hitta-tag) h2 .bana-tips { display: block; }
 }
 html:has(.stor-bana[open]) { overflow: hidden; }
 .stor-bana[open] {
