@@ -581,11 +581,19 @@ ul.moln {
 }
 ul.moln li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--tm-line, #e5e7eb);
+}
+ul.moln li > div {
+  flex: 1 1 18rem;
+  overflow-wrap: anywhere;
+}
+ul.moln .rad {
+  margin: 0;
 }
 ul.moln .varning {
   color: var(--gul-text);
