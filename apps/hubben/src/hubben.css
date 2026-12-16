@@ -25,6 +25,10 @@
   height: 16px;
 }
 .traffval {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   font: inherit;
   font-weight: 600;
   font-size: 14px;
@@ -48,6 +52,13 @@ button.traffval {
 button.traffval[aria-expanded="true"] {
   border-color: var(--tm-head-tab);
 }
+/* Only the name may be shortened. The version belongs to Drift, even while
+   a planner is looking at a different meet. */
+.traff-etikett { display: flex; min-width: 0; text-align: left; }
+.traff-namn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.traff-version { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.traff-version::before { content: " · "; white-space: pre; }
+.hubbknappar { display: contents; }
 /* Leave the clock and account visible. Compact the tabs to the space
    that remains between the meet and the controls, then scroll if needed. */
 .hubbhuvud .tm-flikar {
@@ -482,6 +493,9 @@ button.traffval[aria-expanded="true"] {
 }
 /* Even with a long account name, keep room for at least one complete tab. */
 @media (min-width: 1281px) {
+  .traff-etikett { flex-wrap: wrap; }
+  .traff-namn { flex: 1 1 4em; }
+  .traff-version { flex-shrink: 0; max-width: 100%; }
   .hubbhuvud .tm-hoger {
     max-width: calc(100% - 580px);
     flex-wrap: wrap;
@@ -513,6 +527,10 @@ button.traffval[aria-expanded="true"] {
   .hubbhuvud .tm-flikar a { padding-inline: 4px; }
 }
 @media (max-width: 1280px) {
+  .hubbhuvud .traffval { min-height: 40px; padding-block: 4px; }
+  .traff-etikett { flex-direction: column; line-height: 1.2; }
+  .traff-version { color: var(--tm-head-mute); font-size: 12px; }
+  .traff-version::before { content: none; }
   .klocka .not {
     display: none;
   }
@@ -554,6 +572,42 @@ button.traffval[aria-expanded="true"] {
   }
 }
 
+/* On a phone the clock can share the first row with the running meet.
+   Keep the controls together and leave the last row to Planering's tabs. */
+@media (max-width: 540px) {
+  .hubbhuvud:has(#connect) {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .hubbhuvud:has(#connect) .tm-skylt { height: 23px; }
+  /* Only the version and selector set the minimum. With large text,
+     let the clock wrap before it could push the version out of view. */
+  .hubbhuvud:has(#connect) :is(.tm-meny-ankare, #meet-name) {
+    flex: 1 0 min-content;
+    min-width: 105px;
+    max-width: 248px;
+  }
+  .hubbhuvud:has(#connect) .traffval {
+    width: 100%;
+    max-width: 100%;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .hubbhuvud:has(#connect) .traff-etikett { flex: 1; }
+  .hubbhuvud:has(#connect) .traff-version { white-space: nowrap; }
+  .hubbhuvud:has(#connect) .traff-namn { contain: inline-size; }
+  .hubbhuvud:has(#connect) .klocka { margin-left: auto; padding-inline: 6px; gap: 5px; }
+  .hubbhuvud .tm-hoger:has(#connect) { display: contents; }
+  .hubbhuvud .hubbknappar:has(#connect) {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .hubbknappar:has(#connect) .kugge { margin-left: auto; }
+}
+
 /* Give the tabs a row of their own before the controls crowd them out. */
 @media (min-width: 761px) and (max-width: 1280px) {
   .hubbhuvud { flex-wrap: wrap; gap: 6px; padding-top: 6px; }
@@ -571,7 +625,7 @@ button.traffval[aria-expanded="true"] {
     margin-left: 0;
     min-height: 44px;
   }
-  .hubbhuvud:has(.tm-person, #tokens, #lock-output) .tm-hoger { margin-left: auto; max-width: none; }
+  .hubbhuvud:has(.tm-person, #tokens, #lock-output) .tm-hoger { margin-left: auto; max-width: 100%; }
 }
 /* The name of the one logged in with TrainMeet ID, by Logga ut (S1). Hidden on narrow screens. */
 @media (max-width: 1280px) {
