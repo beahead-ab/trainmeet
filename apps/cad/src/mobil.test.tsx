@@ -472,4 +472,13 @@ describe("Fota med mobilen on the computer", () => {
     expect(page).toContain("QR-koden har gått ut utan att någon mobil använt den.");
     expect(page).toContain("Visa en ny QR-kod");
   });
+
+  it("distinguishes an interrupted phone session and a failed reading from an approved module", () => {
+    const ended = { ...made, state: "ended", step: "kontroll", module: STATION.id, job: JOB_ID, url: null, qr: null } satisfies MobileHandoff;
+    const page = html(<MobileFollow handoff={ended} module={STATION} job={{ ...DONE, state: "failed" }} />);
+    expect(page).toContain("Mobilen är frånkopplad");
+    expect(page).toContain("Fotot gick inte att läsa av.");
+    expect(page).not.toContain("Mobilen är klar");
+    expect(html(<MobileFollow handoff={ended} module={STATION} job={DONE} />)).not.toContain("Mobilen visar kontrollen");
+  });
 });
