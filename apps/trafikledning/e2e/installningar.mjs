@@ -63,6 +63,21 @@ try {
     await selected("ai");
     await page.goBack();
     await selected("automatik");
+    // The Pi has one meet at home and follows another. All three actions must
+    // be readable even when the name and address need several lines (#917).
+    const actions = page.locator("#clouds button");
+    assert.deepEqual(await actions.allTextContents(), ["Lämna tillbaka", "Ta hem träffen hit", "Koppla bort"]);
+    assert.deepEqual(await actions.evaluateAll(buttons => buttons.flatMap(button => {
+      const broken = [];
+      for (const word of button.textContent.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(button.firstChild, word.index);
+        range.setEnd(button.firstChild, word.index + word[0].length);
+        if (range.getClientRects().length > 1) broken.push(word[0]);
+      }
+      return broken;
+    })), [], width + " px, ord som bryts mitt i knapparna för träffens hem");
+    assert.ok(await page.locator("#clouds").evaluate(list => list.scrollWidth <= list.clientWidth));
     await page.evaluate(() => window.scrollTo(0, 0));
     await settle();
     assert.equal(await current.getAttribute("href"), "#traffen");
