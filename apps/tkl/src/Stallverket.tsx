@@ -142,7 +142,7 @@ function DriverSaid({ snapshot, trainNumber }: { snapshot: Snapshot; trainNumber
   if (!said) return null;
   return (
     <p className="forare">
-      <span className="chip gul" title="Från förarens app, genom Drift">
+      <span className="chip gul" title="Från Lokföraren via Hubben">
         Föraren {said.model_time}: {DRIVER[said.kind]}
       </span>
     </p>
