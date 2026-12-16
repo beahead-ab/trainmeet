@@ -1,6 +1,6 @@
 import { DRIFT_TABS, hub, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay } from "./api";
+import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type TakeOver } from "./api";
 import type { DriftChange } from "./changes";
 import { usePackage } from "./usePackage";
 import { useMeetSettings } from "./useMeetSettings";
@@ -154,7 +154,7 @@ export function App() {
   const onClock = (control: ClockControl) => onControl(() => api.clock(control, run));
   const onNewDay = (request: NewDay) => onControl(() => api.newDay(request, run));
   const onUnlock = () => onControl(() => api.unlock(run));
-  const onTakeOver = (confirm: string) => onControl(() => api.takeOver(confirm, run));
+  const onTakeOver = (choice: TakeOver) => onControl(() => api.takeOver(choice, run));
   const onChange = (change: DriftChange) => onControl(() => api.makeChange({ change, force: false }, run));
   const onDrop = (id: string) => onControl(() => api.dropChange(id, run));
   const onForce = (id: string) => onControl(() => api.forceChange(id, run));
@@ -190,6 +190,8 @@ export function App() {
   const participant = page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in);
   const language = participant ? languageOf(navigator.languages ?? [navigator.language]) : undefined;
   const showLogin = useRef<() => void>(null);
+  const byLeader = page === "nu" && !!now?.leader;
+  const notice = <p id="message" className="meddelande" role="alert">{hubState.message}</p>;
 
   return (
     <>
@@ -230,6 +232,7 @@ export function App() {
         {page === "nu" && (
           <NuPage
             hubName={info?.name}
+            leaderNotice={byLeader ? notice : null}
             elapsedMs={hubState.elapsedMs}
             stale={"nowStatus" in hubState && hubState.nowStatus === "stale"}
             admin={admin}
@@ -255,7 +258,7 @@ export function App() {
               />
             )}
             onUnlock={() => void onUnlock()}
-            onTakeOver={(confirm) => void onTakeOver(confirm)}
+            onTakeOver={onTakeOver}
             onStart={(choice, day) => void hubState.start(choice, day)}
             onPlace={(change) => void onPlace(change)}
           />
@@ -279,11 +282,7 @@ export function App() {
         {page === "installningar" && (
           <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? "Hubben"} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
         )}
-        {(isDrift(page) || page === "installningar") && (
-          <p id="message" className="meddelande" role="alert">
-            {hubState.message}
-          </p>
-        )}
+        {!byLeader && (isDrift(page) || page === "installningar") && notice}
       </main>
     </>
   );
