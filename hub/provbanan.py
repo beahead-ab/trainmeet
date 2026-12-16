@@ -17,6 +17,7 @@ from contracts.common import checksum
 from contracts.meet import MeetPackage
 from contracts.reasons import TEXT_SV
 from drift.engine import VERSION, Drift, Refused, now_utc
+from drift.now import now as traffic_picture
 from drift.station_tracks import TrackConflict
 from drift.store import (
     RUN_LIFETIME,
@@ -83,7 +84,12 @@ def router(store: PreviewStore) -> APIRouter:
             engine = operation(run_id)
         except (MissingRun, RunLimit, Refused) as error:
             _error(error)
-        return drift.Preview.model_validate(engine.preview(now_utc())).model_dump(mode="json")
+        # H51. Use the exact private engine and instant that produced the buttons.
+        # The meet in Drift may be running the same example with different trains.
+        at = now_utc()
+        data = engine.preview(at)
+        data["picture"] = traffic_picture(engine, at)
+        return drift.Preview.model_validate(data).model_dump(mode="json")
 
     @routes.get("/api/provbanan")
     def state(response: Response, run: RunCookie = None) -> dict[str, Any]:
