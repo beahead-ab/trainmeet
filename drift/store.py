@@ -56,6 +56,7 @@ from drift.terminal_text import COUNTRY_LANGUAGE
 from drift.track_display import base_order, checked, shown
 
 RUN_LIFETIME: Final = timedelta(days=1)
+LEADER_SILENCE: Final = timedelta(seconds=45)  # TRAFIK-08, also SILENT in Versionsbyte.tsx.
 MAX_RUNS: Final = 256
 MAX_ACTIONS: Final = 2000
 MAX_CLIENTS: Final = 16  # boxes, station clients and screens of each kind in a Provbanan run
@@ -218,6 +219,10 @@ class UnknownClient(Exception):
 
 class NotApproved(Exception):
     """The client is not approved for that place."""
+
+
+class LeaderHeard(Exception):
+    """Nu offered a takeover, but the other hub has made contact since."""
 
 
 class ExitAnswered(Exception):
@@ -2444,8 +2449,8 @@ class PreviewStore:
         the last one here. One already here is passed over; after a gap nothing more is
         taken, so the leader sends again from the answer. The last seq kept, and the events
         taken now."""
-        now = now_utc()
         with self._transaction() as db:
+            now = now_utc()
             row = db.execute("SELECT package FROM preview_run WHERE id=?", (run_id,)).fetchone()
             if row is None:
                 db.execute(
@@ -2477,13 +2482,19 @@ class PreviewStore:
             )
             return int(last), taken
 
-    def take_over(self, run_id: str, hub_name: str) -> Drift:
+    def take_over(self, run_id: str, hub_name: str, *, heard: datetime | None = None) -> Drift:
         """Ta över i molnet (H8, H9): the run this hub followed is led from here, with an epoch
         one higher. Done in one write, so it is either done or not at all (DRIFT-47)."""
-        now = now_utc()
         with self._transaction() as db:
-            if not _mirrored(db, run_id):
+            # Check under the same write lock as receive(). A new contact cancels the old
+            # choice even if the leader has since fallen silent for another 45 seconds.
+            row = db.execute("SELECT heard FROM mirror_run WHERE run_id=?", (run_id,)).fetchone()
+            if row is None:
                 raise Refused(Reason.ALREADY_LEADER)
+            last = datetime.fromtimestamp(row[0], UTC)
+            now = now_utc()
+            if now - last < LEADER_SILENCE or (heard is not None and heard != last):
+                raise LeaderHeard()
             drift = self._load(db, run_id, now)
             db.execute("DELETE FROM mirror_run WHERE run_id=?", (run_id,))
             size = len(drift.history)

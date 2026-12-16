@@ -8,6 +8,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 from threading import Barrier, Event, Thread
 from typing import Any
@@ -665,8 +666,55 @@ def test_while_the_pi_is_home_its_driftandringar_are_proposals_there(
     assert cloud.get(f"{API}/meets/{MEET}/proposals").json() == []
 
 
+def test_takeover_requires_the_same_silence_even_if_the_pi_goes_quiet_twice(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer on its way from Nu must not overrule a Pi that has made contact (#898)."""
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).is_success
+    follower(pi).push()
+    assert start_meet(cloud, meet=MEET).is_success
+    first = drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
+    assert first.leader and first.leader.silent < 45
+    current = first.leader.heard + timedelta(seconds=44, microseconds=999999)
+    monkeypatch.setattr("drift.store.now_utc", lambda: current)
+    monkeypatch.setattr("hub.drift_api.now_utc", lambda: current)
+    take = DRIFT + "/takeover"
+    name = {"confirm": first.name}
+    assert cloud.post(take, json=name).status_code == 409
+    old = {**name, "heard": first.leader.heard.isoformat()}
+    assert cloud.post(take, json=old).status_code == 409
+
+    # The form first appeared, but the Pi got through before the dispatcher did.
+    current += timedelta(seconds=1)
+    assert cloud.get(DRIFT + "/now").json()["leader"]["silent"] == 45
+    # Even an empty push is contact. The Pi can be running a quiet meet.
+    history = count(cloud)
+    assert follower(pi).push() == history
+    assert count(cloud) == history
+    assert cloud.post(take, json=old).status_code == 409
+    current += timedelta(seconds=45)
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:03"}).is_success
+    follower(pi).push()
+    before = count(cloud)
+    assert cloud.post(take, json=old).status_code == 409
+    assert cloud.post(take, json=name).status_code == 409
+    current += timedelta(seconds=45)
+    stale = cloud.post(take, json=old)
+    assert stale.status_code == 409 and "kontakt" in stale.json()["detail"]
+    assert count(cloud) == before
+    again = drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
+    assert again.leader and again.leader.silent == 45
+    assert again.clock.time == "08:03" and again.run_key == first.run_key
+    assert again.leader.heard != first.leader.heard
+    fresh = {**name, "heard": again.leader.heard.isoformat()}
+    assert cloud.post(take, json=fresh).status_code == 200
+    assert cloud.post(take, json=fresh).status_code == 409
+    assert count(cloud) == before + 1
+
+
 def test_ta_over_i_molnet_and_the_pi_follows_when_it_comes_back(
-    cloud: TestClient, tmp_path: Path
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ta över i molnet (TRAFIK-08, H8, H9, SYNK-14): only by hand, with the meet's name; the
     cloud leads with a higher epoch and the clock stopped. The Pi that comes back follows, and
@@ -675,6 +723,10 @@ def test_ta_over_i_molnet_and_the_pi_follows_when_it_comes_back(
     assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).status_code == 200
     follower(pi).push()
     assert start_meet(cloud, meet=MEET).status_code == 201
+    leader = drift.Now.model_validate(cloud.get(DRIFT + "/now").json()).leader
+    assert leader
+    silent = leader.heard + timedelta(seconds=45)
+    monkeypatch.setattr("drift.store.now_utc", lambda: silent)
     wrong = cloud.post(DRIFT + "/takeover", json={"confirm": "Fel träff"})
     assert wrong.status_code == 422 and "Värnamo Moduldagar" in wrong.json()["detail"]
     taken = drift.DriftEvent.model_validate(

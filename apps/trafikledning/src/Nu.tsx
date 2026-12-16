@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
+import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, TakeOver, Weekday } from "./api";
 import { Klockkort } from "./Klockkort";
 import { PlaceActions } from "./PlaceActions";
 import { HelaBanan } from "./HelaBanan";
@@ -38,7 +38,8 @@ export type NuProps = {
   /** Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47). */
   switching?: ReactNode;
   onUnlock?: () => void;
-  onTakeOver?: (confirm: string) => void;
+  onTakeOver?: (choice: TakeOver) => void;
+  leaderNotice?: ReactNode;
   onStart?: (choice: MeetChoice, day: Weekday) => void;
   onPlace?: (change: ChangePlace) => void;
 };
@@ -362,7 +363,8 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       </Klockkort>
       <FastClock now={now} />
       <Tellurian now={now} />
-      <Följer now={now} admin={props.leaderAdmin} onTakeOver={props.onTakeOver} />
+      {props.leaderNotice}
+      <Följer now={now} admin={props.leaderAdmin} stale={props.stale} onTakeOver={props.onTakeOver} />
       <Tillbakadragen now={now} />
       {admin && <Rattelser now={now} />}
       <Forarna now={now} />

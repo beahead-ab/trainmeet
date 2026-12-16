@@ -27,6 +27,7 @@ from drift.engine import IncompatibleChange, Refused, now_utc
 from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
+    LeaderHeard,
     MissingRun,
     NotApproved,
     PreviewStore,
@@ -205,7 +206,12 @@ def router(
             name = store.package.meet.name
             if request.confirm.strip().casefold() != name.casefold():
                 raise HTTPException(422, f"Skriv träffens namn, {name}, för att ta över.")
-            state = store.take_over(run_id, login.state().name)
+            try:
+                state = store.take_over(run_id, login.state().name, heard=request.heard)
+            except LeaderHeard as error:
+                raise HTTPException(
+                    409, "Hubben fick kontakt igen. Ingen tog över. Kontrollera läget i Nu."
+                ) from error
         return state.history[-1].model_dump(mode="json")
 
     @routes.post("/clock")
