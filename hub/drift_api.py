@@ -23,7 +23,7 @@ from contracts import drift, hub, screen
 from contracts.common import Id, Text
 from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
-from drift.engine import IncompatibleChange, Refused, now_utc
+from drift.engine import IncompatibleChange, Refused
 from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
@@ -500,13 +500,6 @@ def router(
             _error(error)
         if running.withdrawn(seen.meet_id, seen.version):
             seen = seen.model_copy(update={"withdrawn": True})
-        led = store.leader(run_id)
-        if led is not None:
-            hub_name, heard = led
-            silent = max(0, int((now_utc() - heard).total_seconds()))
-            seen = seen.model_copy(
-                update={"leader": drift.Leader(hub_name=hub_name, heard=heard, silent=silent)}
-            )
         if clock_source is not None:
             seen = seen.model_copy(update={"external_clock": clock_source.now(run_id)})
         if tellurian is not None:

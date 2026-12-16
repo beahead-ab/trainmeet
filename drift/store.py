@@ -56,7 +56,7 @@ from drift.terminal_text import COUNTRY_LANGUAGE
 from drift.track_display import base_order, checked, shown
 
 RUN_LIFETIME: Final = timedelta(days=1)
-LEADER_SILENCE: Final = timedelta(seconds=45)  # TRAFIK-08, also SILENT in Versionsbyte.tsx.
+LEADER_SILENCE: Final = timedelta(seconds=45)  # TRAFIK-08, also leaderSilent in traff.ts.
 MAX_RUNS: Final = 256
 MAX_ACTIONS: Final = 2000
 MAX_CLIENTS: Final = 16  # boxes, station clients and screens of each kind in a Provbanan run
@@ -644,8 +644,22 @@ class PreviewStore:
     def now_picture(self, run_id: str) -> events.Now:
         """Share a replay with the station polls, never return the mutable engine."""
         with self._transaction() as db, self._picture_state(db, run_id, now_utc()) as drift:
-            return traffic_now(drift, now_utc()).model_copy(
+            # Read the heartbeat and the events in the same transaction. Even a new
+            # visitor must see the last known picture once the leader goes silent.
+            at = now_utc()
+            contact = _leader(db, run_id)
+            leader = None
+            if contact is not None:
+                name, heard = contact
+                age = at - heard
+                leader = events.Leader(
+                    hub_name=name, heard=heard, silent=max(0, int(age.total_seconds()))
+                )
+                if age >= LEADER_SILENCE:
+                    at = heard
+            return traffic_now(drift, at).model_copy(
                 update={
+                    "leader": leader,
                     "run_started": drift.history[0].wall_time,
                     "switch_revision": switch_revision(run_id, drift),
                 }
@@ -2552,10 +2566,7 @@ class PreviewStore:
     def leader(self, run_id: str) -> tuple[str, datetime] | None:
         """The hub that leads the run, and when it was last heard; None if this hub leads."""
         with self._reading() as db:
-            row = db.execute(
-                "SELECT leader, heard FROM mirror_run WHERE run_id=?", (run_id,)
-            ).fetchone()
-        return None if row is None else (str(row[0]), datetime.fromtimestamp(row[1], UTC))
+            return _leader(db, run_id)
 
     def events_after(self, run_id: str, seq: int) -> list[events.DriftEvent]:
         """The run's events after seq, read as they are stored: no replay, so a stream can ask
@@ -3157,6 +3168,11 @@ class PreviewStore:
             state = self._load(db, run_id, now_utc())
             self.automatik(run_id).touch(str(row[3]))  # A screen never operates a place.
             return str(row[0]), row[1], state, run_id
+
+
+def _leader(db: sqlite3.Connection, run_id: str) -> tuple[str, datetime] | None:
+    row = db.execute("SELECT leader, heard FROM mirror_run WHERE run_id=?", (run_id,)).fetchone()
+    return None if row is None else (str(row[0]), datetime.fromtimestamp(row[1], UTC))
 
 
 def _mirrored(db: sqlite3.Connection, run_id: str) -> bool:
