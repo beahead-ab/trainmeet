@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
@@ -172,12 +173,11 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         const [mx, my] = along(fields, 0.5);
         const titleY = my - (double ? HALF_ROW : 0);
         const titleX = mx + FIELD_W / 2 + 10 + (double ? HALF_COLUMN : 0);
-        const requested = on.find((entry) => entry.state === "requested");
-        const asked = requested?.leg.clearance_id ? clearances.get(requested.leg.clearance_id) : undefined;
-        const waited = reminderMinutes(asked?.reminders);
-        const destination = requested ? name(requested.to) : "";
-        const message = requested ? (en ? `${requested.number} to ${destination} · pending` : `${requested.number} begärt mot ${destination}`) : "";
-        const waitLabel = waited ? `≥${waited} min ${en ? "real time" : "i verklig tid"}` : "";
+        const pending = on.filter(entry => entry.state === "requested").map(entry => ({
+          number: entry.number,
+          destination: name(entry.to),
+          waited: reminderMinutes(entry.leg.clearance_id ? clearances.get(entry.leg.clearance_id)?.reminders : 0),
+        }));
         return (
           <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className="strecka">
             {(double ? [1, -1] : [0]).map(direction => {
@@ -243,16 +243,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                 </g>
               );
             })}
-            {requested && (
-              <g className="pratbubbla" transform={`translate(${mx},${titleY - FIELD_H - 36})`}>
-                <title>{waitLabel ? `${message} · ${waitLabel}` : message}</title>
-                <rect x={-110} y={waited ? -46 : -30} width={220} height={waited ? 46 : 30} rx={6} />
-                <text y={waited ? -27 : -10} textAnchor="middle" textLength={message.length > 24 ? 208 : undefined} lengthAdjust="spacingAndGlyphs">
-                  {shorten(message, 28)}
-                </text>
-                {waitLabel && <text y={-9} textAnchor="middle">{waitLabel}</text>}
-              </g>
-            )}
+            {pending.length > 0 && <Requests requests={pending} en={en} x={mx} y={titleY - FIELD_H - 36} />}
             <polyline points={path} className="spar-traff">
               <title>{`${en ? "Section" : "Sträcka"} ${sectionLabel(section) ? `${sectionLabel(section)}, ` : ""}${name(section.place_a)}–${name(section.place_b)}`}</title>
             </polyline>
@@ -312,5 +303,41 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         );
       })}
     </svg>
+  );
+}
+
+type Pending = { number: string; destination: string; waited: number };
+
+// One request per direction (H39, H47). With two, share the heading but
+// keep each wait beside its own number, including when only one has a reminder.
+function Requests({ requests, en, x, y }: { requests: Pending[]; en: boolean; x: number; y: number }) {
+  const two = requests.length === 2;
+  const reminder = requests.some(r => r.waited > 0);
+  const paired = two && reminder;
+  const height = paired ? 55 : two || reminder ? 46 : 30;
+  const message = ({ number, destination }: Pending) =>
+    en ? `${number} to ${destination} · pending` : `${number} begärt mot ${destination}`;
+  const wait = ({ waited }: Pending) => waited ? `≥${waited} min ${en ? "real time" : "i verklig tid"}` : "";
+  return (
+    <g className="pratbubbla" transform={`translate(${x},${paired ? y + 2 : y})`}>
+      <title>{requests.map(r => [message(r), wait(r)].filter(Boolean).join(" · ")).join("\n")}</title>
+      <rect x={-110} y={-height} width={220} height={height} rx={6} />
+      {paired && <text y={-40.5} textAnchor="middle">{en ? "Pending · wait in real time" : "Begärt · väntan i verklig tid"}</text>}
+      {requests.map((r, i) => {
+        const label = paired ? `${r.number} ${en ? "to" : "mot"} ${r.destination}` : message(r);
+        const baseline = paired ? -23 + i * 17.5 : height === 30 ? -10 : -27 + i * 18;
+        return (
+          <Fragment key={r.number}>
+            <text x={paired ? -101 : 0} y={baseline} textAnchor={paired ? "start" : "middle"}
+              textLength={paired ? (label.length > 15 ? 135 : undefined) : label.length > 24 ? 208 : undefined} lengthAdjust="spacingAndGlyphs">
+              {shorten(label, paired ? 19 : 28)}
+            </text>
+            {r.waited > 0 && (paired
+              ? <text x={101} y={baseline} textAnchor="end">{`≥${r.waited} min`}</text>
+              : <text y={-9} textAnchor="middle">{wait(r)}</text>)}
+          </Fragment>
+        );
+      })}
+    </g>
   );
 }

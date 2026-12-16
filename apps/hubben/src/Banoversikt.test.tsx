@@ -25,6 +25,26 @@ const fields = (html: string) => Array.from(html.matchAll(/<rect x="([^"]+)" y="
   ([, x, y, leg, text]) => ({ x: Number(x), y: Number(y), leg, text }));
 
 describe("Dubbelspåret vid Lövhult (H47, SKARM-21)", () => {
+  it("keeps each request and its real-time reminder attached to the correct direction", () => {
+    const show = (a: number, b: number, language: "sv" | "en" = "sv", answered = false) => {
+      const now = {
+        clock: { time: "06:15", running: false, speed: 24 },
+        // Deliberately in a different order from the legs.
+        clearances: [{ clearance_id: "west", reminders: b }, { clearance_id: "east", reminders: a }],
+        legs: crossing.map((leg, i) => ({ ...leg, section: "s-asn-mla", track: "1",
+          clearance_id: i ? "west" : "east", state: answered && !i ? "cleared" : "requested" })),
+      } as unknown as Now;
+      return renderToStaticMarkup(<Banoversikt now={now} pkg={pkg} language={language} />)
+        .split('class="pratbubbla"')[1]!.split("</g>")[0]!;
+    };
+    const labels = (html: string) => Array.from(html.matchAll(/<text [^>]*>([^<]+)<\/text>/g), m => m[1]);
+    expect(labels(show(0, 0))).toEqual(["101 begärt mot Mellanå", "102 begärt mot Åsen"]);
+    expect(labels(show(0, 1))).toEqual(["Begärt · väntan i verklig tid", "101 mot Mellanå", "102 mot Åsen", "≥3 min"]);
+    expect(labels(show(2, 1))).toEqual(["Begärt · väntan i verklig tid", "101 mot Mellanå", "≥6 min", "102 mot Åsen", "≥3 min"]);
+    expect(labels(show(1, 2, "en"))).toEqual(["Pending · wait in real time", "101 to Mellanå", "≥3 min", "102 to Åsen", "≥6 min"]);
+    expect(labels(show(2, 1, "sv", true))).toEqual(["102 begärt mot Åsen", "≥3 min i verklig tid"]);
+  });
+
   it("keeps both directions in separate rows on the same part, then clears just the arriving train", () => {
     const html = meeting("06:15", { prefix: "test-" });
     const [east, west] = fields(html);
