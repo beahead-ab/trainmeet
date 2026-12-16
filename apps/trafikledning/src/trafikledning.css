@@ -63,6 +63,12 @@ main.provsida {
 .prov #notice:empty {
   display: none;
 }
+.prov #run {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 h1 {
   font-size: 22px;
   line-height: 1.25;
