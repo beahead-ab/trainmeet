@@ -15,9 +15,12 @@ try {
     await page.clock.install();
     const svg = (number) => ({ contentType: "image/svg+xml", body:
       `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="410"><rect width="300" height="410" fill="#faf7ec"/><path d="M22 40h160M22 88h238M22 130h219M22 172h190" stroke="#ada99c" stroke-width="15"/><text x="220" y="370" font-size="54">${number}</text></svg>` });
-    await page.route("**/api/drift/1/drivers/connect.svg", (r) => r.fulfill(svg("")));
+    // Give the QR placeholder a square, like the real image, not a paper page.
+    await page.route("**/api/drift/1/drivers/connect.svg", (r) => r.fulfill({
+      contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"/>',
+    }));
     await page.route("**/fixture/**", (r) => r.request().url().endsWith("/Mia/4") ? r.fulfill({ status: 404 }) : r.fulfill(svg(r.request().url().slice(-1))));
-    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/forare.html");
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/forare.html?sidhuvud");
     async function read(...args) {
       if (!(await page.evaluate(() => window.pendingReads()))) await page.clock.fastForward(3100);
       await page.waitForFunction(() => window.pendingReads() === 1);
@@ -36,6 +39,14 @@ try {
     assert.match(await list.nth(1).innerText(), /Kim[\s\S]*2 min sent[\s\S]*05:26 · Försenad/);
     assert.match(await list.nth(2).innerText(), /Skulle ha börjat 05:00/);
     await screenshot("tjanster");
+    if (width === 1920) {
+      // #865. On a full HD screen the code and the entire image fit below the header.
+      const invite = await page.locator("#forar-qr").boundingBox();
+      const qr = await page.locator("#forar-qr img").boundingBox();
+      const code = await page.locator("#forar-qr .koden").boundingBox();
+      assert.ok(invite.y + invite.height <= 1080, "Inbjudan ska rymmas under sidhuvudet");
+      assert.ok(qr.x + qr.width < code.x && code.y < qr.y + qr.height);
+    }
     const kim = list.nth(1);
     await kim.locator(".nummer").press("Enter");
     await kim.getByRole("button", { name: "Ta tillbaka" }).click();
@@ -53,16 +64,29 @@ try {
     const approve = panel.getByRole("button", { name: "Godkänn tjänsten" });
     const deny = panel.getByRole("button", { name: "Avslå" });
     await approve.waitFor();
+    await page.getByText(/1 väntar på godkännande/).waitFor();
     await screenshot("papper");
     const top = await panel.boundingBox();
     const board = await page.locator(".forarlista").boundingBox();
+    const header = await page.locator(".hubbhuvud").boundingBox();
+    assert.equal(await page.locator("#clock b").innerText(), "02:52");
     if (width > 930) assert.ok(Math.abs(top.y - board.y) < 3 && top.x > board.x + board.width);
-    else assert.ok(top.y < board.y && top.y < 64);
+    else assert.ok(top.y < board.y && top.y >= header.height && top.y < header.height + 32);
     const button = await approve.boundingBox();
     console.log("Förare", width, "Beslut", top.x, top.y, "Godkänn", button.y + button.height, "Lista", board.x, board.y);
-    if (width === 390) assert.ok(button.y + button.height < 760);
+    if (width === 390) {
+      const navigation = await page.locator(".tm-bottenmeny").boundingBox();
+      assert.ok(button.y + button.height < navigation.y);
+    }
     assert.equal(await panel.locator(".foton img").count(), 4);
     assert.equal(await panel.locator(".avlast li:visible").count(), 2);
+    if (width === 1920) {
+      assert.ok(await panel.locator(".pappershuvud b").evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 44));
+      const times = panel.locator(".avlast li:visible time");
+      assert.deepEqual(await times.allTextContents(), ["03:21", "03:32", "03:34"]);
+      const right = await times.evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().right)));
+      assert.equal(new Set(right).size, 1);
+    }
     await panel.getByText(/Visa hela tidtabellen/).click();
     assert.equal(await panel.locator(".avlast li:visible").count(), 62);
     await panel.getByText(/Visa hela tidtabellen/).click();
@@ -78,12 +102,14 @@ try {
     await panel.getByLabel("Skäl till föraren").fill("Kontrollera avgången");
     await panel.getByLabel("Tågnummer hos tågklarerarna").fill("G 882");
     await read("two");
+    await page.getByText(/2 väntar på godkännande/).waitFor();
     assert.equal(await panel.getByLabel("Tågnummer hos tågklarerarna").inputValue(), "G 882");
     await approve.click();
     assert.deepEqual(await page.evaluate(() => window.commands.pop()), ["approvePaper", "Sara", "G 882"]);
     await list.filter({ hasText: "Mia" }).getByRole("button", { name: /Efter pappret/ }).click();
     assert.ok(await panel.evaluate((e) => e === document.activeElement));
     await panel.getByText(/Bild saknas/).waitFor();
+    assert.ok((await panel.boundingBox()).y >= header.height, "Pappersvalet får inte döljas av sidhuvudet");
     await screenshot("tva-papper");
     assert.equal(await panel.getByLabel("Tågnummer hos tågklarerarna").inputValue(), "G 4632");
     assert.ok(await deny.isDisabled());
@@ -92,6 +118,8 @@ try {
     assert.deepEqual(await page.evaluate(() => window.commands.pop()), ["rejectPaper", "Mia", "Fel tåg"]);
     await panel.locator("select").selectOption("Sara");
     await read("two", false, "approved");
+    await page.getByText(/1 väntar på godkännande/).waitFor();
+    assert.equal(await panel.getByLabel("Välj papper (2)").locator("option").count(), 2);
     await panel.getByText(/Godkänd som tåg G 4521/).waitFor();
     assert.equal(await approve.count(), 0);
     await panel.locator("select").selectOption("Mia");
@@ -104,6 +132,31 @@ try {
     assert.equal(await deny.count(), 0);
     await panel.getByRole("button", { name: "Dela ut den i stället" }).click();
     assert.deepEqual(await page.evaluate(() => window.commands.pop()), ["handOut", "Mia", { kind: "duty", id: "14" }, { kind: "paper", id: "Mia" }, "waiting"]);
+    if (width === 320 || width === 390) {
+      // Tab through the decision with the Hub's sticky header and bottom navigation.
+      if (width === 320) await page.setViewportSize({ width, height: 640 });
+      await page.evaluate(() => window.meet("english", true, "en", "02:52"));
+      await panel.waitFor({ state: "detached" });
+      await read("two");
+      const confirm = panel.getByRole("button", { name: "Approve the service" });
+      await confirm.waitFor();
+      if (width === 390) await panel.evaluate((root) => {
+        const sizes = Array.from(root.querySelectorAll("*"), (el) => [el, parseFloat(getComputedStyle(el).fontSize)]);
+        for (const [el, size] of sizes) el.style.fontSize = size * 2 + "px";
+      });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await panel.locator("select").focus();
+      for (let step = 0; step < 20; step++) {
+        const focused = page.locator(":focus");
+        const box = await focused.boundingBox();
+        const nav = await page.locator(".tm-bottenmeny").boundingBox();
+        assert.ok(box.y >= header.height && box.y + box.height <= nav.y, width + " " + await focused.innerText());
+        if (await confirm.evaluate((button) => document.activeElement === button)) break;
+        await page.keyboard.press("Tab");
+      }
+      assert.ok(await confirm.evaluate((button) => document.activeElement === button));
+      assert.equal(await page.evaluate(() => window.commands.length), 0);
+    }
     await page.evaluate(() => window.meet("papper", false));
     await panel.waitFor({ state: "detached" });
     assert.equal(await page.locator("#forare img").count(), 0);
