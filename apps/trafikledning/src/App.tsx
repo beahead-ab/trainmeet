@@ -62,6 +62,24 @@ export function App() {
   const { automation, onPlace } = settings;
   const issuer = issuerOf(info);
   const [login, setLogin] = useState(0);
+  const showLogin = useRef<() => void>(null);
+  const afterSetup = useRef(false);
+  // SYNK-01. Continue to the exercise on this device, without starting or
+  // replacing a run. Other windows and returning users keep their focus.
+  const setUp = async (name: string, pin: string) => {
+    await act(() => hub.setUp(name, pin));
+    // Someone else could have finished first. Never retry their setup or
+    // try the PIN as a login. Check which page the Hub now offers.
+    afterSetup.current = true;
+    await readInfo();
+  };
+  useEffect(() => {
+    if (page !== "start") afterSetup.current = false;
+    if (!afterSetup.current || !info) return;
+    afterSetup.current = false;
+    if (info.admin) document.getElementById("open-practice")?.focus();
+    else if (info.set_up && !info.logged_in) showLogin.current?.();
+  }, [page, info]);
   useEffect(() => {
     const visitor = page === "start" || page === "deltagare";
     if (!visitor && page !== "klienter" && page !== "forare") return;
@@ -192,13 +210,13 @@ export function App() {
   const bottom = isDrift(page) ? { label: "Drift", items: DRIFT_TABS.map(([label, href]) => ({ label, href, current: href === ADDRESS[page] })) } : undefined;
   const participant = page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in);
   const language = participant ? languageOf(navigator.languages ?? [navigator.language]) : undefined;
-  const showLogin = useRef<() => void>(null);
   const byLeader = page === "nu" && !!now?.leader;
   const notice = <p id="message" className="meddelande" role="alert">{hubState.message}</p>;
 
   return (
     <>
       <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived}
+        firstStart={page === "start" && info?.set_up === false}
         language={language} clockMessages={language && TEXT[language]} showLogin={participant ? () => showLogin.current?.() : undefined} />
       <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[participant ? "deltagare" : page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
@@ -225,12 +243,11 @@ export function App() {
             version={hubState.version}
             message={hubState.message}
             navigate={navigate}
-            onSetUp={(name, pin) => void act(() => hub.setUp(name, pin)).then((done) => (done ? readInfo() : undefined))}
+            onSetUp={setUp}
             onLogIn={(pin) => void act(() => hub.logIn(pin)).then((done) => (done ? readInfo() : undefined))}
             onLogInWithCode={(code) => void act(() => hub.logInWithCode(code)).then((done) => (done ? readInfo() : undefined))}
             onLogInAgain={() => void act(() => hub.logInAgain()).then((done) => (done ? readInfo() : undefined))}
             onLogOut={() => void onLogOut()}
-            onMessage={say}
           />
         )}
         {page === "nu" && (

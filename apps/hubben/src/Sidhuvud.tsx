@@ -73,6 +73,8 @@ export type HeaderProps = {
   language?: "sv" | "en";
   /** On the participant page the login belongs to the current view (DELT-05). */
   showLogin?: () => void;
+  /** On first start there is no local login yet (H52). */
+  firstStart?: boolean;
   /** Milliseconds since Nu came from the hub, for the clock between its answers. */
   elapsedMs: number;
   waiting: number;
@@ -240,7 +242,7 @@ export function Sidhuvud(props: HeaderProps) {
               <button id="logout" type="button" className="hknapp" title={person ? (en ? `Logged in as ${person}` : `Inloggad som ${person}`) : undefined} onClick={props.onLogOut}>
                 {person ? <span className="tm-person">{person} · </span> : null}{en ? "Log out" : "Logga ut"}
               </button>
-            ) : (
+            ) : props.firstStart ? null : (
               <a className="tm-knapp primar loggain" href={loginHref} onClick={linkClick(props.showLogin, loginHref)}>
                 {en ? "Log in" : "Logga in"}
               </a>
