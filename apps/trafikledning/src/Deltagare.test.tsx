@@ -61,6 +61,23 @@ describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () =
     expect(html).not.toContain("Live");
   });
 
+  it("shows only the last confirmed time when the leader falls silent, even on the first visit (#900)", () => {
+    const read = (silent: number) => renderToStaticMarkup(
+      <DeltagarePage now={{ ...now, leader: { hub_name: "Pi:n hemma", heard: "2026-11-16T05:00:00Z", silent } }}
+        elapsedMs={60000} message="" language="sv" initial={{ participant: outside, pkg }} onLogIn={() => undefined} />);
+    const fresh = read(44);
+    expect(fresh).toContain(">06:04<");
+    expect(fresh).toContain("Live");
+    const quiet = read(45);
+    expect(quiet).toContain(">06:00<");
+    expect(quiet).toContain(TEXT.sv.last);
+    expect(quiet).toContain(TEXT.sv.pausedUpdates);
+    expect(quiet).toContain("Banan kl. 06:00");
+    expect(quiet).toContain("Planerat från 06:00");
+    expect(quiet).toContain("avgår Norrby mot Åsen");
+    expect(quiet).not.toMatch(/Pi:n hemma|Live|Går ·|Står still|Återansluter|På banan nu|om 5 min/);
+  });
+
   it("distinguishes the first read and a failed read from a confirmed empty meet", () => {
     for (const nowStatus of ["loading", "stale"] as const) {
       const html = renderToStaticMarkup(<DeltagarePage now={null} nowStatus={nowStatus} elapsedMs={0} message="" language="en" initial={{ participant: outside, pkg: null }} onLogIn={() => undefined} />);

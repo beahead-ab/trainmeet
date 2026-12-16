@@ -7,7 +7,7 @@ import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { BanaSvep, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -326,7 +326,8 @@ function goToPanel(id: string) {
 
 function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
   const { admin, now, onClock } = props;
-  const canSetClock = admin && !now.locked && !props.stale;
+  const stale = !!props.stale || leaderSilent(now);
+  const canSetClock = admin && !now.locked && !stale;
   const pkg = admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null;
   const [picked, setPicked] = useState<View>("sections");
   const sections = pkg?.sections?.length ?? 0;
@@ -349,12 +350,12 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <h1 id="title">{now.name}</h1>
         <p id="subtitle" className="liten">
           {`Trafikdag ${dayName(now.traffic_day)} · dag ${now.game_day} · `}
-          {props.stale || now.external_clock?.available === false ? "senast bekräftad tid" : now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
+          {stale || now.external_clock?.available === false ? "senast bekräftad tid" : now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
         </p>
       </div>
       {admin && <Spärrad now={now} stale={props.stale} onUnlock={props.onUnlock} />}
       <Klockkort key={JSON.stringify([now.meet_id, now.game_day, now.version, now.traffic_day, now.jump?.seq, admin, now.locked, !!now.external_clock])}
-        admin={canSetClock} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={props.stale} onClock={onClock}
+        admin={canSetClock} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={stale} onClock={onClock}
         pkg={pkg}>
         {canSetClock && now.day && <details className="klockbyte" open={now.day.due || now.day.waiting || undefined}>
           <summary>Nytt trafikdygn{now.day.due || now.day.waiting ? " · dags för byte" : ""}</summary>
@@ -373,7 +374,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
-      {pkg && <Banan pkg={pkg} now={now} elapsedMs={props.elapsedMs ?? 0} stale={!!props.stale} />}
+      {pkg && <Banan pkg={pkg} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
           {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
