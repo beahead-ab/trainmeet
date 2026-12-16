@@ -1,5 +1,5 @@
-import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { BanaSvep, clockText, ENGLISH, hub, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
@@ -158,6 +158,7 @@ export type DeltagareProps = {
   initial?: { participant: Participant; pkg: Package | null };
   /** Changes as soon as the hub changes this browser's authentication state. */
   accessKey?: string | number | boolean | null;
+  showLogin?: Ref<() => void>;
   onLogIn: (pin: string) => void;
   /** Engångskoden från trafikledningen (H56). */
   onLogInWithCode?: (code: string) => void;
@@ -190,17 +191,51 @@ export class ParticipantReads {
   }
 }
 
+type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
+
 export function DeltagarePage(props: DeltagareProps) {
+  // When the very first traffic picture arrives we remount below, even if
+  // the visitor has already opened the login. Carry only the choice of field.
+  const [early, remember] = useState<LoginChoice | null>(null);
+  const waiting = !props.now;
+  useLayoutEffect(() => {
+    if (!waiting) remember(null);
+  }, [waiting]);
   // Drop the open sheet and its contents on the very render that changes access or meet.
-  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} />;
+  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props}
+    firstChoice={early?.access === props.accessKey ? early?.withCode : undefined}
+    remember={waiting ? remember : undefined} />;
 }
 
-function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
+type ParticipantProps = DeltagareProps & {
+  firstChoice?: boolean;
+  remember?: (choice: LoginChoice) => void;
+};
+
+function ParticipantView({
+  now, nowStatus = "ready", elapsedMs, message,
+  language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]),
+  initial, showLogin, accessKey, firstChoice, remember, onLogIn, onLogInWithCode,
+  idLogin = false, ticketName = null, onLogInAgain,
+}: ParticipantProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
-  // Back from ID with a login that did not go through: the login is open, with the reason.
-  const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
+  // Both ways in use the same form. A repeated request focuses the current
+  // input without resetting the choice of one-time code or submitting it.
+  const [loginRequest, openLogin] = useReducer((n: number) => n + 1, 0, () =>
+    firstChoice !== undefined || (typeof window !== "undefined" && (window.location.hash === LOGIN_FRAGMENT ||
+      new URLSearchParams(window.location.search).has("inloggning"))) ? 1 : 0);
+  const [withCode, setWithCode] = useState(firstChoice ?? false);
+  useLayoutEffect(() => {
+    if (loginRequest) remember?.({ access: accessKey, withCode });
+  }, [loginRequest, remember, accessKey, withCode]);
+  useEffect(() => {
+    const follow = () => { if (window.location.hash === LOGIN_FRAGMENT) openLogin(); };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  useImperativeHandle(showLogin, () => openLogin, [openLogin]);
   const { pkg: current, failed } = usePackage(initial ? null : now, now?.run_key ?? "");
   const pkg = initial ? initial.pkg : current;
 
@@ -239,6 +274,20 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
   }, [language]);
 
   const full = participant?.full ?? false;
+  const login = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!loginRequest) return;
+    const field = login.current?.querySelector("input");
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [loginRequest]);
+  // When arriving from another page the map can load after the login.
+  // Only bring back a field that still has focus and slipped off the bottom.
+  useLayoutEffect(() => {
+    const field = login.current?.querySelector("input");
+    if (field && field === document.activeElement && field.getBoundingClientRect().bottom > window.innerHeight)
+      field.scrollIntoView({ block: "center" });
+  }, [!!pkg, full]);
   return (
     <div className="deltagarsida" lang={language}>
       <section className="kort deltagare-klocka" aria-labelledby="deltagare-traff">
@@ -294,7 +343,7 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
           now={now} pkg={pkg} language={language} stale={nowStatus !== "ready"} />}
       </Happenings>}
 
-      <section className="kort deltagare-anslut">
+      <section className="kort deltagare-anslut" ref={login}>
         {full ? (
           <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => setSheet("connect")}>
             {t.connect}
@@ -306,13 +355,14 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
           <p className="lankar">
             <a href="/drift">{t.toDrift}</a>
           </p>
-        ) : loggingIn || ticketName ? (
+        ) : loginRequest || ticketName ? (
           <>
-            <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode} />
+            <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode}
+              withCode={withCode} onSwitch={() => setWithCode(!withCode)} />
             {idLogin && <IdLogIn label={t.idLogIn} failedText={t.idFailed} ticketName={ticketName} againLabel={t.again} againNote={t.againNote} onAgain={onLogInAgain} />}
           </>
         ) : (
-          <button id="deltagare-logga-in" type="button" className="tm-knapp" onClick={() => setLoggingIn(true)}>
+          <button id="deltagare-logga-in" type="button" className="tm-knapp" onClick={openLogin}>
             {t.logIn}
           </button>
         )}
@@ -496,12 +546,14 @@ function Happenings({ now, pkg, t, children }: { now: Now; pkg: Package | null; 
   );
 }
 
-function LogIn({ t, message, onLogIn, onLogInWithCode }: { t: Text; message: string; onLogIn: (pin: string) => void; onLogInWithCode?: (code: string) => void }) {
+function LogIn({ t, message, onLogIn, onLogInWithCode, withCode, onSwitch }: {
+  t: Text; message: string; onLogIn: (pin: string) => void; onLogInWithCode?: (code: string) => void;
+  withCode: boolean; onSwitch: () => void;
+}) {
   const [pin, setPin] = useState("");
   const [code, setCode] = useState("");
   // The PIN, or the one-time code the dispatchers gave (H56): one at a time, so a wrong guess
   // never counts twice.
-  const [withCode, setWithCode] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (withCode) onLogInWithCode?.(code);
@@ -524,7 +576,7 @@ function LogIn({ t, message, onLogIn, onLogInWithCode }: { t: Text; message: str
         {t.logIn}
       </button>
       {onLogInWithCode && (
-        <button id="deltagare-kodval" type="button" className="tm-knapp" onClick={() => setWithCode(!withCode)}>
+        <button id="deltagare-kodval" type="button" className="tm-knapp" onClick={onSwitch}>
           {withCode ? t.usePin : t.useCode}
         </button>
       )}

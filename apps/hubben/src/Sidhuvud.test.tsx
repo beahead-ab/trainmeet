@@ -38,7 +38,8 @@ describe("the header (S2, TRAFIK-12)", () => {
     expect(looking).not.toContain('id="connect"');
     expect(looking).not.toContain('id="waiting"');
     expect(looking).not.toContain("Byt träff");
-    expect(looking).toContain('href="/">Logga in</a>');
+    expect(looking).toContain('href="/#deltagare-login">Logga in</a>');
+    expect(header({ current: "/deltagare" })).toContain('href="/deltagare#deltagare-login">Logga in</a>');
     expect(looking).toContain('id="gear" class="hknapp kugge" href="/installningar" aria-label="Inställningar"');
     const running = header({ admin: true, waiting: 2 });
     for (const part of ['id="connect"', 'id="waiting"', 'id="logout"', "Byt träff", 'id="waiting-count">2<']) expect(running).toContain(part);
@@ -60,7 +61,7 @@ describe("the header (S2, TRAFIK-12)", () => {
     expect(person).toContain('title="Inloggad som Provare Ett"');
     expect(person).toContain("Provare Ett · </span>Logga ut");
     expect(person).not.toContain('id="connect"');
-    expect(person).not.toContain('href="/">Logga in</a>');
+    expect(person).not.toContain('class="tm-knapp primar loggain"');
     expect(person).not.toContain('id="tokens"');
     const paying = header({ admin: false, owner: false, loggedIn: true, person: "Provare Ett", tokens: 1176, tokensUrl: "https://id.example/tokens" });
     // Saldot (TOKEN-01), with the way to Tokens in ID.

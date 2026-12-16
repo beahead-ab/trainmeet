@@ -34,6 +34,8 @@ export function planningTabs(now: Now | null, viewed?: string | null): [string, 
 
 export type Menu = "byt" | "anslut" | null;
 
+export const LOGIN_FRAGMENT = "#deltagare-login";
+
 export type HeaderProps = {
   /** The address of the page shown, which marks its tab and the gear. */
   current: string;
@@ -62,6 +64,8 @@ export type HeaderProps = {
   startNotice?: string;
   dismissStartNotice?: () => void;
   clockMessages?: { loading: string; reconnecting: string };
+  /** On the participant page the login belongs to the current view (DELT-05). */
+  showLogin?: () => void;
   /** Milliseconds since Nu came from the hub, for the clock between its answers. */
   elapsedMs: number;
   waiting: number;
@@ -132,6 +136,7 @@ export function Sidhuvud(props: HeaderProps) {
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
   const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
+  const loginHref = (current === "/deltagare" ? current : "/") + LOGIN_FRAGMENT;
   const version = now && meetVersion(now);
   const meetLabel = (
     <span className="traff-etikett">
@@ -221,7 +226,7 @@ export function Sidhuvud(props: HeaderProps) {
                 {person ? <span className="tm-person">{person} · </span> : null}Logga ut
               </button>
             ) : (
-              <a className="tm-knapp primar loggain" href="/" onClick={linkClick(navigate, "/")}>
+              <a className="tm-knapp primar loggain" href={loginHref} onClick={linkClick(props.showLogin, loginHref)}>
                 Logga in
               </a>
             )}
