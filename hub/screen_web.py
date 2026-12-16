@@ -27,9 +27,9 @@ from fastapi.responses import StreamingResponse
 from contracts import screen, station
 from contracts.meet import AttachmentKind
 from core.clock_pack import ClockPackError, chosen_face, read_pack
-from drift.engine import Drift, model_time, now_utc
+from drift.engine import Drift, model_time
 from drift.now import now
-from drift.store import MissingRun, RunLimit, UnknownClient
+from drift.store import MissingRun, RunLimit, ScreenState, UnknownClient
 from hub.stores import AnyRun
 
 Authorization = Annotated[str | None, Header(max_length=200)]
@@ -142,7 +142,7 @@ def router(
             raise HTTPException(429, "Träffen har redan sina skärmar.") from error
         return screen.ScreenSession(client_id=client_id, session_key=key).model_dump(mode="json")
 
-    def shown(authorization: str | None) -> tuple[str, str | None, Drift, str]:
+    def shown(authorization: str | None) -> ScreenState:
         scheme, _, key = (authorization or "").partition(" ")
         if scheme.lower() != "bearer" or not 20 <= len(key) <= 120:
             raise HTTPException(401, "Nyckeln saknas.")
@@ -152,12 +152,13 @@ def router(
             raise HTTPException(401, "Skärmen finns inte längre. Anslut igen.") from error
 
     def snapshot(request: Request, authorization: str | None) -> screen.ScreenPicture:
-        name, view, drift, run_id = shown(authorization)
-        at = now_utc()
+        state = shown(authorization)
+        view, drift, at = state.view, state.drift, state.at
         drawn = view is not None and view not in CLOCKS
         seconds = drift.clock.at(at)
         return screen.ScreenPicture(
-            name=name,
+            name=state.name,
+            leader_silent=state.leader_silent,
             view=screen.ScreenView(view) if view else None,
             meet=drift.package.meet.name,
             traffic_day=drift.traffic_day,
@@ -170,7 +171,7 @@ def router(
             ),
             now=now(drift, at) if drawn else None,
             stop_reason=(
-                stop_reason(run_id)
+                stop_reason(state.run_id)
                 if stop_reason is not None and view in CLOCKS and not drift.clock.running
                 else None
             ),
@@ -218,7 +219,7 @@ def router(
         """The package the views draw on: the version with the driftändringar on top. Fetched
         once, and again when the picture's key changes."""
         response.headers["Cache-Control"] = "no-store"
-        _, _, drift, _ = shown(authorization)
+        drift = shown(authorization).drift
         # A version switch can land between the picture and this second request.
         response.headers["X-TrainMeet-Package"] = package_key(drift)
         return drift.package.model_dump(mode="json")
@@ -227,13 +228,13 @@ def router(
     def clock_face(response: Response, authorization: Authorization = None) -> dict[str, Any]:
         """The face the analog clock draws. custom:<id> when the meet has chosen one."""
         response.headers["Cache-Control"] = "no-store"
-        _, _, drift, _ = shown(authorization)
+        drift = shown(authorization).drift
         return _show(drift, files).model_dump(mode="json")
 
     @routes.get("/api/screen/clock/{face}/{layer}")
     def clock_layer(face: str, layer: str, authorization: Authorization = None) -> Response:
         """One layer of the chosen face, as an image. A script in it cannot run."""
-        _, _, drift, _ = shown(authorization)
+        drift = shown(authorization).drift
         shown_face = _show(drift, files)
         if (
             shown_face.id != face

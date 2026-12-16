@@ -86,11 +86,17 @@ try {
   assert.equal(polls, initial, "Ingen parallell hämtning när flödet är öppet");
   const again = nextStream();
   await page.clock.fastForward(14000); // Silent proxy. No more bytes.
+  await page.getByText("Kontakt saknas · senast 14:32", { exact: true }).waitFor();
+  assert.equal(await page.locator(".stopp").count(), 0);
   await page.clock.fastForward(2100);
   await page.getByText("Åter via HTTP", { exact: true }).waitFor();
+  assert.equal(await page.locator("#state").innerText(), "Klockan står still");
   await wait(again);
+  stream.write(event({ ...frame("clock_digital", "Åsen"), leader_silent: true, clock: { ...clock, running: true } }));
+  await page.getByText("Inga nya besked · senast 14:32", { exact: true }).waitFor();
   stream.write(event(frame("clock_digital", "Åsen")));
-  await page.getByText("Åsen", { exact: true }).waitFor();
+  await page.getByText("Klockan står still", { exact: true }).waitFor();
+  assert.equal(await page.locator("#meet").innerText(), "Åsen");
   stream.end("event: gone\ndata: {}\n\n" + event(frame("clock_digital", "För sent")));
   await page.locator("#login").waitFor();
   await page.clock.fastForward(20000);

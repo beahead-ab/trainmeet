@@ -97,6 +97,14 @@ class ScreenPicture(Contract):
     meet: Text
     traffic_day: Weekday
     clock: Clock
+    leader_silent: bool = Field(
+        default_factory=lambda: False,
+        exclude_if=lambda value: not value,
+        description=(
+            "Hubben saknar kontakt med den som leder träffen. Tiden och trafiken gäller "
+            "vid senaste kontakt. Räkna inte fram tiden mellan bilderna."
+        ),
+    )
     stop_reason: str | None = Field(
         default_factory=lambda: None,
         min_length=1,

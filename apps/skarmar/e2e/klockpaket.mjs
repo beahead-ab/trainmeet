@@ -17,11 +17,11 @@ try {
   await page.route("**/api/screen/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/screen/picture") {
-      const clock = mode === "running"
+      const clock = mode === "running" || mode === "silent"
         ? { time: "14:32", seconds: 52378, speed: 2, game_day: 2, running: true }
         : { time: "14:32", seconds: 52320, speed: 4, game_day: 2, running: false };
       return route.fulfill({ json: { name: "Entrén", meet: "Provbanan", view: "clock",
-        traffic_day: "sat", clock, package: null, now: null } });
+        traffic_day: "sat", clock, leader_silent: mode === "silent", package: null, now: null } });
     }
     if (path === "/api/screen/clock") {
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
@@ -140,6 +140,20 @@ try {
   await page.clock.runFor(150);
   assert.ok(await angle(3) > resumed);
   assert.equal(await angle(2), 198);
+  // A newly opened screen can reach the Hub even when the leader is silent.
+  // The last clock reading was running. Neither hand may continue past it.
+  mode = "silent";
+  await page.reload();
+  await page.locator("#clock-view.senast.egen").waitFor();
+  assert.equal(await angle(3), initial);
+  await page.clock.runFor(1400);
+  assert.equal(await angle(3), initial);
+  assert.equal(await angle(2), 192);
+  mode = "running";
+  await page.clock.runFor(700);
+  await page.locator("#clock-view.gar.egen").waitFor();
+  await page.clock.runFor(150);
+  assert.ok(await angle(3) > initial);
   assert.deepEqual(errors, []);
   console.log("Clock packs, retry, themes, changes, fallback, sweep, bounce, stop and reduced motion OK");
 } finally {
