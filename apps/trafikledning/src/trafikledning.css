@@ -1091,7 +1091,11 @@ tr.skiljer td {
 /* Förare in Drift (TRAFIK-33): the game's choices one per line, and the drivers' codes large. */
 #forar-val legend {
   font-weight: 700;
+  float: left;
+  width: 100%;
+  padding: 0;
 }
+#forar-val legend + label { clear: both; }
 #forar-val label.val {
   display: flex;
   gap: 0.5rem;
@@ -1141,7 +1145,7 @@ main:has(> #forare) {
   grid-template-rows: auto 1fr;
 }
 .forarlista { grid-area: list; container-type: inline-size; }
-.forarval { grid-area: options; }
+.forarval { grid-area: options; container: forarval / inline-size; }
 #efter-pappret { grid-area: paper; scroll-margin-block: 80px; }
 #efter-pappret.granskar { border-color: var(--gul); }
 #forare :is(.kort, .kontroller, .vem, input, select, label) { min-width: 0; max-width: 100%; }
@@ -1240,7 +1244,7 @@ main:has(> #forare) {
   margin: 0;
 }
 #forar-val label.val {
-  padding: 12px 0;
+  padding: 9px 0;
   margin: 0;
   border-bottom: 1px solid var(--tm-line);
   align-items: center;
@@ -1274,7 +1278,32 @@ main:has(> #forare) {
   #forar-val input[type=checkbox] { appearance: auto; }
   #forar-val input[type=checkbox]::before { display: none; }
 }
-#forar-qr img { width: 130px; height: auto; margin: 12px 14px 0 0; }
+#forar-val label.val .liten { margin: 2px 0 0; }
+#forar-val label.val b { color: var(--tm-text); font-size: 16px; }
+#forar-val > p { margin: 10px 0 0; }
+#forare .forarval .kort > h2 { margin-bottom: 8px; }
+#forare .forarval .kort { padding-block: 14px; margin-bottom: 16px; }
+#slapp-in-lokledare .formular { max-width: none; }
+@container forarval (min-width: 410px) {
+  #slapp-in-lokledare .formular {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  #slapp-in-lokledare .formular :is(input, button) { min-height: 44px; }
+}
+.forarinbjudan { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.forarinbjudan > div { flex: 1 1 230px; min-width: 0; }
+#forar-qr img { width: 130px; height: auto; }
+#forar-qr .liten { margin: 0; }
+#forar-qr .koden { font-size: 1.625rem; letter-spacing: .08em; }
+#forare .pappersnot {
+  padding: 16px 20px;
+  border: 1px solid var(--tm-line);
+  border-left: 4px solid var(--gul);
+  border-radius: 12px;
+  color: var(--tm-text);
+}
+#efter-pappret .papper { container: papperskort / inline-size; }
 #forare .pappersval { display: flex; margin-bottom: 10px; }
 #forare .pappersval select { flex: 1; }
 .pappershuvud, .foton, .alternativ li {
@@ -1285,7 +1314,19 @@ main:has(> #forare) {
   border-top: 1px solid var(--tm-line);
   padding-top: 12px;
 }
-.pappershuvud > b { color: var(--gul); max-width: 32%; font-size: clamp(16px, 1.2vw, 22px); }
+.pappersnummer {
+  flex: 0 0 28%;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--gul);
+}
+.pappersnummer b {
+  display: block;
+  font-size: clamp(30px, 8.5cqi, 60px);
+  line-height: 1.1;
+  color: var(--tm-text);
+}
 #efter-pappret .framsida {
   flex: 1;
   min-width: 0;
@@ -1315,6 +1356,27 @@ main:has(> #forare) {
 .bildyta img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .bildyta img.stor { width: max(180%, 900px); max-width: none; height: auto; }
 #efter-pappret h3 { margin: 14px 0 4px; }
+#efter-pappret .pappersrubrik, #efter-pappret .stoppkolumner { display: none; }
+/* Keep one stop per item. In a wide panel separate arrival and departure
+   and align the times. The original text is used on phones and read aloud. */
+@container papperskort (min-width: 450px) {
+  .pappersnummer + .framsida { font-size: 16px; }
+  #efter-pappret .pappersrubrik { display: block; }
+  #efter-pappret .forarhuvud { padding-bottom: 14px; border-bottom: 1px solid var(--tm-line); }
+  #efter-pappret :is(.pappershuvud, .foton) { padding: 0; margin-top: 8px; border: 0; }
+  .avlast .stopprad { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #efter-pappret .stoppkolumner { display: block; }
+  .stoppkolumner > div {
+    display: grid;
+    grid-template-columns: minmax(3ch, 9%) 1fr 18% 6ch;
+    gap: 8px;
+    padding-block: 4px;
+    align-items: baseline;
+  }
+  .stoppkolumner > div + div { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--tm-line); }
+  .stoppkolumner > div > :first-child { text-transform: capitalize; }
+  .stoppkolumner time { text-align: right; font-weight: 650; }
+}
 .avlast li { padding: 7px 0; border-bottom: 1px solid var(--tm-line); }
 .alternativ li { background: var(--tm-panel-2); border: none; border-radius: 8px; padding: 10px; margin: 4px 0; }
 .alternativ li span:first-child { flex: 1; }
@@ -1338,6 +1400,7 @@ main:has(> #forare) {
   #tjanster .dela { margin-top: 8px; }
 }
 @media (max-width: 930px) {
+  main:has(> #forare) { padding-top: 12px; }
   .forargrid, .forargrid.granskar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "paper" "list" "options"; }
   #forare .kort { padding: 12px; margin-bottom: 12px; }
   #forare .forarhuvud, #tjanster > li { padding-inline: 12px; }
@@ -1347,7 +1410,14 @@ main:has(> #forare) {
   #forare .foton img { height: 49px; }
   .foton a, .foton .saknas { width: 48px; }
   .pappershuvud, .foton { padding-top: 8px; margin-top: 8px; }
-  #efter-pappret h3 { margin-top: 8px; }
+  #efter-pappret h3 { margin-top: 6px; }
+  #efter-pappret .avlast li { padding-block: 4px; }
+  #efter-pappret summary { padding-block: 6px; }
+  #efter-pappret .foton p, #efter-pappret details + p { margin-block: 0; }
+  #efter-pappret .alternativ li { margin-block: 2px; padding: 7px 8px; }
+  #efter-pappret .beslut { margin-top: 6px; }
+  /* Leave room for the Hub header and bottom tabs as focus moves through the paper. */
+  #forare :is(input, select, a, summary, button) { scroll-margin-block: 150px 88px; }
   #efter-pappret .beslut button { font-size: 14px; }
   #forare .kontroller { flex-wrap: wrap; }
   #forare :is(.dela summary, button) { min-height: 40px; }
