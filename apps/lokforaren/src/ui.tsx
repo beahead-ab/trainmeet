@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { Driver } from "./api";
 import type { ClockMode } from "./clock";
 import { speedText, type Text } from "./text";
@@ -133,6 +133,20 @@ export const Icon = {
 /** The blue train mark: where the train is according to the stations (LOK-38). */
 export function TrainMark() {
   return <span className="lok-tagmarke">{Icon.tag}</span>;
+}
+
+/** Tab reaches the selected choice, arrow keys move the selection in the group. */
+export function chooseWithArrow(event: KeyboardEvent<HTMLElement>) {
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 :
+    event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const index = buttons.findIndex(button => button === event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = buttons[(index + step + buttons.length) % buttons.length]!;
+  next.focus();
+  next.click();
 }
 
 /** A driver's icon: the photo when the hub gives one, else the initials, else nothing to
