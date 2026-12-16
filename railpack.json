@@ -64,7 +64,7 @@
       "CENTRERA_DATA_NAME": "tkl",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*",
-      "TRAINMEET_COMMIT": "75fac150d669"
+      "TRAINMEET_COMMIT": "b697ed3faf15"
     }
   }
 }

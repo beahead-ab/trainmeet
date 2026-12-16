@@ -19,7 +19,8 @@ const TABS: Route[] = ["korplan", "tag", "forare", "jag"];
 
 export function tabsOf(state: LokState): NavItem[] {
   const text = TEXT[state.language];
-  const current: Route = state.route === "tjanst" || state.route === "papper" ? "tag" : state.route === "instruktioner" ? "jag" : state.route;
+  const current: Route = state.route === "tjanst" || state.route === "papper" || state.route === "banan"
+    ? "tag" : state.route === "instruktioner" ? "jag" : state.route;
   return TABS.map((route) => ({ href: BASE + route, label: text.tabs[route as keyof typeof text.tabs], current: current === route, icon: Icon[route as keyof typeof Icon] }));
 }
 
@@ -68,7 +69,7 @@ export function Screen({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       )}
       {inApp && state.route === "korplan" && <KorplanTab lok={lok} state={state} now={now} />}
       {inApp && state.route === "tag" && <TagTab lok={lok} state={state} now={now} />}
-      {inApp && state.route === "tjanst" && <TjanstKort lok={lok} state={state} now={now} />}
+      {inApp && (state.route === "tjanst" || state.route === "banan") && <TjanstKort lok={lok} state={state} now={now} />}
       {inApp && state.route === "papper" && <PapperSida lok={lok} state={state} now={now} />}
       {inApp && state.route === "forare" && (
         <ForareTab lok={lok} state={state}
@@ -111,7 +112,7 @@ export function App({ lok }: { lok: Lok }) {
 
   useEffect(() => {
     if (state.phase !== "app") return;
-    if (state.route === "tjanst" && !state.selected && !state.me?.service) lok.navigate("tag", true);
+    if ((state.route === "tjanst" || state.route === "banan") && !state.selected && !state.me?.service) lok.navigate("tag", true);
     if (state.route === "tag") void lok.loadServices();
     if (state.route === "forare") void lok.loadPresence();
     // The price before the photos (LOK-33): whether the paper can be read, and what it costs.
