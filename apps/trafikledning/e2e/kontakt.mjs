@@ -22,7 +22,7 @@ try {
     const time = new Date("2026-12-13T14:32:00Z");
     await page.clock.install({ time });
     await page.clock.pauseAt(new Date(+time + 1000));
-    let mode = "ok", minute = 32, release, sent = 0;
+    let mode = "ok", minute = 32, release, sent = 0, firstPicture;
     const held = new Promise(resolve => { release = resolve; });
     const path = "/api/drift/1/now";
     await page.route("**/api/**", async route => {
@@ -32,6 +32,7 @@ try {
       if (url === "/api/deltagare") return route.fulfill({ json: { full: false, logged_in: false, wifi: null, link: null } });
       if (url === "/api/drift/1/package") return route.fulfill({ json: pkg });
       if (url !== path) return route.fulfill({ status: 404, json: {} });
+      if (firstPicture) await firstPicture;
       if (mode === "fail") return route.fulfill({ status: 503, json: {} });
       if (mode === "empty") return route.fulfill({ status: 404, json: {} });
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
@@ -140,6 +141,33 @@ try {
     assert.equal(await page.locator("#deltagare-ingen").count(), 0);
     if (width === 320) {
       mode = "ok";
+      for (const route of ["", "deltagare"]) {
+        // The visitor may choose the field before Drift's first picture.
+        // Only the choice survives the change of meet, never what was typed.
+        let start;
+        firstPicture = new Promise(resolve => { start = resolve; });
+        const url = server.resolvedUrls.local[0] + route;
+        await page.goto(url);
+        await page.locator("#deltagare-logga-in").waitFor();
+        await openLogin();
+        await page.locator("#deltagare-kodval").click();
+        const code = page.locator("#deltagare-code");
+        await code.fill("test");
+        assert.equal(await page.locator(".bana-svep").count(), 0);
+        start();
+        firstPicture = null;
+        await page.locator(".bana-svep").waitFor();
+        assert.equal(await code.inputValue(), "");
+        assert.ok(await code.evaluate(el => el === document.activeElement));
+        // Opening a direct link on the same page used to need a reload.
+        await page.goto(url + "#deltagare-login");
+        await page.locator("#deltagare-code:focus").waitFor();
+        await page.goto(url);
+        await page.locator(".bana-svep").waitFor();
+        await page.goto(url + "#deltagare-login");
+        await page.locator("#deltagare-pin:focus").waitFor();
+        assert.equal(sent, 0);
+      }
       for (const from of ["klienter", "logg", "forare", ""]) {
         await page.goto(server.resolvedUrls.local[0] + "drift/" + from);
         const login = page.locator(from ? 'main a[href="/#deltagare-login"]' : "header .loggain");

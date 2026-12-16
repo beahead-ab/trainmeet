@@ -191,20 +191,50 @@ export class ParticipantReads {
   }
 }
 
+type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
+
 export function DeltagarePage(props: DeltagareProps) {
+  // When the very first traffic picture arrives we remount below, even if
+  // the visitor has already opened the login. Carry only the choice of field.
+  const [early, remember] = useState<LoginChoice | null>(null);
+  const waiting = !props.now;
+  useLayoutEffect(() => {
+    if (!waiting) remember(null);
+  }, [waiting]);
   // Drop the open sheet and its contents on the very render that changes access or meet.
-  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} />;
+  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props}
+    firstChoice={early?.access === props.accessKey ? early?.withCode : undefined}
+    remember={waiting ? remember : undefined} />;
 }
 
-function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, showLogin, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
+type ParticipantProps = DeltagareProps & {
+  firstChoice?: boolean;
+  remember?: (choice: LoginChoice) => void;
+};
+
+function ParticipantView({
+  now, nowStatus = "ready", elapsedMs, message,
+  language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]),
+  initial, showLogin, accessKey, firstChoice, remember, onLogIn, onLogInWithCode,
+  idLogin = false, ticketName = null, onLogInAgain,
+}: ParticipantProps) {
   const t = TEXT[language];
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   // Both ways in use the same form. A repeated request focuses the current
   // input without resetting the choice of one-time code or submitting it.
   const [loginRequest, openLogin] = useReducer((n: number) => n + 1, 0, () =>
-    typeof window !== "undefined" && (window.location.hash === LOGIN_FRAGMENT ||
-      new URLSearchParams(window.location.search).has("inloggning")) ? 1 : 0);
+    firstChoice !== undefined || (typeof window !== "undefined" && (window.location.hash === LOGIN_FRAGMENT ||
+      new URLSearchParams(window.location.search).has("inloggning"))) ? 1 : 0);
+  const [withCode, setWithCode] = useState(firstChoice ?? false);
+  useLayoutEffect(() => {
+    if (loginRequest) remember?.({ access: accessKey, withCode });
+  }, [loginRequest, remember, accessKey, withCode]);
+  useEffect(() => {
+    const follow = () => { if (window.location.hash === LOGIN_FRAGMENT) openLogin(); };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
   useImperativeHandle(showLogin, () => openLogin, [openLogin]);
   const { pkg: current, failed } = usePackage(initial ? null : now, now?.run_key ?? "");
   const pkg = initial ? initial.pkg : current;
@@ -327,7 +357,8 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
           </p>
         ) : loginRequest || ticketName ? (
           <>
-            <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode} />
+            <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode}
+              withCode={withCode} onSwitch={() => setWithCode(!withCode)} />
             {idLogin && <IdLogIn label={t.idLogIn} failedText={t.idFailed} ticketName={ticketName} againLabel={t.again} againNote={t.againNote} onAgain={onLogInAgain} />}
           </>
         ) : (
@@ -515,12 +546,14 @@ function Happenings({ now, pkg, t, children }: { now: Now; pkg: Package | null; 
   );
 }
 
-function LogIn({ t, message, onLogIn, onLogInWithCode }: { t: Text; message: string; onLogIn: (pin: string) => void; onLogInWithCode?: (code: string) => void }) {
+function LogIn({ t, message, onLogIn, onLogInWithCode, withCode, onSwitch }: {
+  t: Text; message: string; onLogIn: (pin: string) => void; onLogInWithCode?: (code: string) => void;
+  withCode: boolean; onSwitch: () => void;
+}) {
   const [pin, setPin] = useState("");
   const [code, setCode] = useState("");
   // The PIN, or the one-time code the dispatchers gave (H56): one at a time, so a wrong guess
   // never counts twice.
-  const [withCode, setWithCode] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (withCode) onLogInWithCode?.(code);
@@ -543,7 +576,7 @@ function LogIn({ t, message, onLogIn, onLogInWithCode }: { t: Text; message: str
         {t.logIn}
       </button>
       {onLogInWithCode && (
-        <button id="deltagare-kodval" type="button" className="tm-knapp" onClick={() => setWithCode(!withCode)}>
+        <button id="deltagare-kodval" type="button" className="tm-knapp" onClick={onSwitch}>
           {withCode ? t.usePin : t.useCode}
         </button>
       )}
