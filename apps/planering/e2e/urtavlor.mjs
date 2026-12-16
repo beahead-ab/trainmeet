@@ -130,8 +130,26 @@ try {
   assert.match(await preview.innerText(), /Ersätter den som redan finns/);
   await screenshot("granska");
   assert.ok(await add.evaluate(b => b.getBoundingClientRect().bottom <= innerHeight));
+  // #904. The draft can arrive before its confirmations. Keep the old
+  // stamp off the screen even when the new face reuses the very same id.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**" + faces, async route => {
+    await held;
+    await route.continue();
+  }, { times: 1 });
   const saved = await act(add, faces, 200, last.revision);
+  const reading = page.locator("#egna-klockor #klockintyg[role=status]");
+  await reading.waitFor();
+  assert.match(await reading.innerText(), /Hämtar intygen/);
+  assert.equal(await face.locator(".stampel").count(), 0);
+  assert.doesNotMatch(await face.innerText(), /Perrongen/);
+  assert.ok(await style.isDisabled() && await remove.isDisabled() && await page.locator("#klockfil").isDisabled());
+  await screenshot("intyg");
+  release();
   await face.filter({ hasText: "Torget" }).waitFor();
+  assert.equal(await reading.count(), 0);
+  assert.ok(await style.isEnabled());
   const chosen = await act(style, plan + "/clock-style", 200, saved.revision);
   await page.locator("#vald-stil").filter({ hasText: "Torget, egen urtavla" }).waitFor();
   await page.reload();
@@ -143,6 +161,11 @@ try {
   assert.equal(published.clock.styles[0], "custom:lekby");
   assert.deepEqual(published.clock.faces, ["lekby"]);
   // An old Hub would ignore the revision. A stale list can describe a different face.
+  await page.route("**" + faces, route => route.abort(), { times: 1 });
+  await page.reload();
+  await page.locator("#klockintyg").filter({ hasText: "Det gick inte att läsa intygen" }).waitFor();
+  assert.equal(await face.locator(".stampel").count(), 0);
+  assert.ok(await remove.isDisabled() && await button("Tillbaka till analog").isDisabled());
   for (const old of [true, false]) {
     const returned = await get(faces);
     if (old) delete returned.revision;
