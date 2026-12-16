@@ -94,16 +94,19 @@ async function checkSheets(page, width) {
 const server = await createServer({ configFile: false, server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 let browser;
+let page;
+let testCase;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
     const errors = [];
     page.setDefaultTimeout(5000);
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", r => { if (r.method() !== "GET") errors.push(r.method()); });
     const panel = page.locator(".lok-nasta");
     for (const mode of ["plan","linjen","ljust","klart","vantar","nej"]) {
+      testCase = width + " " + mode;
       await page.goto(server.resolvedUrls.local[0] + "apps/lokforaren/e2e/banbyte.html");
       await page.evaluate(mode => {
         const lok = window.lok;
@@ -192,26 +195,7 @@ try {
         }).map(el => el.textContent));
         assert.deepEqual(wrapped, [], "De svenska tidsangivelserna ska rymmas på en rad var.");
       }
-      if (mode === "linjen") {
-        try {
-          await checkSheets(page, width);
-        } catch (error) {
-          // Only diagnostics from this synthetic page, never a session or message.
-          const details = await page.evaluate(() => {
-            const panel = document.querySelector("dialog");
-            const kind = panel?.querySelector(".lok-meddelanden") ? "Säg till" : panel ? "Släpp" : "Körplan";
-            const focus = document.activeElement?.getAttribute("role") === "radio" ? "val" : "annan";
-            const lang = String(window.lok.getState().language);
-            return [kind, ["sv","da","nb","de","en"].includes(lang) ? lang : "?", "bredd", panel?.scrollWidth, "rullning",
-              panel?.scrollTop, "nederkant", Math.round(panel?.querySelector(".lok-avbryt")?.getBoundingClientRect().bottom ?? 0),
-              "fokus", focus].join(" ");
-          }).catch(() => "Sidan svarade inte");
-          const source = error.stack?.match(/trafiklage\.mjs:(\d+):/);
-          const line = source ? ",line=" + source[1] : "";
-          console.error(`::error file=apps/lokforaren/e2e/trafiklage.mjs${line}::Dialog i körplanen, ${width} px. ${details}`);
-          throw error;
-        }
-      }
+      if (mode === "linjen") await checkSheets(page, width);
       for (const language of ["sv", "da", "nb", "de", "en"]) {
         await page.evaluate(lang => window.lok.setLanguage(lang),language);
         const overlap = await page.evaluate(() => {
@@ -236,6 +220,24 @@ try {
     assert.deepEqual(errors,[]);
     await page.close();
   }
+} catch (error) {
+  // Report only synthetic geometry and focus. No browser content or user input.
+  const details = page && await page.evaluate(() => {
+    const panel = document.querySelector("dialog");
+    const view = panel?.querySelector(".lok-meddelanden") ? "Säg till" : panel ? "Släpp" : "Körplan";
+    const lang = String(window.lok.getState().language);
+    const box = selector => document.querySelector(selector)?.getBoundingClientRect();
+    const bounds = panel ?? document.documentElement;
+    const positions = panel ? [box(".lok-avbryt")?.bottom] : [box(".tm-sidhuvud")?.bottom, box(".lok-nu")?.top,
+      box(".lok-passage .lok-innehall b")?.bottom, box(".lok-nasta")?.top];
+    return [view, ["sv","da","nb","de","en"].includes(lang) ? lang : "?", "bredd", bounds.scrollWidth,
+      "rullning", bounds.scrollTop, "höjder", ...positions.map(Math.round),
+      "val i fokus", document.activeElement?.getAttribute("role") === "radio"].join(" ");
+  }).catch(() => "Sidan svarade inte");
+  const source = error.stack?.match(/trafiklage\.mjs:(\d+):/);
+  const line = source ? ",line=" + source[1] : "";
+  console.log(`::error file=apps/lokforaren/e2e/trafiklage.mjs${line}::${testCase} · ${details}`);
+  throw error;
 } finally {
   await browser?.close();
   await server.close();
