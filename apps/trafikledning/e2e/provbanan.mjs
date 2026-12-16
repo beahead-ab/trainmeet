@@ -33,7 +33,7 @@ try {
   assert.equal(await page.locator("#cases .vem").count(), 1);
   restarted = true;
   await click("Ny provkörning");
-  await page.waitForFunction(() => document.getElementById("join-code").innerText.length > 1);
+  await page.locator("#join-code").waitFor();
   const code = await page.locator("#join-code").innerText();
   release.resolve();
   await delivered.promise;
@@ -45,6 +45,64 @@ try {
   for (const step of ["Begär klarering", "Åsen: Ge klart", "Norrby: Avgå", "Åsen: Ankom"]) await click(step);
   await page.getByText("Ankommen", { exact: true }).waitFor();
   assert.equal(await page.locator("#join-code").innerText(), code);
+
+  // H51. Two private browsers, no dependence on the meet in Drift.
+  const peer = await browser.newPage();
+  peer.setDefaultTimeout(7500);
+  await peer.goto(new URL("/provbanan", origin).href);
+  await peer.locator("#start").click();
+  await peer.locator("#request").click();
+  await peer.getByRole("button", { name: "Åsen: Ge klart" }).waitFor();
+  let starts = 0;
+  page.on("request", request => {
+    if (request.url().endsWith("/api/provbanan/start")) starts++;
+  });
+  await click("Starta klockan");
+  await page.getByRole("button", { name: "Stanna klockan" }).waitFor();
+
+  const delayed = Promise.withResolvers();
+  const answer = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  let problem = "offline";
+  await page.route("**/api/provbanan", async route => {
+    if (problem === "offline") return route.abort();
+    if (problem === "late") {
+      problem = "";
+      const previous = await route.fetch();
+      delayed.resolve();
+      await answer.promise;
+      await route.fulfill({ response: previous });
+      done.resolve();
+      return;
+    }
+    return route.continue();
+  });
+  await page.getByText("Senast bekräftad tid").waitFor();
+  assert.ok(await page.locator("#toggle-clock").isDisabled());
+  assert.equal(await page.locator("#start, #box-link, #join-code").count(), 0);
+  problem = "";
+  await page.locator("#box-link[href]").waitFor();
+  assert.ok(await page.locator("#toggle-clock").isEnabled());
+  await page.getByText("Ankommen", { exact: true }).waitFor();
+
+  problem = "late";
+  await delayed.promise;
+  // Simulate the end of the cookie lifetime only in the first browser.
+  await page.context().clearCookies();
+  await page.locator("#start").waitFor();
+  answer.resolve();
+  await done.promise;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.locator("#run-clock, #join-code, #box-link, #clients, #request, #cases").count(), 0);
+  assert.equal(starts, 0);
+  await click("Starta provkörning");
+  await page.getByRole("button", { name: "Starta klockan" }).waitFor();
+  assert.equal(await page.locator("#cases .vem").count(), 0);
+  assert.equal(starts, 1);
+  await peer.reload();
+  await peer.getByRole("button", { name: "Åsen: Ge klart" }).waitFor();
+  await peer.close();
+  console.log("Avbrott, återkomst, avslutad övning, sent svar och separat körning godkända.");
   assert.deepEqual(errors, []);
   console.log("Provbanan: första begäran når Åsen utan boxkod, rätt kod efter omstart, tåg 101 framme");
 } finally {
