@@ -77,20 +77,41 @@ export function runHeaders(run?: string | null): Record<string, string> {
   return run ? { "X-TrainMeet-Run": run } : {};
 }
 
+// Other tabs may still show a one-time code for the previous operator.
+// Send only a signal, never the session, a name or a credential.
+function sessionChannel() {
+  try {
+    return new window.BroadcastChannel("trainmeet.hub.login");
+  } catch {
+    return null; // unavailable in some browsers
+  }
+}
+
+function changedLogin() {
+  const channel = sessionChannel();
+  channel?.postMessage(null);
+  channel?.close();
+}
+
 export const hub = {
+  onLoginChange: (changed: () => void) => {
+    const channel = sessionChannel();
+    if (channel) channel.onmessage = changed;
+    return () => channel?.close();
+  },
   info: () => call<HubInfo>("/api/hub"),
   version: () => call<Version>("/api/version"),
-  setUp: (name: string, pin: string) => call<unknown>("/api/hub/setup", { name, pin }),
-  logIn: (pin: string) => call<unknown>("/api/hub/login", { pin }),
+  setUp: (name: string, pin: string) => call<unknown>("/api/hub/setup", { name, pin }, {}, changedLogin),
+  logIn: (pin: string) => call<unknown>("/api/hub/login", { pin }, {}, changedLogin),
   /** Engångskoden från trafikledningen (H56): a role in the meet that runs, and only there. */
-  logInWithCode: (code: string) => call<unknown>("/api/hub/login/code", { code }),
+  logInWithCode: (code: string) => call<unknown>("/api/hub/login/code", { code }, {}, changedLogin),
   /** On the meet's Pi: Logga in igen with the ticket from ID, without internet (KONTO-11). */
-  logInAgain: () => call<unknown>("/api/hub/id/again", {}),
+  logInAgain: () => call<unknown>("/api/hub/id/again", {}, {}, changedLogin),
   // På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first.
   rename: (name: string) => call<HubInfo>("/api/hub/name", { name }),
   changePin: (pin: string, newPin: string) => call<unknown>("/api/hub/pin", { pin, new_pin: newPin }),
   /** Logga ut; after a login with ID the browser goes to ID to log out there too (KONTO-01). */
-  logOut: () => call<LoggedOut>("/api/hub/logout", {}),
+  logOut: () => call<LoggedOut>("/api/hub/logout", {}, {}, changedLogin),
   // Pi:ns nät (SYNK-26): a change carries the hub's own mark; a password never comes back.
   wifi: () => call<WifiStatus>("/api/hub/wifi"),
   // Uppdateringen (SYNK-23): on a Pi, on the button, never during a meet.
@@ -156,9 +177,11 @@ export const hub = {
     }
   },
   // Släpp in en person (H56, KONTO-19): six digits, once, for 15 minutes; never shown again.
-  giveCode: (name: string) => call<OneTimeCode>(`${DRIFT}/codes`, name.trim() ? { name: name.trim() } : {}),
-  letIn: () => call<LetIn[]>(`${DRIFT}/let-in`),
-  takeAway: (person: string) => call<unknown>(`${DRIFT}/let-in/${encodeURIComponent(person)}/remove`, {}),
+  giveCode: (name: string, run?: string | null) =>
+    call<OneTimeCode>(`${DRIFT}/codes`, name.trim() ? { name: name.trim() } : {}, runHeaders(run)),
+  letIn: (run?: string | null, signal?: AbortSignal) => call<LetIn[]>(`${DRIFT}/let-in`, undefined, runHeaders(run), undefined, signal),
+  takeAway: (person: string, run?: string | null) =>
+    call<unknown>(`${DRIFT}/let-in/${encodeURIComponent(person)}/remove`, {}, runHeaders(run)),
 };
 
 /** Logga in med TrainMeet ID (#78): the hub sends the browser to ID and back to the page. */
