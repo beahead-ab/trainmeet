@@ -24,7 +24,7 @@ import {
 } from "./api";
 import { bendText, count } from "./common";
 import { f, GableView, ModuleDrawing } from "./Drawing";
-import { CloseupApproval, PhotoImage, PriceText, Sketch, SketchUpload, tapSide } from "./Foto";
+import { CloseupApproval, MeasurementImage, PhotoImage, PriceText, Sketch, SketchUpload, tapSide } from "./Foto";
 import { Kamera } from "./Kamera";
 import {
   answerOps,
@@ -1262,14 +1262,7 @@ export function DonePage({
       </div>
       <div className="cad-kort mob-kort">
         {photo ? (
-          <svg
-            className="cad-fotobild"
-            viewBox={`${f(photo.grid.x0)} ${f(photo.grid.y0)} ${f(photo.grid.width / photo.grid.ppm)} ${f(photo.grid.height / photo.grid.ppm)}`}
-            role="img"
-            aria-label={`Mätbilden av ${module.name}`}
-          >
-            <PhotoImage layer={{ job: photo.job, url: photo.display_url, grid: photo.grid }} />
-          </svg>
+          <MeasurementImage name={module.name} layer={{ job: photo.job, url: photo.display_url, grid: photo.grid }} />
         ) : (
           <ModuleDrawing
             shape={shape}

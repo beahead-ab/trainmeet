@@ -1475,6 +1475,7 @@
 .cad-kontrollbild .cad-egetvarde text { fill: var(--tm-blue-text); }
 .cad-kontrollbild .cad-fotovarde text,
 .cad-kontrollbild .cad-rit-ord { fill: var(--cad-orange); }
+.cad-kontrollbild[data-status="approved"] .cad-rit-ord { fill: var(--cad-track); }
 .cad-kontrollbild .cad-rit-ord {
   stroke: var(--cad-board);
   stroke-width: .4em;
