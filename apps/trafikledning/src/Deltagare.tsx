@@ -403,18 +403,10 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
 }) {
   const traffic = trafficOf(pkg, now);
   const prefix = useId();
-  const card = useRef<HTMLElement>(null);
-  const [phoneWidth, setPhoneWidth] = useState(0);
-  useLayoutEffect(() => {
-    const pan = card.current?.querySelector<HTMLElement>(".bana-svep");
-    const map = pan?.querySelector<SVGSVGElement>(".banoversikt");
-    if (!pan || !map) return;
-    return fitStrip(pan, map, setPhoneWidth);
-  }, [pkg, now, language, phoneWidth]);
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
   return (
-    <section ref={card} className="kort deltagare-bana" aria-labelledby="deltagare-bana">
+    <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
       <div className="banrubrik">
         <h2 id="deltagare-bana">
           {label} <span className="liten bana-tips">{t.swipe}</span>
@@ -426,7 +418,7 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
             prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
         )}
       </div>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} phoneWidth={phoneWidth} />
+      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
           .slice(0, 3)
@@ -440,44 +432,6 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
       </ul>
     </section>
   );
-}
-
-// H49. A branch far outside the phone's viewport can be many rows deep.
-// Trim only empty space above and below. Keep even a partly visible place,
-// and measure the whole section including its reminder, labels and fields.
-function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth: (width: number) => void) {
-  const phone = matchMedia("(max-width: 760px)");
-  const update = () => {
-    if (!phone.matches) return;
-    const view = pan.getBoundingClientRect();
-    const bounds = map.getBoundingClientRect();
-    let top = bounds.bottom, bottom = bounds.top;
-    for (const node of map.children) {
-      if (!(node instanceof SVGGraphicsElement)) continue; // The map's description has no painted bounds.
-      const r = node.getBoundingClientRect();
-      if (r.right < view.left || r.left > view.right) continue;
-      top = Math.min(top, r.top);
-      bottom = Math.max(bottom, r.bottom);
-    }
-    const trim = (gap: number) => Math.min(0, 12 - Math.floor(gap)) + "px";
-    map.style.setProperty("--tomt-uppe", trim(bottom > top ? top - bounds.top : 0));
-    map.style.setProperty("--tomt-nere", trim(bottom > top ? bounds.bottom - bottom : 0));
-  };
-  // Changing the trim resizes the scroll area itself. Listen to the window
-  // and fonts instead so the observer cannot trigger its own resize.
-  const resize = () => {
-    setWidth(phone.matches ? pan.clientWidth : 0);
-    update();
-  };
-  window.addEventListener("resize", resize);
-  document.fonts.addEventListener("loadingdone", update);
-  pan.addEventListener("scroll", update, { passive: true });
-  resize();
-  return () => {
-    window.removeEventListener("resize", resize);
-    document.fonts.removeEventListener("loadingdone", update);
-    pan.removeEventListener("scroll", update);
-  };
 }
 
 // H49. Move the existing strip just once, when asked. A section may have

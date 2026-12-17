@@ -1,4 +1,5 @@
-import { Banoversikt, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
+import { Banoversikt, BanaSvep, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
+import { useNarrow } from "./useNarrow";
 import type { Package, ScreenPicture } from "./api";
 import { clockText, type ClockReading } from "./Klocka";
 
@@ -32,6 +33,7 @@ function Group({ title, legs, line, note, state }: { title: string; legs: Leg[];
 }
 
 export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
+  const swipe = useNarrow();
   const seen = picture.now as Now | null | undefined;
   if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar banan …"}</p>;
   const hub = pkg as unknown as HubPackage;
@@ -41,7 +43,7 @@ export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading 
   const asked = new Map(seen.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const way = (leg: Leg) => `${name(leg.from_place)} → ${name(leg.to_place)}`;
   return (
-    <section id="tracks-view" className="bana-vy">
+    <section id="tracks-view" className="bana-vy" aria-labelledby="meet" tabIndex={swipe ? 0 : undefined}>
       <header className="bana-rubrik">
         <div>
           <h1 id="meet">{picture.meet}</h1>
@@ -54,7 +56,9 @@ export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading 
         </div>
       </header>
       <div className="bana-ritning">
-        <Banoversikt pkg={hub} now={seen} traffic={traffic} />
+        {swipe
+          ? <BanaSvep trimEmpty pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
+          : <Banoversikt pkg={hub} now={seen} traffic={traffic} />}
       </div>
       <div className="remsa">
         <Group title="På linjen" state="belagt" legs={traffic.online} line={way} note={(leg) => `ankomst ${leg.arrival ?? "–"}${leg.track ? ` · spår ${leg.track}` : ""}`} />
