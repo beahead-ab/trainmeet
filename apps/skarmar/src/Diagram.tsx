@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useNarrow } from "./useNarrow";
 import { DAY, WEEK, lines, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockSeconds, type ClockReading } from "./Klocka";
@@ -51,23 +53,23 @@ type XY = readonly [x: number, y: number];
 
 /** Place numbers alongside the visible part of their own path. Avoid other numbers
  * and the yellow time line. A crowded graph must not change the train's times. */
-function labels(nowX: number) {
+function labels(nowX: number, left: number, right: number) {
   const placed: { x: number; y: number; width: number }[] = [];
   return (points: XY[], number: string) => {
     const width = Math.max(16, 11 * number.length + 4);
     for (let i = 1; i < points.length; i++) {
       const [x0, y0] = points[i - 1]!;
       const [x1, y1] = points[i]!;
-      if (x1 < LEFT || x0 > W - RIGHT) continue;
-      const start = x0 < LEFT && x1 > x0 ? (LEFT - x0) / (x1 - x0) : 0;
-      const end = x1 > W - RIGHT && x1 > x0 ? (W - RIGHT - x0) / (x1 - x0) : 1;
+      if (x1 < left || x0 > right) continue;
+      const start = x0 < left && x1 > x0 ? (left - x0) / (x1 - x0) : 0;
+      const end = x1 > right && x1 > x0 ? (right - x0) / (x1 - x0) : 1;
       for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
         const t = start + (end - start) * fraction;
         const px = x0 + t * (x1 - x0), py = y0 + t * (y1 - y0);
         for (const dx of [6, -width - 4]) {
           for (const dy of (y1 >= y0) === (dx > 0) ? [-6, 20] : [20, -6]) {
             const x = px + dx, y = py + dy;
-            if (x < LEFT || x + width > W - RIGHT || y < TOP + 10 || y > H - BOTTOM + 4) continue;
+            if (x < left || x + width > right || y < TOP + 10 || y > H - BOTTOM + 4) continue;
             if (x <= nowX + 5 && x + width >= nowX - 5) continue;
             if (placed.some((b) => Math.abs(b.y - y) < 23 && b.x < x + width && x < b.x + b.width)) continue;
             placed.push({ x, y, width });
@@ -80,7 +82,60 @@ function labels(nowX: number) {
   };
 }
 
+// SKARM-18. Keep the station names next to the same rows when the three
+// hours are wider than the phone. A clock tick must not undo a swipe.
+function TimeAxis({ children, places, stale }: { children: (left: number, right: number) => ReactNode; places: ReactNode; stale: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState<[number, number]>([LEFT, W]);
+  function readArea(area: HTMLDivElement) {
+    if (!area.clientWidth) return;
+    const unit = W / area.scrollWidth;
+    setRange([LEFT + area.scrollLeft * unit, (area.scrollLeft + area.clientWidth) * unit]);
+  }
+  function showClock() {
+    const area = ref.current;
+    if (!area?.clientWidth) return;
+    const scale = area.scrollWidth / W;
+    const column = LEFT * scale;
+    const time = (W - LEFT - RIGHT) * scale * BEFORE / WINDOW;
+    area.scrollLeft = time - (area.clientWidth - column) / 2;
+    readArea(area);
+  }
+  useLayoutEffect(() => {
+    const resize = new ResizeObserver(showClock);
+    if (ref.current) resize.observe(ref.current);
+    showClock();
+    return () => resize.disconnect();
+  }, []);
+  return (
+    <>
+      <div className="diagram-hjalp">
+        <span>Svep längs tidsaxeln</span>
+        <button type="button" onClick={() => { showClock(); ref.current?.focus({ preventScroll: true }); }}>
+          {stale ? "Visa senast kända tid" : "Visa aktuell tid"}
+        </button>
+      </div>
+      <div className="diagram-tid" role="region" aria-label="Tidsaxel" tabIndex={0} ref={ref}
+        onScroll={event => readArea(event.currentTarget)}
+        onKeyDown={event => {
+          if (event.key !== "Home" && event.key !== "End") return;
+          event.preventDefault();
+          const area = event.currentTarget;
+          area.scrollLeft = event.key === "Home" ? 0 : area.scrollWidth;
+        }}>
+        <div className="diagram-yta">
+          {children(...range)}
+          <svg className="diagram-platser" viewBox={`0 0 ${LEFT} ${H}`} style={{ width: `${100 * LEFT / W}%` }} aria-hidden="true">
+            {places}
+          </svg>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
+  const narrow = useNarrow();
   const seen = picture.now as Now | null | undefined;
   if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar tidtabellen …"}</p>;
   const hub = pkg as unknown as HubPackage;
@@ -96,7 +151,6 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const halts = new Set(pkg.places.filter((place) => place.kind === "halt").map((place) => place.id));
   const online = new Set(seen.legs.filter((leg) => leg.state === "on_the_way").map((leg) => leg.train));
   const planned = new Set<string>();
-  const placeLabel = labels(x(clock));
   const day = WEEK.indexOf(seen.traffic_day);
   const offsets = [0];
   if (start < 0) offsets.push(-1);
@@ -125,21 +179,23 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
         }
         if (!driven.length && last > clock) planned.add(train.id);
         return [{ key: `${train.id}-${k}-${offset}`, number: train.number, path: linePath(positions),
-          driven, label: placeLabel(positions, train.number) }];
+          driven, positions }];
       }),
     ),
   );
   const ticks = Array.from({ length: WINDOW / 30 + 1 }, (_, i) => Math.ceil(start / 30) * 30 + i * 30).filter((minute) => minute <= start + WINDOW);
-  return (
-    <section id="graph-view" className="diagram-vy">
-      <header className="bana-rubrik">
-        <div>
-          <h1 id="meet">{picture.meet}</h1>
-          <p id="summary">{`Tågdiagram · ${line.name}`}</p>
-        </div>
-        {notice && <p className="kontaktbortfall" role="status">{notice} · senast {hhmm(clock)}</p>}
-      </header>
+  const placeName = (place: string) => (
+    <text key={place} x={LEFT - 14} y={y(rows.get(place) ?? 0) + 6} textAnchor="end">
+      {names.get(place) ?? place}
+    </text>
+  );
+  const plot = (left = 0, right = W) => {
+    const placeLabel = labels(x(clock), Math.max(LEFT, left + 2), Math.min(W - RIGHT, right - 2));
+    // A partial number at either edge could be misread as a different train.
+    const fits = (minute: number) => x(minute) - 34 >= left && x(minute) + 34 <= right;
+    return (
       <svg className="diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tågdiagram för ${line.name}, tre timmar från ${hhmm(start)}`}>
+        {narrow && <desc>{line.places.map(id => names.get(id) ?? id).join(", ")}</desc>}
         <defs>
           <clipPath id="ruta">
             <rect x={LEFT} y={0} width={W - LEFT - RIGHT} height={H} />
@@ -151,17 +207,17 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
         {ticks.map((minute) => (
           <g key={minute} className="tidslinje">
             <line x1={x(minute)} y1={TOP} x2={x(minute)} y2={H - BOTTOM} />
-            <text x={x(minute)} y={H - BOTTOM + 28} textAnchor="middle">
-              {hhmm(minute)}
-            </text>
+            {fits(minute) && (
+              <text x={x(minute)} y={H - BOTTOM + 28} textAnchor="middle">
+                {hhmm(minute)}
+              </text>
+            )}
           </g>
         ))}
         {line.places.map((place) => (
           <g key={place} className="platslinje">
             <line x1={LEFT} y1={y(rows.get(place) ?? 0)} x2={W - RIGHT} y2={y(rows.get(place) ?? 0)} />
-            <text x={LEFT - 14} y={y(rows.get(place) ?? 0) + 6} textAnchor="end">
-              {names.get(place) ?? place}
-            </text>
+            {!narrow && placeName(place)}
           </g>
         ))}
         <g clipPath="url(#ruta)">
@@ -169,18 +225,39 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
           <g clipPath="url(#kort)">
             {drawn.flatMap((run) => run.driven.map((path, i) => <polyline key={`${run.key}-${i}`} points={path} className="tag kort" />))}
           </g>
-          {drawn.map((run) => run.label && (
-            <text key={run.key} x={run.label.x} y={run.label.y} className={run.driven.length ? "tagnr kort" : "tagnr"}>
-              {run.number}
-            </text>
-          ))}
+          {drawn.map((run) => {
+            const label = placeLabel(run.positions, run.number);
+            return label && (
+              <text key={run.key} x={label.x} y={label.y} className={run.driven.length ? "tagnr kort" : "tagnr"}>
+                {run.number}
+              </text>
+            );
+          })}
         </g>
         <line x1={x(clock)} y1={TOP - 10} x2={x(clock)} y2={H - BOTTOM} className="nu" />
-        <rect x={x(clock) - 34} y={TOP - 38} width={68} height={26} rx={5} className="nu-bricka" />
-        <text x={x(clock)} y={TOP - 19} textAnchor="middle" className="nu-text">
-          {hhmm(clock)}
-        </text>
+        {fits(clock) && (
+          <>
+            <rect x={x(clock) - 34} y={TOP - 38} width={68} height={26} rx={5} className="nu-bricka" />
+            <text x={x(clock)} y={TOP - 19} textAnchor="middle" className="nu-text">
+              {hhmm(clock)}
+            </text>
+          </>
+        )}
       </svg>
+    );
+  };
+  return (
+    <section id="graph-view" className="diagram-vy" aria-labelledby="meet" tabIndex={narrow ? 0 : undefined}>
+      <header className="bana-rubrik">
+        <div>
+          <h1 id="meet">{picture.meet}</h1>
+          <p id="summary">{`Tågdiagram · ${line.name}`}</p>
+        </div>
+        {notice && <p className="kontaktbortfall" role="status">{notice} · senast {hhmm(clock)}</p>}
+      </header>
+      {narrow
+        ? <TimeAxis key={line.id} places={line.places.map(placeName)} stale={!!notice}>{plot}</TimeAxis>
+        : plot()}
       <footer className="bana-fot">
         <span id="graph-count">{`${online.size} tåg på linjen · ${planned.size} planerade`}{!notice && " inom tre timmar"}</span>
         <span className="teckning kort-teckning">kört</span>
