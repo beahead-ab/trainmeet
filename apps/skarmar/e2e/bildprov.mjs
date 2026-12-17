@@ -84,10 +84,11 @@ try {
     await capture(view);
     assert.match(await page.locator("body").innerText(), /14:32/);
     if (view === "graph") continue;
-    for (const place of ["Fy Norr", "Västby", "Mellby", "Östby", "Fy Syd", "Sjöhagen"]) {
-      assert.ok((await page.locator(".banoversikt").textContent()).includes(place), place);
-    }
-    for (const number of ["8042", "116", "41", "6131"]) assert.ok((await page.locator(".banoversikt").textContent()).includes(number));
+    const names = await page.locator(".banoversikt .plats-namn").allTextContents();
+    const numbers = await page.locator(".banoversikt .tagnummer").allTextContents();
+    for (const place of ["Fy Norr", "Västby", "Mellby", "Östby", "Fy Syd", "Sjöhagen"]) assert.ok(names.includes(place), place);
+    for (const number of ["8042", "116", "41", "6131"]) assert.ok(numbers.some(text => text.includes(number)), number);
+    assert.match(await page.locator(".banoversikt desc").textContent(), /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
     if (view === "overview") {
       const overview = page.locator("#overview-view");
       assert.deepEqual(await overview.locator(".tal").allTextContents(), ["1", "9", "1", "1"]);
@@ -186,7 +187,8 @@ try {
     await page.evaluate(v => window.showTraffic(v, 60000, { silent: true }), view);
     assert.match(await state.innerText(), /Inga nya besked/);
     assert.equal(await page.locator(view === "tracks" ? ".tid-liten" : ".nu-text").textContent(), "14:32");
-    assert.match(await page.locator(view === "tracks" ? ".banoversikt" : ".diagram").textContent(), /8042/);
+    const labels = await page.locator(view === "tracks" ? ".banoversikt .tagnummer" : ".diagram text").allTextContents();
+    assert.ok(labels.some(text => text.includes("8042")));
     if (view === "graph") assert.equal(await page.locator(".nu-teckning").innerText(), "senast");
     await capture(view + "-senast");
   }
