@@ -668,6 +668,44 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   border-left: 4px solid var(--yellow);
 }
 
+/* The full chart is still one image. On a phone only the time axis scrolls. */
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  .diagram-vy {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto max-content auto;
+    align-content: start;
+    overflow-y: auto;
+  }
+  .diagram-vy .bana-rubrik { flex-wrap: wrap; padding: 14px 12px 0; gap: 6px; overflow-wrap: anywhere; }
+  .diagram-vy .bana-rubrik h1 { font-size: clamp(20px, 3.5vw, 26px); }
+  .diagram-vy .bana-rubrik p { font-size: 14px; }
+  .diagram-vy .bana-fot { padding: 12px; font-size: 14px; gap: 8px 14px; flex-wrap: wrap; }
+  .diagram-vy .bana-fot > span:first-child { flex-basis: 100%; }
+  .diagram-hjalp { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; color: var(--mute); font-size: 14px; }
+  .diagram-hjalp button {
+    background: var(--panel);
+    color: var(--blue);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: 600 14px/1.25 Inter, sans-serif;
+    min-height: 44px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .diagram-tid { min-width: 0; overflow-x: auto; }
+  .diagram-yta { display: grid; width: 1440px; }
+  .diagram-yta .diagram, .diagram-platser { display: block; grid-area: 1 / 1; height: auto; }
+  .diagram-platser {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
+    fill: var(--text);
+    font-size: 20px;
+    font-weight: 600;
+  }
+  :is(.diagram-vy, .diagram-tid, .diagram-hjalp button):focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+}
+
 /* Skärm · Översikt (SKARM-18): the clock and four numbers, Banöversikten, the next things that
    happen and the trains on the line. */
 .oversikt-vy {
