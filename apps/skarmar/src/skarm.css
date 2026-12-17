@@ -566,24 +566,33 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 .teckning.slutar::before {
   border-top: 3px dotted var(--mute);
 }
-@media (max-width: 700px) {
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
   .bana-vy {
-    grid-template-rows: auto minmax(124px, 1fr) auto auto;
+    grid-template-rows: auto max-content auto auto;
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     overflow-y: auto;
   }
-  .bana-rubrik { padding: 14px 12px 0; gap: 8px; }
-  .bana-rubrik h1 { font-size: 20px; overflow-wrap: anywhere; }
-  .bana-klocka .tid-liten { font-size: 32px; }
-  .bana-rubrik p { font-size: 13px; }
-  .bana-ritning { overflow-x: auto; }
-  .bana-ritning .banoversikt { display: block; min-width: 720px; }
-  .remsa { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; gap: 14px; }
-  .remsa-del:has(.bricka) { grid-column: 1 / -1; }
+  .bana-ritning { min-width: 0; padding: 0 12px 12px; }
+  .bana-vy .bana-rubrik { gap: 8px; padding: 14px 12px 0; }
+  .bana-vy h1 { font-size: clamp(20px, 3.5vw, 26px); overflow-wrap: anywhere; }
+  .bana-vy .bana-rubrik p { font-size: clamp(13px, 2vw, 15px); }
+  .bana-vy .bana-klocka .tid-liten { font-size: clamp(32px, 5vw, 40px); }
+  .bana-vy .bana-klocka { min-width: 6rem; }
+  .remsa { padding: 12px; gap: 14px; }
   .remsa-del li { gap: 10px; font-size: 14px; }
   .remsa-del h2 { font-size: 11px; }
   .remsa-del .liten, .remsa-del .tom { font-size: 13px; }
   .remsa-del .bricka { font-size: 16px; padding: 3px 6px; }
+  .bana-vy .bana-fot { padding: 10px 12px; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+}
+@media (max-width: 700px) {
+  .bana-rubrik { padding: 14px 12px 0; gap: 8px; }
+  .bana-rubrik h1 { font-size: 20px; overflow-wrap: anywhere; }
+  .bana-klocka .tid-liten { font-size: 32px; }
+  .bana-rubrik p { font-size: 13px; }
+  .remsa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .remsa-del:has(.bricka) { grid-column: 1 / -1; }
   .bana-fot { padding: 10px 12px; flex-wrap: wrap; gap: 8px; font-size: 12px; }
   .bana-fot > span:first-child { flex-basis: 100%; }
 }
@@ -807,6 +816,10 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 
 .oversikt-ritning .banoversikt { display: block; }
 /* SKARM-22: the line is at its natural scale on narrow screens. */
+@media (max-width: 760px) {
+  .bana-svep > div { display: flow-root; overflow: clip; }
+  .bana-svep .banoversikt { margin-block: var(--tomt-uppe, 0) var(--tomt-nere, 0); }
+}
 @media (max-width: 900px), (max-aspect-ratio: 1/1) {
   .oversikt-vy {
     grid-template-rows: auto auto auto;
@@ -825,11 +838,15 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   .oversikt-bana { display: block; min-height: auto; }
   .oversikt-bana h2, .lista-kort h2 { font-size: 18px; }
   .oversikt-bana .liten, .lista-kort .liten { display: block; }
-  .oversikt-ritning { min-width: 0; }
-  .oversikt-ritning .bana-svep { overflow-x: auto; }
-  .oversikt-ritning .banoversikt { height: auto; }
-  .oversikt-ritning .bana-grannar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-  .oversikt-ritning .bana-grannar button {
+  .oversikt-ritning { min-width: 0; min-height: 200px; }
+  .bana-svep { overflow-x: auto; }
+  .bana-svep .banoversikt { display: block; height: auto; }
+  :is(.bana-vy, .oversikt-vy, .bana-svep, .bana-grannar button):focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: -3px;
+  }
+  .bana-grannar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .bana-grannar button {
     display: block;
     margin-top: 4px;
     width: 100%;
@@ -843,8 +860,8 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
     overflow-wrap: anywhere;
     cursor: pointer;
   }
-  .oversikt-ritning .bana-hoger button { text-align: right; }
-  .oversikt-ritning button span { display: block; color: var(--mute); font-size: 13px; }
+  .bana-hoger button { text-align: right; }
+  .bana-grannar button span { display: block; color: var(--mute); font-size: 13px; }
   .oversikt-botten { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .lista-kort li { font-size: 16px; padding-block: 8px; gap: 10px; }
   .lista-kort li.tom { font-size: 15px; }
