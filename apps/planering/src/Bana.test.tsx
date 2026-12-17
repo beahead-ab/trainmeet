@@ -193,6 +193,35 @@ describe("Graf (S6)", () => {
     }
   });
 
+  it.each([false, true])("keeps numbers for short stops at both ends of the day and the line (print %s)", compact => {
+    const line = lines(pkg)[0]!;
+    const stops = [
+      ["a", "00:00", "00:02"], ["a", "00:03", "00:05"], ["a", "00:06", "00:08"],
+      ["d", "23:52", "23:54"], ["d", "23:55", "23:57"], ["d", "23:58", "23:59"],
+    ] as const;
+    const trains = stops.map(([place, arrival, departure], i) => ({
+      ...pkg.trains![0]!, id: String(i), number: String(54205 + i),
+      calls: [{ ...pkg.trains![0]!.calls[1]!, place, arrival, departure }],
+    }));
+    for (const scale of [1, 3, 8]) {
+      const html = renderToStaticMarkup(
+        <GrafBlad pkg={{ ...pkg, trains }} day="fri" line={line} marks={[]} kinds={new Map()} perMinute={scale} compact={compact} />,
+      );
+      const labels = [...html.matchAll(/<text x="([^"]+)" y="([^"]+)" class="nr">(\d+)<\/text>/g)]
+        .map(([, x, y, number]) => ({ x: Number(x), y: Number(y), number }));
+      expect(labels.map(l => l.number)).toEqual(trains.map(t => t.number));
+      const left = compact ? 150 : 0;
+      const width = compact ? 40 : 50;
+      for (const [i, a] of labels.entries()) {
+        expect(a.x).toBeGreaterThanOrEqual(left);
+        expect(a.x + width).toBeLessThanOrEqual(left + DAY * scale);
+        for (const b of labels.slice(i + 1)) {
+          expect(Math.abs(a.x - b.x) >= width || Math.abs(a.y - b.y) >= (compact ? 15 : 19)).toBe(true);
+        }
+      }
+    }
+  });
+
   it("numbers the check's findings, on the line or not", () => {
     const marks = marksOf(pkg, [
       { severity: "observation", message: "Spår utan klarering", code: "no_section", refs: ["b", "e"] },
