@@ -1883,6 +1883,10 @@ class Preview(Contract):
     clock: PreviewClock
     legs: list[PreviewLeg]
     cases: list[PreviewCase]
+    picture: Now | None = Field(
+        default=None,
+        description="Banbild för den här webbläsarens provkörning, vid samma tid som klockan.",
+    )
 
 
 class PreviewClients(Contract):
