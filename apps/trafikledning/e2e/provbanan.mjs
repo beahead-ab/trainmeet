@@ -23,6 +23,9 @@ try {
     delivered.resolve();
   });
   const click = name => page.getByRole("button", { name, exact: true }).click();
+  const map = page.locator(".prov .bana-svep");
+  const moving = map.locator('[data-leg="t101-nby"]');
+  const requested = map.locator(".pratbubbla").filter({ hasText: "101 begärt mot Åsen" });
   await page.goto(new URL("/provbanan", origin).href);
   await click("Starta provkörning");
   await page.locator("#request").waitFor();
@@ -30,6 +33,8 @@ try {
   assert.match(await page.locator("#leg option:checked").innerText(), /tåg 101 · Norrby/);
   await click("Begär klarering");
   await page.getByRole("button", { name: "Åsen: Ge klart" }).waitFor();
+  await requested.waitFor();
+  assert.equal(await moving.count(), 0);
   assert.equal(await page.locator("#cases .vem").count(), 1);
   restarted = true;
   await click("Ny provkörning");
@@ -42,8 +47,37 @@ try {
   assert.equal(await page.locator("#cases .vem").count(), 0);
   // The same hub is reached over HTTP from phones on the meet's network.
   await page.evaluate(() => { delete Crypto.prototype.randomUUID; });
-  for (const step of ["Begär klarering", "Åsen: Ge klart", "Norrby: Avgå", "Åsen: Ankom"]) await click(step);
+  assert.equal(await requested.count(), 0);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await map.waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await click("Begär klarering");
+  await requested.waitFor();
+  await click("Åsen: Ge klart");
+  await requested.waitFor({ state: "detached" });
+  assert.equal(await moving.count(), 0);
+  await click("Norrby: Avgå");
+  await moving.waitFor();
+  await click("Visa tåg 101");
+  assert.ok(await moving.evaluate(field => {
+    const r = field.getBoundingClientRect(), view = field.closest(".bana-svep").getBoundingClientRect();
+    return r.left >= view.left && r.right <= view.right;
+  }));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  assert.ok(await map.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  const whole = page.getByRole("button", { name: "Hela banan", exact: true });
+  await whole.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Banöversikt" });
+  await dialog.locator('[data-leg="t101-nby"]').waitFor();
+  assert.equal(await dialog.locator(".stor-tid strong").innerText(), await page.locator("#run-clock").innerText());
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.ok(await whole.evaluate(el => el === document.activeElement));
+  await click("Åsen: Ankom");
   await page.getByText("Ankommen", { exact: true }).waitFor();
+  assert.equal(await moving.count(), 0);
+  assert.ok(await map.locator(".plats-namn").filter({ hasText: "Åsen" }).evaluate(label =>
+    [...label.parentNode.querySelectorAll(".tagnummer")].some(n => n.textContent.includes("101"))));
   assert.equal(await page.locator("#join-code").innerText(), code);
 
   // H51. Two private browsers, no dependence on the meet in Drift.
@@ -53,6 +87,8 @@ try {
   await peer.locator("#start").click();
   await peer.locator("#request").click();
   await peer.getByRole("button", { name: "Åsen: Ge klart" }).waitFor();
+  await peer.locator(".bana-svep .pratbubbla").filter({ hasText: "101 begärt mot Åsen" }).waitFor();
+  assert.equal(await requested.count(), 0);
   let starts = 0;
   page.on("request", request => {
     if (request.url().endsWith("/api/provbanan/start")) starts++;
@@ -94,6 +130,7 @@ try {
   await done.promise;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await page.locator("#run-clock, #join-code, #box-link, #clients, #request, #cases").count(), 0);
+  assert.equal(await map.count(), 0);
   assert.equal(starts, 0);
   await click("Starta provkörning");
   await page.getByRole("button", { name: "Starta klockan" }).waitFor();

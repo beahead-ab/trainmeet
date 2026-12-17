@@ -1,4 +1,8 @@
 import { commandId, TrackQuestions } from "@trainmeet/design";
+import { clockText, type Now, type Package } from "@trainmeet/hubben";
+import exercise from "../../../contracts/examples/provbanan.meet.json";
+import { TEXT, TrafficLine } from "./Deltagare";
+import { PracticeLine } from "./StartPage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PREVIEW_TIMEOUT, Problem, provbanan, type Client, type Command, type CoupleTrack, type Preview, type PreviewCase, type PreviewClients, type PreviewLeg } from "./api";
 import { LANGUAGES, SIDES } from "./drift";
@@ -69,6 +73,21 @@ export function caseActions(item: PreviewCase, places: Preview["places"]): { lab
     actions.push({ label: `${places[to]}: Ankom`, place: to, action: "train.arrived", payload: { call: item.arrival }, checked: false });
   }
   return actions;
+}
+
+// This exact sample is validated in contracts/tests/test_meet.py and served by
+// hub.provbanan. JSON imports omit defaults such as requires_hub.
+const practice = exercise as unknown as Package;
+
+export function practicePicture(state: Preview): Now | null {
+  const p = state.picture;
+  if (!p || p.meet_id !== practice.meet.id || p.meet_id !== state.context.meet_id ||
+      p.version !== state.context.version || p.game_day !== state.context.game_day ||
+      p.traffic_day !== state.traffic_day || p.run_key != null ||
+      p.clock?.time !== state.clock.time || p.clock?.seconds !== Math.floor(state.clock.seconds) ||
+      p.clock?.running !== state.clock.running || p.clock?.speed !== state.clock.speed ||
+      !Array.isArray(p.legs) || !Array.isArray(p.clearances)) return null;
+  return p;
 }
 
 export type ProvbananProps = {
@@ -240,27 +259,35 @@ export function ProvbananPage({ initial }: ProvbananProps) {
 
   const start = () => void request(() => provbanan.start(), true);
 
+  // H51. Never substitute the meet shown in the header. It can have the same name.
+  const picture = state && practicePicture(state);
   return (
     <div className="prov">
-      <section className="kort">
-        <h1>Provbanan</h1>
-        <p className="ingress">Prova Drift på fyra driftplatser med måndagens tio tåg. Du agerar från den driftplats som anges på knappen.</p>
-        {loaded && !state && (
-          <button id="start" type="button" className="primar" onClick={start}>
-            Starta provkörning
-          </button>
-        )}
-        <p id="notice" className="meddelande" role="status" aria-live="polite">
-          {stale ? "Kontakten med Hubben bröts. Försöker igen …" : notice}
-        </p>
-        {state && (
-          <fieldset id="run" aria-label="Din provkörning" disabled={stale}>
-            <div className="rad">
-              {stale && <span>Senast bekräftad tid</span>}
+      <section className="kort provhuvud" aria-labelledby="prov-titel">
+        <div>
+          <p className="tm-overrubrik">Egen provkörning</p>
+          <h1 id="prov-titel">Provbanan</h1>
+          <p className="ingress">{state ? "Knapparna gäller bara din övning." : "Prova Drift med måndagens tio tåg. Du kan öva utan att logga in. Träffen i Drift påverkas inte."}</p>
+          {loaded && !state && (
+            <button id="start" type="button" className="primar" onClick={start}>
+              Starta provkörning
+            </button>
+          )}
+        </div>
+        {!state ? (
+          <div className="ovningsbana"><PracticeLine /></div>
+        ) : (
+          <fieldset className="provur" aria-label="Provkörningens tid" disabled={stale}>
+            <div className="provtid">
               <output id="run-clock" className="provklocka" aria-label="Provkörningens klocka">
-                {runClock(state, stale ? 0 : elapsed)}
+                {picture ? clockText(picture, stale ? 0 : elapsed) : runClock(state, stale ? 0 : elapsed)}
               </output>
-              <button id="toggle-clock" type="button" onClick={() => void request(() => provbanan.clock({ action: state.clock.running ? "stop" : "start", speed: null, time: null, game_day: null, jump: null }))}>
+              {stale ? <span>Senast bekräftad tid</span> : (
+                <span data-running={state.clock.running}>{state.clock.running ? "Går" : "Står still"} · ×{state.clock.speed}</span>
+              )}
+            </div>
+            <div className="rad">
+              <button id="toggle-clock" className="primar" type="button" onClick={() => void request(() => provbanan.clock({ action: state.clock.running ? "stop" : "start", speed: null, time: null, game_day: null, jump: null }))}>
                 {state.clock.running ? "Stanna klockan" : "Starta klockan"}
               </button>
               <label>
@@ -278,86 +305,104 @@ export function ProvbananPage({ initial }: ProvbananProps) {
                 Spara hastighet
               </button>
             </div>
-
-            <h2>Tidtabell och klarering</h2>
-            <p className="ingress">Prova tåg 101 från Norrby för begärd klarering. Prova tåg 102 från Sjövik för direktklarering. Välj ett tågbesök och följ ärendet till ankomst.</p>
-            <div className="rad">
-              <label>
-                Avgång{" "}
-                <select id="leg" value={selected?.departure.id ?? ""} onChange={(event) => setChosen(event.target.value)}>
-                  {legs.map((leg) => (
-                    <option key={leg.departure.id} value={leg.departure.id}>
-                      {legLabel(leg, state.places)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                id="request"
-                type="button"
-                disabled={!selected || Boolean(selected.blocked)}
-                onClick={() => selected && command(selected.departure.place, "clearance.request", { call: selected.departure.id, section: selected.section, clearance_id: commandId() })}
-              >
-                Begär klarering
-              </button>
-            </div>
-            <p id="leg-info" className="liten">
-              {selected ? legInfo(selected, state) : ""}
-            </p>
-
-            <h2>Boxar</h2>
-            {stale || !clients ? (
-              <p className="ingress">Väntar på besked om boxarna.</p>
-            ) : (
-              <>
-                <p className="ingress">
-                  Öppna en box i en ny flik och anslut den med koden <strong id="join-code" className="tm-mono">{clients.code}</strong>.
-                  Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.
-                </p>
-                <p>
-                  <a id="box-link" title="Öppnas i ny flik" href={`/provbanan/box#kod=${clients.code}`} target="_blank" rel="noopener">
-                    Öppna en box
-                  </a>
-                </p>
-                <ul id="clients" className="lista">
-                  {clients.clients.length ? (
-                    clients.clients.map((client) => <PreviewClient key={client.client_id} client={client} state={state} onChange={changeClient} />)
-                  ) : (
-                    <li className="tom">Inga boxar anslutna ännu.</li>
-                  )}
-                </ul>
-              </>
-            )}
-
-            <h2>Klareringar</h2>
-            <ul id="cases" className="lista">
-              {state.cases.length ? (
-                shownCases(state.cases).map((item) => (
-                  <li key={item.id}>
-                    <div className="vem">
-                      <b>{`Tåg ${item.train} · ${state.places[item.from_place]} → ${state.places[item.to_place]}`}</b>
-                      <span className="liten">{caseStatus(item)}</span>
-                    </div>
-                    <div className="kontroller">
-                      {caseActions(item, state.places).map((action) => (
-                        <button key={action.label} type="button" onClick={() => command(action.place, action.action, action.payload, action.checked ? item : undefined)}>
-                          {action.label}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                ))
-              ) : (
-                <li className="tom">Inga klareringar ännu.</li>
-              )}
-            </ul>
-            <button id="restart" type="button" onClick={start}>
-              Ny provkörning
-            </button>
           </fieldset>
         )}
+        <p id="notice" className="meddelande" role="status" aria-live="polite">
+          {stale ? "Kontakten med Hubben bröts. Försöker igen …" : notice}
+        </p>
       </section>
-      <p className="liten">Din provkörning sparas i ett dygn i den här webbläsaren.</p>
+      {state && (
+        <>
+          {picture ? (
+            <TrafficLine now={picture} pkg={practice} t={TEXT.sv} language="sv" elapsedMs={elapsed} stale={stale} />
+          ) : (
+            <p className="liten">Banbilden saknas för den här övningen. Följ tågen under Klareringar.</p>
+          )}
+          <fieldset id="run" aria-label="Din provkörning" disabled={stale}>
+            <section className="kort" aria-labelledby="prov-tidtabell">
+              <h2 id="prov-tidtabell">Tidtabell och klarering</h2>
+              <p className="ingress">101 från Norrby behöver svar från Åsen. För 102 från Sjövik gäller direktklarering.</p>
+              <div className="rad">
+                <label>
+                  Avgång{" "}
+                  <select id="leg" value={selected?.departure.id ?? ""} onChange={(event) => setChosen(event.target.value)}>
+                    {legs.map((leg) => (
+                      <option key={leg.departure.id} value={leg.departure.id}>
+                        {legLabel(leg, state.places)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  id="request"
+                  className="primar"
+                  type="button"
+                  disabled={!selected || Boolean(selected.blocked)}
+                  onClick={() => selected && command(selected.departure.place, "clearance.request", { call: selected.departure.id, section: selected.section, clearance_id: commandId() })}
+                >
+                  Begär klarering
+                </button>
+              </div>
+              <p id="leg-info" className="liten">
+                {selected ? legInfo(selected, state) : ""}
+              </p>
+            </section>
+            <section className="kort" aria-labelledby="prov-folj">
+              <h2 id="prov-folj">Klareringar</h2>
+              <ul id="cases" className="lista">
+                {state.cases.length ? (
+                  shownCases(state.cases).map((item) => (
+                    <li key={item.id}>
+                      <div className="vem">
+                        <b>{`Tåg ${item.train} · ${state.places[item.from_place]} → ${state.places[item.to_place]}`}</b>
+                        <span className="liten">{caseStatus(item)}</span>
+                      </div>
+                      <div className="kontroller">
+                        {caseActions(item, state.places).map((action) => (
+                          <button key={action.label} type="button" onClick={() => command(action.place, action.action, action.payload, action.checked ? item : undefined)}>
+                            {action.label}
+                          </button>
+                        ))}
+                      </div>
+                    </li>
+                  ))
+                ) : (
+                  <li className="tom">Välj en avgång och begär klarering. Då får du nästa val här.</li>
+                )}
+              </ul>
+            </section>
+            <section className="kort" aria-labelledby="prov-boxar">
+              <h2 id="prov-boxar">Boxar</h2>
+              {stale || !clients ? (
+                <p className="ingress">Väntar på besked om boxarna.</p>
+              ) : (
+                <>
+                  <p className="ingress">
+                    Öppna en box i en ny flik och anslut den med koden <strong id="join-code" className="tm-mono">{clients.code}</strong>.
+                    Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.
+                  </p>
+                  <p>
+                    <a id="box-link" className="tm-knapp" title="Öppnas i ny flik" href={`/provbanan/box#kod=${clients.code}`} target="_blank" rel="noopener">
+                      Öppna en box
+                    </a>
+                  </p>
+                  <ul id="clients" className="lista">
+                    {clients.clients.length ? (
+                      clients.clients.map((client) => <PreviewClient key={client.client_id} client={client} state={state} onChange={changeClient} />)
+                    ) : (
+                      <li className="tom">Inga boxar anslutna ännu.</li>
+                    )}
+                  </ul>
+                </>
+              )}
+            </section>
+          </fieldset>
+        </>
+      )}
+      <div className="provfot">
+        <p className="liten">Din provkörning sparas i ett dygn i den här webbläsaren.</p>
+        {state && <button id="restart" type="button" disabled={stale} onClick={start}>Ny provkörning</button>}
+      </div>
     </div>
   );
 }

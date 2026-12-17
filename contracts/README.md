@@ -103,3 +103,5 @@ Om Nu svarade 404 och ingen körning finns kan fältet vara tomt eller utelämna
 ## Provbanan
 
 Exemplet är den påhittade provbanan för steg 2. Den har fyra driftplatser i rad (Norrby, Åsen, Mellanå, Sjövik) med var sitt leknummer och hållplatsen Lövhult på dubbelspåret mellan Åsen och Mellanå. Mellanå–Sjövik har direktklarering. Tio tåg går en måndag, fem åt varje håll. Åsens station är kopplad i förväg med sin utsida.
+
+I den egna provkörningen (H51) är `Preview.picture` en bild i samma format som Nu. Klockan, banan och klareringarna kommer från samma övning vid samma ögonblick. Saknas bilden fungerar knapparna som tidigare. Hämta aldrig banbilden från den ordinarie träffen i Drift, även om den också heter Provbanan.
