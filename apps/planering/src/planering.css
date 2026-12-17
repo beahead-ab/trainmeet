@@ -887,8 +887,7 @@ text.plats.halt { font-weight: 400; fill: var(--tm-mute); }
 .graf .tagg .nr { font-size: 14px; }
 .graf .tagg:not(:hover) path { stroke-width: 2.2; }
 .graf text.tid { font-size: 13px; }
-.graf [data-edge="start"] .tid { text-anchor: start; transform: translateX(2px); }
-.graf [data-edge="end"] .tid { text-anchor: end; transform: translateX(-2px); }
+.graf [data-edge="inside"] .tid { text-anchor: middle; transform: translateX(var(--tid-x)); }
 .graf [data-edge="outside"] .tid, .graf .nr[data-cut], .graf .nr[data-cut] + .hanvisning { visibility: hidden; }
 @media (min-width: 1101px) {
   .graf-vanster text.plats { font-size: 16px; }
