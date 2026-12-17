@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { describeLine, fieldAt } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
@@ -143,6 +144,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
     : `${drawn.boxes.size} driftplatser och ${sections} sträckor`;
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
+  const waited = (entry: OnSection) => reminderMinutes(entry.leg.clearance_id ? clearances.get(entry.leg.clearance_id)?.reminders : 0);
   const margin = strip?.margin ?? sideMargin(drawn);
   const width = drawn.width + 2 * margin;
   const height = drawn.height + 2 * MARGIN + CALLOUT;
@@ -153,8 +155,10 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
     if (!toward || toward === box) return entry.number;
     return directed(entry.number, route(box, toward, drawn.gaps), 0);
   };
+  const text = describeLine(drawn, traffic, id => places.get(id)?.name ?? (en ? "unknown location" : "okänd plats"), waited, en);
   return (
     <svg className="banoversikt" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
+      {text && <desc>{text}</desc>}
       {drawn.links.map((link) => {
         const a = drawn.boxes.get(link.a) as Box;
         const b = drawn.boxes.get(link.b) as Box;
@@ -176,7 +180,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         const pending = on.filter(entry => entry.state === "requested").map(entry => ({
           number: entry.number,
           destination: name(entry.to),
-          waited: reminderMinutes(entry.leg.clearance_id ? clearances.get(entry.leg.clearance_id)?.reminders : 0),
+          waited: waited(entry),
         }));
         return (
           <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className="strecka">
@@ -191,10 +195,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                   {parts.map((_, k) => {
                     const at = (k + 0.5) / count;
                     const [x, y] = along(row, at);
-                    const shown = trains.find(entry => {
-                      const fraction = entry.from === link.a ? entry.progress : 1 - entry.progress;
-                      return entry.state === "occupied" && Math.min(count - 1, Math.floor(fraction * count)) === k;
-                    });
+                    const shown = trains.find(entry => entry.state === "occupied" && fieldAt(entry, link.a, count) === k);
                     return (
                       <g key={k}>
                         <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3}

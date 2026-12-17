@@ -24,6 +24,60 @@ function meeting(time: string, options: { plan?: Package; fold?: boolean; prefix
 const fields = (html: string) => Array.from(html.matchAll(/<rect x="([^"]+)" y="([^"]+)"[^>]+data-leg="([^"]+)"[^>]*><\/rect><text [^>]*>([^<]+)</g),
   ([, x, y, leg, text]) => ({ x: Number(x), y: Number(y), leg, text }));
 
+const description = (html: string) => html.match(/<desc>([^<]*)<\/desc>/)?.[1] ?? "";
+
+describe("Banöversikt utan färger och pilar (DELT-13, SKARM-21)", () => {
+  it("names both trains, the current part in each direction and the expected tracks", () => {
+    const text = description(meeting("06:15"));
+    expect(text).toContain("Tåg 101 från Åsen mot Mellanå, mellan Lövhult och Mellanå.");
+    expect(text).toContain("Tåg 102 från Mellanå mot Åsen, mellan Mellanå och Lövhult.");
+    expect(text).toContain("Mellanå, spår 1. Tåg 101 väntas in.");
+    expect(text).toContain("Åsen, spår 1. Tåg 102 väntas in.");
+    expect(text).not.toMatch(/s-asn-mla|t101|▶|◀/);
+    expect(description(meeting("06:15", { fold: true }))).toBe(text);
+    const moved = description(meeting("06:21", { first: "arrived" }));
+    expect(moved).toContain("Tåg 102 från Mellanå mot Åsen, mellan Lövhult och Åsen.");
+    expect(moved).toContain("Mellanå, spår 1. Tåg 101 har kommit fram.");
+    expect(moved).not.toContain("101 från Åsen");
+    expect(description(meeting("06:24", { first: "arrived", second: "arrived" }))).not.toContain("väntas in");
+  });
+
+  it("announces real waiting time only for the unanswered direction, also in English", () => {
+    const now = {
+      clock: { time: "06:15" },
+      clearances: [{ clearance_id: "west", reminders: 1 }, { clearance_id: "east", reminders: 2 }],
+      legs: crossing.map((leg, i) => ({ ...leg, section: "s-asn-mla", track: "1",
+        clearance_id: i ? "west" : "east", state: i ? "cleared" : "requested" })),
+    } as unknown as Now;
+    const read = (language: "sv" | "en") => description(renderToStaticMarkup(<Banoversikt now={now} pkg={pkg} language={language} />));
+    expect(read("sv")).toContain("101 från Åsen mot Mellanå väntar på svar sedan minst 6 minuter i verklig tid.");
+    expect(read("sv")).toContain("102 från Mellanå mot Åsen har fått klart.");
+    expect(read("en")).toContain("Train 101 from Åsen to Mellanå has been waiting for a reply for at least 6 real minutes.");
+    expect(read("en")).toContain("Train 102 from Mellanå to Åsen has clearance.");
+    expect(read("en")).not.toMatch(/3 real|Tåg|spår/);
+  });
+
+  it("keeps full names but does not add an inferred position, wait or yard track", () => {
+    const yard = "Sjövik och Östra bangården";
+    const plan: Package = {
+      ...pkg,
+      places: pkg.places.map(p => p.id === "sjv" ? { ...p, name: yard, kind: "shadow_yard" } : p),
+    };
+    const now = {
+      clock: { time: "06:05" }, clearances: [],
+      legs: [
+        { ...crossing[0], from_place: "nby", to_place: "asn", section: "s-nby-asn", state: "requested" },
+        { ...crossing[1], to_place: "sjv", section: "s-mla-sjv", state: "on_the_way" },
+      ],
+    } as unknown as Now;
+    const text = description(renderToStaticMarkup(<Banoversikt now={now} pkg={plan} />));
+    expect(text).toContain("Tåg 101 från Norrby mot Åsen väntar på svar.");
+    expect(text).toContain("Tåg 102 från Mellanå mot Sjövik och Östra bangården är på linjen.");
+    expect(text).toContain("Sjövik och Östra bangården, 1 tåg.");
+    expect(text).not.toMatch(/mellan |minuter|bangården, spår/);
+  });
+});
+
 describe("Dubbelspåret vid Lövhult (H47, SKARM-21)", () => {
   it("keeps each request and its real-time reminder attached to the correct direction", () => {
     const show = (a: number, b: number, language: "sv" | "en" = "sv", answered = false) => {
