@@ -101,6 +101,19 @@ try {
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
     const pan = page.locator(".bana-svep");
+    const spokenMap = async () => {
+      // The arrows and the station names alone don't identify a train's direction.
+      const label = await pan.locator(".banoversikt").getAttribute("aria-label");
+      const session = await page.context().newCDPSession(page);
+      try {
+        const { nodes } = await session.send("Accessibility.getFullAXTree");
+        const image = nodes.find(n => !n.ignored && n.role?.value === "image" && n.name?.value === label);
+        assert.ok(image?.description?.value, "Banöversikten saknar textbeskrivning");
+        return { label, text: image.description.value };
+      } finally {
+        await session.detach();
+      }
+    };
     // Two fields in each direction. No field may run under a station or the halt mark.
     const divided = pan.locator(".strecka").filter({ has: page.locator(".hallplats") });
     const tracks = divided.locator("polyline.spar.dubbel");
@@ -413,10 +426,14 @@ try {
       await page.getByRole("button", { name: /Show train 8042.*Östby.*Mellby/ }).press("Enter");
       await visibleHeight();
       assert.ok(await onScreen("8042"), "Samma tåg i nästa fält efter Torp");
+      assert.match((await spokenMap()).text, /Train 8042 from Östby to Mellby, between Torp and Mellby/);
       await shot("andra-faltet");
       await publicMap({ ...two, nowStatus: "stale" });
       await choose.waitFor({ state: "detached" });
       await branch.waitFor({ state: "detached" });
+      const last = await spokenMap();
+      assert.match(last.label, /Layout at 14:32/);
+      assert.match(last.text, /Train 8042 from Östby to Mellby, between Östby and Torp/);
       for (const update of [two, { ...two, run_key: "ny" }, { ...two, run_key: "ny", version: 2 }]) {
         await publicMap(update);
         await branch.waitFor({ state: "detached" });
@@ -441,6 +458,9 @@ try {
       assert.deepEqual(labels.map(row => row[2]).sort(), ["177 ▶", "◀ 8042"]);
       assert.equal(labels[0][0], labels[1][0]);
       assert.notEqual(labels[0][1], labels[1][1]);
+      const meeting = await spokenMap();
+      assert.match(meeting.text, /Tåg 177 från Mellby mot Östby, mellan Torp och Östby/);
+      assert.match(meeting.text, /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
       await shot("motet");
       // Keep the fallback for an unknown section. Don't point at another train.
       await publicMap({ double: true, missingSection: true });
