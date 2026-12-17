@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useNarrow } from "./useNarrow";
 import { Banoversikt, BanaSvep, nextHappenings, numbers, sectionLabel, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
@@ -10,16 +10,8 @@ import { clockText, type ClockReading } from "./Klocka";
 type Now = NonNullable<ScreenPicture["now"]>;
 const DAYS: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
 
-// SKARM-22: on the phone the same line and neighbours as in Nu and Deltagarna.
-const narrow = "(max-width: 900px), (max-aspect-ratio: 1/1)";
-function watchWidth(changed: () => void) {
-  const match = window.matchMedia(narrow);
-  match.addEventListener("change", changed);
-  return () => match.removeEventListener("change", changed);
-}
-
 export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
-  const swipe = useSyncExternalStore(watchWidth, () => window.matchMedia(narrow).matches, () => false);
+  const swipe = useNarrow();
   const seen = picture.now as Now | null | undefined;
   if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar träffen …"}</p>;
   const hub = pkg as unknown as HubPackage;
@@ -59,7 +51,7 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
         </h2>
         <div className="oversikt-ritning">
           {swipe
-            ? <BanaSvep pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
+            ? <BanaSvep trimEmpty pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
             : <Banoversikt pkg={hub} now={seen} traffic={traffic} aspect={4.2} />}
         </div>
       </article>
