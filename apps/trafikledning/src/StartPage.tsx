@@ -45,6 +45,14 @@ export function StartPage(props: StartProps) {
 }
 
 // H51. This is the route of the supplied exercise, never a live train position.
+export function PracticeLine() {
+  return (
+    <ol className="prov-linje" aria-label="Provbanans stationer och hållplats">
+      {places.map(place => <li key={place.id} className={place.kind === "halt" ? "hallplats" : undefined}>{place.name}</li>)}
+    </ol>
+  );
+}
+
 function Practice({ navigate, account }: Pick<StartProps, "navigate"> & { account: HubInfo | null }) {
   const first = account?.set_up === false;
   return (
@@ -52,9 +60,7 @@ function Practice({ navigate, account }: Pick<StartProps, "navigate"> & { accoun
       <p className="tm-overrubrik">{first ? "Ruta 3 av 3" : "Prova Drift"}</p>
       <h2 id="prov-rubrik">Provbanan</h2>
       <p>Följ {trains.length} tåg mellan {places[0]?.name} och {places.at(-1)?.name}. Övningen hör till din webbläsare och påverkar ingen riktig träff.</p>
-      <ol className="prov-linje" aria-label="Provbanans stationer och hållplats">
-        {places.map(place => <li key={place.id} className={place.kind === "halt" ? "hallplats" : undefined}>{place.name}</li>)}
-      </ol>
+      <PracticeLine />
       <div className="lankar">
         <a id="open-practice" className="tm-knapp" href="/provbanan" onClick={linkClick(navigate, "/provbanan")}>
           Öppna Provbanan
