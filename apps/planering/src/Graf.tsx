@@ -97,11 +97,18 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   // Place the number alongside its own run. If two departures are close, try the
   // opposite side or move on along the path. Do not move either train's times.
   const occupied: { x: number; y: number; width: number }[] = [];
+  const gap = compact ? 15 : 19;
+  const labelWidth = (number: string) => number.length * (compact ? 8 : 10) + 4;
+  function reserve(x: number, y: number, w: number) {
+    if (x < left || x + w > left + width || y < top + 8 || y > top + inner + 4) return false;
+    if (occupied.some(b => Math.abs(b.y - y) < gap && b.x < x + w && x < b.x + b.width)) return false;
+    occupied.push({ x, y, width: w });
+    return true;
+  }
   function labelAt(points: [number, number][], number: string) {
     // The full-day printout keeps its smaller type. The screen needs more
     // space between labels at every zoom, including after a change of line.
-    const w = number.length * (compact ? 8 : 10) + 4;
-    const gap = compact ? 15 : 19;
+    const w = labelWidth(number);
     for (let i = 1; i < points.length; i++) {
       const [x0, y0] = points[i - 1]!;
       const [x1, y1] = points[i]!;
@@ -116,10 +123,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
         for (const dy of down ? [gap - 1, -5] : [-5, gap - 1]) {
           for (const dx of [4, -w]) {
             const x = px + dx, y = py + dy;
-            if (x < left || x + w > left + width || y < top + 8 || y > top + inner + 4) continue;
-            if (occupied.some((b) => Math.abs(b.y - y) < gap && b.x < x + w && x < b.x + b.width)) continue;
-            occupied.push({ x, y, width: w });
-            return { x, y };
+            if (reserve(x, y, w)) return { x, y };
           }
         }
       }
@@ -210,6 +214,44 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       })}
     </g>
   );
+  // Reserve the usual positions first. A train that only visits the junction
+  // on this sheet has no next leg to follow if both sides of its stop are full.
+  const curves = trains.flatMap(({ train, found, kind, label }) =>
+    found.map((points, index) => ({
+      train, kind, label, points, index,
+      stop: points.every(p => p[1] === points[0]?.[1]),
+      at: labelAt(points.map(([minute, row]) => [x(minute), rowY[row] ?? 0]), train.number),
+    })),
+  );
+  // Draw these stops last so a train running into the branch cannot paint
+  // over their digits. This does not change where the numbers were placed.
+  curves.sort((a, b) => Number(a.stop) - Number(b.stop));
+  function stopLabel({ train, points }: typeof curves[number]) {
+    const first = points[0], last = points.at(-1);
+    if (!first || !last) return null;
+    const x1 = (x(Math.max(0, first[0])) + x(Math.min(DAY, last[0]))) / 2;
+    const y1 = rowY[first[1]] ?? 0;
+    const w = labelWidth(train.number);
+    const reach = w + gap;
+    for (let row = 1; row <= 3; row++) {
+      for (const py of [y1 + gap - 1 + row * gap, y1 - 5 - row * gap]) {
+        if (py < top + 8 || py > top + inner + 4) continue;
+        // Pass the leader through a gap between the nearer numbers.
+        const down = py > y1;
+        const y2 = down ? py - (compact ? 11 : 14) : py + 3;
+        const nearer = occupied.filter(b => down ? y1 < b.y && b.y < py : py < b.y && b.y < y1);
+        for (const x2 of positions(x1, Math.max(left, x1 - reach), Math.min(left + width, x1 + reach), 2)) {
+          if (nearer.some(b => b.x - 2 < x2 && x2 < b.x + b.width - 2)) continue;
+          const px = Math.max(left, Math.min(x2 - w + (compact ? 8 : 0), left + width - w));
+          if (reserve(px, py, w)) {
+            const turn = y1 + (down ? 3 : -3);
+            return { x: px, y: py, link: `${x1},${y1} ${x2},${turn} ${x2},${y2}` };
+          }
+        }
+      }
+    }
+    return null;
+  }
   const blad = (
     <svg ref={paper} className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={`Tågdiagram ${line.name}`}>
       <g className="rutnat">
@@ -242,25 +284,26 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       </g>
       {compact && placeLabels}
       <g className="tag">
-        {trains.flatMap(({ train, found, kind, label }) =>
-          found.map((points, index) => {
-            const first = points[0];
-            const last = points[points.length - 1];
-            const second = points[1];
-            if (!first || !last || !second) return null;
-            const path = points.map(([minute, row], i) => `${i ? "L" : "M"}${x(minute).toFixed(1)},${(rowY[row] ?? 0).toFixed(1)}`).join(" ");
-            const from = names.get(first[2].place)?.name ?? "";
-            const to = names.get(last[2].place)?.name ?? "";
-            const at = labelAt(points.map(([minute, row]) => [x(minute), rowY[row] ?? 0]), train.number);
-            return (
-              <g key={`${train.id}-${index}`} className={`tagg ${kind}`}>
-                <title>{`${label} · ${from} ${clock(first[0])} – ${to} ${clock(last[0])}`}</title>
-                <path d={path} />
-                {at && <text x={at.x} y={at.y} className="nr">{train.number}</text>}
-              </g>
-            );
-          }),
-        )}
+        {curves.map(curve => {
+          const { train, points, kind, label, index } = curve;
+          const first = points[0];
+          const last = points[points.length - 1];
+          const second = points[1];
+          if (!first || !last || !second) return null;
+          const path = points.map(([minute, row], i) => `${i ? "L" : "M"}${x(minute).toFixed(1)},${(rowY[row] ?? 0).toFixed(1)}`).join(" ");
+          const from = names.get(first[2].place)?.name ?? "";
+          const to = names.get(last[2].place)?.name ?? "";
+          const stop = curve.stop && !curve.at ? stopLabel(curve) : null;
+          const at = curve.at ?? stop;
+          return (
+            <g key={`${train.id}-${index}`} className={`tagg ${kind}`}>
+              <title>{`${label} · ${from} ${clock(first[0])} – ${to} ${clock(last[0])}`}</title>
+              <path d={path} />
+              {at && <text x={at.x} y={at.y} className="nr">{train.number}</text>}
+              {stop && <polyline points={stop.link} className="hanvisning" />}
+            </g>
+          );
+        })}
       </g>
       {findings}
     </svg>
