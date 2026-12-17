@@ -243,6 +243,17 @@ try {
     await reader.locator(selector).press("Enter");
     const print = await printedGraph(reader);
     assert.deepEqual(await print.locator("h2").allTextContents(), labels.map(l => meet.name + " · " + l + " · Lördag"));
+    // A short stop can be the only part of a train on the branch sheet.
+    // Paper has no hover text. Every run on these nine sheets needs its number.
+    const runs = await print.locator(".tagg").evaluateAll(els => els.map(el => ({
+      train: el.querySelector("title").textContent.split(" · ")[0],
+      number: el.querySelector(".nr")?.textContent,
+    })));
+    if (labels.length === 9) {
+      assert.equal(runs.length, 554);
+      assert.ok(runs.some(r => r.train === "RE 54205"));
+    }
+    assert.deepEqual(runs.filter(r => !r.number || r.train.split(" ").at(-1) !== r.number), []);
     // On the main line, 20:37–20:43 and 20:47–20:48 used to print as one number, 34.
     const sheet = print.locator(".utskriftssida").nth(labels.indexOf(main));
     const rings = await sheet.locator(".intervall circle").evaluateAll(els => els.map(el => ({
@@ -261,6 +272,27 @@ try {
     }
     await print.evaluate(el => el.replaceChildren());
   }
+  await reader.setViewportSize({ width: 320, height: 790 });
+  await line.selectOption({ label: "2 · Industrispor" });
+  const smaller = reader.locator("#zoom-out");
+  for (let i = 0; i < 7 && await smaller.isEnabled(); i++) await smaller.press("Enter");
+  const branch = reader.locator("#graph .graf-rulla");
+  const stop = branch.locator(".tagg").filter({ hasText: "RE 54205" });
+  const number = stop.locator(".nr");
+  const link = stop.locator(".hanvisning");
+  assert.equal(await number.textContent(), "54205");
+  assert.equal(await stop.locator("path").getAttribute("d"), "M369.0,36.0 L371.0,36.0");
+  assert.equal(await link.evaluate(el => el.points[0].x), 370);
+  // The complete number and its leader appear together. Never leave half a
+  // number or a line pointing at a different train when scrolling sideways.
+  const start = await number.evaluate(el => el.x.baseVal[0].value);
+  await branch.evaluate((el, x) => { el.scrollLeft = x + 4; }, start);
+  await number.waitFor({ state: "hidden" });
+  await link.waitFor({ state: "hidden" });
+  await branch.evaluate((el, x) => { el.scrollLeft = x - 20; }, start);
+  await number.waitFor();
+  await link.waitFor();
+  await reader.setViewportSize({ width: 1440, height: 900 });
   assert.deepEqual(writes, []);
   assert.deepEqual(await get(path), draft);
   console.log("Läsning utan inloggning · Tjärby–Rotebro, fredag och lördag, 113 tåg i Sverige, 61 i Danmark, 1 och 9 liggande A3-sidor");
