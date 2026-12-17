@@ -109,6 +109,33 @@ try {
           return label.left >= box.left && label.right <= box.right && label.top >= box.top && label.bottom <= box.bottom;
         });
       })));
+      // Both directions on the same track pair, then only the westbound request.
+      await page.evaluate(() => window.showMeeting(false));
+      const pending = bubbles.filter({ hasText: "43 begärt mot" });
+      await pending.waitFor();
+      assert.equal(await bubbles.count(), 1);
+      assert.equal(await list.count(), 2);
+      assert.match(await pending.locator("title").textContent(), /42 begärt mot Östby · ≥6 min i verklig tid\n43 begärt mot Mellbygodsbangårdens södra infart · ≥3 min i verklig tid/);
+      if (!screen) {
+        await page.getByRole("button", { name: /för tåg 43$/ }).press("Enter");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-asn-mla");
+      } else {
+        await pending.evaluate(node => node.scrollIntoView({ block: "nearest", inline: "center" }));
+      }
+      assert.ok(await pending.evaluate(item => {
+        const box = item.querySelector("rect").getBoundingClientRect();
+        const drawing = item.ownerSVGElement.getBoundingClientRect();
+        const labels = Array.from(item.querySelectorAll("text"), label => label.getBoundingClientRect());
+        return box.top >= drawing.top && box.left >= 0 && box.right <= innerWidth && labels.length === 5 &&
+          labels.every(r => r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom) &&
+          labels[1].right < labels[2].left && labels[3].right < labels[4].left &&
+          labels[0].bottom <= labels[1].top && labels[1].bottom <= labels[3].top;
+      }), "Båda destinationerna och väntetiderna ska få plats " + width + " " + screen);
+      if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, (screen ? "dubbel-tv-" : "dubbel-nu-") + width + ".png") });
+      await page.evaluate(() => window.showMeeting(true));
+      await list.nth(1).waitFor({ state: "detached" });
+      assert.equal(await pending.locator("text").last().textContent(), "≥3 min i verklig tid");
+      assert.ok(!(await pending.textContent()).includes("42"));
       await page.evaluate(() => window.showRequests(0));
       await bubbles.first().waitFor({state:"detached"});
       assert.equal(await list.filter({hasText:"minst"}).count(), 0);
