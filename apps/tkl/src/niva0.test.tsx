@@ -226,6 +226,8 @@ describe("Förarnas meddelanden (KLAR-27, LF10)", () => {
     );
     expect(html).toContain(">Föraren 06:11: Behöver hjälp<");
     expect(html).toContain(">Föraren 06:09: Loket krånglar<");
+    expect(html).toContain('title="Från Lokföraren via Hubben"');
+    expect(html).not.toMatch(/\bDrift\b/); // TKL17, STV-35
     expect(html).not.toContain("Försenad");
     const plain = renderToStaticMarkup(
       <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
