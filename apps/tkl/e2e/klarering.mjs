@@ -462,6 +462,8 @@ try {
   snapshot.driver_messages = [{ seq: 1, train_number: "8042", model_time: "14:33", kind: "needs_help" }];
   await show("14:33", "Behöver hjälp");
   await measure(320,844);
+  const message = page.getByText("Föraren 14:33: Behöver hjälp", { exact: true });
+  assert.equal(await message.getAttribute("title"), "Från Lokföraren via Hubben");
   const jump = page.locator('.niva-genvagar a[href="#kol-klarering"]');
   assert.equal(await jump.locator("span").textContent(), "1");
   await jump.press("Enter");
