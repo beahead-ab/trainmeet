@@ -83,12 +83,16 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     // gap they share. Keep branches aligned and start each new band at zero.
     const across = new Map<number, number>();
     const down = new Map<string, number>();
+    const doubleFolds = new Set<number>();
     for (const { a, b, section } of links) {
       const count = section?.parts?.length ?? 0;
-      if (count < 2) continue;
       const [ca, ra] = grid.get(a)!;
       const [cb, rb] = grid.get(b)!;
-      if (bandOf(ca) !== bandOf(cb)) continue;
+      if (bandOf(ca) !== bandOf(cb)) {
+        if (section?.tracks === "double") doubleFolds.add(Math.min(bandOf(ca), bandOf(cb)));
+        continue;
+      }
+      if (count < 2) continue;
       if (ra === rb && Math.abs(ca - cb) === 1) {
         const col = Math.min(ca, cb);
         across.set(col, Math.max(across.get(col) ?? GAP_X, count * (FIELD_W + FIELD_SPACE)));
@@ -116,8 +120,9 @@ export function drawing(pkg: Package, bands = 1): Drawing {
       if (b !== band) {
         // Leave room for the clearance and reminder above the return
         // track (104 units) and the name of a halt below it.
-        gaps[band] = y + GAP_Y - 40;
-        y += GAP_Y;
+        const extra = doubleFolds.has(band) ? ROW_H : 0;
+        gaps[band] = y + GAP_Y - 40 + extra / 2;
+        y += GAP_Y + extra;
         band = b;
       }
       top.set(`${b},${row}`, y);
@@ -155,7 +160,8 @@ export function bestBands(pkg: Package, aspect: number, extra = 0): number {
       const [first, second] = a.band < b.band ? [a, b] : [b, a];
       if (used.has(first.band) || second.band !== first.band + 1) return true;
       used.add(first.band);
-      const width = first.x + first.w + 2 * FOLD_EDGE - second.x;
+      // The inner rail of a double track turns half a row sooner at each end.
+      const width = first.x + first.w + 2 * FOLD_EDGE - second.x - (link.section?.tracks === "double" ? ROW_H : 0);
       return width < (link.section?.parts?.length || 1) * (FIELD_W + FIELD_SPACE);
     })) continue;
     const fits = Math.min(aspect / Math.max(1, drawn.width), 1 / Math.max(1, drawn.height + extra));

@@ -4,9 +4,78 @@ import provbanan from "../../../contracts/examples/provbanan.meet.json";
 import type { Package } from "./andringar";
 import type { Now } from "./api";
 import { Banoversikt, lineStrip } from "./Banoversikt";
-import { drawing, type Leg } from "./bana";
+import type { Leg } from "./bana";
 
 const pkg = provbanan as unknown as Package;
+const crossing = [
+  { leg: "t101-asn", train: "a", train_number: "101", from_place: "asn", to_place: "mla", departure: "06:10", arrival: "06:19" },
+  { leg: "t102-mla", train: "b", train_number: "102", from_place: "mla", to_place: "asn", departure: "06:15", arrival: "06:24" },
+];
+
+function meeting(time: string, options: { plan?: Package; fold?: boolean; prefix?: string; first?: Leg["state"]; second?: Leg["state"] } = {}) {
+  const { plan = pkg, fold, prefix, first = "on_the_way", second = "on_the_way" } = options;
+  const now = { clock: { time }, clearances: [],
+    legs: crossing.map((leg, index) => ({ ...leg, section: "s-asn-mla", state: index === 0 ? first : second, track: "1" })),
+  } as unknown as Now;
+  const strip = lineStrip(plan, fold ? 1 : undefined);
+  return renderToStaticMarkup(<Banoversikt pkg={plan} now={now} strip={strip} sectionPrefix={prefix} />);
+}
+
+const fields = (html: string) => Array.from(html.matchAll(/<rect x="([^"]+)" y="([^"]+)"[^>]+data-leg="([^"]+)"[^>]*><\/rect><text [^>]*>([^<]+)</g),
+  ([, x, y, leg, text]) => ({ x: Number(x), y: Number(y), leg, text }));
+
+describe("Dubbelspåret vid Lövhult (H47, SKARM-21)", () => {
+  it("keeps both directions in separate rows on the same part, then clears just the arriving train", () => {
+    const html = meeting("06:15", { prefix: "test-" });
+    const [east, west] = fields(html);
+    expect(east).toMatchObject({ leg: "t101-asn", text: "101 ▶" });
+    expect(west).toMatchObject({ leg: "t102-mla", text: "◀ 102", x: east!.x });
+    expect(west!.y - east!.y).toBeGreaterThan(22);
+    expect(fields(meeting("06:19", { prefix: "p", first: "arrived" }))).toEqual([west]);
+    const [after] = fields(meeting("06:21", { prefix: "p", first: "arrived" }));
+    expect(after!.x).toBeLessThan(west!.x);
+    expect(after!.y).toBe(west!.y);
+    expect(meeting("06:24", { prefix: "p", first: "arrived", second: "arrived" })).not.toContain("data-leg");
+  });
+
+  it("uses two fields per part on the room screen, one on single track, and colours only the active tracks", () => {
+    const html = meeting("06:15", { second: "cleared" });
+    expect(html).not.toContain("data-leg");
+    expect(html.split('class="driftplats')[0]!.match(/class="falt /g)).toHaveLength(6);
+    expect(html).toContain('class="spar dubbel belagd"');
+    expect(html).toContain('class="spar dubbel klar"');
+    expect(meeting("06:15", { second: "requested" })).toContain('class="spar dubbel begard"');
+    const both = meeting("06:15");
+    expect(both).toContain(">101 ▶<");
+    expect(both).toContain(">◀ 102<");
+  });
+
+  it("follows the return track through a fold, including the direction arrows", () => {
+    const html = meeting("06:15", { prefix: "p", fold: true });
+    const [a, b] = fields(html);
+    expect(a).toMatchObject({ leg: "t101-asn", text: "◀ 101" });
+    expect(b).toMatchObject({ leg: "t102-mla", text: "102 ▶", x: a!.x });
+    expect(a!.y - b!.y).toBeGreaterThan(22);
+    const width = lineStrip(pkg, 1).width;
+    const turns = Array.from(html.matchAll(/<polyline points="([^"]+)" class="spar dubbel/g));
+    expect(turns).toHaveLength(2);
+    for (const [, points] of turns) {
+      const edges = points!.split(" ").map(point => parseFloat(point));
+      expect(Math.min(...edges)).toBeGreaterThan(2.5);
+      expect(Math.max(...edges)).toBeLessThan(width - 2.5);
+    }
+  });
+
+  it("places the numbers on either side of a vertical double track", () => {
+    const plan = { ...pkg, display: { reference_layout: {
+      nby: { x: 0, y: 0 }, asn: { x: 380, y: 0 }, mla: { x: 380, y: 420 }, sjv: { x: 780, y: 420 },
+    } } } as Package;
+    const [a, b] = fields(meeting("06:15", { prefix: "p", plan }));
+    expect(a).toMatchObject({ leg: "t101-asn", text: "101 ▼" });
+    expect(b).toMatchObject({ leg: "t102-mla", text: "102 ▲", y: a!.y });
+    expect(a!.x - b!.x).toBeGreaterThan(82);
+  });
+});
 const vertical = { ...pkg, display: { reference_layout: {
   nby: { x: 0, y: 0 }, asn: { x: 0, y: 300 }, mla: { x: 400, y: 300 }, sjv: { x: 750, y: 300 },
 } } } as Package;
@@ -17,8 +86,7 @@ const labels = (plan: Package, from: string, to: string, state: Leg["state"], fo
     legs: [{ train: "test", train_number: "7120", state, section: section.id, from_place: from,
       to_place: to, track: "1", departure: state === "planned" ? "14:40" : "14:30", arrival: state === "arrived" ? "14:31" : "14:40" }],
   } as unknown as Now;
-  const strip = lineStrip(plan);
-  if (fold) strip.drawn = drawing(plan, 2);
+  const strip = lineStrip(plan, fold ? 1 : undefined);
   const picture = renderToStaticMarkup(<Banoversikt pkg={plan} now={now} strip={strip} />);
   return Array.from(picture.matchAll(/class="tagnummer"[^>]*>([^<]*)</g), m => m[1]);
 };

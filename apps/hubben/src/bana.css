@@ -21,13 +21,6 @@
   stroke: var(--bana-spar);
   stroke-width: 5;
 }
-.banoversikt .spar.dubbel {
-  stroke-width: 13;
-}
-.banoversikt .spar.mellan {
-  stroke: var(--bana-bg);
-  stroke-width: 4;
-}
 .banoversikt .spar.utan {
   stroke-width: 3;
   stroke-dasharray: 8 6;
@@ -38,13 +31,13 @@
   stroke: transparent;
   stroke-width: 20;
 }
-.banoversikt .klar .spar:not(.mellan) {
+.banoversikt .spar.klar {
   stroke: var(--bana-gron);
 }
-.banoversikt .belagd .spar:not(.mellan) {
+.banoversikt .spar.belagd {
   stroke: var(--bana-rod);
 }
-.banoversikt .begard .spar:not(.mellan) {
+.banoversikt .spar.begard {
   stroke: var(--bana-gul);
   stroke-dasharray: 14 10;
 }
@@ -88,6 +81,8 @@
 }
 .banoversikt .tagnummer {
   fill: var(--bana-text);
+  font-family: Inter, "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", system-ui, sans-serif;
+  font-variant-emoji: text;
   font-size: 16px;
   font-weight: 700;
 }
