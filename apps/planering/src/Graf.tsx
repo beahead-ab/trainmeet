@@ -29,12 +29,21 @@ function VisiblePeriod({ area, scale }: { area: RefObject<HTMLDivElement | null>
       const left = Math.max(0, node.scrollLeft);
       const right = left + node.clientWidth;
       setPeriod(`${clock(Math.floor(left / scale))}–${endTime(Math.ceil(right / scale))}`);
-      // Place captions just inside the visible edges. A tick just outside
-      // must not leave half its caption on the sheet. Keep the grid fixed.
+      // Leave room for each visible HH:MM (about 38 px) and a gap. Move
+      // only the captions that would run out of space, never the grid.
+      const visible = ticks.filter(t => t.x >= left && t.x <= right);
+      const inset = 21;
+      const space = Math.min(46, (right - left - 2 * inset) / Math.max(1, visible.length - 1));
+      let i = 0;
       for (const { group, x } of ticks) {
-        const edge = x < left - 2 || x > right + 2 ? "outside" :
-          x < left + 24 ? "start" : x > right - 24 ? "end" : "middle";
+        const edge = visible[i]?.group === group ? "inside" : "outside";
         if (group.dataset.edge !== edge) group.dataset.edge = edge;
+        if (edge === "outside") continue;
+        const min = left + inset + i * space;
+        const max = right - inset - (visible.length - i - 1) * space;
+        const shift = Math.max(min, Math.min(x, max)) - x;
+        group.style.setProperty("--tid-x", `${shift}px`);
+        i++;
       }
     };
     const observer = new ResizeObserver(show);

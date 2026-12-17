@@ -147,6 +147,32 @@ try {
     await captions();
     assert.ok(await sheet.evaluate(el => document.activeElement === el));
     assert.equal((await page.locator(".graf-vanster").boundingBox()).x, fixed.x);
+    // With a full hour in just 60 pixels, moving a caption by half its
+    // width could make two adjacent hours read as a single string.
+    const smaller = page.locator("#zoom-out");
+    for (let i = 0; i < 7 && await smaller.isEnabled(); i++) await smaller.press("Enter");
+    for (const left of [0, 277, 300, 301, 1440]) {
+      await sheet.evaluate((el, x) => { el.scrollLeft = x; }, left);
+      await ready();
+      await captions();
+      const rows = await sheet.evaluate(el => {
+        const hours = Array.from(el.querySelectorAll(".rutnat text.tid"));
+        return [0, 1].map(row => hours.filter((label, i) =>
+          i % 2 === row && getComputedStyle(label).visibility === "visible",
+        ).map(label => {
+          const { left, right } = label.getBoundingClientRect();
+          return { text: label.textContent, left, right };
+        }));
+      });
+      for (const row of rows) {
+        if (left === 277 && width === 320) assert.deepEqual(row.slice(0, 2).map(h => h.text), ["05:00", "06:00"]);
+        if (left === 0) assert.equal(row[0].text, "00:00");
+        if (left === 1440) assert.equal(row.at(-1).text, "24:00");
+        for (let i = 1; i < row.length; i++) {
+          assert.ok(row[i].left - row[i - 1].right >= 6, JSON.stringify(row.slice(i - 1, i + 1)));
+        }
+      }
+    }
     await page.selectOption("#line", "branch");
     assert.match(await finding.innerText(), /Inte på den här linjen/);
     assert.deepEqual(await numbers(), []);
