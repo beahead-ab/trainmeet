@@ -52,22 +52,65 @@ main.startsida {
   padding-top: 48px;
 }
 main.provsida {
-  max-width: 900px;
+  max-width: 1840px;
+  padding: clamp(12px, 2vw, 36px);
 }
+.prov { display: grid; gap: 16px; min-width: 0; }
+.prov :is(.kort, .rad, .lista li, .vem, .kontroller, fieldset, label, input, select) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.prov .kort { margin: 0; padding: clamp(14px, 1.5vw, 24px); }
+.prov .kort > h2:first-child, .prov .banrubrik h2 { margin-top: 0; font-size: 1.13rem; }
+.prov .provhuvud { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.provhuvud > div { min-width: 0; }
+.provhuvud .ovningsbana { width: clamp(24rem, 44vw, 45rem); }
+.provhuvud .prov-linje { margin: 0; }
+.provhuvud .ingress, .provhuvud .rad { margin-block-end: 0; }
+.provhuvud #start { margin-top: 1.25em; }
+.provhuvud .tm-overrubrik { margin: 0 0 6px; color: var(--tm-mute); }
+.provhuvud h1 { font-size: clamp(1.5rem, 2vw, 2rem); }
+.prov fieldset { margin: 0; padding: 0; border: 0; }
+.provur { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 28px; }
+.provur .rad { margin: 0; gap: 8px; }
+.provur #speed { width: 5em; }
+.prov .provtid { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
+.provtid span { font-size: .9rem; font-weight: 600; }
+.provtid span[data-running="true"] { color: var(--gron); }
 .provklocka {
-  font-size: 24px;
-  min-width: 4em;
+  font-size: clamp(2.5rem, 4.3vw, 4.75rem);
+  letter-spacing: -.025em;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 .prov #notice:empty {
   display: none;
 }
-.prov #run {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.prov #notice { grid-column: 1 / -1; margin: 0; }
+.prov #run { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.prov #run :is(label, select, input) { font-size: 1rem; }
+.prov #run :is(.rad, .kontroller) label { flex-wrap: wrap; }
+.prov #leg { color: var(--tm-text); }
+.prov #join-code { white-space: nowrap; }
+.prov :is(input, select, button, .tm-knapp) { min-height: 44px; }
+.prov #deltagare-tal { margin: 8px 0 0; padding: 0; }
+.provfot { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+@media (max-width: 72em) {
+  .prov .provhuvud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .provhuvud .ovningsbana { width: auto; }
+  .prov #run { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prov #run > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 48em) {
+  .prov, .prov .provhuvud, .prov #run { gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .prov .provtid { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .prov :is(.rad, .kontroller) label { font-size: 1rem; }
+  .provur { display: grid; }
+  .provur .rad { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); }
+  .provur .rad label { justify-content: center; flex-wrap: wrap; }
+  .prov #request, .prov #leg, .prov #run .rad label { width: 100%; }
 }
 h1 {
   font-size: 22px;
