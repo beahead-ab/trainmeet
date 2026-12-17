@@ -880,6 +880,8 @@ text.plats { font: 600 13px Inter, sans-serif; fill: var(--tm-text); text-anchor
 text.plats.halt { font-weight: 400; fill: var(--tm-mute); }
 .tagg path { fill: none; stroke-width: 1.8; stroke-linejoin: round; }
 .tagg:hover path { stroke-width: 3.4; }
+.tagg .hanvisning { fill: none; stroke: #686861; stroke-dasharray: 2 2; }
+.tagg:hover .hanvisning { stroke-width: 1.6; }
 .tagg .nr { font: 600 11px Inter, sans-serif; font-variant-numeric: tabular-nums;
   paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .graf .tagg .nr { font-size: 14px; }
@@ -887,7 +889,7 @@ text.plats.halt { font-weight: 400; fill: var(--tm-mute); }
 .graf text.tid { font-size: 13px; }
 .graf [data-edge="start"] .tid { text-anchor: start; transform: translateX(2px); }
 .graf [data-edge="end"] .tid { text-anchor: end; transform: translateX(-2px); }
-.graf [data-edge="outside"] .tid, .graf .nr[data-cut] { visibility: hidden; }
+.graf [data-edge="outside"] .tid, .graf .nr[data-cut], .graf .nr[data-cut] + .hanvisning { visibility: hidden; }
 @media (min-width: 1101px) {
   .graf-vanster text.plats { font-size: 16px; }
   .graf-rad { padding: 20px 22px; }
