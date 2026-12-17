@@ -106,6 +106,45 @@ def test_each_browser_has_its_own_run_by_the_contract(tmp_path: Path) -> None:
     assert a.get(API).headers["cache-control"] == "no-store"
 
 
+def test_map_and_controls_follow_only_the_same_private_exercise(tmp_path: Path) -> None:
+    app = create_app(preview_db=tmp_path / "drift.sqlite3")
+    first, other = TestClient(app), TestClient(app)
+    state = start(first)
+    start(other)
+
+    def on_map(data: dict[str, Any]) -> str:
+        preview = drift.Preview.model_validate(data)
+        picture = preview.picture
+        assert picture is not None
+        assert picture.meet_id == preview.context.meet_id == "provbanan"
+        assert picture.traffic_day == preview.traffic_day
+        assert picture.game_day == preview.context.game_day
+        assert picture.clock.time == preview.clock.time
+        assert picture.clock.seconds == int(preview.clock.seconds)
+        assert picture.clock.running == preview.clock.running
+        assert picture.run_key is None
+        assert picture.run_started is None
+        assert {leg.leg for leg in picture.legs} == {leg.departure.id for leg in preview.legs}
+        return next(leg.state for leg in picture.legs if leg.leg == "t101-nby")
+
+    assert on_map(state) == "planned"
+    asked = request(first, state, "t101-nby", "to-asn").json()
+    assert on_map(asked) == "requested"
+    assert [c["clearance_id"] for c in asked["picture"]["clearances"]] == ["to-asn"]
+    assert on_map(reply(first, state, "to-asn", "asn", True).json()) == "cleared"
+    departed = command(first, state, "nby", "train.departed", {"call": "t101-nby"})
+    assert on_map(departed.json()) == "on_the_way"
+    assert on_map(first.get(API).json()) == "on_the_way"
+    assert on_map(other.get(API).json()) == "planned"
+    assert first.get("/api/drift/1/now").status_code == 404
+    arrived = command(first, state, "asn", "train.arrived", {"call": "t101-asn"})
+    assert on_map(arrived.json()) == "arrived"
+    assert arrived.json()["picture"]["clearances"] == []
+    # Older responses stay readable, without substituting the shared meet.
+    del state["picture"]
+    assert drift.Preview.model_validate(state).picture is None
+
+
 def test_requested_clearance_waits_for_the_neighbour_and_arrival_releases_section(
     tmp_path: Path,
 ) -> None:
