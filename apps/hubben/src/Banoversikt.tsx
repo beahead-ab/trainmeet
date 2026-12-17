@@ -3,7 +3,7 @@ import type { Package } from "./andringar";
 import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
-// per place that clears with a field per track, the sections between them with a field per part,
+// per place that clears with a field per track, the sections with a field per track and part,
 // and the halts as marks along them. Green is cleared, red occupied, yellow dashed requested,
 // blue dashed on the way here, dotted ends here.
 
@@ -85,6 +85,31 @@ const STATE_ORDER: OnSection["state"][] = ["occupied", "cleared", "requested"];
 const SECTION_CLASS: Record<OnSection["state"], string> = { occupied: "belagd", cleared: "klar", requested: "begard" };
 const TRACK_CLASS: Record<OnTrack["state"], string> = { here: "inne", requested: "begard", cleared: "klar", coming: "kommer", ends: "slutar" };
 
+// The two directions have independent clearance channels. As at Torp in
+// hub/banoversikt.jpg the eastbound track is above the westbound track.
+// Offset to the left of travel even when a line turns back between rows.
+const HALF_ROW = ROW_H / 2;
+const HALF_COLUMN = (FIELD_W + 8) / 2;
+function parallel(points: Point[], direction: number, folded = false): Point[] {
+  if (!direction) return points;
+  return points.map(([x, y], i) => {
+    const [ax, ay] = points[i - 1] ?? [x, y];
+    const [bx, by] = points[i + 1] ?? [x, y];
+    // The short verticals at each fold carry no fields.
+    return [x + direction * Math.sign(by - ay) * (folded ? HALF_ROW : HALF_COLUMN),
+      y - direction * Math.sign(bx - ax) * HALF_ROW];
+  });
+}
+
+const coordinates = (points: Point[]) => points.map(([x, y]) => `${x},${y}`).join(" ");
+
+// The outside rail on each turn extends beyond the usual fold edge.
+function sideMargin(drawn: ReturnType<typeof drawing>) {
+  const wider = drawn.gaps.length && drawn.links.some(link => link.section?.tracks === "double" &&
+    drawn.boxes.get(link.a)?.band !== drawn.boxes.get(link.b)?.band);
+  return wider ? MARGIN + HALF_ROW : MARGIN;
+}
+
 // In a scrolling view the picture and its edge buttons need the same unwrapped
 // coordinates. The large view can use the screen's folded line when it fits better.
 export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
@@ -92,7 +117,7 @@ export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
   // Where only one station and its approaches fit, start with the next
   // column just outside the window. The same inset works at the far end.
   const margin = phoneWidth < drawn.width && phoneWidth <= BOX_W + 2 * GAP_X
-    ? Math.max(MARGIN, phoneWidth - BOX_W - GAP_X + 6) : MARGIN;
+    ? Math.max(sideMargin(drawn), phoneWidth - BOX_W - GAP_X + 6) : sideMargin(drawn);
   return { drawn, margin, width: drawn.width + 2 * margin, height: drawn.height + 2 * MARGIN + CALLOUT };
 }
 
@@ -117,7 +142,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
     : `${drawn.boxes.size} driftplatser och ${sections} sträckor`;
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
-  const margin = strip?.margin ?? MARGIN;
+  const margin = strip?.margin ?? sideMargin(drawn);
   const width = drawn.width + 2 * margin;
   const height = drawn.height + 2 * MARGIN + CALLOUT;
   const shift = (point: Point): Point => [point[0] + margin, point[1] + MARGIN + CALLOUT];
@@ -133,11 +158,11 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         const a = drawn.boxes.get(link.a) as Box;
         const b = drawn.boxes.get(link.b) as Box;
         const points = route(a, b, drawn.gaps).map(shift);
-        const path = points.map(([x, y]) => `${x},${y}`).join(" ");
+        const path = coordinates(points);
         const section = link.section;
         if (!section) return <polyline key={`${link.a}-${link.b}`} points={path} className="spar utan" />;
         const on = traffic.sections.get(section.id) ?? [];
-        const state = STATE_ORDER.find((s) => on.some((entry) => entry.state === s));
+        const double = section.tracks === "double";
         const forward = link.a === section.place_a;
         const parts = section.parts?.length ? section.parts : [{ from_place: section.place_a, to_place: section.place_b }];
         const count = parts.length;
@@ -145,6 +170,8 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         // the fields, stops and label along the free return track instead.
         const fields = a.band === b.band ? points : points.slice(2, 4);
         const [mx, my] = along(fields, 0.5);
+        const titleY = my - (double ? HALF_ROW : 0);
+        const titleX = mx + FIELD_W / 2 + 10 + (double ? HALF_COLUMN : 0);
         const requested = on.find((entry) => entry.state === "requested");
         const asked = requested?.leg.clearance_id ? clearances.get(requested.leg.clearance_id) : undefined;
         const waited = reminderMinutes(asked?.reminders);
@@ -152,62 +179,72 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         const message = requested ? (en ? `${requested.number} to ${destination} · pending` : `${requested.number} begärt mot ${destination}`) : "";
         const waitLabel = waited ? `≥${waited} min ${en ? "real time" : "i verklig tid"}` : "";
         return (
-          <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className={`strecka ${state ? SECTION_CLASS[state] : ""}`}>
-            <polyline points={path} className={`spar ${section.tracks === "double" ? "dubbel" : "enkel"}`} />
-            {section.tracks === "double" && <polyline points={path} className="spar mellan" />}
+          <g key={section.id} id={sectionPrefix ? sectionPrefix + section.id : undefined} tabIndex={sectionPrefix ? -1 : undefined} className="strecka">
+            {(double ? [1, -1] : [0]).map(direction => {
+              const trains = on.filter(entry => !direction || (entry.from === link.a) === (direction === 1));
+              const state = STATE_ORDER.find(s => trains.some(entry => entry.state === s));
+              const track = parallel(points, direction, a.band !== b.band);
+              const row = a.band === b.band ? track : parallel(fields, direction);
+              return (
+                <g key={direction}>
+                  <polyline points={coordinates(track)} className={`spar ${double ? "dubbel" : "enkel"}${state ? " " + SECTION_CLASS[state] : ""}`} />
+                  {parts.map((_, k) => {
+                    const at = (k + 0.5) / count;
+                    const [x, y] = along(row, at);
+                    const shown = trains.find(entry => {
+                      const fraction = entry.from === link.a ? entry.progress : 1 - entry.progress;
+                      return entry.state === "occupied" && Math.min(count - 1, Math.floor(fraction * count)) === k;
+                    });
+                    return (
+                      <g key={k}>
+                        <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3}
+                          data-leg={sectionPrefix && shown?.leg.leg} className={`falt ${shown ? "belagt" : ""}`} />
+                        {shown && (
+                          <text x={x} y={y + 6} className="tagnummer" textAnchor="middle">
+                            {directed(shown.number, row, at, shown.from !== link.a)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
             {upright(fields, 0.5) ? (
               <>
-                <text x={mx + FIELD_W / 2 + 10} y={my - 4} className="strecka-namn">
+                <text x={titleX} y={my - 4} className="strecka-namn">
                   {sectionLabel(section)}
                 </text>
-                <text x={mx + FIELD_W / 2 + 10} y={my + 12} className="strecka-not">
+                <text x={titleX} y={my + 12} className="strecka-not">
                   {sectionNote(section, pkg, language)}
                 </text>
               </>
             ) : (
               <>
-                <text x={mx} y={my - FIELD_H - 18} className="strecka-namn" textAnchor="middle">
+                <text x={mx} y={titleY - FIELD_H - 18} className="strecka-namn" textAnchor="middle">
                   {sectionLabel(section)}
                 </text>
-                <text x={mx} y={my - FIELD_H - 4} className="strecka-not" textAnchor="middle">
+                <text x={mx} y={titleY - FIELD_H - 4} className="strecka-not" textAnchor="middle">
                   {sectionNote(section, pkg, language)}
                 </text>
               </>
             )}
-            {parts.map((_, k) => {
-              const [x, y] = along(fields, (k + 0.5) / count);
-              const here = on.filter((entry) => {
-                const fraction = entry.from === link.a ? entry.progress : 1 - entry.progress;
-                return entry.state === "occupied" && Math.min(count - 1, Math.floor(fraction * count)) === k;
-              });
-              const shown = here[0];
-              return (
-                <g key={k}>
-                  <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3}
-                    data-leg={sectionPrefix && shown?.leg.leg} className={`falt ${shown ? "belagt" : ""}`} />
-                  {shown && (
-                    <text x={x} y={y + 6} className="tagnummer" textAnchor="middle">
-                      {directed(shown.number, fields, (k + 0.5) / count, shown.from !== link.a)}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
             {parts.slice(0, -1).map((part, k) => {
               const [x, y] = along(fields, (k + 1) / count);
               const stop = forward ? part.to_place : (parts[count - 2 - k] ?? part).to_place;
               const side = upright(fields, (k + 1) / count);
+              const extra = double ? (side ? HALF_COLUMN : HALF_ROW) : 0;
               return (
                 <g key={`h${k}`} className="hallplats">
-                  {side ? <line x1={x - 14} y1={y} x2={x + 14} y2={y} /> : <line x1={x} y1={y - 14} x2={x} y2={y + 14} />}
-                  <text x={side ? x - 20 : x} y={side ? y + 4 : y + 32} textAnchor={side ? "end" : "middle"}>
+                  {side ? <line x1={x - 14 - extra} y1={y} x2={x + 14 + extra} y2={y} /> : <line x1={x} y1={y - 14 - extra} x2={x} y2={y + 14 + extra} />}
+                  <text x={side ? x - 20 - extra : x} y={side ? y + 4 : y + 32 + extra} textAnchor={side ? "end" : "middle"}>
                     {name(stop)}
                   </text>
                 </g>
               );
             })}
             {requested && (
-              <g className="pratbubbla" transform={`translate(${mx},${my - FIELD_H - 36})`}>
+              <g className="pratbubbla" transform={`translate(${mx},${titleY - FIELD_H - 36})`}>
                 <title>{waitLabel ? `${message} · ${waitLabel}` : message}</title>
                 <rect x={-110} y={waited ? -46 : -30} width={220} height={waited ? 46 : 30} rx={6} />
                 <text y={waited ? -27 : -10} textAnchor="middle" textLength={message.length > 24 ? 208 : undefined} lengthAdjust="spacingAndGlyphs">
