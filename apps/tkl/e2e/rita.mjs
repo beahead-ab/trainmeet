@@ -456,7 +456,18 @@ async function vaxelpar(page, panel, soft) {
     }
   }
   page.off("request", listen);
-  if (soft) await page.getByRole("button", { name: "Schematisk", exact: true }).click();
+  if (soft) {
+    const before = page.viewportSize();
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 860 });
+      await page.waitForFunction(() => {
+        const line = document.querySelector("svg.stv-panel .spar [data-state=free]");
+        return line && parseFloat(getComputedStyle(line).strokeWidth) * line.getScreenCTM().a >= 1;
+      }, null, { timeout: 2500 });
+    }
+    await page.setViewportSize(before);
+    await page.getByRole("button", { name: "Schematisk", exact: true }).click();
+  }
   await skin("95").click();
 }
 

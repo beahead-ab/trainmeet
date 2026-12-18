@@ -103,6 +103,32 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
   const box = { x: grid.x - pad, y: grid.y - top, width: grid.width + 2 * pad, height: grid.height + top };
   const lamps = skin.style === "lamps";
   const p59 = skin.plan59;
+  // A very long drawing can shrink a rail to a fraction of a pixel.
+  // Keep the skin's ratio (95 uses 4:7) without enlarging hit targets.
+  useLayoutEffect(() => {
+    const svg = frame.current?.querySelector("svg");
+    if (!svg || !soft || closeUp) return;
+    const measure = () => {
+      const scale = svg.getScreenCTM()?.a;
+      if (!scale || scale <= 0) return;
+      const thin = scale * skin.width * u < 1.2;
+      svg.toggleAttribute("data-thin", thin);
+      if (thin) {
+        const free = 1.2 / scale;
+        svg.style.setProperty("--stv-free", `${free}px`);
+        svg.style.setProperty("--stv-state", `${free * skin.stateWidth / skin.width}px`);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => {
+      observer.disconnect();
+      svg.removeAttribute("data-thin");
+      svg.style.removeProperty("--stv-free");
+      svg.style.removeProperty("--stv-state");
+    };
+  }, [soft, closeUp, skin, u]);
   const px = (c: Cell): Cell => [c[0] * dx, c[1] * dy];
   let view = box;
   if (sample && drawn.switches.length && box.width > 24 * u) {
