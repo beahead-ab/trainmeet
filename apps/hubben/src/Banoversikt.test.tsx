@@ -73,7 +73,10 @@ describe("Banöversikt utan färger och pilar (DELT-13, SKARM-21)", () => {
     const text = description(renderToStaticMarkup(<Banoversikt now={now} pkg={plan} />));
     expect(text).toContain("Tåg 101 från Norrby mot Åsen väntar på svar.");
     expect(text).toContain("Tåg 102 från Mellanå mot Sjövik och Östra bangården är på linjen.");
-    expect(text).toContain("Sjövik och Östra bangården, 1 tåg.");
+    expect(text).toContain("Sjövik och Östra bangården, 0 tåg · 1 på väg.");
+    const english = renderToStaticMarkup(<Banoversikt now={now} pkg={plan} language="en" />);
+    expect(description(english)).toContain("Sjövik och Östra bangården, 0 trains · 1 inbound.");
+    expect(english).toMatch(/class="plats-antal"[^>]*>0 trains · 1 inbound<\/text>/);
     expect(text).not.toMatch(/mellan |minuter|bangården, spår/);
   });
 });
