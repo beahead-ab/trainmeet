@@ -22,6 +22,7 @@ from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from drift.automatik import Automatik, plan
 from drift.engine import AUTOMATION, Drift, Refused, model_time, parse_time
+from drift.now import now
 from drift.snapshot import snapshot
 
 START = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
@@ -420,10 +421,64 @@ def test_a_terminating_train_is_stabled_and_its_track_is_free() -> None:
     assert event.model_time == "06:34" and event.actor.kind == events.ActorKind.AUTOMATION
 
 
+def _leg_now(world: World, key: str = "t101-mla") -> events.LegNow:
+    return next(leg for leg in now(world.drift, world.now).legs if leg.leg == key)
+
+
+def test_the_screen_follows_stabling_at_the_final_stop() -> None:
+    world = World()
+    world.until("06:28")
+    assert _leg_now(world).terminus is None
+    world.until("06:30")
+    assert _leg_now(world, "t101-asn").terminus is None
+    assert _leg_now(world).terminus == events.TerminusNow(
+        arrived_at="06:29", stabling_at="06:34", set_aside=False
+    )
+    world.until("06:34")
+    # 06:29:16 plus five model minutes, not the start of the displayed minute.
+    world.wait(3)
+    assert _leg_now(world).terminus == events.TerminusNow(
+        arrived_at="06:29", stabling_at="06:34", set_aside=False
+    )
+    world.wait(1)
+    assert _leg_now(world).terminus == events.TerminusNow(arrived_at="06:29", set_aside=True)
+    world.drift = Drift(world.drift.package, world.drift.history, now=world.now)
+    assert _leg_now(world).terminus == events.TerminusNow(arrived_at="06:29", set_aside=True)
+
+
+def test_a_time_jump_does_not_invent_an_arrival_report() -> None:
+    world = World(run=False)
+    world.drift.control_clock(
+        events.ClockControl(action=events.ClockAction.JUMP, time="06:32"), world.now
+    )
+    world.wait(90)
+    assert _leg_now(world).terminus == events.TerminusNow(stabling_at="06:34", set_aside=False)
+    world.drift.control_clock(events.ClockControl(action=events.ClockAction.UNDO_JUMP), world.now)
+    assert _leg_now(world).terminus is None
+
+
+def test_the_screen_uses_the_current_settings_and_station() -> None:
+    world = World(settings={"stabling_minutes": 15})
+    world.until("06:31")
+    assert _leg_now(world).terminus == events.TerminusNow(
+        arrived_at="06:29", stabling_at="06:44", set_aside=False
+    )
+    standing = events.TerminusNow(arrived_at="06:29", set_aside=False)
+    world.drift.set_automation(events.AutomationSettings(enabled=False), world.now)
+    assert _leg_now(world).terminus == standing
+    world.drift.set_automation(events.AutomationSettings(), world.now)
+    world.man("sjv")
+    world.until("06:36")
+    assert _leg_now(world).terminus == standing
+    world.send("sjv", Action.TRAIN_SET_ASIDE, call="t101-sjv")
+    assert _leg_now(world).terminus == events.TerminusNow(arrived_at="06:29", set_aside=True)
+
+
 def test_without_stabling_the_terminating_train_holds_the_track() -> None:
     world = World(settings={"stabling": False})
     world.until("06:40")
     assert world.drift.ended_here("t101-mla")
+    assert _leg_now(world).terminus == events.TerminusNow(arrived_at="06:29", set_aside=False)
 
 
 def test_a_manned_terminus_is_not_stabled() -> None:
@@ -433,6 +488,7 @@ def test_a_manned_terminus_is_not_stabled() -> None:
     world.send("sjv", Action.TRAIN_ARRIVED, call="t101-sjv")
     world.until("06:45")
     assert world.drift.ended_here("t101-mla")
+    assert _leg_now(world).terminus == events.TerminusNow(arrived_at="06:28", set_aside=False)
 
 
 def with_a_yard() -> MeetPackage:
