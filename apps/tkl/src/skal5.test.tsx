@@ -369,6 +369,33 @@ describe("Foto: the station from above in its real shape (STV-06, STV-18)", () =
   const model = referenceStation();
   const panel = realPanel(model);
 
+  it("fits the whole station to the available height without shrinking the pannable close-up", () => {
+    const state = filled(quiet);
+    const drawn = drawing(panel, state, new Set(), new Set());
+    const show = (zoom: "near" | "whole") => renderToStaticMarkup(
+      <Foto panel={panel} state={state} drawn={drawn} skin={skinOf("foto")} say={say} height="30vh" zoom={zoom} />
+    ).match(/<svg class="stv-panel skal-foto"[^>]+>/)?.[0];
+    expect(show("whole")).toContain("max-height:calc(30vh - 2px)");
+    expect(show("whole")).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(show("near")).not.toContain("max-height");
+    expect(show("near")).toContain("max-width:none");
+  });
+
+  it("keeps the entire pit in frame even when its centre is at the edge of the track drawing", () => {
+    const [x, y, w, h] = panel.real_box!;
+    const p: Panel = {
+      ...panel,
+      tables: [{ id: "T", node: "T", cell: [0, 0], radius: 2, real: [x + w, y], real_radius: 200 }],
+    };
+    const state = filled(quiet);
+    const drawn = drawing(p, state, new Set(), new Set());
+    const [left, top, width, height] = fotoScene(p, drawn, state)!.box;
+    expect(top).toBeLessThan(y - 200);
+    expect(left + width).toBeGreaterThan(x + w + 200);
+    expect(left).toBeLessThan(x);
+    expect(top + height).toBeGreaterThan(y + h);
+  });
+
   it("draws rails, sleepers and ballast from the real geometry, at the station's own gauge", () => {
     expect(hasRealForm(panel)).toBe(true);
     // H0: parallel tracks about 56 mm apart give the 16.5 mm gauge (the reference pages' FOTO_G).
