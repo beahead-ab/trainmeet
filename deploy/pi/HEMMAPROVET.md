@@ -50,6 +50,8 @@ Boxarna får var sin uppgift. Utan `--assign-boxes` visar de i stället väntel�
 
 Läget skrivs var femte minut. Se att alla 170 klienter har fått svar och att stationerna även gjort tåguppslag. Provet ska visa rätt plats för varje stationsbild, fullständiga rader på boxarna och svar på rätt kommando. Drift ska svara utan fel och 99 av 100 svar ska komma inom en sekund på varje rad. De simulerade klienterna godkänns under Klienter som riktiga, så kör provet på en provträff. Skriv sista läget i ärende 77.
 
+Läs också **Per klient som fått svar**. Där ser du det minsta och största antalet svar per klient, den högsta tiden för 99 av 100 svar hos en enskild klient och hur många som kommer över en sekund. En av telefonerna kan få vänta ofta även när gruppen klarar tidsgränsen. Anteckna det i provet. `--strict` bedömer fortfarande svarstiden för varje grupp.
+
 ### C. iPhone-kvittens på träffens nät (BOXIOS-18)
 
 1. Sätt i internet till Pi:n igen. Den hittar molnhubben själv. Utan internet kommer ingen notis: den går från Pi:n genom molnhubben till Apple. Svaret från notisen går däremot direkt till Pi:n på träffens nät.
