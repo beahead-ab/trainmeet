@@ -206,7 +206,8 @@ body:has(.ansluten) { background: #0e1114; }
 .boxtabell ul { margin: 0; padding: 0; list-style: none; }
 .boxtabell li {
   display: grid;
-  grid-template-columns: 44px 25px minmax(38px, 0.45fr) minmax(0, 1fr) minmax(44px, auto);
+  /* Five bold digits, including leading zeroes, must fit on one line. */
+  grid-template-columns: 44px 25px minmax(5.5ch, 0.45fr) minmax(0, 1fr) minmax(44px, auto);
   align-items: baseline;
   gap: 5px;
   padding: 6px 0;
@@ -217,11 +218,11 @@ body:has(.ansluten) { background: #0e1114; }
 .boxtabell li span:first-of-type, .boxtabell li span:last-child { color: var(--tm-mute); font-size: 12px; }
 .boxtabell li span:last-child { text-align: right; max-width: 62px; }
 @media (max-width: 365px) {
-  .boxhuvud, .boxtabell { margin-inline: 0; }
+  .boxhuvud { margin-inline: 0; }
   .boxhuvud .tm-skylt { height: 25px; }
   .boxhuvud .tm-namn { height: 11px; }
   .boxtid { font-size: 21px; }
-  .boxtabell { font-size: 13px; padding: 10px; }
+  .boxtabell { margin-inline: -8px; font-size: 13px; padding: 10px; }
 }
 .lank {
   background: none;
