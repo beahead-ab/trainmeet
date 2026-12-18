@@ -209,6 +209,29 @@ describe("Graf (S6)", () => {
     expect(mark(["mon"], "00:01", "00:03")).toMatchObject({ days: [], minute: null });
   });
 
+  it.each([false, true])("shows double track between the right stations on either heading (print %s)", compact => {
+    const props = { pkg, day: "fri", marks: [], kinds: new Map(), perMinute: compact ? 1 : 3, compact };
+    const page = (places: string[], plan = pkg) => {
+      const line = { ...lines(plan)[0]!, places };
+      const html = renderToStaticMarkup(<GrafBlad {...props} pkg={plan} line={line} />);
+      const bands = [...html.matchAll(/class="graf-dubbel"[^>]* y="([^"]+)"[^>]* height="([^"]+)"/g)];
+      const { rowY } = sheet({ ...props, line });
+      return { html, bands, rowY };
+    };
+    for (const ids of [["a", "b", "c", "d"], ["d", "c", "b", "a"], ["a", "c", "d"]]) {
+      const { html, bands, rowY } = page(ids);
+      const a = rowY[ids.indexOf("a")]!, c = rowY[ids.indexOf("c")]!;
+      expect(bands).toHaveLength(1);
+      expect(Number(bands[0]![1])).toBe(Math.min(a, c));
+      expect(Number(bands[0]![2])).toBe(Math.abs(a - c));
+      expect(html).toContain(ids[0] === "d" ? "Dubbelspår Cby–Alby" : "Dubbelspår Alby–Cby");
+    }
+    expect(page(["b", "e"]).bands).toHaveLength(0);
+    expect(page(["c", "d"]).bands).toHaveLength(0);
+    const parallel = { ...pkg.sections![0]!, tracks: "single" as const, id: "other" };
+    expect(page(["a", "c"], { ...pkg, sections: [...pkg.sections!, parallel] }).bands).toHaveLength(0);
+  });
+
   it.each([false, true])("moves crowded names in the margin, never a station or a train (print %s)", compact => {
     const line = { id: "close", name: "Banan", places: ["a", "b", "c", "d", "e"], distances: [0, 10, 10.1, 10.2, 60], color: null };
     const plan = { ...pkg, places: pkg.places.map(p => p.id === "b" ? { ...p, name: "Mellby industriområde" } : p) };
