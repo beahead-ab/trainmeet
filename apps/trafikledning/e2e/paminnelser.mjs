@@ -74,6 +74,30 @@ try {
       await page.evaluate(() => window.showRequests(2));
       await bubbles.nth(1).waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => true));
+      if (width <= 390) {
+        const strip = page.locator(".bana-svep");
+        await strip.waitFor();
+        const inspect = async () => strip.evaluate(async el => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const area = el.getBoundingClientRect();
+          const notes = Array.from(el.querySelectorAll(".pratbubbla"), n => n.getBoundingClientRect())
+            .filter(r => r.right > area.left && r.left < area.right);
+          const overlap = (a, b) => a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+          const stations = Array.from(el.querySelectorAll(".driftplats .ruta"), n => n.getBoundingClientRect());
+          for (const r of notes) {
+            if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) return "cut";
+            if (notes.some(t => t !== r && overlap(r, t)) || stations.some(s => overlap(r, s))) return "overlap";
+          }
+          return notes.length;
+        });
+        assert.equal(await inspect(), 1, "The first request should be readable at the left end");
+        await page.locator(".bana-hoger button").first().click();
+        assert.equal(await inspect(), 2, "Read both requests at the middle station");
+        await page.locator(".bana-hoger button").first().click();
+        assert.equal(await inspect(), 1, "Only the request beside Östby stays in view");
+        await strip.evaluate(el => { el.scrollLeft = 0; });
+        assert.equal(await inspect(), 1);
+      }
       const list = page.locator(screen ? '[aria-label="Väntar på svar"] li' : ".paminnelse");
       if (!screen) {
         assert.ok(await bubbles.first().evaluate(item => item.getBoundingClientRect().width >= 210));
@@ -132,6 +156,12 @@ try {
           labels[0].bottom <= labels[1].top && labels[1].bottom <= labels[3].top;
       }), "Båda destinationerna och väntetiderna ska få plats " + width + " " + screen);
       if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, (screen ? "dubbel-tv-" : "dubbel-nu-") + width + ".png") });
+      await page.evaluate(() => window.showMeeting(false, 1000));
+      await pending.locator("text").filter({ hasText: "≥3000 min" }).waitFor();
+      assert.ok(await pending.evaluate(item => {
+        const labels = Array.from(item.querySelectorAll("text"), label => label.getBoundingClientRect());
+        return labels[3].right + 1 < labels[4].left;
+      }), "Even a four-digit wait must stay clear of the destination");
       await page.evaluate(() => window.showMeeting(true));
       await list.nth(1).waitFor({ state: "detached" });
       assert.equal(await pending.locator("text").last().textContent(), "≥3 min i verklig tid");
