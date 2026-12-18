@@ -51,22 +51,25 @@ export function mainLine(pkg: HubPackage): Line | undefined {
 
 // Use the plan's track count, including sections whose intermediate halts
 // the selected graph page omits. Never draw across a different branch.
-function doubleTrack(pkg: HubPackage, line: Line) {
+function lineSections(pkg: HubPackage, line: Line) {
   const sections = (pkg.sections ?? []).map(section => ({
+    id: section.id,
     double: section.tracks === "double",
     places: new Set([section.place_a, section.place_b,
       ...(section.parts ?? []).flatMap(part => [part.from_place, part.to_place])]),
   }));
   const bands: { from: string; to: string }[] = [];
+  const ids = new Set<string>();
   for (let i = 1; i < line.places.length; i++) {
     const from = line.places[i - 1]!, to = line.places[i]!;
     const matches = sections.filter(s => s.places.has(from) && s.places.has(to));
+    for (const section of matches) ids.add(section.id);
     if (!matches.length || !matches.every(s => s.double)) continue;
     const previous = bands.at(-1);
     if (previous?.to === from) previous.to = to;
     else bands.push({ from, to });
   }
-  return bands;
+  return { ids, bands };
 }
 
 type XY = readonly [x: number, y: number];
@@ -167,14 +170,21 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const x = (minute: number) => LEFT + ((minute - start) / WINDOW) * (W - LEFT - RIGHT);
   const y = (row: number) => TOP + row * (H - TOP - BOTTOM);
-  const bands = doubleTrack(hub, line).map(({ from, to }) => ({
+  const visible = lineSections(hub, line);
+  const bands = visible.bands.map(({ from, to }) => ({
     label: `Dubbelspår ${names.get(from) ?? from}–${names.get(to) ?? to}`,
     top: y(rows.get(from)!),
     bottom: y(rows.get(to)!),
   })).filter(band => band.bottom > band.top);
   const legs = new Map(seen.legs.map((leg) => [leg.leg, leg]));
   const halts = new Set(pkg.places.filter((place) => place.kind === "halt").map((place) => place.id));
-  const online = new Set(seen.legs.filter((leg) => leg.state === "on_the_way").map((leg) => leg.train));
+  // A train that has turned off may still have a blue trace on this page.
+  // Only its currently occupied section tells us which count it belongs in.
+  const occupied = seen.legs.filter(leg => leg.state === "on_the_way");
+  const online = new Set(occupied.map(leg => leg.train));
+  const here = new Set(occupied.filter(leg => visible.ids.has(leg.section)).map(leg => leg.train));
+  const count = here.size === online.size ? `${online.size} tåg på linjen`
+    : `${here.size} tåg på visad linje · ${online.size - here.size} på övriga sträckor`;
   const planned = new Set<string>();
   const day = WEEK.indexOf(seen.traffic_day);
   const offsets = [0];
@@ -289,7 +299,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
         ? <TimeAxis key={line.id} places={line.places.map(placeName)} stale={!!notice}>{plot}</TimeAxis>
         : plot()}
       <footer className="bana-fot">
-        <span id="graph-count">{`${online.size} tåg på linjen · ${planned.size} planerade`}{!notice && " inom tre timmar"}</span>
+        <span id="graph-count">{`${count} · ${planned.size} planerade`}{!notice && " inom tre timmar"}</span>
         <span className="teckning kort-teckning">kört</span>
         <span className="teckning">planerat</span>
         <span className="teckning nu-teckning">{notice ? "senast" : "nu"}</span>
