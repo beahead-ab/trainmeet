@@ -441,9 +441,8 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   });
 
   it("links to the matching public CAD site only", () => {
-    expect(anyrailHref("test.tkl.trainmeet.app")).toBe("https://test.cad.trainmeet.app/moduler/ny/anyrail");
     expect(anyrailHref("tkl.trainmeet.se")).toBe("https://cad.trainmeet.se/moduler/ny/anyrail");
-    for (const host of ["localhost", "tkl.local", "test.tkl.trainmeet.app.local", "pi.trainmeet.se"]) {
+    for (const host of ["localhost", "tkl.local", "test.tkl.trainmeet.app", "tkl.trainmeet.se.local", "pi.trainmeet.se"]) {
       expect(anyrailHref(host)).toBeNull();
     }
   });

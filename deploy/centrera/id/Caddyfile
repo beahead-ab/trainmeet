@@ -1,4 +1,4 @@
-# TrainMeet ID hos Centrera (ST26): en adress, som test.id.trainmeet.app. Keycloak svarar på
+# TrainMeet ID hos Centrera (ST26): en adress, som id.trainmeet.se. Keycloak svarar på
 # /realms/ och /resources/, och ID:s API och webbapp på resten, som i deploy/testmiljo/Caddyfile.
 # Keycloak och API:t lyssnar bara på 127.0.0.1 i containern, så Keycloaks administration och
 # realmen master går inte att nå utifrån. Centrera avslutar HTTPS och skickar vidare till $PORT;

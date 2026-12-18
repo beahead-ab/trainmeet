@@ -14,7 +14,7 @@ function render(overrides: Partial<ShellProps> = {}): string {
   return renderToStaticMarkup(
     <Shell
       route={routeFor("/moduler")}
-      host="test.cad.trainmeet.app"
+      host="cad.trainmeet.se"
       session={SESSION}
       version={{ product: "TrainMeet CAD", version: "0.1.0", commit: "abcdef1234", pr: 301, title: "CAD", built: null }}
       libraries={LIBRARIES}
@@ -41,7 +41,7 @@ describe("the header", () => {
 
   it("then the token balance, the app switcher and the account", () => {
     const html = render();
-    expect(html).toContain('<a class="cad-saldo" href="https://test.id.trainmeet.app/tokens">◎ 86 tokens</a>');
+    expect(html).toContain('<a class="cad-saldo" href="https://id.trainmeet.se/tokens">◎ 86 tokens</a>');
     expect(html).toContain('aria-label="Byt app"');
     expect(html).toContain('aria-label="PA, Kontomenyn, Provkonto A"');
     expect(html).toContain("Provinloggning i testmiljön");
@@ -50,11 +50,13 @@ describe("the header", () => {
     expect(html).toContain("TrainMeet CAD · Version 0.1.0");
   });
 
-  it("puts CAD in the app switcher, with the test environment's addresses", () => {
-    const apps = switcherApps("test.cad.trainmeet.app", ["hub", "catalog", "id"]);
+  it("puts CAD in the app switcher, with the public addresses", () => {
+    const apps = switcherApps("cad.trainmeet.se", ["hub", "catalog", "id"]);
     expect(apps.map((a) => a.product)).toEqual(["HUB", "CAD", "CATALOG", "ID"]);
-    expect(apps.find((a) => a.product === "CATALOG")?.href).toBe("https://test.catalog.trainmeet.app");
+    expect(apps.find((a) => a.product === "CATALOG")?.href).toBe("https://catalog.trainmeet.se");
     expect(apps.find((a) => a.product === "CAD")?.href).toBeUndefined();
+    expect(apps[0]?.href).toBe("https://hub.trainmeet.se");
+    expect(switcherApps("cad.trainmeet.se").find((a) => a.product === "TKL")?.href).toBe("https://tkl.trainmeet.se");
     expect(switcherApps("cad.trainmeet.app").every((a) => a.href === undefined)).toBe(true);
   });
 });
