@@ -204,7 +204,7 @@ type Interval = { day: string; start: number; end: number };
 type Finding = { severity: string; message: string; code: string; refs?: string[]; line_intervals?: Interval[] };
 export type Mark = {
   number: number; severity: string; message: string;
-  place?: string; minute?: number | null; days?: string[]; from?: string; to?: string;
+  place?: string; minute?: number | null; singleVisit?: boolean; days?: string[]; from?: string; to?: string;
   section?: string[]; intervals?: Interval[];
 };
 
@@ -270,9 +270,12 @@ export function marksOf(pkg: Package, findings: Finding[]): Mark[] {
       mark.place = refs[0];
       if (refs.length >= 3) {
         const other = calls.get(refs[2] ?? "");
-        if (hit && other) Object.assign(mark, trackOverlap(hit, other));
-      } else if (hit) {
+        if (hit && other && hit !== other && hit.call.place === mark.place && other.call.place === mark.place) {
+          Object.assign(mark, trackOverlap(hit, other));
+        }
+      } else if (hit && hit.call.place === mark.place) {
         // Older findings may have just one visit.
+        mark.singleVisit = true;
         const { arrival, departure } = times(hit.call);
         mark.minute = arrival ?? departure;
         mark.days = hit.train.days;
