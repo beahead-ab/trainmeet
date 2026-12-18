@@ -379,8 +379,10 @@ function Requests({ requests, en, x, y }: { requests: Pending[]; en: boolean; x:
               {shorten(label, paired ? 19 : 28)}
             </text>
             {r.waited > 0 && (paired
-              ? <text x={101} y={baseline} textAnchor="end">{`≥${r.waited} min`}</text>
-              : <text y={-9} textAnchor="middle">{wait(r)}</text>)}
+              ? <text x={101} y={baseline} textAnchor="end" textLength={r.waited >= 1000 ? 60 : undefined}
+                  lengthAdjust="spacingAndGlyphs">{`≥${r.waited} min`}</text>
+              : <text y={-9} textAnchor="middle" textLength={r.waited >= 10000 ? 208 : undefined}
+                  lengthAdjust="spacingAndGlyphs">{wait(r)}</text>)}
           </Fragment>
         );
       })}

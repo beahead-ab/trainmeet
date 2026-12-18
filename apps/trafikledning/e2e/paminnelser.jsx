@@ -41,10 +41,10 @@ function render(clearances, admin) {
     <NuPage admin={admin} now={now} pkg={pkg} clients={[]} choices={[]} asked={null} automation={null} />);
 }
 window.showRequests = (count, admin = true) => render(requests.slice(0, count), admin);
-window.showMeeting = answered => {
+window.showMeeting = (answered, reminders = 1) => {
   const east = requests[1];
   const west = { ...east, train_number: "43", clearance_id: "case-2", from_place: east.to_place,
-    to_place: east.from_place, reminders: 1, requested_at: "14:20" };
+    to_place: east.from_place, reminders, requested_at: "14:20" };
   render(answered ? [west] : [east, west], true);
 };
 window.showRequests(1);
