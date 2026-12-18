@@ -67,7 +67,7 @@ services:
       # in the test hub (SYNK-30), the first of TKL_HUBBAR.
       TKL_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
       TKL_ID_INTERNAL: http://id:8080/realms/trainmeet
-      TKL_PUBLIC_URL: https://${TKL_DOMAIN:-test.tkl.trainmeet.app}
+      TKL_PUBLIC_URL: https://${TKL_DOMAIN:-tkl.trainmeet.se}
       # The station belongs to the account (#88, TKL5): on once ID can send its codes, which
       # up.sh sees by the mail key; off, a station per browser, so nobody is locked out.
       TKL_KONTO: ${TKL_KONTO:-off}
@@ -128,7 +128,7 @@ services:
       CATALOG_ID_API: http://id-api:8080
       # The test environment's tags point here, so they can be tapped here, and simulated tags
       # try the flows without hardware (CAT-96). Real tags carry trainmeet.app/t/ (C9).
-      # trainmeet.app/t/ once its DNS row points here, else Catalog's own address (C38).
+      # Keep the printed URL even when Centrera handles the redirect (C38).
       CATALOG_TAG_BASE: ${CATALOG_TAG_BASE:?CATALOG_TAG_BASE saknas}
       CATALOG_SIMULATED_TAGS: "on"
       # Bilderna (#51, C35, CAT-130): a bucket of their own in Object Storage in Amsterdam, with
@@ -188,7 +188,7 @@ services:
       CAD_ID_ISSUER: https://${ID_DOMAIN}/realms/trainmeet
       CAD_ID_INTERNAL: http://id:8080/realms/trainmeet
       CAD_ID_SECRET: ${ID_CAD_SECRET:-}
-      CAD_PUBLIC_URL: https://${CAD_DOMAIN:-test.cad.trainmeet.app}
+      CAD_PUBLIC_URL: https://${CAD_DOMAIN:-cad.trainmeet.se}
       # ID's API, which CAD asks about the clubs and the roles at every call (#67, KONTO-34).
       CAD_ID_API: http://id-api:8080
       # The module photos (#89 del c1, CAD-19): CAD's own bucket in Object Storage, never
@@ -256,11 +256,11 @@ services:
       ID_HUB_SECRET: ${ID_HUB_SECRET:?ID_HUB_SECRET saknas}
       ID_HUB_URL: https://${HUB_DOMAIN}
       # TKL logs in with ID (#78, TKL18), a public client with PKCE.
-      ID_TKL_URL: https://${TKL_DOMAIN:-test.tkl.trainmeet.app}
+      ID_TKL_URL: https://${TKL_DOMAIN:-tkl.trainmeet.se}
       # CAD logs in with ID (#89), a client of its own in the realm. Without the secret the
       # realm's update for CAD waits for the next start.
       ID_CAD_SECRET: ${ID_CAD_SECRET:-}
-      ID_CAD_URL: https://${CAD_DOMAIN:-test.cad.trainmeet.app}
+      ID_CAD_URL: https://${CAD_DOMAIN:-cad.trainmeet.se}
     volumes:
       - ./id-vault:/opt/keycloak/vault:ro
     ports:
@@ -342,8 +342,8 @@ services:
       CATALOG_DOMAIN: ${CATALOG_DOMAIN:?CATALOG_DOMAIN saknas}
       ID_DOMAIN: ${ID_DOMAIN:?ID_DOMAIN saknas}
       TAGS_DOMAIN: ${TAGS_DOMAIN:?TAGS_DOMAIN saknas}
-      TKL_DOMAIN: ${TKL_DOMAIN:-test.tkl.trainmeet.app}
-      CAD_DOMAIN: ${CAD_DOMAIN:-test.cad.trainmeet.app}
+      TKL_DOMAIN: ${TKL_DOMAIN:-tkl.trainmeet.se}
+      CAD_DOMAIN: ${CAD_DOMAIN:-cad.trainmeet.se}
     ports:
       - "80:80"
       - "443:443"

@@ -1,4 +1,4 @@
-# TrainMeet TKL as a container image (KLAR-22): TKL in the cloud, test.tkl.trainmeet.app.
+# TrainMeet TKL as a container image (KLAR-22): TKL in the cloud, tkl.trainmeet.se.
 # Build from the repo root:
 #   docker build -f tkl/Dockerfile -t trainmeet-tkl .
 # On a station's computer TKL runs without a container: `uv run python -m tkl`. The image runs

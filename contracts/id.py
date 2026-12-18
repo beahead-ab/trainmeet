@@ -8,7 +8,7 @@ modules, vehicles or station packages themselves (KONTO-09); a resource is only 
 
     GET    /api/version                                   Version
 
-For the person, with ID's session cookie (the web app at id.trainmeet.app):
+For the person, with ID's session cookie (the web app at id.trainmeet.se):
     GET    /api/id/1/session                              Session
     DELETE /api/id/1/session                              Session, logged out
     GET    /api/id/1/clubs                                [Club], the person's own

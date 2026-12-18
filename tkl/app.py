@@ -5410,7 +5410,7 @@ def from_environment() -> FastAPI:
     account = os.environ.get("TKL_KONTO", "").strip().lower() in {"1", "on", "ja", "true"}
     cad = os.environ.get("TKL_CAD", "").strip().rstrip("/")
     if cad and not ADDRESS.match(cad):
-        raise ValueError("TKL_CAD ska vara en adress, till exempel https://cad.trainmeet.app.")
+        raise ValueError("TKL_CAD ska vara en adress, till exempel https://cad.trainmeet.se.")
     share = os.environ.get("TKL_LOCONET_SHARE", "").strip()
     status = os.environ.get("TKL_LOCONET_STATUS", "").strip()
     return create_app(

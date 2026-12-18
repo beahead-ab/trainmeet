@@ -10,7 +10,7 @@ const version = { product: "TrainMeet Catalog" as const, version: "0.1.0", commi
 function render(overrides: Partial<ShellProps> = {}): string {
   const session: Session = { account: null, login: "trial", simulated_tags: false, share_url: null, help_url: null, apps: null, tokens: null, tokens_url: null, logout_url: null };
   return renderToStaticMarkup(
-    <Shell page="vehicles" language="sv" host="test.catalog.trainmeet.app" session={session} version={version} offline={false} fleet={false} {...overrides} />,
+    <Shell page="vehicles" language="sv" host="catalog.trainmeet.se" session={session} version={version} offline={false} fleet={false} {...overrides} />,
   );
 }
 
@@ -26,7 +26,7 @@ describe("an empty Catalog", () => {
     const html = render();
     for (const label of ["Fordon", "Träffar", "Förebilder", "Blippa"]) expect(html).toContain(`>${label}<`);
     expect(html).toContain('href="/fordon" aria-current="page"');
-    expect(html).toContain("test.catalog.trainmeet.app");
+    expect(html).toContain("catalog.trainmeet.se");
     expect(html).toContain('aria-label="TrainMeet Catalog"');
   });
 
@@ -88,29 +88,30 @@ describe("an empty Catalog", () => {
 describe("the app switcher", () => {
   const t = (key: Parameters<typeof text>[1]) => text("sv", key);
 
-  it("has the seven apps as drawn, with the Hub's, CAD's and ID's test environments from the test environment", () => {
-    const apps = switcherApps(t, "test.catalog.trainmeet.app");
+  it("has the seven apps as drawn, with links to the other hosted apps", () => {
+    const apps = switcherApps(t, "catalog.trainmeet.se");
     expect(apps.map((app) => app.product)).toEqual(["HUB", "TKL", "CAD", "CATALOG", "TMBOX", "LOKFÖRAREN", "ID"]);
     expect(apps.filter((app) => app.href).map((app) => app.href)).toEqual([
       "https://hub.trainmeet.se",
-      "https://test.cad.trainmeet.app",
-      "https://test.id.trainmeet.app",
+      "https://tkl.trainmeet.se",
+      "https://cad.trainmeet.se",
+      "https://id.trainmeet.se",
     ]);
   });
 
-  it("links to nothing that is not built yet", () => {
+  it("does not point custom installations to the hosted apps", () => {
     expect(switcherApps(t, "catalog.trainmeet.app").filter((app) => app.href)).toHaveLength(0);
   });
 
   it("shows only the apps the person has something in, when ID says so (ID11)", () => {
-    const shown = switcherApps(t, "test.catalog.trainmeet.app", ["hub", "catalog", "id"]).map((app) => app.product);
+    const shown = switcherApps(t, "catalog.trainmeet.se", ["hub", "catalog", "id"]).map((app) => app.product);
     expect(shown).toEqual(["HUB", "CATALOG", "ID"]);
-    expect(switcherApps(t, "test.catalog.trainmeet.app", null)).toHaveLength(7); // ID does not answer
+    expect(switcherApps(t, "catalog.trainmeet.se", null)).toHaveLength(7); // ID does not answer
   });
 
   it("sends Hjälp och fel to ID with the app, the page and the version (KONTO-06)", () => {
-    const href = helpHref("https://test.id.trainmeet.app/hjalp", "/fordon/1", version);
-    expect(href).toBe("https://test.id.trainmeet.app/hjalp?app=catalog&sida=%2Ffordon%2F1&version=0.1.0+%C2%B7+abcdef1");
+    const href = helpHref("https://id.trainmeet.se/hjalp", "/fordon/1", version);
+    expect(href).toBe("https://id.trainmeet.se/hjalp?app=catalog&sida=%2Ffordon%2F1&version=0.1.0+%C2%B7+abcdef1");
   });
 });
 

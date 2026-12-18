@@ -10,8 +10,8 @@ export const SESSION: Session = {
   clubs: [CLUB],
   apps: ["hub", "cad", "catalog", "id"],
   tokens: 86,
-  tokens_url: "https://test.id.trainmeet.app/tokens",
-  help_url: "https://test.id.trainmeet.app/hjalp",
+  tokens_url: "https://id.trainmeet.se/tokens",
+  help_url: "https://id.trainmeet.se/hjalp",
   logout_url: null,
 };
 
