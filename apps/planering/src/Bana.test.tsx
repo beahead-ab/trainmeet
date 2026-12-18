@@ -4,6 +4,7 @@ import type { Draft } from "./api";
 import { BanaPage, Karta } from "./Bana";
 import type { Package } from "./data";
 import { GrafBlad, GrafPage, sheet } from "./Graf.tsx";
+import { VersionerPage } from "./Versioner";
 import { DAY, lines, marksOf, onLine, runs, times, trafficDays } from "./graf";
 import { layout, links } from "./karta";
 
@@ -379,6 +380,44 @@ describe("Graf (S6)", () => {
         }
       }
     }
+  });
+
+  it("links a current check to an actual time and line, independently of the translated message", () => {
+    const draft = { revision: 8, meet: { name: "Alby" }, package: pkg } as unknown as Draft;
+    const ac = { id: "extra.12", code: "single_track_conflict", severity: "conflict", message: "Möte",
+      refs: ["a", "c", "t1", "t2", "s1"], line_intervals: [{ day: "sat", start: 892, end: 900 }] };
+    const findings = [ac, { ...ac, id: "old", line_intervals: [] },
+      { ...ac, id: "other", line_intervals: [{ day: "mon", start: 3, end: 4 }] },
+      { ...ac, id: "unknown", refs: ["a", "c", "t1", "t2", "?"] },
+      { id: "one", code: "track_conflict", severity: "conflict", refs: ["b", "c2"], message: "14:56" }];
+    const show = (revision: number) => renderToStaticMarkup(<VersionerPage meet="alby" admin={false}
+      draft={draft} check={{ revision, findings } as never} versions={[]} />);
+    expect(show(8).match(/href="\/planering\/alby\/graf[^"]*"/g)).toEqual([
+      'href="/planering/alby/graf?revision=8&amp;fynd=extra.12"',
+    ]);
+    expect(show(8)).toContain("lördag 14:52–15:00");
+    expect(show(9)).not.toContain("/alby/graf");
+  });
+
+  it("follows the finding identifier on the right branch only in the linked revision", () => {
+    const plan = { ...pkg, display: { graph_pages: [...pkg.display!.graph_pages!].reverse() } };
+    const draft = { revision: 8, meet: { name: "Alby" }, package: plan } as unknown as Draft;
+    const finding = { id: "extra.12", code: "close_following", severity: "observation", message: "Tätt",
+      refs: ["a", "c", "t1", "t2", "s1"], line_intervals: [{ day: "sat", start: 892, end: 900 }] };
+    const show = (revision: string, findingId: string, findings: unknown[] | null = [finding]) =>
+      renderToStaticMarkup(<GrafPage draft={draft} findings={findings as never} revision={revision} findingId={findingId} />);
+    const right = show("8", "extra.12");
+    expect(right).toContain('aria-pressed="true">Lördag</button>');
+    expect(right).toContain('value="g1" selected=""');
+    expect(right).toContain('data-fynd="1"');
+    for (const html of [show("7", "extra.12"), show("8", "gone"), show("8", "extra.12", [finding, finding])]) {
+      expect(html).toContain('aria-pressed="true">Fredag</button>');
+      expect(html).toContain('id="graf-lankfel"');
+      expect(html).not.toContain("data-fynd=");
+    }
+    const waiting = show("8", "extra.12", null);
+    expect(waiting).not.toContain("graf-lankfel");
+    expect(waiting).toContain("Trafikkontroll saknas");
   });
 
   it("numbers the check's findings, on the line or not", () => {
