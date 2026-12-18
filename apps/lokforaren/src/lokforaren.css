@@ -139,6 +139,16 @@ body {
   background: #2a2f37;
   color: #c0c5cf;
 }
+.lok-utan-besked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.lok-utan-besked span { flex: 1 1 180px; }
+.lok-utan-besked button { max-width: 100%; }
+.lok-nasta .lok-enligt-plan { color: var(--lok-amber); }
 .lok-kontakt {
   margin: 0;
   padding: 10px 16px;

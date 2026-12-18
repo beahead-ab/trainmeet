@@ -227,6 +227,41 @@ try {
         });
         assert.deepEqual(overlap, [], language + " " + mode);
       }
+      if (mode === "linjen" || mode === "klart") {
+        // The clock still responds, but the current plan does not. Keep
+        // the timetable usable and distinguish it from a live clearance.
+        for (const language of ["sv", "da", "nb", "de", "en"]) {
+          await page.evaluate(lang => {
+            window.lok.state.planUnavailable = true;
+            window.lok.setLanguage(lang);
+          }, language);
+          await panel.locator(".lok-enligt-plan").waitFor();
+          await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+          const banner = page.locator(".lok-utan-besked");
+          assert.ok(await banner.getByRole("button").isVisible());
+          assert.equal(await page.locator(".lok-klarering, .lok-verklighet, .lok-verklig").count(),0);
+          assert.equal(await page.locator(".lok-nu").count(),1);
+          const fits = await banner.evaluate(el => {
+            const label = document.querySelector(".lok-enligt-plan").getBoundingClientRect();
+            const retry = el.querySelector("button").getBoundingClientRect();
+            const next = document.querySelector(".lok-nasta");
+            const nav = document.querySelector(".tm-bottenmeny").getBoundingClientRect();
+            return document.documentElement.scrollWidth <= innerWidth && retry.left >= 0 &&
+              retry.right <= innerWidth && label.left >= 0 && label.right <= innerWidth &&
+              getComputedStyle(next).position === "sticky" && next.getBoundingClientRect().bottom <= nav.top + 1;
+          });
+          assert.ok(fits, language + " " + mode + " utan trafikbesked");
+          if (language === "sv" && process.env.PROV_BILDER) {
+            await page.screenshot({path:join(process.env.PROV_BILDER,"avbrott-"+width+"-"+mode+".png")});
+          }
+        }
+        await page.evaluate(() => {
+          window.lok.state.planUnavailable = false;
+          window.lok.setLanguage("sv");
+        });
+        await panel.locator(".lok-klarering.approved").waitFor();
+        assert.equal(await page.locator(".lok-utan-besked").count(),0);
+      }
       if (fallback) {
         await page.mouse.move(190, 210);
         await page.mouse.wheel(0, -900);

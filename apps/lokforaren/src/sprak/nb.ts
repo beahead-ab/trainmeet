@@ -79,6 +79,8 @@ export const nb: Text = {
   takeOver: "Ta over og kjør videre",
   releasedAt: (time: string) => `Frigitt kl. ${time}`,
   plannedStops: "Neste planlagte stopp",
+  timetableOnly: "Kun rutetabell",
+  planUnavailable: "Kjøreplanen kunne ikke oppdateres. Aktuelle trafikkmeldinger mangler.",
   fromDispatch: "Fra trafikkledelsen",
   fromLead: "Fra loklederen",
   givenBy: { dispatcher: "Fra trafikkledelsen", loco_lead: "Fra loklederen", driver: "" },
