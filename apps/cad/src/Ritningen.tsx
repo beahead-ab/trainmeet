@@ -3,7 +3,7 @@
 // on the right. Every change is an operation in the change set; CAD applies the list and answers
 // with the drawing, and Spara makes it a new version. Godkänn spårplanen waits for Att kolla.
 import { linkClick, type Navigate } from "@trainmeet/design";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { CheckItem, DrawingView, EditOp, Module, Smoothing, SwitchInfo } from "./api";
 import { Canvas, type Layers, type Selection } from "./Canvas";
 import { op, sourceBadge, TOOLS, type Tool } from "./editor";
@@ -283,19 +283,22 @@ export function Ritningen({
   const open = items.filter((item) => !item.answer);
   const toLock = (piece: string | null) => navigate?.(lockPath(module.id) + (piece ? `?spar=${encodeURIComponent(piece)}` : ""));
 
-  useEffect(() => {
+  const canUndo = changes > 0 && !busy;
+  const canRedo = undone > 0 && !busy;
+  // Keep shortcuts in step with the buttons as soon as a new drawing is shown.
+  useLayoutEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(event.target.tagName))) return;
       const mod = event.ctrlKey || event.metaKey;
-      if (mod && event.key.toLowerCase() === "z") {
+      const letter = event.key.toLowerCase();
+      if (mod && (letter === "z" || letter === "y")) {
         event.preventDefault();
-        if (event.shiftKey) onRedo?.();
-        else onUndo?.();
-      } else if (mod && event.key.toLowerCase() === "y") {
-        event.preventDefault();
-        onRedo?.();
+        if (event.shiftKey || letter === "y") {
+          if (canRedo) onRedo?.();
+        } else if (canUndo) onUndo?.();
       } else if ((event.key === "Delete" || event.key === "Backspace") && selected) {
         event.preventDefault();
+        if (busy) return;
         onOps?.([op.remove(selected.id)]);
         setSelected(null);
       } else if (event.key === "Escape") setSelected(null);
@@ -398,10 +401,10 @@ export function Ritningen({
             </button>
           ))}
           <hr />
-          <button type="button" onClick={() => onUndo?.()} disabled={!changes || busy} title="Ctrl+Z">
+          <button type="button" onClick={() => onUndo?.()} disabled={!canUndo} title="Ctrl+Z">
             <span>Ångra</span>
           </button>
-          <button type="button" onClick={() => onRedo?.()} disabled={!undone || busy} title="Ctrl+Skift+Z">
+          <button type="button" onClick={() => onRedo?.()} disabled={!canRedo} title="Ctrl+Skift+Z">
             <span>Gör om</span>
           </button>
         </div>
