@@ -640,6 +640,11 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 .diagram .dubbel-bana {
   fill: var(--dubbel);
 }
+.diagram .platslinje .namnledare,
+.diagram-platser .namnledare {
+  stroke: var(--mute);
+  stroke-width: 1.5;
+}
 .teckning.dubbel-teckning::before {
   background: var(--dubbel);
   border: 1px solid #6b7380;
@@ -655,6 +660,14 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   fill: var(--text);
   font-size: 20px;
   font-weight: 600;
+}
+.diagram .platslinje .hallplatsnamn,
+.diagram-platser .hallplatsnamn {
+  fill: var(--mute);
+  font-weight: 500;
+}
+.diagram .platslinje[data-hallplats] line:not(.namnledare) {
+  stroke-dasharray: 4 5;
 }
 .diagram .tag {
   fill: none;
