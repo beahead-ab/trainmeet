@@ -1,5 +1,13 @@
 import { plural, type Drawing, type OnSection, type OnTrack, type Traffic } from "./bana";
 
+/** A fiddle yard has a count instead of a blue field for each train on its way. */
+export function yardLabel(traffic: Traffic, place: string, en: boolean) {
+  const count = traffic.yards.get(place) ?? 0;
+  const here = en ? plural(count, "train", "trains") : count + " tåg";
+  const incoming = traffic.online.filter(leg => leg.to_place === place).length;
+  return incoming ? `${here} · ${incoming} ${en ? "inbound" : "på väg"}` : here;
+}
+
 /** Index along the drawn link, including when the line is folded back. */
 export function fieldAt(entry: OnSection, start: string, count: number) {
   const fraction = entry.from === start ? entry.progress : 1 - entry.progress;
@@ -55,8 +63,7 @@ export function describeLine(
   };
   for (const { place, tracks } of drawn.boxes.values()) {
     if (place.kind === "shadow_yard") {
-      const count = traffic.yards.get(place.id) ?? 0;
-      lines.push(place.name + ", " + (en ? plural(count, "train", "trains") : count + " tåg") + ".");
+      lines.push(place.name + ", " + yardLabel(traffic, place.id, en) + ".");
       continue;
     }
     const occupied = traffic.tracks.get(place.id);
