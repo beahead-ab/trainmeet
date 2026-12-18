@@ -192,16 +192,16 @@ const STUDIO: StudioGraph = {
 
 describe("Till TKL Studio", () => {
   it("shows the preview, what follows, and how to connect it to a station in TKL", () => {
-    const html = renderToStaticMarkup(<TillStudio studio={STUDIO} assembly={ASSEMBLY} host="test.cad.trainmeet.app" />);
+    const html = renderToStaticMarkup(<TillStudio studio={STUDIO} assembly={ASSEMBLY} host="cad.trainmeet.se" />);
     expect(html).toContain('aria-pressed="true">Verklighetstrogen');
     expect(html).toContain("cad-anl-bild realistisk");
     for (const t of ["Det här följer med", "2 spårbitar · 3 m spår", "0 växlar", "2 spår vid fria gavlar", "Signaler, stoppbockar och vägar", "Välj Exempelanläggning och gör förslaget", "CAD skapar aldrig en station"]) {
       expect(html).toContain(t);
     }
-    expect(html).toContain('href="https://test.tkl.trainmeet.app/studio/rita"');
+    expect(html).toContain('href="https://tkl.trainmeet.se/studio/rita"');
     expect(renderToStaticMarkup(<TillStudio studio={STUDIO} assembly={ASSEMBLY} host="x" look="mork" />)).toContain("cad-anl-bild mork");
     expect(follows(STUDIO.graph)).toEqual({ pieces: 2, switches: 0, crossings: 0, exits: 2, ends: 0, metres: 3 });
-    expect(studioHref("cad.trainmeet.app")).toBe("https://tkl.trainmeet.app/studio/rita");
+    expect(studioHref("localhost")).toBe("https://tkl.trainmeet.se/studio/rita");
   });
 
   it("toggles realistic and dark, and says what to fix first", () => {

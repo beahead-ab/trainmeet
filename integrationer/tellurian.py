@@ -6,9 +6,9 @@ written to Tellurian: the transport only knows GET, and actions in Tellurian's a
 read at all.
 
 Only a local address (private IPv4, link-local or a `.local` name) is accepted, unless the
-administrator chose a test instance; trainmeet.app never. No redirects, no proxy, a timeout and
-a size limit on every read. Tellurian's own answers never end up in an error or a log: an error
-carries only a short code.
+administrator chose a test instance. TrainMeet cloud addresses are always excluded.
+No redirects or proxy. Every read has a timeout and a size limit. Only a short error code
+reaches the log or the user, never Tellurian's reply.
 
     GET /api/v1/dispatchers         the dispatchers, one per station
     GET /api/v1/dispatchers/{id}    a dispatcher's arrivals and departures (or its own href)
@@ -163,7 +163,9 @@ def check_address(raw: str, *, test_instance: bool = False) -> Endpoint:
     host = (url.hostname or "").rstrip(".").lower()
     if not host:
         raise AddressRejected("address_required")
-    if host == "trainmeet.app" or host.endswith(".trainmeet.app"):
+    if host in ("trainmeet.app", "trainmeet.se") or host.endswith(
+        (".trainmeet.app", ".trainmeet.se")
+    ):
         raise AddressRejected("address_trainmeet_cloud")
     kind = classify_host(host)
     if kind not in ("private", "link_local", "mdns") and not test_instance:

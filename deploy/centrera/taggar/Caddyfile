@@ -17,7 +17,7 @@
 		respond "ok" 200
 	}
 	handle /t/* {
-		redir https://test.catalog.trainmeet.app{uri} 302
+		redir https://catalog.trainmeet.se{uri} 302
 	}
 	handle {
 		redir https://trainmeet.se 302
