@@ -3,7 +3,7 @@ import { Problem } from "@trainmeet/hubben";
 import { planning, type Changes, type Draft, type TrackPicture } from "./api";
 import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, mappedExit, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
 import { WholeMap } from "./WholeMap";
-import { layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
+import { crossings, layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
 
 // Bana (S6): the map with the places and the clearance sections, with their parts under. Choose
 // a section or a place to see it beside; logged in, a section's tracks and clearance mode are
@@ -258,6 +258,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
     return `M${ax},${ay} C${middle},${ay} ${middle},${by} ${bx},${by}`;
   };
   const shown = links(pkg).filter((link) => plan.at.has(link.a) && plan.at.has(link.b));
+  const crossing = onPicture ? null : crossings(plan, shown);
   // A clearance section can span multiple paths. Give it one stop in the tab order.
   const seenSections = new Set<string>();
   const uncertainPlaces = new Set([...unsure].filter(ref => ref.startsWith("place:")).map(ref => ref.split(".")[0]));
@@ -320,6 +321,8 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
                   }
                 } : undefined}
               >
+                {crossing?.get(link) === "over" &&
+                  <path d={path} pathLength={100} className="mellanrum" strokeDasharray="0 42 16 42" aria-hidden="true" />}
                 {section?.tracks === "double" ? (
                   <>
                     <path d={path} className="yttre" />
@@ -352,8 +355,12 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
             const [ax, ay] = point(link.a);
             const [bx, by] = point(link.b);
             const chosen = choice?.kind === "section" && choice.id === section.id;
+            // On a slope a label directly above the midpoint cuts
+            // through the track. Use the side nearest the upper end.
+            const beside = !onPicture && ay !== by;
+            const shift = beside ? (Math.sign((ay - by) * (bx - ax)) || 1) * 29 : 0;
             return (
-              <text key={`${section.id}-namn`} x={(ax + bx) / 2} y={(ay + by) / 2 - 10} className={"strackanamn" + (chosen ? " vald" : "")}>
+              <text key={`${section.id}-namn`} x={(ax + bx) / 2 + shift} y={(ay + by) / 2 + (beside ? 4 : -10)} className={"strackanamn" + (chosen ? " vald" : "")}>
                 {sectionLabel(section)}
               </text>
             );
