@@ -157,6 +157,9 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
   };
   const place = (where: Pt, heading: Pt = [1, 0]) => `translate(${round(where[0])} ${round(where[1])}) rotate(${degrees(heading)}) scale(${round(u * 1000) / 1000})`;
   const width = zoom === "near" ? `${Math.round((box[2] / u) * PX_PER_UNIT)}px` : "100%";
+  // Whole station: fit the SVG itself inside the frame's two 1px borders.
+  // In the close-up only the frame is limited so the track remains pannable.
+  const maxHeight = zoom === "whole" && height ? `calc(${height} - 2px)` : undefined;
   // On a photographed board the photo has the ballast and the sleepers.
   const bedded = scene.tracks.filter((k) => !trackOnPhoto(images, k.path));
   return (
@@ -194,7 +197,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
           aria-label={say("panel")}
           preserveAspectRatio="xMidYMid meet"
           data-zoom={zoom}
-          style={{ fontFamily: skin.font, width, maxWidth: zoom === "near" ? "none" : undefined }}
+          style={{ fontFamily: skin.font, width, maxWidth: zoom === "near" ? "none" : undefined, maxHeight }}
         >
           <defs>
             <pattern id="foto-gras" width={14 * u} height={14 * u} patternUnits="userSpaceOnUse">
