@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -184,6 +185,26 @@ def test_place_keeps_name_above_train_and_bar(size: tuple[int, int]) -> None:
         assert not ImageChops.difference(empty.crop(top), full.crop(top)).getbbox()
         assert not ImageChops.difference(empty.crop(bottom), full.crop(bottom)).getbbox()
         assert full.crop((0, top[3], w, bottom[1])).getbbox()
+
+
+@pytest.mark.parametrize("size", [(s, s) for s in render.SIZES] + [(80, 120)])
+@pytest.mark.parametrize("kind", ["place", "goal", "track"])
+def test_a_number_never_covers_a_goal_or_its_message(kind: str, size: tuple[int, int]) -> None:
+    """SD19, SD66, SD67. A route lights up the same place, with a message below the train."""
+    w, h = size
+    goal = faces()["goal"].model_copy(update={"type": kind, "chip": "54206"})
+    for marked in (True, False):
+        plain = goal if marked else goal.model_copy(update={"small": "", "star": False})
+        full = render.key(plain, w, h)
+        with patch.object(render, "_chip"):
+            empty = render.key(plain, w, h)
+            bare = render.key(plain.model_copy(update={"text": "", "under": ""}), w, h)
+        bounds = ImageChops.difference(full, empty).getbbox()
+        assert bounds is not None
+        assert bounds[1] >= h * (0.40 if marked else 0.35)
+        assert bounds[3] <= h * 0.68
+        # No text is hidden by the chip, even the descender of the p in Spår.
+        assert not ImageChops.difference(empty, bare).crop(bounds).getbbox()
 
 
 SAMPLE = {
