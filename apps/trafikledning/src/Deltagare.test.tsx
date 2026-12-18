@@ -124,6 +124,10 @@ describe("Dela träffen: QR 1 · Wi-Fi and 2 · Träffen (DELT-02)", () => {
   it("draws the Wi-Fi code from the hub and the meet's link", () => {
     const html = renderToStaticMarkup(<Share participant={onSite} t={TEXT.sv} origin="http://trainmeet.local" />);
     expect(html).toContain('src="/api/deltagare/wifi.svg"');
+    const wifi = { name: "Hall B", open: false, password: "test-only:new", qr_revision: "2b".repeat(12) };
+    const changed = renderToStaticMarkup(<Share participant={{ ...onSite, wifi }} t={TEXT.sv} origin="http://trainmeet.local" />);
+    expect(changed).toContain(`src="/api/deltagare/wifi.svg?v=${wifi.qr_revision}"`);
+    expect(changed).not.toContain(wifi.password);
     expect(html).toContain(`src="/api/deltagare/traffen.svg?address=${encodeURIComponent("http://trainmeet.local/")}"`);
     expect(html).toContain("Länken fungerar på träffens nät.");
     const cloud = renderToStaticMarkup(<Share participant={{ ...onSite, link: "https://test.hub.trainmeet.app" }} t={TEXT.sv} origin="http://trainmeet.local" />);
