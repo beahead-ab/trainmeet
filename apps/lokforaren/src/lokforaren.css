@@ -1929,6 +1929,43 @@ section > .lok-lista {
 .lok-pills:empty {
   display: none;
 }
+.lok-forartag {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-block: 4px;
+  font-size: 14px;
+  color: var(--tm-mute);
+}
+.lok-forartag > b {
+  display: block;
+  color: var(--tm-blue-text);
+}
+.lok-langs li > .lok-tagmarke,
+.lok-forartag .lok-tagmarke {
+  position: absolute;
+  top: 3px;
+  left: -31px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.lok-langs li > .lok-tagmarke { top: 8px; left: -5px; }
+.lok-langs li > .lok-tagmarke svg, .lok-forartag .lok-tagmarke svg { width: 17px; height: 17px; }
+/* Keep the check-in above the tabs with the extra train report (LOK-22).
+   Only informational rows get tighter. Leave the buttons full size. */
+.lok-forarsida:has(.lok-forartag) .lok-sidhuvud { margin-bottom: 8px; padding-block: 6px; }
+.lok-forarsida:has(.lok-forartag) .lok-kort { padding: 8px 12px 6px; margin-bottom: 8px; }
+.lok-forarsida:has(.lok-forartag) .lok-lankar { margin-block: 8px; }
+.lok-forarsida:has(.lok-forartag) .lok-langs li { min-height: 40px; padding-block: 1px; }
+.lok-forarsida:has(.lok-forartag) .lok-langs li > .lok-ring { top: 13px; }
+.lok-forarsida:has(.lok-forartag) .lok-langs li:not(:last-child)::before { top: 30px; bottom: -10px; }
+.lok-forarsida:has(.lok-forartag) .lok-forare-rad { min-height: 46px; padding-block: 2px; }
+@media (max-width: 360px) {
+  .lok-forarsida .lok-lankar button { padding-inline: 10px; font-size: 14px; gap: 6px; }
+  .lok-forarsida .lok-lankar svg { width: 18px; height: 18px; }
+  .lok-forarsida:has(.lok-forartag) .lok-avsnitt { margin-bottom: 3px; }
+}
 .lok-forare-pill {
   display: inline-flex;
   align-items: center;
