@@ -201,11 +201,12 @@ export function runs(train: Train, rows: Map<string, number>, day: string): Poin
 
 /** A finding as a mark in the graph: a ring at a moment, or a band between two places. */
 type Interval = { day: string; start: number; end: number };
-type Finding = { severity: string; message: string; code: string; refs?: string[]; line_intervals?: Interval[] };
+type Finding = { id?: string; severity: string; message: string; code: string; refs?: string[]; line_intervals?: Interval[] };
 export type Mark = {
   number: number; severity: string; message: string;
   place?: string; minute?: number | null; singleVisit?: boolean; days?: string[]; from?: string; to?: string;
   section?: string[]; intervals?: Interval[];
+  visits?: string[];
 };
 
 type Visit = { train: Train; call: Call };
@@ -244,7 +245,7 @@ function trackOverlap(a: Visit, b: Visit) {
   return { minute, days: WEEK.filter((day) => days.has(day)) };
 }
 
-export function marksOf(pkg: Package, findings: Finding[]): Mark[] {
+export function marksOf(pkg: Package, findings: Finding[], lineVisits?: Record<string, string[]>): Mark[] {
   const calls = new Map<string, Visit>();
   const sections = new Map((pkg.sections ?? []).map((s) => [s.id, s]));
   for (const train of pkg.trains ?? []) for (const call of train.calls) calls.set(call.id, { train, call });
@@ -262,6 +263,16 @@ export function marksOf(pkg: Package, findings: Finding[]): Mark[] {
       mark.intervals = (finding.line_intervals ?? []).filter(({ day, start, end }) =>
         WEEK.some((d) => d === day) && start >= 0 && start < end && end <= DAY);
       mark.days = [...new Set(mark.intervals.map((p) => p.day))];
+      // Only the check knows which calls bound each run. Matching the
+      // section's places also finds earlier visits and misses skipped stops.
+      const visits = finding.id && lineVisits?.[finding.id];
+      if (Array.isArray(visits) && mark.days.length && refs[2] !== refs[3]) {
+        const ids = [...new Set(visits)];
+        const trains = ids.map(id => calls.get(id)?.train.id);
+        const a = trains.filter(id => id && id === refs[2]).length;
+        const b = trains.filter(id => id && id === refs[3]).length;
+        if (a >= 2 && b >= 2 && a + b === ids.length) mark.visits = ids;
+      }
     } else if (finding.code === "no_section") {
       mark.from = refs[0];
       mark.to = refs[1];
@@ -270,8 +281,9 @@ export function marksOf(pkg: Package, findings: Finding[]): Mark[] {
       mark.place = refs[0];
       if (refs.length >= 3) {
         const other = calls.get(refs[2] ?? "");
-        if (hit && other && hit !== other && hit.call.place === mark.place && other.call.place === mark.place) {
+        if (hit && other && hit.train !== other.train && hit.call.place === mark.place && other.call.place === mark.place) {
           Object.assign(mark, trackOverlap(hit, other));
+          if (mark.days?.length && hit.call.track === other.call.track) mark.visits = [hit.call.id, other.call.id];
         }
       } else if (hit && hit.call.place === mark.place) {
         // Older findings may have just one visit.

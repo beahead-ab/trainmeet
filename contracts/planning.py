@@ -881,6 +881,13 @@ class Check(Contract):
         default_factory=list, description="Strukturfel. De stoppar publiceringen."
     )
     double_track: list[DoubleTrackQuestion] = Field(default_factory=list)
+    line_visits: dict[str, list[Id]] = Field(
+        default_factory=dict,
+        description=(
+            "Tågbesöken vars tider ligger till grund för fynd på linjen (A och C), "
+            "per fynd-id. Gäller bara den här revisionen av utkastet."
+        ),
+    )
     deviations: list[Deviation] = Field(
         default_factory=list, description="Rimlighetskontrollen. Råd, inte regler (PLAN-36)."
     )
