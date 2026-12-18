@@ -327,6 +327,12 @@ class SharedWifi(Contract):
         default=None,
         description="Lösenordet, när ett är inlagt: det boxen och telefonen frågar efter.",
     )
+    qr_revision: str | None = Field(
+        default_factory=lambda: None,
+        exclude_if=lambda value: value is None,
+        pattern=r"^[a-f0-9]{24}$",
+        description="Slumpat bildnummer för Wi-Fi-koden. Byts när nätet sparas.",
+    )
 
 
 class Participant(Contract):

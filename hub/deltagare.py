@@ -164,7 +164,12 @@ def router(
         shown = inside or on_meet_network(request)
         found = login.meet_wifi() if shown else None
         wifi = (
-            hub.SharedWifi(name=found.name, open=found.open, password=found.password)
+            hub.SharedWifi(
+                name=found.name,
+                open=found.open,
+                password=found.password,
+                qr_revision=found.qr_revision,
+            )
             if found is not None and found.name
             else None
         )
@@ -174,7 +179,10 @@ def router(
 
     @routes.get("/api/deltagare/wifi.svg")
     def wifi_picture(
-        request: Request, session: SessionCookie = None, authorization: Authorization = None
+        request: Request,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        v: str | None = None,
     ) -> Response:
         """QR-koden 1 · Wi-Fi: only on the meet's network or logged in (S8)."""
         if not full(request, session, authorization):
@@ -182,6 +190,8 @@ def router(
         found = login.meet_wifi()
         if found is None or not found.name:
             raise HTTPException(404, "Träffens Wi-Fi är inte inlagt.")
+        if v is not None and v != found.qr_revision:
+            raise HTTPException(409, "Träffens Wi-Fi har ändrats.")
         return svg(wifi_qr(found))
 
     @routes.get("/api/deltagare/traffen.svg")

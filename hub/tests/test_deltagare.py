@@ -4,6 +4,8 @@ meet's network, or logged in, also träffens Wi-Fi."""
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -12,7 +14,7 @@ from fastapi.testclient import TestClient
 from hub import deltagare
 from hub.app import create_app
 from hub.build_info import BuildInfo
-from hub.local import MeetWifi
+from hub.local import LocalLogin, MeetWifi
 
 PIN = "482915"
 ON_THE_MEET = ("192.168.4.20", 50000)
@@ -58,6 +60,7 @@ def test_on_the_meets_network_the_wifi_is_shared(app: object) -> None:
     on_site = visitor(app, ON_THE_MEET)
     shown = on_site.get("/api/deltagare").json()
     assert shown["full"] is True and shown["logged_in"] is False
+    assert len(shown["wifi"].pop("qr_revision")) == 24
     assert shown["wifi"] == {"name": 'Träff; "ÅÄÖ"', "open": False, "password": "test-only:secret"}
     qr = on_site.get("/api/deltagare/wifi.svg")
     assert qr.status_code == 200 and qr.headers["content-type"].startswith("image/svg+xml")
@@ -75,6 +78,69 @@ def test_the_wifi_qr_is_what_a_phone_joins_with() -> None:
         == 'WIFI:T:WPA;S:Träff\\; \\"ÅÄÖ\\";P:test-only\\:secret;;'
     )
     assert deltagare.wifi_qr(MeetWifi(name="Öppet", open=True)) == "WIFI:T:nopass;S:Öppet;;"
+
+
+def test_open_sheet_gets_a_new_wifi_code_even_when_only_the_password_changes(
+    app: object, tmp_path: Path
+) -> None:
+    local = visitor(app, ON_THE_MEET)
+    remote = visitor(app, CLOUD)
+    admin = visitor(app, ON_THE_MEET)
+    admin.post("/api/hub/login", json={"pin": PIN}).raise_for_status()
+
+    def revision(client: TestClient) -> str:
+        return str(client.get("/api/deltagare").json()["wifi"]["qr_revision"])
+
+    def image(key: str) -> str:
+        return f"/api/deltagare/wifi.svg?v={key}"
+
+    first = revision(local)
+    before = local.get(image(first))
+    assert before.content == local.get("/api/deltagare/wifi.svg").content
+    assert before.headers["cache-control"] == "no-store"
+    assert len(first) == 24 and revision(local) == first
+    change = {"name": 'Träff; "ÅÄÖ"', "password": "test-only:new"}
+    admin.post("/api/hub/meet-wifi", json=change).raise_for_status()
+    second = revision(local)
+    assert first != second
+    assert local.get(image(first)).status_code == 409
+    after = local.get(image(second))
+    assert after.status_code == 200 and after.content != before.content
+    assert remote.get(image(first)).status_code == remote.get(image(second)).status_code == 403
+    assert second not in remote.get("/api/deltagare").text
+    restarted = create_app(BuildInfo(version="0.1.0"), preview_db=tmp_path / "p.db")
+    assert revision(visitor(restarted, ON_THE_MEET)) == second
+    admin.post("/api/hub/meet-wifi", json={"name": ""}).raise_for_status()
+    assert local.get(image(second)).status_code == 404
+    admin.post("/api/hub/meet-wifi", json=change).raise_for_status()
+    assert revision(local) not in {first, second}
+
+
+def test_an_older_hub_can_still_save_wifi_and_replace_the_code(tmp_path: Path) -> None:
+    path = tmp_path / "local.db"
+    # The Pi can return to its previous version. It still writes all four columns.
+    with closing(sqlite3.connect(path)) as db:
+        db.execute(
+            "CREATE TABLE meet_wifi "
+            "(id INTEGER PRIMARY KEY, name TEXT, open INTEGER, password TEXT)"
+        )
+        save = "INSERT INTO meet_wifi VALUES (1, ?, 1, NULL)"
+        db.execute(save, ("Hallen",))
+        db.commit()
+        login = LocalLogin(path, "Pi:n")
+        before = login.meet_wifi()
+        assert before is not None and before.name == "Hallen"
+        db.execute("DELETE FROM meet_wifi")
+        db.execute(save, ("Entrén",))
+        db.rollback()
+        same = login.meet_wifi()
+        assert same is not None and same.qr_revision == before.qr_revision
+        db.execute("DELETE FROM meet_wifi")
+        db.execute(save, ("Entrén",))
+        db.commit()
+        after = login.meet_wifi()
+        assert after is not None and after.name == "Entrén"
+        assert after.qr_revision and after.qr_revision != before.qr_revision
 
 
 def test_the_meet_wifi_is_set_under_the_gear_and_never_sent_back(app: object) -> None:
