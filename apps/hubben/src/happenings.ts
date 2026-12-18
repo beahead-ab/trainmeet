@@ -14,6 +14,7 @@ export type Words = {
   waiting: string;
   cleared: string;
   now: string;
+  pastDue: string;
   inMinutes: (minutes: number) => string;
   numbers: [(count: number) => string, (count: number) => string, string, string];
 };
@@ -25,6 +26,7 @@ export const SWEDISH: Words = {
   waiting: "väntar på svar",
   cleared: "klart",
   now: "nu",
+  pastDue: "tid passerad",
   inMinutes: (minutes) => `om ${minutes} min`,
   numbers: [() => "tåg på linjen", () => "tåg inne på driftplatserna", "väntar på svar", "klart, inte avgått"],
 };
@@ -36,6 +38,7 @@ export const ENGLISH: Words = {
   waiting: "waiting for an answer",
   cleared: "cleared",
   now: "now",
+  pastDue: "past due",
   inMinutes: (minutes) => `in ${minutes} min`,
   numbers: [(n) => n === 1 ? "train on the line" : "trains on the line", (n) => n === 1 ? "train at a station" : "trains at stations", "waiting for an answer", "cleared, not yet left"],
 };
@@ -65,7 +68,10 @@ export function nextHappenings(seen: Now, names: Map<string, string>, count = 4,
     .filter(({ away }) => away >= -10 && away <= 180)
     .sort((a, b) => a.away - b.away)
     .slice(0, count)
-    .map(({ item, away }) => ({ ...item, note: item.note ?? (away <= 0 ? words.now : words.inMinutes(away)) }));
+    .map(({ item, away }) => ({
+      ...item,
+      note: item.note ?? (away < 0 ? words.pastDue : away === 0 ? words.now : words.inMinutes(away)),
+    }));
 }
 
 /** The four numbers along the top. */
