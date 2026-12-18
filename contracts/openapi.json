@@ -55615,6 +55615,18 @@
             "title": "Double Track",
             "type": "array"
           },
+          "line_visits": {
+            "additionalProperties": {
+              "items": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Tågbesöken vars tider ligger till grund för fynd på linjen (A och C), per fynd-id. Gäller bara den här revisionen av utkastet.",
+            "title": "Line Visits",
+            "type": "object"
+          },
           "deviations": {
             "description": "Rimlighetskontrollen. Råd, inte regler (PLAN-36).",
             "items": {

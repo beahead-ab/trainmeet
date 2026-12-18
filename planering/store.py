@@ -410,6 +410,7 @@ class Planning:
             findings=found.findings,
             blocking=found.blocking,
             double_track=found.double_track,
+            line_visits=found.line_visits,
             deviations=odd,
         )
 
