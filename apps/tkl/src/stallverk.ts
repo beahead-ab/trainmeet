@@ -186,6 +186,7 @@ export type DrawnPoint = { name: string; cell: Cell; real: Cell | null };
  * then stands at `at` with `after` characters, on the side `anchor` says. */
 export type DrawnNumber = {
   key: string;
+  track: string | null;
   train: number;
   number: string | null;
   colour: "red" | "green";
@@ -195,7 +196,7 @@ export type DrawnNumber = {
   estimated: boolean;
   route: number | null;
 };
-export type DrawnName = { name: string; cell: Cell; hidden: boolean };
+export type DrawnName = { name: string; cell: Cell };
 export type DrawnLabel = { text: string; kind: "exit" | "point"; cell: Cell; anchor: "start" | "middle" | "end"; end: boolean };
 /** A panel function's button in the track plan, beside its node (STV-53). */
 export type DrawnButton = { name: string; type: FunctionShown["type"]; cell: Cell; side: "over" | "under"; on: boolean; mode: string | null };
@@ -391,11 +392,11 @@ export function drawing(panel: Panel, state: Filled, lines: Set<string>, ends: S
       points.push({ name, cell: table?.cell ?? node.cell, real: table?.real ?? node.real });
     }
   }
-  const names: DrawnName[] = (panel.track_names ?? []).map((t) => ({ name: t.name, cell: t.cell, hidden: false }));
+  const names: DrawnName[] = (panel.track_names ?? []).map((t) => ({ name: t.name, cell: t.cell }));
   const numbers: DrawnNumber[] = [];
   for (const n of state.numbers) {
-    const spot = numberSpot(panel, n, names);
-    if (spot) numbers.push({ key: `${n.train}-${n.colour}`, train: n.train, number: n.number, colour: n.colour, ...spot, estimated: n.estimated, route: n.route });
+    const spot = numberSpot(panel, n);
+    if (spot) numbers.push({ key: `${n.train}-${n.colour}`, train: n.train, track: n.track ?? null, number: n.number, colour: n.colour, ...spot, estimated: n.estimated, route: n.route });
   }
   const labels: DrawnLabel[] = (panel.labels ?? []).map((l) => ({ text: l.text, kind: l.kind, cell: l.cell, anchor: l.anchor ?? "middle", end: l.kind === "point" && routeEnds.has(l.text) }));
   const shownFunctions = new Map(state.functions.map((f) => [f.name, f]));
@@ -589,14 +590,13 @@ const sameCell = (a: Cell | undefined, b: Cell) => !!a && Math.abs(a[0] - b[0]) 
 
 type Spot = { at: Cell; anchor: DrawnNumber["anchor"]; after: number };
 
-/** Where a number stands: in its station track's train number field, whose name is then hidden
- * (STV-57); beside the exit's name for a train on the line (STV-02: on its way here it stands on
+/** Where a number stands: in its station track's train number field (the skin decides which
+ * numbers it shows, STV-57); beside the exit's name for a train on the line (STV-02: it stands on
  * the line outside the entry signal); else over the longest piece of its section, one field per
  * section (STV-06). */
-function numberSpot(panel: Panel, shown: NumberShown, names: DrawnName[]): Spot | null {
+function numberSpot(panel: Panel, shown: NumberShown): Spot | null {
   const track = shown.track ? (panel.track_names ?? []).find((t) => t.name === shown.track) : undefined;
   if (track) {
-    for (const name of names) if (name.name === track.name) name.hidden = true;
     return { at: [track.train_number[0] + 1.5, track.train_number[1] + 0.55], anchor: "middle", after: 0 };
   }
   const label = shown.exit ? (panel.labels ?? []).find((l) => l.kind === "exit" && l.text === shown.exit) : undefined;
