@@ -100,7 +100,7 @@ Ett namn per begrepp, i specen, i gränssnittet och i kontrakten. Kontrakten skr
 | Ankomstspår | `train.arrived.track` | Spåret tåget faktiskt kom in på. Planspåret står kvar; boxen väljer ett annat med B. |
 | Flytta hit | `train.moved_here` | Ett tåg ingen skickat tas in här ändå, så spelet går vidare (FLYTTA HIT). |
 | Genomgående tåg | `Leg.previous` | Ett tåg som kommer in och går vidare med samma nummer. Nästa sträcka kan begäras innan det kommit, och tåget hoppar hit när det skickas vidare. |
-| Ställa undan | `train.set_aside` | Ett tåg som slutat här ställs undan, och spåret blir fritt. |
+| Ställa undan | `train.set_aside`, `drift.LegNow.terminus` | Efter ankomsten till slutstationen visar Nu anmäld ankomsttid och eventuell tid för automatisk undanställning. Först när tåget ställts undan är spåret fritt (`set_aside`, H41, H42). |
 | Automatiken | `drift.AutomationSettings`, `actor.kind = automation` | Sköter de driftplatser som ingen box eller TKL arbetar med: ger klart när spåret är ledigt, skickar sina tåg och tar emot dem. Gör det genom samma stationskommandon som en box (F14). |
 | Bemannad | `place.manned` | Den första box eller TKL som arbetar med en driftplats gör den bemannad. Inte samma sak som platstypen `manned` i planen. |
 | Kontakt saknas | `PlaceMode.no_contact` | En bemannad driftplats som inte hörts av på 45 sekunder, eller en fjärrstyrd där stationen eller den som styr inte hörts av så länge. Då går inga nya fjärrtågvägar (FR28). Automatiken tar över efter den tid trafikledningen valt, förval aldrig, och stationens egen TKL kan ta tillbaka direkt (FR30). |
