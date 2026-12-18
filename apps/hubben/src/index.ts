@@ -8,7 +8,7 @@ export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type D
 export { BanaSvep, DeladeSpar } from "./BanaSvep";
 export { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 export { between, drawing, gridOf, linksOf, minutesOf, plural, reminderMinutes, sectionLabel, summary, trafficOf, type Leg, type Link, type Traffic } from "./bana";
-export { callDays, clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, times, trafficDays, WEEK, type Line, type Mark, type Point } from "./graf";
+export { callDays, clock, DAY, KIND, lines, lineSections, marksOf, minutes, onLine, runTimes, runs, times, trafficDays, WEEK, type Line, type Mark, type Point } from "./graf";
 export { labelRows } from "./namnrader";
 export { ENGLISH, nextHappenings, numbers, SWEDISH, type Happening, type Words } from "./happenings";
 export { openedOnOutput, openOnOutput, outputAddress, outputOf, OUTPUTS, RELOCK_MS, useRelock } from "./utgang";

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
-import { labelRows } from "@trainmeet/hubben";
+import { labelRows, lineSections } from "@trainmeet/hubben";
 import type { Draft, Finding } from "./api";
 import { plural, trainName, type Package } from "./data";
 import { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, trafficDays, type Line, type Mark } from "./graf";
@@ -87,7 +87,12 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
     .map((train) => ({ train, found: runs(train, rows, day) }))
     .filter(({ found }) => found.length > 0)
     .map(({ train, found }) => ({ train, found, kind: KIND[kinds.get(train.train_type ?? "") ?? ""] ?? "okand", label: trainName(train) }));
-  return { names, top, inner, height, rows, rowY, left, width, x, trains };
+  const bands = lineSections(pkg, line).bands.map(({ from, to }) => ({
+    label: `Dubbelspår ${names.get(from)?.name ?? from}–${names.get(to)?.name ?? to}`,
+    start: rowY[rows.get(from)!]!,
+    end: rowY[rows.get(to)!]!,
+  })).filter(band => band.end > band.start);
+  return { names, top, inner, height, rows, rowY, left, width, x, trains, bands };
 }
 
 // The fixed margin narrows on a phone. Print uses a different margin and
@@ -147,7 +152,7 @@ function PlaceLabels({ line, names, rowY, height, left }: Pick<ReturnType<typeof
 
 export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> }) {
   const { line, marks, perMinute, compact = false } = props;
-  const { names, top, inner, height, rows, rowY, left, width, x, trains } = sheet(props);
+  const { names, top, inner, height, rows, rowY, left, width, x, trains, bands } = sheet(props);
   const paper = useRef<SVGSVGElement>(null);
   // A clipped train number can read as a different train. Do not move the
   // line or the number. Show the number when every digit is on the sheet.
@@ -317,6 +322,12 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   }
   const blad = (
     <svg ref={paper} className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={`Tågdiagram ${line.name}`}>
+      {bands.length > 0 && <desc>{bands.map(b => b.label).join(". ")}</desc>}
+      {bands.map(({ start, end, label }) => (
+        <rect key={start} className="graf-dubbel" x={left} y={start} width={width} height={end - start}>
+          <title>{label}</title>
+        </rect>
+      ))}
       <g className="rutnat">
         {ticks.map((minute) => {
           const hour = minute % 60 === 0;
@@ -371,7 +382,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       {findings}
     </svg>
   );
-  if (compact) return blad;
+  if (compact) return <>{blad}{bands.length > 0 && <span className="teckning dubbel">dubbelspår</span>}</>;
   return (
     <div className="graf">
       <div className="graf-vanster">
@@ -550,6 +561,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
             <span className="teckning gods">gods</span>
             <span className="teckning tjanst">tjänst</span>
             <span className="teckning okand">okänt slag</span>
+            {drawn.bands.length > 0 && <span className="teckning dubbel">dubbelspår</span>}
           </footer>
         </section>
         <aside className="kort graf-sida" aria-labelledby="i-grafen">
