@@ -12,6 +12,7 @@ Ange Pi:ns egen adress i A och B, till exempel `http://trainmeet.local`. Om adre
 - Två TMBoxar: en med ESP8266 och en med ESP32 (BOX-24).
 - En dator med TKL (`uv run python -m tkl`) och en iPhone med TMBox-appen och notiser påslagna.
 - En dator med det här repot (`uv sync`) på träffens nät, för A och B.
+- Ett provnamn och en provbild för en förare. Kontrollera vilket provnät som är angivet på varje Hubb. Nätet hör till maskinen (SYNK-07). Använd enbart provuppgifter och lämna koder, QR-bilder och lösenord utanför protokollet.
 - Molnhubben har Apples push-nyckel. Logga in på molnhubben med dess PIN och öppna `/api/hub/push`: `"service": "apns"` betyder att nyckeln finns, `"fake"` att notiserna bara hamnar i den låtsade tjänsten och aldrig når telefonen. Nyckeln läggs ut med testmiljön; se `deploy/testmiljo/compose.yaml`.
 - Kontrollerna "Tester" och "Pi-paketet" är gröna på den version Pi:n kör. "Tester" provar redan utan hårdvara omstarten med strömmen bruten (`tests/test_hemmaprovet.py`) och kvittensen från notisen genom reläet (`hub/tests/test_relay.py`).
 
@@ -23,6 +24,7 @@ Ange Pi:ns egen adress i A och B, till exempel `http://trainmeet.local`. Om adre
 4. **Klarera** ett tåg från en box till TKL: TKL ger klart, boxen avgår, TKL trycker Ankommit (KLAR-26).
 5. **Dra ur nätet på den ena boxen.** Den andra fortsätter utan att vänta (BOX-24, H73).
 6. **Skärmarna** (SKARM-10, SKARM-14). Installationen slår på dem som förval. Båda HDMI-utgångarna visar helskärm. De ansluter själva, utan träffens kod, och syns under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2. De får var sin vy i Klienter. Skärmlåset låses upp med hubbens PIN. Kontrollera att utgångarna heter HDMI-A-1 och HDMI-A-2. Namnen står i `/etc/trainmeet/skarmar`.
+7. **Deltagarna på träffens nät** (DELT-10, DELT-18). Öppna Pi:ns sida i telefonens webbläsare utan inloggning. Läs tiden och följ tåget på banan. Kontrollera att du kan öppna Dela träffen och se träffens provnät. Kontrollera provförarens namn och bild under Förare i Lokföraren.
 
 ### A. Omstart utan nät (DRIFT-18, H33)
 
@@ -65,6 +67,8 @@ Läs också **Per klient som fått svar**. Där ser du det minsta och största a
 2. Stäng av wifi på telefonen, så att den går på mobildata.
 3. Begär klart till telefonens plats igen. Notisen går från Pi:n genom molnet.
 4. Tryck Ge klart i notisen. Svaret går genom reläet till Pi:n, och grannstationen ser klart.
+
+**Deltagarna över internet** (DELT-08, DELT-18, DELT-20). Låt telefonens wifi vara avstängt. Öppna träffens publika länk i en ny privat flik utan inloggning. Jämför klockan och tågets läge med Pi:n. Se efter att namn på personer, foton, nätuppgifter och koden för att ansluta till wifi är dolda. Den som är inloggad kan se uppgifter som finns på just den Hubben. Logga ut efter provet och kontrollera att de försvinner igen. Slå på telefonens wifi.
 
 ## Efteråt
 
