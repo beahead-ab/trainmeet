@@ -117,12 +117,12 @@ function check(condition, message) {
 }
 
 let shot = 0;
-async function screenshot(page, name) {
+async function screenshot(page, name, viewport = false) {
   if (!SHOTS) return;
   shot += 1;
   // From the top, so that the sticky header stays where it belongs in the full page.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage: true });
+  if (!viewport) await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage: !viewport });
 }
 
 /** Catalog's answer to the browser itself, with its cookie. */
@@ -406,8 +406,73 @@ async function fleetWithTags(page) {
     await screenshot(page, "fordon-tagg-" + width);
   }
   await page.setViewportSize(size);
+  await page.getByRole("link", { name: "Platser", exact: true }).click();
+  const place = page.getByRole("textbox", { name: "Ny plats" });
+  for (const name of ["Låda 2", "Låda 4"]) {
+    await place.fill(name);
+    await place.press("Enter");
+    await page.getByText(name, { exact: true }).waitFor();
+  }
+  await page.goto(`${BASE}/fordon`);
+  const hbisRow = rows.filter({ hasText: "Hbis 2253" });
+  const move = page.getByRole("button", { name: "Flytta 2 valda" });
+  const dialog = page.getByRole("dialog", { name: "Flytta till en plats" });
   await rpsRow.getByRole("checkbox").check();
-  await rows.filter({ hasText: "Hbis 2253" }).getByRole("checkbox").check();
+  await hbisRow.getByRole("checkbox").check();
+  await move.click();
+  await dialog.getByRole("button", { name: "Låda 2" }).click();
+  await rpsRow.getByText("Låda 2").waitFor();
+  await hbisRow.getByText("Låda 2").waitFor();
+  await rpsRow.getByRole("checkbox").check();
+  await hbisRow.getByRole("checkbox").check();
+  await page.getByRole("searchbox").fill("Rps");
+  await page.getByText("Ett valt fordon syns inte i listan.").waitFor();
+  const hidden = page.getByRole("button", { name: "Avmarkera Hbis 2253" });
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    check(await hidden.isVisible(), "Ägaren kan inte se och avmarkera Hbis efter sökningen.");
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Urvalet är för brett.");
+    check(await page.locator(".cat-huvudknapp").evaluate(el => getComputedStyle(el).position !== "fixed"), "Fotoknappen kan täcka valen.");
+    if (width === 320) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await hidden.focus();
+      for (let i = 0; i < 4; i++) {
+        if (i) await page.keyboard.press("Tab");
+        check(await page.evaluate(() => {
+          const el = document.activeElement;
+          const r = el.getBoundingClientRect();
+          return el.closest(".cat-urval") && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }), "En knapp i urvalet döljs av menyn vid Tab.");
+      }
+      await page.locator(".cat-urval").evaluate(el => el.scrollIntoView({ block: "center" }));
+    }
+    await screenshot(page, "valt-" + width, width === 320);
+    await move.click();
+    await dialog.getByText("Hbis 2253", { exact: true }).waitFor();
+    await dialog.getByText("Rps 31 76 393 3 013-1", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Låda 4" }).waitFor();
+    check(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Valda namn klipps i dialogen.");
+    await screenshot(page, "flytta-" + width, width === 320);
+    await dialog.getByRole("button", { name: "Avbryt" }).click();
+  }
+  await hidden.press("Enter");
+  check(await page.getByRole("searchbox").evaluate(el => document.activeElement === el), "Fokus försvann med knappen.");
+  await page.setViewportSize(size);
+  check(!(await hidden.count()), "Det dolda valet är kvar.");
+  check(await rpsRow.getByRole("checkbox").isChecked(), "Avmarkera ändrade även Rps.");
+  const href = await page.getByRole("link", { name: "Skriv ut etikett för 1 valt fordon" }).getAttribute("href");
+  const vehicle = await rpsRow.locator(".cat-fordon").getAttribute("href");
+  check(new URL(href, BASE).searchParams.get("fordon") === vehicle.split("/").at(-1), "Etiketten gäller fel fordon.");
+  await page.getByRole("button", { name: "Flytta 1 valt fordon" }).press("Enter");
+  check(!(await dialog.getByText("Hbis 2253", { exact: true }).count()), "Dialogen har kvar en avmarkerad vagn.");
+  await dialog.getByRole("button", { name: "Låda 4" }).click();
+  await rpsRow.getByText("Låda 4").waitFor();
+  await page.getByRole("searchbox").fill("");
+  const hbis = hbisRow.getByRole("checkbox");
+  await hbisRow.getByText("Låda 2").waitFor();
+  check(!(await hbis.isChecked()), "Hbis valdes på nytt när sökningen togs bort.");
+  await rpsRow.getByRole("checkbox").check();
+  await hbis.check();
   await page.getByRole("searchbox").fill("Rps");
   await page.getByText("Ett valt fordon syns inte i listan.").waitFor();
   await page.getByRole("button", { name: "Rensa urval" }).press("Enter");

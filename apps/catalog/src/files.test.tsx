@@ -167,10 +167,10 @@ describe("the QR label sheet (CAT-184)", () => {
 
   it("is the owner's, from the list and from the label on the card", () => {
     const list: VehicleList = { vehicles: [gbs], counts: { home: 1, packed: 0, at_meet: 0, lent: 0 }, total: 1 };
-    const view = (c: Ctx, selected = new Set<string>()) =>
+    const view = (c: Ctx, selected = new Map<string, Vehicle>()) =>
       renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={selected} error={null} />);
     expect(view(ctx())).toContain('<a class="tm-knapp" href="/fordon/etiketter">Skriv ut QR-etiketter</a>');
-    expect(view(ctx(), new Set([ID(1)]))).toContain(`href="/fordon/etiketter?fordon=${ID(1)}">Skriv ut etiketter för 1 valda</a>`);
+    expect(view(ctx(), new Map([[ID(1), gbs]]))).toContain(`href="/fordon/etiketter?fordon=${ID(1)}">Skriv ut etikett för 1 valt fordon</a>`);
     expect(view(editor)).not.toContain("/fordon/etiketter");
     const card = renderToStaticMarkup(<TagSection ctx={ctx()} vehicle={gbs} pending={null} />);
     expect(card).toContain(`href="/fordon/etiketter?fordon=${ID(1)}">Skriv ut etiketten</a>`);
@@ -204,7 +204,7 @@ describe("Tellurian's format (CAT-185, CAT-186)", () => {
     expect(routeFor(PATHS.importFiles)).toEqual({ page: "importFiles" });
     expect(tabOf("importFiles")).toBe("vehicles");
     const list: VehicleList = { vehicles: [], counts: { home: 0, packed: 0, at_meet: 0, lent: 0 }, total: 0 };
-    const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Set()} error={null} />);
+    const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} />);
     expect(view(ctx())).toContain('<a class="tm-knapp" href="/fordon/importera">Importera från Tellurian</a>');
     expect(view(editor)).toContain('href="/fordon/importera"');
     expect(view(viewer)).not.toContain('href="/fordon/importera"');

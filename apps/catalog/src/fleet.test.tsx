@@ -58,7 +58,7 @@ describe("the fleet", () => {
   it("lists the vehicles with EVN and place, and counts per state", () => {
     const lent = vehicle({ id: "2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", litt: "Gbs", number: "3112", state: "lent", lending: { to: "Olle", since: NOW, until: null }, evn: null });
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={ctx()} account={account} list={list([vehicle(), lent])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={ctx()} account={account} list={list([vehicle(), lent])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain("Vagnparken · Provkonto A");
     expect(html).toContain("2 fordon.");
@@ -73,14 +73,29 @@ describe("the fleet", () => {
   });
 
   it("says when nothing matches, and offers to move what is selected", () => {
+    const selected = new Map([["x", { litt: "Hbis", number: "2253" }], ["y", { litt: "Zans", number: "0412" }]]);
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={ctx()} account={account} list={list([])} q="Rc6" state={null} group="engines" selected={new Set(["x", "y"])} error={null} />,
+      <VehiclesView ctx={ctx()} account={account} list={list([])} q="Rc6" state={null} group="engines" selected={selected} error={null} />,
     );
     expect(html).toContain("Inga fordon passar sökningen.");
     expect(html).toContain("Flytta 2 valda");
     expect(html).toContain("2 valda syns inte i listan.");
+    expect(html).toContain("Avmarkera Hbis 2253");
+    expect(html).toContain("Avmarkera Zans 0412");
+    expect(html).toContain('href="/fordon/etiketter?fordon=x,y"');
     expect(html).toContain("Rensa urval");
     expect(html).toMatch(/aria-pressed="true"[^>]*>Lok</);
+  });
+
+  it("identifies a filtered vehicle only for its owner and keeps the number intact", () => {
+    const selected = new Map([["x", { litt: "Zans", number: "0412" }]]);
+    const render = (right: Ctx["right"]) => renderToStaticMarkup(
+      <VehiclesView ctx={{ ...ctx("en"), right }} account={account} list={list([])} q="Rps" state={null} group="all" selected={selected} error={null} />,
+    );
+    expect(render("owner")).toContain("Deselect Zans 0412");
+    expect(render("owner")).toContain("Move 1 selected vehicle");
+    expect(render("owner")).toContain("Print label for 1 selected vehicle");
+    for (const right of ["view", "edit"] as const) expect(render(right)).not.toMatch(/Zans|0412|Deselect|fordon=x/);
   });
 
   it("shows each active tag kind only to the owner, without tag identifiers or stale actions", () => {
@@ -89,7 +104,7 @@ describe("the fleet", () => {
       { ...tag, kind: "nfc" }, { ...tag, assignment: "b", kind: "qr" },
     ] });
     const render = (right: Ctx["right"]) => renderToStaticMarkup(
-      <VehiclesView ctx={{ ...ctx(), right }} account={account} list={list([item])} q="" state={null} group="all" selected={new Set([item.id])} error={null} />,
+      <VehiclesView ctx={{ ...ctx(), right }} account={account} list={list([item])} q="" state={null} group="all" selected={new Map([[item.id, item]])} error={null} />,
     );
     const own = render("owner");
     expect(own).toContain("NFC-tagg");
@@ -230,7 +245,7 @@ describe("a fleet shared with someone (#49)", () => {
 
   it("shows the owner the button to share the fleet in ID, and the places", () => {
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={{ ...ctx(), shareUrl: "https://test.id.trainmeet.app/vagnparker/a" }} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={{ ...ctx(), shareUrl: "https://test.id.trainmeet.app/vagnparker/a" }} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain('href="https://test.id.trainmeet.app/vagnparker/a"');
     expect(html).toContain("Dela vagnparken");
@@ -239,7 +254,7 @@ describe("a fleet shared with someone (#49)", () => {
 
   it("to look: whose fleet it is, and nothing to add, move or share", () => {
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={{ ...shared("view"), shareUrl: "https://x" }} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={{ ...shared("view"), shareUrl: "https://x" }} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain("Vagnparken · Provkonto A");
     expect(html).not.toContain("Dela vagnparken");
@@ -250,7 +265,7 @@ describe("a fleet shared with someone (#49)", () => {
 
   it("to edit: add a vehicle, but the card keeps the owner's things to the owner", () => {
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={shared("edit")} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={shared("edit")} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain(">Lägg till för hand<");
     expect(html).not.toContain("Lägg till med foto"); // the AI reading is the owner's (CAT-46)
@@ -265,7 +280,7 @@ describe("a fleet shared with someone (#49)", () => {
   it("a club's fleet: the administrators do the owner's things and share it (C39)", () => {
     const club: Ctx = { ...ctx(), right: "owner", fleetTitle: "Vagnparken · Västby MJK", shareUrl: "https://id.example/vagnparker/k" };
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={club} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={club} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain('href="https://id.example/vagnparker/k"');
     expect(html).toContain('type="checkbox"');
