@@ -540,11 +540,29 @@ async function signaler(page) {
   const box = await frame.boundingBox();
   check(ring && box && ring.x >= box.x && ring.y >= box.y && ring.x + ring.width <= box.x + box.width && ring.y + ring.height <= box.y + box.height, "Vald start syns inte i Mjuk.");
   check(await panel.getAttribute("data-form") === "soft", "Mjuk form saknas.");
+  const overview = page.getByRole("button", { name: "Översikt av hela stationen" });
+  const outline = overview.locator("svg rect");
+  for (const key of ["End", "Home"]) {
+    await overview.press(key);
+    await page.waitForFunction(end => {
+      const frame = document.querySelector(".stv-ram:has(svg.stv-panel)");
+      const box = document.querySelector(".stv-oversikt svg").viewBox.baseVal;
+      const seen = document.querySelector(".stv-oversikt rect").getBBox();
+      return seen.width > 0 && seen.width < box.width && (end
+        ? Math.abs(seen.x + seen.width - box.x - box.width) < 1 && Math.abs(frame.scrollWidth - frame.scrollLeft - frame.clientWidth) <= 1
+        : Math.abs(seen.x - box.x) < 1 && frame.scrollLeft <= 1);
+    }, key === "End");
+  }
+  await overview.click();
+  check(await frame.evaluate(e => e.scrollLeft > 0 && e.scrollLeft + e.clientWidth < e.scrollWidth), "Klick i översikten gick inte till mitten.");
+  check(await outline.count() === 1, "Översikten ska ha en enda ram.");
+  await panel.locator('[data-start="1/1"]').waitFor();
   await page.getByRole("button", { name: "Schematisk", exact: true }).click();
   await panel.locator('[data-goal="1/11"]').waitFor();
   page.off("request", listen);
   check(!writes.length, "Ett byte av form skickade en order.");
-  await zoom.getByRole("button", { name: "Hela stationen" }).click();
+  await zoom.getByRole("button", { name: "Hela stationen", exact: true }).click();
+  check(await overview.count() === 0, "Hela stationen ska vara fri från översikten.");
   await page.setViewportSize(before);
   await panel.locator('[data-start="1/1"]').waitFor();
   await signal("1/11").press("Enter");

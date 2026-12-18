@@ -11,7 +11,9 @@
 // choice, off by default, and grey with the reason without images.
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ImageUnder, Panel } from "./api";
-import { HittaTag, revealTrain } from "./HittaTag";
+import { HittaTag, revealAfterChange, revealPanel } from "./HittaTag";
+import { nearestRail } from "./mjuk";
+import { Oversikt } from "./Oversikt";
 import { along, ease, FOTO, fotoScene, imagesOf, middleOf, offset, onPhoto, placeIn, placeTrain, PX_PER_UNIT, ROLL_MS, rollOf, trackOnPhoto, type FotoImage, type FotoScene, type FotoTrain, type Pt, type Roll } from "./foto";
 import { exitWidth, signalWidth, trackWidth } from "./fotoSkyltar";
 import type { Skin } from "./skal";
@@ -144,7 +146,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
     follow(along(roll?.path ?? train.path, s).at, false);
     const div = frame.current;
     const target = explicit && div?.querySelector(`[data-train-id="${train.train}"]`);
-    if (div && target) revealTrain(div, target);
+    if (div && target) revealPanel(div, target);
   };
   const goToTrain = (id: number) => {
     const train = scene?.trains.find(x => x.train === id);
@@ -163,7 +165,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
     requested.current = null;
     const [x, y, w, h] = scene.box;
     if (train) showTrain(train, !!chosenTrain);
-    else follow([x + w / 2, y + h / 2], false);
+    else follow(nearestRail(scene.tracks.map(k => ({ cells: k.path })), [x + w / 2, y + h / 2]), false);
   }, [zoom, scene === null]);
   if (!scene) return null;
   const { u, box } = scene;
@@ -188,7 +190,20 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
     <div className="stv-foto">
       <div className="stv-foto-rad" role="group" aria-label={say("fotoZoom")}>
         <HittaTag trains={scene.trains} say={say} onChoose={goToTrain} />
-        <button type="button" aria-pressed={zoom === "near"} onClick={() => setZoom("near")}>
+        {zoom === "near" && (
+          <Oversikt frame={frame} say={say} ground={skin.ground} box={box}
+            rails={scene.tracks.map(k => ({ piece: k.piece, cells: k.path, state: k.state, colour: GLOW[k.state] ?? "#454338" }))}
+            marks={[
+              ...lit.flatMap(g => {
+                const cell = at(g.end);
+                return cell ? [{ at: cell, colour: g.possible ? skin.rings.goal : skin.rings.blocked }] : [];
+              }),
+              ...(start ? [{ at: start, colour: skin.rings.train }] : []),
+              ...(chosenAt ? [{ at: chosenAt, colour: skin.rings.chosen }] : []),
+            ]}
+          />
+        )}
+        <button type="button" aria-pressed={zoom === "near"} onClick={e => { setZoom("near"); revealAfterChange(e.currentTarget); }}>
           {say("fotoNear")}
         </button>
         <button type="button" aria-pressed={zoom === "whole"} onClick={() => setZoom("whole")}>
