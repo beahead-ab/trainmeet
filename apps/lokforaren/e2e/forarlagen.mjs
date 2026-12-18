@@ -70,6 +70,45 @@ try {
     const bottom = await page.locator(".tm-bottenmeny").evaluate(el => el.getBoundingClientRect().top);
     assert.ok(await checkIn.evaluate((el, top) => el.getBoundingClientRect().bottom <= top, bottom),
       "I provet med fem förare ska hela incheckningen synas ovanför menyn.");
+    const marker = page.locator(".lok-forartag");
+    const onLine = () => page.evaluate(() => {
+      const { lok } = window;
+      lok.state.me.settings.reality = true;
+      lok.state.korplan.settings.reality = true;
+      lok.state.korplan.position = { state: "on_the_way", train: "r", train_number: "2231", from_place: "p1", to_place: "p2" };
+      lok.state.presence[0].checkin.model_time = "05:23";
+      lok.setLanguage("sv");
+    });
+    await onLine();
+    await marker.waitFor();
+    assert.equal(await marker.locator(".lok-tagmarke").count(), 1);
+    assert.match(await marker.innerText(), /Tåg 2231 på linjen mot Charlottendal/);
+    const where = page.locator(".lok-langs li");
+    assert.match(await where.nth(1).innerText(), /Gårdsjö.*05:23/s);
+    assert.doesNotMatch(await where.nth(2).innerText(), /05:23/);
+    await shot("linjen");
+    assert.ok(await checkIn.evaluate((el, top) => el.getBoundingClientRect().bottom <= top, bottom),
+      "Även med tågets läge ska incheckningen synas ovanför menyn.");
+    await page.evaluate(() => { window.lok.state.planUnavailable = true; window.lok.setLanguage("sv"); });
+    await marker.waitFor({ state:"detached" });
+    assert.match(await where.nth(1).innerText(), /05:23/);
+    await page.evaluate(() => {
+      const { lok } = window;
+      lok.state.planUnavailable = false;
+      lok.state.korplan.position = { state: "at", train: "r", train_number: "2231", place: "p2" };
+      lok.setLanguage("en");
+    });
+    await where.nth(2).getByText("Train 2231 stands at Charlottendal").waitFor();
+    assert.equal(await marker.locator(".lok-tagmarke").count(), 0);
+    assert.equal(await where.nth(2).locator(":scope > .lok-tagmarke").count(), 1);
+    assert.match(await where.nth(1).innerText(), /05:23/);
+    await shot("arrival");
+    await page.evaluate(() => {
+      const { lok } = window;
+      lok.state.me.settings.reality = false;
+      lok.setLanguage("sv");
+    });
+    await marker.waitFor({ state: "detached" });
     await freeLink.getByRole("button").focus();
     await page.keyboard.press("Tab");
     assert.ok(await checkIn.evaluate(el => el === document.activeElement));
