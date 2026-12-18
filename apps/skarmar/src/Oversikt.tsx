@@ -1,4 +1,5 @@
 import { useNarrow } from "./useNarrow";
+import { MoreTrains } from "./Bana";
 import { Banoversikt, BanaSvep, nextHappenings, numbers, sectionLabel, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
@@ -19,6 +20,7 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
   const happenings = notice ? [] : nextHappenings(seen, names);
+  const limit = swipe ? traffic.online.length : 8;
   const sections = new Map((hub.sections ?? []).map((section) => [section.id, section]));
   const route = (leg: Leg) => {
     const section = sections.get(leg.section);
@@ -76,15 +78,15 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
           <h2>
             {notice ? "På linjen vid senaste kontakt" : "På linjen just nu"} <span className="liten">tåg · sträcka · riktning</span>
           </h2>
-          <ul id="online">
-            {traffic.online.slice(0, 4).map((leg) => (
+          <ul id="online" className={!swipe && traffic.online.length > 4 ? "tva-kolumner" : undefined}>
+            {traffic.online.slice(0, limit).map((leg) => (
               <li key={leg.leg}>
                 <b>{leg.train_number}</b>
                 <span className="vad">{route(leg)}</span>
                 <span className="not">{`ankomst ${leg.arrival ?? "–"}`}</span>
               </li>
             ))}
-            {traffic.online.length > 4 && <li className="tom">{`och ${traffic.online.length - 4} till`}</li>}
+            <MoreTrains legs={traffic.online.slice(limit)} />
             {!traffic.online.length && <li className="tom">Inga tåg på linjen.</li>}
           </ul>
         </article>

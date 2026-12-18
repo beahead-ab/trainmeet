@@ -466,8 +466,8 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 }
 .remsa {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2vw;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1vh 2vw;
   padding: 1.6vh 1.7vw;
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -486,8 +486,30 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.8vh;
+  gap: 0.8vh 2vw;
 }
+.remsa-del .fler { display: block; grid-column: 1 / -1; overflow-wrap: anywhere; }
+.remsa-tomma {
+  display: grid;
+  align-content: start;
+  gap: 1.2vh 2vw;
+}
+.remsa-tomma .remsa-del {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding-bottom: 0.6vh;
+  border-bottom: 1px solid var(--line);
+}
+.remsa-tomma h2 { border: 0; padding: 0; margin: 0; }
+.remsa-tomma.under {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+}
+.remsa-tomma.under .remsa-del { padding: 0; border: 0; }
 .remsa-del li {
   display: flex;
   gap: 0.8vw;
@@ -851,6 +873,27 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   color: var(--mute);
   font-size: 1.9vh;
 }
+#online.tva-kolumner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1vw;
+}
+#online.tva-kolumner li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.08vh 0.7vw;
+  padding: 0.46vh 0;
+  font-size: 1.7vh;
+  line-height: 1.18;
+}
+#online.tva-kolumner b { grid-row: span 2; min-width: 3.7vw; }
+#online.tva-kolumner .not {
+  grid-column: 2;
+  font-size: 1.42vh;
+  max-width: none;
+  text-align: left;
+}
+#online.tva-kolumner .tom { grid-column: 1 / -1; display: block; }
 
 .oversikt-ritning .banoversikt { display: block; }
 /* SKARM-22: the line is at its natural scale on narrow screens. */
