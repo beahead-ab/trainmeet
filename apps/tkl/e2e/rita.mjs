@@ -418,6 +418,46 @@ async function dela(page) {
   await screenshot(page, "del-gatan");
 }
 
+/** #946. On the local test station, try the common points first. Only
+ * the numbered buttons can throw the levers. Restore them by keyboard. */
+async function vaxelpar(page, panel) {
+  const skin = (name) => page.getByRole("group", { name: "Skal" }).getByRole("button", { name, exact: true });
+  const orders = [];
+  const listen = (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/stallverk/lever")) orders.push(request.postDataJSON().switch);
+  };
+  page.on("request", listen);
+  await skin("Foto").click();
+  const parts = ["172", "174", "113", "112", "153", "152"];
+  const read = async () => (await (await page.request.get(`${TKL}/api/tkl/1/stallverk`)).json()).switches;
+  const positions = await read();
+  let count = 0;
+  for (const zoom of ["Närbild", "Hela stationen"]) {
+    await page.getByRole("button", { name: zoom, exact: true }).click();
+    const joints = panel.locator("[data-switch-joint]");
+    check(await joints.count() === 3, "Alla tre växelparen ska synas.");
+    for (const joint of await joints.all()) await joint.click();
+    for (const number of parts) {
+      const key = panel.getByRole("button", { name: `Växel ${number}`, exact: true });
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/stallverk/lever")),
+        zoom === "Närbild" ? key.click() : key.press("Enter"),
+      ]);
+      const answer = await response.json();
+      check(answer.accepted && orders.length === ++count && orders.at(-1) === number, `Växel ${number} i ${zoom}, fick ${orders}`);
+      const other = { 172: "170", 112: "102" }[number];
+      for (const part of [number, other].filter(Boolean)) {
+        const expected = positions[part].position;
+        const shown = answer.state.switches[part].position;
+        check(zoom === "Närbild" ? shown !== expected : shown === expected, `Fel läge för ${part} efter val av ${number}.`);
+        await panel.locator(`[aria-label="Växel ${part}"][data-position="${shown}"]`).waitFor();
+      }
+    }
+  }
+  page.off("request", listen);
+  await skin("95").click();
+}
+
 /** STD-15, STV-03. Check what actually receives the pointer, even for
  * opposing signals at the same spot and for an end lamp beside the line. */
 async function signaler(page) {
@@ -456,6 +496,7 @@ async function signaler(page) {
       check(!covered.length, `${station} i ${skin}, signaler som går in i varandra: ${covered.join(", ")}`);
     }
   }
+  await vaxelpar(page, panel);
   await signal("1/1").click();
   await panel.locator('[data-start="1/1"]').waitFor();
   await panel.locator('[data-goal="1/11"]').waitFor();

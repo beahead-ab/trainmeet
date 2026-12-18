@@ -49,7 +49,7 @@ export class FotoSigns {
     this.placed.push({ at, half: [width * this.u / 2, height * this.u / 2] });
   }
 
-  private place(direction: Pt, shapes: Area[], button?: Pt): number {
+  private place(direction: Pt, shapes: Area[], button?: Pt, obstacles = this.placed): number {
     const intervals: Interval[] = [];
     if (button) {
       for (const { at, distance } of this.controls) {
@@ -62,7 +62,7 @@ export class FotoSigns {
       }
     }
     for (const s of shapes) {
-      for (const p of this.placed) {
+      for (const p of obstacles) {
         const x = overlap(p.at[0] - s.at[0], s.half[0] + p.half[0] + this.u, direction[0]);
         if (!x) continue;
         const y = overlap(p.at[1] - s.at[1], s.half[1] + p.half[1] + this.u, direction[1]);
@@ -78,6 +78,16 @@ export class FotoSigns {
       this.corners.push([centre[0] - w - this.u, centre[1] - h - this.u], [centre[0] + w + this.u, centre[1] + h + this.u]);
     }
     return shift;
+  }
+
+  /** Put the row of numbered keys above or below the shared joint.
+   * Clear both the signs and the hit areas of all existing buttons. */
+  switchKeys(at: Pt, width: number): Pt {
+    const keep = 13 * this.u;
+    const obstacles = this.placed.concat(this.controls.map(({ at }) => ({ at, half: [keep, keep] as Pt })));
+    const shape: Area = { at, half: [width * this.u / 2, 10 * this.u] };
+    const shift = this.place([0, 1], [shape], undefined, obstacles);
+    return [at[0], at[1] + shift];
   }
 
   signal(s: DrawnSignal, track: Pt, heading: Pt): FotoSignal {
