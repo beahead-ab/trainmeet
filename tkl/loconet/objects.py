@@ -22,7 +22,8 @@ station, and makes the order for a switch or a signal. Pure Python without I/O.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+import time
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Final
 
@@ -349,7 +350,8 @@ class SwitchReported:
 @dataclass(frozen=True)
 class SectionReported:
     section: str
-    occupied: bool
+    occupied: bool | None  # None when the input is no longer reporting (STV-29).
+    resumed: bool = False  # First answer after a gap, distinct from initial contact.
 
 
 @dataclass(frozen=True)
@@ -378,16 +380,28 @@ def signal_output(proceed: bool, reversed_: bool) -> Output:
     return Output.CLOSED if proceed != reversed_ else Output.THROWN
 
 
+INPUT_TIMEOUT: Final = 40.0
+
+
 class Bus:
     """The objects in the given states, by address, for the interlocking at level 3."""
 
-    def __init__(self, model: StationModel, running: Collection[AddressState]) -> None:
+    def __init__(
+        self,
+        model: StationModel,
+        running: Collection[AddressState],
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.objects = [o for o in objects(model) if o.state in running and o.address]
         self.by_name = {(o.kind, o.name): o for o in self.objects}
         self.outputs: dict[int, list[Wired]] = {}
         self.inputs: dict[int, list[Wired]] = {}
         self.feedback_inputs: dict[int, list[tuple[Wired, Position]]] = {}
         self._input: dict[int, bool] = {}
+        self._clock = clock
+        self._heard: dict[int, float] = {}
+        self._lost: set[int] = set()
         for o in self.objects:
             assert o.address is not None
             if o.kind == ObjectKind.TRACK_CIRCUIT:
@@ -428,11 +442,33 @@ class Bus:
                 )
                 found.append(SwitchReported(o.name, position))
         if isinstance(message, SensorReport):
+            if message.address not in self.inputs and message.address not in self.feedback_inputs:
+                return found
+            # An unchanged answer is still proof of contact with this input.
+            self._heard[message.address] = self._clock()
             self._input[message.address] = message.active
+            resumed = message.address in self._lost
+            self._lost.discard(message.address)
             for o in self.inputs.get(message.address, []):
-                found.append(SectionReported(o.name, message.active != o.reversed))
+                found.append(SectionReported(o.name, message.active != o.reversed, resumed))
             for o, _ in self.feedback_inputs.get(message.address, []):
                 found.append(SwitchReported(o.name, self._sensed(o)))
+        return found
+
+    def expired_inputs(self) -> list[FieldReport]:
+        """Report a missing input once. A switch must never combine an old answer
+        from one sensor with a new one from the other."""
+        now = self._clock()
+        expired = [n for n, at in self._heard.items() if now - at >= INPUT_TIMEOUT]
+        found: list[FieldReport] = []
+        for n in expired:
+            del self._heard[n]
+            del self._input[n]
+            self._lost.add(n)
+            for o in self.inputs.get(n, []):
+                found.append(SectionReported(o.name, None))
+            for o, _ in self.feedback_inputs.get(n, []):
+                found.append(SwitchReported(o.name, None))
         return found
 
     def _sensed(self, wired: Wired) -> Position | None:
