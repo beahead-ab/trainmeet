@@ -618,6 +618,25 @@ svg.panel .signal.planerad {
   padding: 8px 10px 10px;
   margin-bottom: 12px;
 }
+.stv-form-note {
+  margin: 0 0 6px;
+  color: var(--tm-muted);
+  font-size: 12px;
+}
+.stv-grid-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.stv-grid-only i {
+  display: inline-block;
+  width: 20px;
+  border-width: 3px 0 0;
+  margin-right: 5px;
+  vertical-align: middle;
+}
 .stv-ram {
   border-radius: 8px;
   overflow: auto;
@@ -683,6 +702,9 @@ svg.stv-panel [role="button"]:focus-visible circle {
 }
 svg.stv-panel [role="button"]:focus-visible [data-switch-key] rect {
   fill: #123c64;
+}
+svg.stv-panel [role="button"]:focus-visible rect[data-switch-key],
+svg.stv-panel [role="button"]:focus-visible [data-switch-key] rect {
   stroke: #fff;
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
