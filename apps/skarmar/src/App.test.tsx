@@ -122,6 +122,23 @@ describe("a meet screen (SKARM-14)", () => {
     }
   });
 
+  it("tells a scheduled release from the actual release at the final stop (H41, SKARM-21)", () => {
+    const render = (arrived_at: string | null, stabling_at: string | null, set_aside = false) => {
+      const legs = [{ leg: "t101-mla", train: "t101", train_number: "101", section: "s-mla-sjv",
+        from_place: "mla", to_place: "sjv", departure: "05:49", arrival: "05:58", state: "arrived", track: "2",
+        terminus: { arrived_at, stabling_at, set_aside } }];
+      const seen = { clock: picture().clock, legs, clearances: [] };
+      const shown = picture({ view: "tracks", now: seen as unknown as ScreenPicture["now"], package: "k1" });
+      return renderToStaticMarkup(<Screen picture={shown} pkg={provbanan as unknown as Package} fetchedAt={0} now={0} message="" code="" />);
+    };
+    expect(render("05:59", "06:04")).toContain("ställs undan 06:04");
+    expect(render("05:59", null)).toContain("ankom 05:59");
+    expect(render(null, null)).toContain("planerad ankomst 05:58");
+    const after = render("05:59", null, true);
+    expect(after).toContain("0 slutar här");
+    expect(after).not.toContain("Sjövik spår 2");
+  });
+
   it("draws Banöversikten with the trains, the clock and the four lists (SKARM-21)", () => {
     const pkg = provbanan as unknown as Package;
     const legs = [{ leg: "t101-nby", train: "t101", train_number: "101", section: "s-nby-asn", from_place: "nby", to_place: "asn", departure: "06:00", arrival: "06:08", state: "on_the_way", clearance_id: null, track: "1" }];

@@ -134,6 +134,15 @@ def _leg(drift: Drift, leg: Leg) -> contract.LegNow:
         state = "cleared"
     elif case is not None:
         state = "requested"
+    terminus = None
+    if state == "arrived" and key not in drift.next_leg:
+        actual = drift.arrived_seconds.get(key)
+        due = drift.stabling_at(key)
+        terminus = contract.TerminusNow(
+            arrived_at=model_time(actual) if actual is not None else None,
+            set_aside=key in drift.set_aside,
+            stabling_at=model_time(due) if due is not None else None,
+        )
     return contract.LegNow(
         leg=key,
         train=leg.train.id,
@@ -147,5 +156,6 @@ def _leg(drift: Drift, leg: Leg) -> contract.LegNow:
         state=state,
         clearance_id=case.id if case is not None else None,
         track=drift.tracks.get(key) if key in drift.arrived else drift.planned_track(leg),
+        terminus=terminus,
         paper=leg.train.id in drift.drivers.paper_trains,
     )
