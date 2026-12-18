@@ -864,6 +864,16 @@ main.planering .segment button[aria-pressed="true"] { background: var(--tm-panel
 .numrerade li p { margin: 4px 0 0; font-size: 14px; }
 .numrerade li.annan { color: var(--tm-mute); }
 .numrerade li.tom { color: var(--tm-mute); }
+.numrerade .till-data { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 12px;
+  margin: 6px 0 0 8px; border: 1px solid var(--tm-line); border-radius: 9px; box-shadow: var(--skugga);
+  color: var(--tm-text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.numrerade .till-data:hover { background: var(--tm-blue-soft); }
+#graph-visits { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-radius: 12px; margin-block: 12px; overflow-wrap: anywhere; scroll-margin: 8px; }
+#graph-visits:focus-visible, #block-check:focus-visible { outline-offset: -3px; }
+#graph-visits.grafbesok { background: var(--tm-blue-soft); }
+#graph-visits p { margin: 4px 0 0; }
+#graph-visits button { min-height: 44px; }
 .teckning { display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
   color: #3d3d3a; }
 .teckning::before { content: ""; width: 22px; height: 0; border-top: 3px solid; }

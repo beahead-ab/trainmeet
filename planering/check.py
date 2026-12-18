@@ -66,6 +66,7 @@ class Review:
     findings: list[Finding] = field(default_factory=list)
     blocking: list[str] = field(default_factory=list)
     double_track: list[DoubleTrackQuestion] = field(default_factory=list)
+    line_visits: dict[str, list[str]] = field(default_factory=dict)
 
 
 def check(draft: Draft) -> list[Finding]:
@@ -114,6 +115,7 @@ def review(draft: Draft) -> Review:
         findings=findings,
         blocking=structure(draft),
         double_track=_questions(package, lines, draft.double_track_declined),
+        line_visits=lines.line_visits,
     )
 
 
@@ -274,6 +276,7 @@ class _Found:
     refs: list[str]
     days: set[int] = field(default_factory=set)
     intervals: set[tuple[int, float, float]] = field(default_factory=set)
+    visits: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -281,6 +284,7 @@ class _Lines:
     findings: list[Finding]
     a_conflicts: dict[str, int]
     calls: dict[str, set[tuple[str, str]]]
+    line_visits: dict[str, list[str]]
 
 
 def timeline(train: Train) -> list[tuple[Call, float, float]]:
@@ -423,8 +427,13 @@ def _line_conflicts(package: MeetPackage) -> _Lines:
                     refs,
                     days=item.days if item else set(),
                     intervals=item.intervals if item else set(),
+                    visits=item.visits if item else set(),
                 )
             item.days.add(on_day)
+            # Keep the timed calls behind the two runs, not every visit to
+            # the same places. A train may return later or skip a station.
+            item.visits.update(first.calls)
+            item.visits.update(second.calls)
             # One number can cover several visits. Keep every actual overlap, with Sunday
             # rolling into Monday. Copies of the week above give no duplicate markers.
             while start < end:
@@ -454,7 +463,12 @@ def _line_conflicts(package: MeetPackage) -> _Lines:
                 ],
             )
         )
-    return _Lines(findings, dict(a_conflicts), dict(used))
+    return _Lines(
+        findings,
+        dict(a_conflicts),
+        dict(used),
+        {key: sorted(item.visits) for key, item in found.items()},
+    )
 
 
 def _questions(

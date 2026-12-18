@@ -85,6 +85,33 @@ def test_c_one_train_close_behind_another() -> None:
     )
     assert line.refs[:2] == ["asn", "mla"]  # Lövhult is a halt inside the section.
     assert [(p.day, p.start, p.end) for p in line.line_intervals] == [(Weekday.MON, 373, 379)]
+    assert set(review(draft(plan)).line_visits[line.id]) == {
+        "t101-asn",
+        "t101-mla",
+        "t4501-asn",
+        "t4501-mla",
+    }
+
+
+def test_line_visits_skip_a_trains_earlier_calls_at_the_same_place() -> None:
+    plan = moved(package(), ("t101", 26))
+    first, second = plan.trains[:2]
+    earlier = first.calls[0].model_copy(
+        update={"id": "earlier", "arrival": None, "departure": "04:00"}
+    )
+    middle = first.calls[1].model_copy(
+        update={"id": "turn", "arrival": "04:08", "departure": "04:12"}
+    )
+    later = first.model_copy(update={"calls": [earlier, middle, *first.calls]})
+    found = review(draft(plan.model_copy(update={"trains": [later, second]})))
+    [line] = [f for f in found.findings if f.code == "single_track_conflict"]
+    assert sorted(found.line_visits[line.id]) == [
+        "t101-asn",
+        "t101-nby",
+        "t102-asn",
+        "t102-nby",
+    ]
+    assert "line_visits" not in line.model_dump(mode="json")
 
 
 def test_graph_intervals_match_the_shared_days_and_keep_older_packages_intact() -> None:
@@ -320,6 +347,11 @@ def test_ja_and_nej_to_the_double_track_question(planning: Planning) -> None:
     )
     check = planning.check(meet.id)
     assert check.double_track == [], "Nej is kept"
+    assert all(
+        len(check.line_visits[f.id]) == 4
+        for f in check.findings
+        if f.code == "single_track_conflict"
+    )
     assert len([f for f in check.findings if f.code == "single_track_conflict"]) == 2
     again = planning.add_source(meet.id, source(digest="b"), b"2", meeting)
     assert again.double_track_declined == {"s-nby-asn": asked.fingerprint}, "kept on a new file"
