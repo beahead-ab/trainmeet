@@ -445,6 +445,24 @@ try {
         return Array.from(section.querySelectorAll("polyline.spar")).every(track =>
           Array.from(track.points).every(p => p.x > 2.5 && p.x < width - 2.5));
       }), "Båda spåren ska runda hörnen innanför ritningen");
+      // Three trains in the compact row. The route must still be announced
+      // on the button and shown in the heading, only until arrival.
+      const more = arrived => page.evaluate(([user, arrived]) =>
+        window.bildprov(user, { double: true, branch: true, arrived }), [inside, arrived]);
+      await more(false);
+      const choices = sheet.locator(".stor-val ul");
+      await choices.getByRole("button", { name: /Visa tåg 5502/ }).waitFor();
+      assert.equal(await choices.getByRole("button").count(), 3);
+      assert.ok(await choices.evaluate(el => el.scrollWidth === el.clientWidth && el.scrollHeight === el.clientHeight));
+      const pick = choices.getByRole("button", { name: "Visa tåg 8042 Östby – Mellby", exact: true });
+      await pick.press("Enter");
+      await sheet.locator(".stor-rubrik").getByText(/8042 · Östby – Mellby/).waitFor();
+      assert.equal(await pick.getAttribute("aria-current"), "true");
+      await more(true);
+      await pick.waitFor({ state: "detached" });
+      assert.equal(await choices.locator("[aria-current]").count(), 0);
+      assert.doesNotMatch(await sheet.locator(".stor-rubrik").innerText(), /8042/);
+      await sheet.getByRole("button", { name: "Visa hela banan" }).click();
       await page.setViewportSize({ width: 320, height: 760 });
       assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Skärmen efter byte till stående");
       await sheet.getByRole("button", { name: "Stäng" }).click();
