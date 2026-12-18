@@ -138,23 +138,27 @@ CHROME_PATH=/usr/bin/google-chrome uv run node apps/trafikledning/e2e/steg3.mjs
 
 Kontrollen **Pi-paketet** kör samma prov med programmet och webbsidorna som ska installeras på Pi:n. Hemmaprovet med fysiska boxar och skärmar beskrivs i [Hemmaprovet](deploy/pi/HEMMAPROVET.md).
 
-## Testmiljön
+## TrainMeet på Centrera
 
-https://hub.trainmeet.se, https://tkl.trainmeet.se, https://catalog.trainmeet.se, https://cad.trainmeet.se och https://id.trainmeet.se uppdateras från `main` av jobbet *Testmiljön*. Kontrollera revisionen på `/api/version` efter varje leverans. Låtsas-Pi har adressen https://pi.trainmeet.se.
+[Hubben](https://hub.trainmeet.se), [TKL](https://tkl.trainmeet.se), [Catalog](https://catalog.trainmeet.se), [CAD](https://cad.trainmeet.se), [TrainMeet ID](https://id.trainmeet.se) och [Låtsas-Pi](https://pi.trainmeet.se) körs i Kubernetes. GitHub bygger [paketet för Centrera](deploy/centrera/README.md) från `main`. Kontrollera efter installationen att varje tjänst visar rätt revision på `/api/version`. ID skickar e-post via Resend.
 
 [Öppna Provbanan](https://hub.trainmeet.se/provbanan) och starta en provkörning. Prova tåg 101 från Norrby för begärd klarering och tåg 102 från Sjövik för direktklarering. Du kan starta och stoppa klockan, svara från nästa driftplats och följa tåget till ankomst. Provkörningen är separat för varje webbläsare och sparas i ett dygn.
 
 Hubben kör också en riktig träff (steg 3). Den som först öppnade Hubben valde dess namn och PIN-kod och är lokal administratör. Inloggad startar man träffen under [Nu](https://hub.trainmeet.se/drift), ansluter boxar, TKL och skärmar med koden under *Anslut* och tilldelar dem under *Klienter*. Utan inloggning kan man titta på Nu. Träffen och hubbens inställningar ligger i egna filer bredvid Provbanans, och står kvar när hubben startas om; klockan står då still tills någon startar den.
 
-[Catalog](https://catalog.trainmeet.se) loggar in med TrainMeet ID, med en kod till e-posten och samma konto som i de andra apparna (#66). Tills ID kan skicka sina koder har Catalog en provinloggning i stället (C21): välj ett av provkontona under *Logga in*. Under *Fordon* lägger man in fordon för hand, söker och flyttar dem mellan platserna, och lånar ut dem (#50). Under *Blippa* skapar man en simulerad tagg och kopplar den till ett fordon. Taggar och QR-koder behåller adressen trainmeet.app/t/ även när Catalog flyttar (#54). Med Chrome på en Android-telefon blippar man riktiga NFC-taggar under *Blippa*, och Catalog skriver adressen på taggen när den kopplas. Provkontona är gemensamma för alla som provar, och allt där är testdata. Catalog har en egen PostgreSQL i en container på samma server. Före varje migrering och varje natt tas en krypterad säkerhetskopia, som provas genom att läsas in i en tom databas (CAT-39); de 14 senaste av varje slag ligger i `/srv/trainmeet/catalog-backup`. Lösenordet till databasen och nyckeln till säkerhetskopiorna skapas av `deploy/testmiljo.py` och ligger i Scaleways Secret Manager.
-
-TrainMeet ID ligger på samma server med en egen PostgreSQL, där ID:s API har databasen `idapi` bredvid Keycloaks. Lösenorden till databasen och administratören och Catalogs klienthemlighet skapas av `deploy/testmiljo.py` och ligger i Scaleways Secret Manager. Mejlen med koderna skickas med Scaleways Transactional Email från konto@trainmeet.se; nyckeln ligger i GitHub som `TEM_SECRET_KEY` och skrivs till ID:s valv på servern. Utan nyckeln startar ID ändå, men inga koder kommer fram, och Catalog har kvar provinloggningen. Med nyckeln loggar Catalog in med ID. Administrationen av Keycloak går inte att nå utifrån.
+[Catalog](https://catalog.trainmeet.se) loggar in med TrainMeet ID, med en kod till e-posten och samma konto som i de andra apparna (#66). Under *Fordon* lägger man in fordon för hand, söker och flyttar dem mellan platserna, och lånar ut dem (#50). Under *Blippa* skapar man en simulerad tagg och kopplar den till ett fordon. Taggar och QR-koder behåller adressen trainmeet.app/t/ även när Catalog flyttar (#54). Med Chrome på en Android-telefon blippar man riktiga NFC-taggar under *Blippa*, och Catalog skriver adressen på taggen när den kopplas. Catalog, CAD och ID använder beständig lagring i klustret.
 
 [TKL](https://tkl.trainmeet.se) är TKL i molnet (#76, #88). Logga in med TrainMeet ID; ingen första start och ingen PIN. Under *Dina stationer* skapar du en station, som sparas i Hubbens Synk direkt, eller öppnar en du redan har. Skriv spår och utfarter i *Studio* och tryck *Spara i molnet* i raden överst. Under *Inställningar › Anslutning* står träffarna i dina klubbar enligt TrainMeet ID, var och en direkt till Hubben eller genom dess relä till Låtsas-Pi:n när den leder träffen, och Provbanan med koden från din provkörning, märkt PROV. Godkänn TKL under klienterna; sedan klarerar TKL tåg mot de andra driftplatserna. Stationen hör till kontot: öppna den i en annan webbläsare så finns den där. Har den ändrats någon annanstans sedan du öppnade den får du välja *Läs in den nya* eller *Spara ändå ovanpå*.
 
-[CAD](https://cad.trainmeet.se) är modulbiblioteket (#89). Logga in med TrainMeet ID, välj *Ny modul* och *Bara mått*, och gör en rak modul eller en kurvmodul: snöret och pilhöjden ger radien och vinkeln. Modulens sida visar gavlarna, vem som ser modulen och historiken, och *Godkänn*. Under *Gavelprofiler* finns normerna per skala och de egna gavlarna. CAD har en egen PostgreSQL i en container, som säkerhetskopieras före varje migrering och varje natt, som Catalogs; de 14 senaste av varje slag ligger i `/srv/trainmeet/cad-backup`. Lösenordet till CAD:s databas, nyckeln till säkerhetskopiorna och hemligheten som CAD loggar in i ID med (klienten `cad`) skapas av `deploy/testmiljo.py` och ligger i Scaleways Secret Manager, som Catalogs; ingen behöver lägga in något för hand.
+[CAD](https://cad.trainmeet.se) är modulbiblioteket (#89). Logga in med TrainMeet ID, välj *Ny modul* och *Bara mått*, och gör en rak modul eller en kurvmodul: snöret och pilhöjden ger radien och vinkeln. Modulens sida visar gavlarna, vem som ser modulen och historiken, och *Godkänn*. Under *Gavelprofiler* finns normerna per skala och de egna gavlarna.
 
 Under [Planering](https://hub.trainmeet.se/planering) skapar man en träff, lägger till Tellurians planeringsfil (JSON, nivå 4), läser importrapporten, rättar telefon och klareringsläge under *Data* och publicerar en version under *Versioner* (steg 4a). Drift kör sedan versionen: välj den under *Byt träff*. Värnamos planeringsfil finns som testdata i `integrationer/tests/fixtures/varnamo.json.gz`.
+
+### Arkiv för den gamla testmiljön på Scaleway
+
+Följande avsnitt beskriver den tidigare installationen. Den är avstängd.
+För att starta om den krävs både ett medvetet målbyte och en manuell körning på main.
+Kontrollera data och domäner före varje sådan åtgärd.
 
 - **Versionsbyte** (#810) sker en tjänst i taget när Compose känner igen webbserverns inställningar. Jobbet kontrollerar svaret på servern och rätt revision innan nästa tjänst byts. Vid fel stannar jobbet. Kontrollera vilken revision varje tjänst kör innan du försöker igen. En tjänst och de funktioner som behöver den kan vara otillgängliga medan den startar.
 - **Webbservern** följer adresserna i Compose och kontrollsumman av den färdiga `Caddyfile`. Första installationen, en ändrad webbserver och uppgraderingar där Compose saknar jämförbar kontrollsumma använder en samlad start. Efteråt provar jobbet alla tjänster på servern och på deras publika adresser.
@@ -165,7 +169,7 @@ Under [Planering](https://hub.trainmeet.se/planering) skapar man en träff, läg
 
 Före publicering måste alla sex appnamnen i `trainmeet.se` peka på den gemensamma servern. De tidigare adresserna under `test.*.trainmeet.app` ska varken svara eller skicka vidare. Vid bytet får Låtsas-Pi och TKL på den gemensamma servern den nya hubbadressen även för sparade anslutningar till samma Hubb. Uppdatera bokmärken och sparade adresser på egna enheter. Logga in med e-postkod på den nya ID-adressen och registrera eventuell ny åtkomstnyckel där.
 
-### Engångsuppsättningen
+#### Engångsuppsättningen för den gamla miljön
 
 1. **En API-nyckel hos Scaleway**, bara för det här repot:
    - I Scaleways konsol: *IAM → Applications → Create application*, med namnet `trainmeet-github`.

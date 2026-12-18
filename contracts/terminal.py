@@ -36,14 +36,14 @@ without a key.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Final, Literal
+from typing import Final, Literal, Self
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from contracts.common import Contract, Id, Text
 
 TOPIC_PREFIX: Final = "tmbox/terminal/device/"
-PROFILE: Final = "server-16x2-pilot"  # the value the old Server sends and the firmware knows
+PROFILE: Final = "server-16x2"  # ServerTerminal::validate checks this even on a 20×4.
 
 # The values the old Server and the firmware agree on (terminal16 README, "Värden").
 MAX_SESSIONS: Final = 256
@@ -196,7 +196,13 @@ class Frame(Contract):
     input_guard_ms: int = INPUT_GUARD_MS
     language: Text
     keys: dict[str, KeyInfo]
-    entry: Entry
+    entry: Entry | None = Field(description="Endast en väntande fysisk box saknar inmatning.")
+
+    @model_validator(mode="after")
+    def entry_when_assigned(self) -> Self:
+        if self.entry is None and (getattr(self, "waiting", False) is not True or self.keys):
+            raise ValueError("Endast en väntande box utan knappar kan sakna inmatning.")
+        return self
 
 
 class FrameMessage(Contract):

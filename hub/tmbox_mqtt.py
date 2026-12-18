@@ -39,8 +39,6 @@ from typing import TYPE_CHECKING, Any, Final, Protocol
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
-from paho.mqtt.packettypes import PacketTypes
-from paho.mqtt.properties import Properties
 
 from contracts.terminal import (
     MAX_PAYLOAD_BYTES,
@@ -65,10 +63,12 @@ DEVICE: Final = re.compile(r"[A-Za-z0-9._:-]{3,64}")
 BOX_QUEUE: Final = 64
 WORKERS: Final = 8
 TICK_SECONDS: Final = 0.5
-# The broker drops a client after 1.5 × keepalive; a Pi under load needs the margin. A short
-# drop keeps the session and its subscriptions (the old Server, mqtt_session).
+# The broker drops a client after 1.5 × keepalive; a Pi under load needs the margin.
 KEEPALIVE_SECONDS: Final = 60
-SESSION_EXPIRY_SECONDS: Final = 300
+# server_terminal.h: the keypad resets after 15 s without a reply. Even with regular
+# presence replies, it stops waiting for a particular command after 30 s.
+LINK_TIMEOUT_SECONDS: Final = 15
+COMMAND_TIMEOUT_SECONDS: Final = 30
 PORT: Final = 1883
 
 Publish = Callable[[str, dict[str, Any]], None]
@@ -95,6 +95,7 @@ class Work:
     leaf: str
     body: dict[str, Any]
     sequence: int
+    received: float
 
 
 @dataclass
@@ -140,6 +141,7 @@ class Gateway:
         self._edges: dict[str, _Edge] = {}
         self._edge_lock = threading.Lock()
         self._sequence = 0
+        self._last_before_disconnect = 0
         self._connections: dict[str, _Connection] = {}
         self._hellos: dict[str, tuple[str, DisplaySize | None]] = {}
         self._heard: set[str] = set()
@@ -207,7 +209,13 @@ class Gateway:
                 LOG.info("TMBox %s kopplade upp igen (session %s)", device, boot)
         elif leaf == "presence":
             self.publish(topic(device, "alive"), {"boot": boot, "nonce": body.get("nonce")})
-        return Work(device, leaf, body, sequence)
+        return Work(device, leaf, body, sequence, now)
+
+    def disconnected(self) -> None:
+        """Discard presses waiting in our queues. A brief drop need not erase assignments
+        or make every live terminal wait fifteen seconds to reintroduce itself."""
+        with self._edge_lock:
+            self._last_before_disconnect = self._sequence
 
     def _expire_edges(self, now: float) -> None:
         for device in [d for d, e in self._edges.items() if now - e.seen > SESSION_IDLE_SECONDS]:
@@ -267,6 +275,13 @@ class Gateway:
         with self._edge_lock:
             edge = self._edges.get(work.device)
             current = edge is not None and edge.boot == boot
+            if current and edge is not None and work.leaf == "command":
+                now = self.now()
+                current = (
+                    work.sequence > self._last_before_disconnect
+                    and now - edge.seen < LINK_TIMEOUT_SECONDS
+                    and now - work.received < COMMAND_TIMEOUT_SECONDS
+                )
             if current and edge is not None and work.leaf == "presence":
                 # A newer presence from the same box is already further back in its queue.
                 current = edge.presence == work.sequence
@@ -275,7 +290,7 @@ class Gateway:
                 # The box has already given up on the answer and shows that nothing happened.
                 # Carrying it out now would do something the operator does not know of.
                 LOG.warning(
-                    "TMBox %s: kommandot %s kom från en avslutad session och utfördes inte",
+                    "TMBox %s: kommandot %s föråldrat efter väntan eller avbrott, utförs inte",
                     work.device,
                     work.body.get("command_id"),
                 )
@@ -454,6 +469,7 @@ class Bridge:
         )
         self.client.reconnect_delay_set(min_delay=1, max_delay=8)
         self.client.on_connect = self._connected
+        self.client.on_disconnect = self._disconnected
         self.client.on_message = self._message
         self.gateway = Gateway(terminals, self.publish)
         self._stop = threading.Event()
@@ -472,6 +488,11 @@ class Bridge:
         client.subscribe([(name, 1) for name in SUBSCRIPTIONS])
         LOG.info("MQTT: ansluten till mäklaren")
 
+    def _disconnected(
+        self, _client: mqtt.Client, _data: Any, _flags: Any, _reason: Any, _props: Any
+    ) -> None:
+        self.gateway.disconnected()
+
     def _message(self, _client: mqtt.Client, _data: Any, message: mqtt.MQTTMessage) -> None:
         self.gateway.on_message(message.topic, message.payload, retained=bool(message.retain))
 
@@ -487,15 +508,15 @@ class Bridge:
                 LOG.exception("TMBoxarnas bilder gick inte att räkna fram")
 
     def start(self) -> None:
-        properties = Properties(PacketTypes.CONNECT)  # type: ignore[no-untyped-call]
-        properties.SessionExpiryInterval = SESSION_EXPIRY_SECONDS
+        # A persistent subscription lets Mosquitto queue QoS 1 presses while we are
+        # offline. On return they can precede even a new hello from the same box. Start
+        # clean on every connection (also after an upgrade) and subscribe in _connected.
         # Asynchronously: the hub starts even before Mosquitto does, and reconnects by itself.
         self.client.connect_async(
             self.host,
             self.port,
             keepalive=KEEPALIVE_SECONDS,
-            clean_start=False,
-            properties=properties,
+            clean_start=True,
         )
         self.client.loop_start()
         self._ticker = threading.Thread(target=self._tick, name="tmbox-bilder", daemon=True)

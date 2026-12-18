@@ -33,10 +33,10 @@ from contracts import station
 from contracts.common import Side
 from contracts.meet import ClearanceMode, Place, Section
 from contracts.reasons import TEXT_SV, Reason
+from contracts.terminal import PROFILE
 from drift import lcd, terminal_text
 from drift.engine import Case, Drift, Leg, Refused, model_time, parse_time
 
-PROFILE: Final = "server-16x2-pilot"
 NOTICE_SECONDS: Final = 3
 RECEIPT_SECONDS: Final = 5
 ATTENTION_WINDOW_SECONDS: Final = 2
@@ -225,8 +225,14 @@ def waiting_frame(epoch: str, box: Box, clock: str, revision: int) -> dict[str, 
         lcd.centered(terminal_text.text(language, "TILLDELNING"), width),
     ]
     lines += [" " * width] * (box.rows - 2)
-    last = lcd.row(terminal_text.text(language, "#Sök B:Del"), clock, width)
-    entry = _entry(epoch, box, last)
+    # ServerTerminal treats any entry object as permission to type and requires
+    # its exact coordinates. Like the old server, leave it null until assigned.
+    # Existing web clients expect an entry even under Väntar.
+    entry = None
+    if box.kind == "tmbox_web":
+        last = lcd.row(terminal_text.text(language, "#Sök B:Del"), clock, width)
+        template = _entry(epoch, box, last)
+        entry = {key: template[key] for key in ("context", "max_length", "lines", "lcd")}
     return {
         "profile": PROFILE,
         "device_id": box.client_id,
@@ -243,7 +249,7 @@ def waiting_frame(epoch: str, box: Box, clock: str, revision: int) -> dict[str, 
         "input_guard_ms": 500,
         "language": language,
         "keys": {},
-        "entry": {key: entry[key] for key in ("context", "max_length", "lines", "lcd")},
+        "entry": entry,
         "status": terminal_text.text(
             language,
             "{name} väntar på att trafikledningen tilldelar en driftplats.",
