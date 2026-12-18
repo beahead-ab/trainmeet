@@ -7,7 +7,8 @@ Hemmaprovet (#77, SYNK-29, H36): 30 stationer, 40 boxar och 100 telefoner mot Pi
 med ett läge var femte minut, från en dator på träffens nät:
 
     uv run python -m deploy.belastning --hub http://trainmeet.local --pin 123456 \
-        --clients 30 --boxes 40 --phones 100 --seconds 3600 --report-every 300 --strict
+        --clients 30 --boxes 40 --assign-boxes --phones 100 \
+        --seconds 3600 --report-every 300 --strict
 
 With --start it starts the hub's meet with Provbanan first. Never run it against a meet that is
 on: the clients it makes are approved under Klienter like real ones. It runs only against a hub
@@ -37,7 +38,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from threading import Event, Lock, Thread
+from threading import Event, Lock, Thread, current_thread
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -72,14 +73,67 @@ def must_be_on_the_meets_network(address: str, what: str) -> None:
 class Tally:
     seconds: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
     errors: Counter[str] = field(default_factory=Counter)
+    expected: dict[str, int] = field(default_factory=dict)
+    answered: dict[str, set[Thread]] = field(default_factory=lambda: defaultdict(set))
     lock: Lock = field(default_factory=Lock)
 
-    def took(self, kind: str, spent: float, status: int) -> None:
+    def took(self, kind: str, spent: float, status: int, *, valid: bool = True) -> None:
         with self.lock:
-            if 200 <= status < 300:
-                self.seconds[kind].append(spent)
-            else:
+            if not 200 <= status < 300:
                 self.errors[f"{kind} {status}"] += 1
+            elif not valid:
+                self.errors[f"{kind} ogiltigt svar"] += 1
+            else:
+                self.seconds[kind].append(spent)
+                # One worker per simulated client. Never retain keys in the report.
+                if kind in self.expected:
+                    self.answered[kind].add(current_thread())
+
+    def missing(self) -> list[str]:
+        missing = []
+        for kind, count in self.expected.items():
+            answered = len(self.answered.get(kind, set()))
+            if answered < count:
+                missing.append(f"{kind} ({answered} av {count})")
+        return missing
+
+
+def _valid_reply(kind: str, path: str, sent: Any, answer: Any) -> bool:
+    """Check the replies we time without requiring the app's dependencies on the Pi."""
+    if not isinstance(answer, dict):
+        return False
+    if kind == "boxens bild":
+        rows, cols, lines = answer.get("rows"), answer.get("cols"), answer.get("lines")
+        return (
+            rows in (2, 4)
+            and cols in (16, 20)
+            and isinstance(lines, list)
+            and len(lines) == rows
+            and all(isinstance(line, str) and len(line) == cols for line in lines)
+        )
+    if kind == "kommando":
+        # Looking up an unknown train can legitimately be rejected.
+        if not isinstance(sent, dict) or answer.get("message_id") != sent.get("message_id"):
+            return False
+        if answer.get("status") not in ("accepted", "duplicate", "rejected"):
+            return False
+        expected = sent.get("place")
+        answer = answer.get("snapshot")
+        if not isinstance(answer, dict):
+            return False
+    else:
+        expected = path.rsplit("/", 1)[-1]
+    place, context, clock = answer.get("place"), answer.get("context"), answer.get("clock")
+    return (
+        isinstance(place, dict)
+        and isinstance(expected, str)
+        and place.get("place") == expected
+        and isinstance(context, dict)
+        and {"meet_id", "version", "game_day", "epoch"} <= context.keys()
+        and isinstance(clock, dict)
+        and isinstance(clock.get("running"), bool)
+        and isinstance(answer.get("calls"), list)
+    )
 
 
 class Hub:
@@ -113,12 +167,17 @@ class Hub:
             status, answer = error.code, error.read()
         except (urllib.error.URLError, TimeoutError, OSError):
             status, answer = 599, b""
-        if kind is not None:
-            self.tally.took(kind, time.monotonic() - began, status)
+        spent = time.monotonic() - began
         try:
-            return status, json.loads(answer) if answer else None
+            reply = json.loads(answer) if answer else None
         except ValueError:
-            return status, None
+            reply = None
+        if kind is not None:
+            valid = kind == "import" or _valid_reply(kind, path, body, reply)
+            self.tally.took(kind, spent, status, valid=valid)
+            if not valid:
+                return status, None
+        return status, reply
 
 
 def _must(answer: tuple[int, Any], what: str) -> Any:
@@ -195,7 +254,7 @@ def run_client(
             "GET", f"/api/station/1/places/{client.place}", key=client.key, kind=kind
         )
         round_ += 1
-        if lookups and status == 200 and round_ % 5 == 0:
+        if lookups and status == 200 and snapshot is not None and round_ % 5 == 0:
             command = {
                 "message_id": f"belastning-{client.client_id}-{round_}",
                 "client_id": client.client_id,
@@ -233,6 +292,8 @@ def run_reports(tally: Tally, began: float, every: float, stop: Event) -> None:
             seen = Tally(
                 seconds=defaultdict(list, {k: list(v) for k, v in tally.seconds.items()}),
                 errors=Counter(tally.errors),
+                expected=tally.expected,
+                answered={k: set(v) for k, v in tally.answered.items()},
             )
         print(report(seen, time.monotonic() - began), flush=True)
         print(flush=True)
@@ -245,11 +306,14 @@ def percentile(ordered: list[float], percent: int) -> float:
 
 def report(tally: Tally, seconds: float) -> str:
     lines = [f"Belastningsprovet, {seconds:.0f} sekunder", ""]
+    slow = []
     lines.append(f"{'Anrop':<16}{'antal':>8}{'median':>10}{'p95':>10}{'p99':>10}{'längst':>10}")
     for kind, spent in sorted(tally.seconds.items()):
         ordered = sorted(spent)
 
         median, p95, p99 = (percentile(ordered, p) * 1000 for p in (50, 95, 99))
+        if kind != "import" and p99 > 1000:
+            slow.append(kind)
         lines.append(
             f"{kind:<16}{len(ordered):>8}{median:>8.0f}ms{p95:>8.0f}ms"
             f"{p99:>8.0f}ms{ordered[-1] * 1000:>8.0f}ms"
@@ -257,10 +321,15 @@ def report(tally: Tally, seconds: float) -> str:
     lines.append("")
     if tally.errors:
         lines.append("Fel: " + ", ".join(f"{k} × {n}" for k, n in sorted(tally.errors.items())))
-    elif not any(values for kind, values in tally.seconds.items() if kind != "import"):
-        lines.append("Inga svar från Drift.")
-    else:
-        lines.append("Inga fel.")
+    if slow:
+        lines.append("Över en sekund vid p99: " + ", ".join(slow) + ".")
+    if missing := tally.missing():
+        lines.append("Saknar svar för " + ", ".join(missing) + ".")
+    elif not tally.errors and not slow:
+        answered = any(values for kind, values in tally.seconds.items() if kind != "import")
+        if answered and tally.expected:
+            lines.append(f"Alla {sum(tally.expected.values())} klienter har fått svar.")
+        lines.append("Inga fel." if answered else "Inga svar från Drift.")
     return "\n".join(lines)
 
 
@@ -284,11 +353,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Avsluta med fel om Drift gav ett enda fel, eller om p99 är över en sekund.",
+        help="Kräv ett giltigt svar per klient, inga fel från Drift och p99 högst en sekund.",
     )
     args = parser.parse_args(argv)
     must_be_on_the_meets_network(args.hub, "Belastningsprovet")
-    tally = Tally()
+    tally = Tally(
+        expected={
+            "ögonblicksbild": args.clients,
+            "telefonens bild": args.phones,
+            "boxens bild": args.boxes,
+        }
+    )
     hub = Hub(args.hub, tally)
     admin = _must(hub.call("POST", "/api/hub/login", {"pin": args.pin}), "Logga in")["session_key"]
     if args.start:
@@ -338,25 +413,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     for thread in threads:
         thread.join(timeout=35)
     print(report(tally, time.monotonic() - began))
-    if args.strict:
-        groups = (
-            ("ögonblicksbild", len(clients)),
-            ("telefonens bild", len(phones)),
-            ("boxens bild", len(boxes)),
-        )
-        missing = [kind for kind, count in groups if count and not tally.seconds.get(kind)]
-        if missing:
-            print("Saknar svar för " + ", ".join(missing) + ".")
-            return 1
-        if not acceptable(tally):
-            return 1
-    return 0
+    return 1 if args.strict and not acceptable(tally) else 0
 
 
 def acceptable(tally: Tally) -> bool:
     """Drift answered every call, and 99 of 100 within a second. The import's own answers do
     not count: a file the meet cannot take yet is told so."""
-    if any(not kind.startswith("import") for kind in tally.errors):
+    if tally.missing() or any(not kind.startswith("import") for kind in tally.errors):
         return False
     samples = [spent for kind, spent in tally.seconds.items() if kind != "import" and spent]
     return bool(samples) and all(percentile(sorted(spent), 99) <= 1.0 for spent in samples)
