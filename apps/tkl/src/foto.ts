@@ -509,7 +509,13 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   const [bx, by, bw, bh] = panel.real_box;
   const pad = 40 * u;
   let box: [number, number, number, number] = [bx - pad, by - pad, bw + 2 * pad, bh + 2 * pad];
+  const tables: FotoTable[] = drawn.tables.flatMap((t) => (t.real && t.realRadius ? [{ ...t, at: t.real as Pt, r: t.realRadius, heading: (t.realToward ?? [1, 0]) as Pt }] : []));
+  // The track ends need not cover the whole pit. Include its rim and the
+  // normal drawing margin even if the rays all meet on one side.
   const corners = (photo?.boards ?? []).flat();
+  for (const { at: [x, y], r } of tables) {
+    corners.push([x - r - pad, y - r - pad], [x + r + pad, y + r + pad]);
+  }
   if (corners.length) {
     const x0 = Math.min(box[0], ...corners.map((p) => p[0]));
     const y0 = Math.min(box[1], ...corners.map((p) => p[1]));
@@ -546,7 +552,6 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
     return found ? [{ name: n.name, at: found as Pt, hidden: n.hidden }] : [];
   });
   const labels: FotoLabel[] = (panel.labels ?? []).flatMap((l) => (l.real ? [{ text: l.text, kind: l.kind, at: l.real as Pt }] : []));
-  const tables: FotoTable[] = drawn.tables.flatMap((t) => (t.real && t.realRadius ? [{ ...t, at: t.real as Pt, r: t.realRadius, heading: (t.realToward ?? [1, 0]) as Pt }] : []));
   const nodeReal = new Map(panel.nodes.map((n) => [n.id, n.real]));
   const functionAt = new Map((panel.functions ?? []).map((f) => [f.name, f.node]));
   const buttons: FotoButton[] = drawn.buttons.flatMap((b) => {
