@@ -713,6 +713,16 @@ try {
   await skin("Foto").click();
   const train = page.locator('svg.stv-panel.skal-foto g[data-train="102"]');
   await train.waitFor();
+  // 23 and 44 share the same point at Gren. A real click at 23 must
+  // select that signal, not the last button painted at the point.
+  for (const view of ["Hela stationen", "Närbild"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await signal(page, "23").click();
+    const start = panel(page).locator('circle[data-start="23"]');
+    await start.waitFor();
+    await page.keyboard.press("Escape");
+    await start.waitFor({ state: "detached" });
+  }
   const where = () => train.evaluate((g) => `${g.dataset.x},${g.dataset.y}`);
   const onTheLineInFoto = await where();
   await page.getByRole("button", { name: /^Tågväg 52 → 62/ }).click();

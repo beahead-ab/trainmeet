@@ -302,7 +302,46 @@ export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) *
 // --- the scene ----------------------------------------------------------------------------------
 
 export type FotoTrack = { piece: string; path: Pt[]; state: TrackState; route: number | null; line: boolean };
-export type FotoSignal = DrawnSignal & { track: Pt; heading: Pt };
+export type FotoSignal = DrawnSignal & { track: Pt; heading: Pt; post: Pt; sign: Pt; button: Pt; shifted: boolean };
+
+/** Nearest free position along the rail. Each nearby control rules out
+ * one interval. This also works for two identical posts on a zero-length
+ * piece in the drawing. No change to the track or its signal point. */
+function freeAlong(at: Pt, heading: Pt, keep: { at: Pt; distance: number }[]): number {
+  const intervals: [number, number][] = [];
+  for (const { at: [x, y], distance } of keep) {
+    const dx = x - at[0], dy = y - at[1];
+    const across = dx * heading[1] - dy * heading[0];
+    if (Math.abs(across) >= distance) continue;
+    const along = dx * heading[0] + dy * heading[1];
+    const span = Math.sqrt(distance ** 2 - across ** 2);
+    intervals.push([along - span, along + span]);
+  }
+  let low = 0, high = 0;
+  for (const [a, b] of intervals.sort(([a], [b]) => a - b)) {
+    if (a < high && high < b) high = b;
+  }
+  for (const [a, b] of intervals.sort((a, b) => b[1] - a[1])) {
+    if (a < low && low < b) low = a;
+  }
+  return -low <= high ? low : high;
+}
+
+/** A pair of opposing signals share a track point. The active area and
+ * selection rings follow the visible lights and name, on that signal's side. */
+function onPost(s: DrawnSignal, track: Pt, toward: Pt, u: number, keep: { at: Pt; distance: number }[]): FotoSignal {
+  const heading: Pt = toward[0] || toward[1] ? unit(toward) : [1, 0];
+  const [dx, dy] = heading;
+  const at = (forward: number, left: number): Pt => [
+    track[0] + (forward * dx + left * dy) * u,
+    track[1] + (forward * dy - left * dx) * u,
+  ];
+  // The dwarf lamp sits twelve units behind the foot of the post.
+  const centre = s.type === "dvsi" || s.type === "hdvsi" ? 3 : 9;
+  const shift = u > 0 ? freeAlong(at(centre, 15.5), heading, keep) / u : 0;
+  return { ...s, track, heading, post: at(9 + shift, 11), sign: at(9 + shift, 20), button: at(centre + shift, 15.5), shifted: shift !== 0 };
+}
+
 export type FotoSwitch = DrawnSwitch & { at: Pt; label: Pt };
 export type FotoBuffer = { id: string; at: Pt; heading: Pt };
 export type FotoPoint = { name: string; at: Pt };
@@ -516,22 +555,8 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   for (const { at: [x, y], r } of tables) {
     corners.push([x - r - pad, y - r - pad], [x + r + pad, y + r + pad]);
   }
-  if (corners.length) {
-    const x0 = Math.min(box[0], ...corners.map((p) => p[0]));
-    const y0 = Math.min(box[1], ...corners.map((p) => p[1]));
-    const x1 = Math.max(box[0] + box[2], ...corners.map((p) => p[0]));
-    const y1 = Math.max(box[1] + box[3], ...corners.map((p) => p[1]));
-    box = [x0, y0, x1 - x0, y1 - y0];
-  }
   const real = new Map(panel.lines.map((l) => [l.piece, (l.real ?? []) as Pt[]]));
   const tracks: FotoTrack[] = drawn.lines.filter((l) => (real.get(l.piece) ?? []).length > 1).map((l) => ({ piece: l.piece, path: real.get(l.piece) as Pt[], state: l.state, route: l.route, line: l.line }));
-  const panelSignals = new Map((panel.signals ?? []).map((s) => [s.name, s]));
-  const signals: FotoSignal[] = [];
-  for (const s of drawn.signals) {
-    const found = panelSignals.get(s.name);
-    if (!found?.real) continue;
-    signals.push({ ...s, track: found.real as Pt, heading: unit((found.real_toward ?? [1, 0]) as Pt) });
-  }
   const switchReal = new Map((panel.switches ?? []).map((s) => [s.number, s]));
   const switches: FotoSwitch[] = [];
   for (const s of drawn.switches) {
@@ -546,6 +571,27 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
     return way ? [{ id: b.id, at: way.at, heading: way.heading }] : [];
   });
   const points: FotoPoint[] = drawn.points.flatMap((p) => p.real ? [{ name: p.name, at: p.real }] : []);
+  const panelSignals = new Map((panel.signals ?? []).map((s) => [s.name, s]));
+  const signals: FotoSignal[] = [];
+  // Keep the centre of each fixed control clear. Signal buttons have
+  // radius 13, so separate them by two radii and one unit of clearance.
+  const keep = [...switches, ...points].map(({ at }) => ({ at, distance: 14 * u }));
+  for (const s of drawn.signals) {
+    const found = panelSignals.get(s.name);
+    if (!found?.real) continue;
+    const placed = onPost(s, found.real as Pt, (found.real_toward ?? [1, 0]) as Pt, u, keep);
+    signals.push(placed);
+    keep.push({ at: placed.button, distance: 27 * u });
+    const [x, y] = placed.button;
+    corners.push([x - 20 * u, y - 20 * u], [x + 20 * u, y + 20 * u]);
+  }
+  if (corners.length) {
+    const x0 = Math.min(box[0], ...corners.map((p) => p[0]));
+    const y0 = Math.min(box[1], ...corners.map((p) => p[1]));
+    const x1 = Math.max(box[0] + box[2], ...corners.map((p) => p[0]));
+    const y1 = Math.max(box[1] + box[3], ...corners.map((p) => p[1]));
+    box = [x0, y0, x1 - x0, y1 - y0];
+  }
   const trackNames = new Map((panel.track_names ?? []).map((t) => [t.name, t]));
   // Foto shows a number on a train, never on its expected destination (STV-57).
   const trains = trainsOf(panel, state);
