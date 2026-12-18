@@ -19,6 +19,25 @@ function diagram(seconds: number, days: string[], state: string, from = "06:00",
 }
 
 describe("the screen's moving timetable", () => {
+  it("shades both halves of a double track through a halt, also in reverse", () => {
+    const render = (places: string[], sections = plan.sections) => {
+      const display = { graph_pages: [{ id: "p", name: "Banan", places, distances: places.map((_, i) => i) }] };
+      const pkg = { ...plan, sections, display } as unknown as Package;
+      const picture = { view: "graph", clock: { seconds: 21600, running: false }, now: { traffic_day: "mon", legs: [] } } as unknown as ScreenPicture;
+      return renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={0} />);
+    };
+    const line = ["nby", "asn", "lvh", "mla", "sjv"];
+    const out = render(line);
+    expect(out).toContain("Dubbelspår Åsen–Mellanå");
+    expect(out.match(/class="dubbel-bana"/g)).toHaveLength(1);
+    expect(out).toContain('y="237.5" width="1700" height="375"');
+    expect(render([...line].reverse())).toContain("Dubbelspår Mellanå–Åsen");
+    expect(render(["asn", "mla"])).toContain("Dubbelspår Åsen–Mellanå");
+    expect(render(["nby", "asn", "lvh"])).toContain("Dubbelspår Åsen–Lövhult");
+    expect(render(["nby", "asn", "sjv", "mla"])).not.toContain("dubbel-bana");
+    expect(render(line, plan.sections.filter(s => s.tracks !== "double"))).not.toContain("dubbelspår");
+  });
+
   it.each(["requested", "cleared", "planned"])("keeps %s grey even after scheduled departure", (state) => {
     const html = diagram(6 * 3600 + 720, ["mon"], state);
     expect(html).toContain('class="tagnr">815<');
