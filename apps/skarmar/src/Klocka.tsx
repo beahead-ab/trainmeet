@@ -1,3 +1,4 @@
+import { hub } from "@trainmeet/hubben";
 import { useLayoutEffect, useRef } from "react";
 import type { ScreenPicture } from "./api";
 
@@ -224,7 +225,7 @@ export function QrCorner({ share }: { share: NonNullable<ScreenPicture["share"]>
       {share.wifi ? (
         <>
           <figure>
-            <img src="/api/deltagare/wifi.svg" alt="Träffens Wi-Fi" />
+            <img key={share.wifi_qr_revision} src={hub.wifiPicture(share.wifi_qr_revision)} alt="Träffens Wi-Fi" />
             <figcaption>1 · Wi-Fi</figcaption>
           </figure>
           <figure>

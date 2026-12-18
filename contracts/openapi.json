@@ -44578,6 +44578,19 @@
             "minLength": 1,
             "title": "Link",
             "type": "string"
+          },
+          "wifi_qr_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slumpat bildnummer för Wi-Fi-koden. Bara på träffens nät.",
+            "title": "Wifi Qr Revision"
           }
         },
         "required": [
@@ -46133,6 +46146,19 @@
             "default": null,
             "description": "Lösenordet, när ett är inlagt: det boxen och telefonen frågar efter.",
             "title": "Password"
+          },
+          "qr_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slumpat bildnummer för Wi-Fi-koden. Byts när nätet sparas.",
+            "title": "Qr Revision"
           }
         },
         "required": [
@@ -46216,6 +46242,19 @@
             "default": null,
             "description": "Lösenordet, när ett är inlagt: det boxen och telefonen frågar efter.",
             "title": "Password"
+          },
+          "qr_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{24}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slumpat bildnummer för Wi-Fi-koden. Byts när nätet sparas.",
+            "title": "Qr Revision"
           }
         },
         "required": [

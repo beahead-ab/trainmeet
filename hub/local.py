@@ -106,6 +106,18 @@ CREATE TABLE IF NOT EXISTS meet_wifi (
     open INTEGER NOT NULL,
     password TEXT
 );
+-- The Pi's previous version must still be able to write all four columns.
+-- Every save replaces the row, even if just the password changed. Commit or
+-- roll back the new image number with the row. No network data in the URL.
+CREATE TABLE IF NOT EXISTS meet_wifi_image (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    stamp BLOB NOT NULL
+);
+INSERT OR IGNORE INTO meet_wifi_image VALUES (1, randomblob(12));
+CREATE TRIGGER IF NOT EXISTS new_wifi_image AFTER INSERT ON meet_wifi
+BEGIN
+    UPDATE meet_wifi_image SET stamp=randomblob(12) WHERE id=1;
+END;
 CREATE TABLE IF NOT EXISTS tellurian (
     meet TEXT PRIMARY KEY,
     mode TEXT NOT NULL,
@@ -179,6 +191,7 @@ class MeetWifi:
     name: str
     open: bool
     password: str | None = field(default=None, repr=False)
+    qr_revision: str | None = field(default=None, compare=False)
 
 
 # Columns the session table got after its first version (#78), in order.
@@ -610,8 +623,10 @@ class LocalLogin:
 
     def meet_wifi(self) -> MeetWifi | None:
         with self._reading() as db:
-            row = db.execute("SELECT name, open, password FROM meet_wifi").fetchone()
-        return None if row is None else MeetWifi(row[0], bool(row[1]), row[2])
+            row = db.execute(
+                "SELECT name, open, password, stamp FROM meet_wifi JOIN meet_wifi_image USING (id)"
+            ).fetchone()
+        return None if row is None else MeetWifi(row[0], bool(row[1]), row[2], row[3].hex())
 
     def set_meet_wifi(self, wifi: MeetWifi | None) -> None:
         """Träffens Wi-Fi, or none: then it is not shared."""
