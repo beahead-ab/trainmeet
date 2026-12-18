@@ -8707,7 +8707,7 @@ export interface components {
         "trainmeet.terminal16.frame": {
             /**
              * Profile
-             * @default server-16x2-pilot
+             * @default server-16x2
              */
             profile: string;
             /** Device Id */
@@ -8750,7 +8750,8 @@ export interface components {
             keys: {
                 [key: string]: components["schemas"]["trainmeet.terminal16.frame.KeyInfo"];
             };
-            entry: components["schemas"]["trainmeet.terminal16.frame.Entry"];
+            /** @description Endast en väntande fysisk box saknar inmatning. */
+            entry: components["schemas"]["trainmeet.terminal16.frame.Entry"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -8961,7 +8962,7 @@ export interface components {
         "trainmeet.terminal16.frame-message.Frame": {
             /**
              * Profile
-             * @default server-16x2-pilot
+             * @default server-16x2
              */
             profile: string;
             /** Device Id */
@@ -9004,7 +9005,8 @@ export interface components {
             keys: {
                 [key: string]: components["schemas"]["trainmeet.terminal16.frame-message.KeyInfo"];
             };
-            entry: components["schemas"]["trainmeet.terminal16.frame-message.Entry"];
+            /** @description Endast en väntande fysisk box saknar inmatning. */
+            entry: components["schemas"]["trainmeet.terminal16.frame-message.Entry"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -9158,7 +9160,7 @@ export interface components {
         "trainmeet.terminal16.ack.Frame": {
             /**
              * Profile
-             * @default server-16x2-pilot
+             * @default server-16x2
              */
             profile: string;
             /** Device Id */
@@ -9201,7 +9203,8 @@ export interface components {
             keys: {
                 [key: string]: components["schemas"]["trainmeet.terminal16.ack.KeyInfo"];
             };
-            entry: components["schemas"]["trainmeet.terminal16.ack.Entry"];
+            /** @description Endast en väntande fysisk box saknar inmatning. */
+            entry: components["schemas"]["trainmeet.terminal16.ack.Entry"] | null;
         } & {
             [key: string]: unknown;
         };
