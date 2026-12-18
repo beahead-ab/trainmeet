@@ -147,10 +147,27 @@ export function App() {
 
   useEffect(() => {
     if (output === null) return;
-    hub.info().then(
-      (info) => setSetUp(info.set_up),
-      () => undefined,
-    );
+    // Both displays can be running before the organiser finishes first
+    // setup on a different device. Stop checking as soon as it is confirmed.
+    let stopped = false;
+    let timer = 0;
+    let request: AbortController;
+    const check = async () => {
+      request = new AbortController();
+      timer = window.setTimeout(() => request.abort(), PICTURE_TIMEOUT);
+      const info = await hub.info(request.signal).catch(() => null);
+      if (stopped) return;
+      window.clearTimeout(timer);
+      // Only an explicit "no PIN yet" permits the setup link on the display.
+      setSetUp(info?.set_up !== false);
+      if (info?.set_up !== true) timer = window.setTimeout(check, 2000);
+    };
+    void check();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      request.abort();
+    };
   }, [output]);
 
   useEffect(() => {
