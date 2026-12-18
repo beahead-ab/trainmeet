@@ -199,6 +199,8 @@ const T = {
   // Foto, the fun skin (STV-06)
   fotoZoom: { sv: "Förstoring", en: "Zoom" },
   findTrain: { sv: "Hitta tåg", en: "Find a train" },
+  overview: { sv: "Översikt av hela stationen", en: "Overview of the whole station" },
+  moveOverview: { sv: "Klicka i översikten eller använd pilarna. Home och End går till ändarna. Retur går till mitten.", en: "Click the overview or use the arrows. Home and End go to the ends. Enter goes to the middle." },
   nearTrain: { sv: "Visa tåg {name} i närbild", en: "Show train {name} in close-up" },
   panelForm: { sv: "Spårens form", en: "Track shape" },
   trackClosed: { sv: "Ur bruk", en: "Out of service" },
