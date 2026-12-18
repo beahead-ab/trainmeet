@@ -422,6 +422,40 @@ describe("Foto: the station from above in its real shape (STV-06, STV-18)", () =
   const model = referenceStation();
   const panel = realPanel(model);
 
+  it.each([null, 16.5])("leaves room for white signs, lamps and exits with gauge %s", (gauge) => {
+    const sample = panel.signals![0]!;
+    const end: Panel = {
+      ...panel,
+      signals: [134, 184, 236].flatMap((y, i) => [
+        { ...sample, type: "hsi" as const, name: "A" + (2 + i), real: [0, y], real_toward: [1, 0] },
+        { ...sample, type: "hsi" as const, name: "UtA" + (2 + i), real: [0, y], real_toward: [-1, 0] },
+      ]),
+      labels: [134, 184, 236].map((y, i) => ({ text: "A" + (2 + i), kind: "exit", anchor: "end", cell: [0, 0], real: [-62, y] })),
+    };
+    for (const p of [end, ...Object.values(MODELS).map(realPanel)]) {
+      const state = filled(quiet);
+      const drawn = drawing(p, state, new Set(), new Set());
+      const { signals, labels, u } = fotoScene(p, drawn, state, { gauge, boards: [] })!;
+      const rects: { name: string; at: Pt; w: number; h: number }[] = [];
+      const add = (name: string, at: Pt, w: number, h: number) => {
+        for (const r of rects) {
+          const x = Math.abs(at[0] - r.at[0]) / u - (w + r.w) / 2;
+          const y = Math.abs(at[1] - r.at[1]) / u - (h + r.h) / 2;
+          expect(Math.max(x, y), name + " / " + r.name).toBeGreaterThan(0);
+        }
+        rects.push({ name, at, w, h });
+      };
+      for (const s of signals) {
+        const [dx, dy] = s.heading;
+        const lamp = (at: Pt, w: number, h: number) => add("Lamp " + s.name, at, w * Math.abs(dx) + h * Math.abs(dy), h * Math.abs(dx) + w * Math.abs(dy));
+        add(s.name, s.sign, 6 * s.name.length + 7, 11);
+        if (s.type !== "dvsi") lamp(s.post, 9, 6);
+        if (s.type === "dvsi" || s.type === "hdvsi") lamp([s.post[0] - 12 * u * dx, s.post[1] - 12 * u * dy], 6, 5);
+      }
+      for (const l of labels) if (l.kind === "exit") add(l.text, l.at, 6.2 * l.text.length + 12, 15);
+    }
+  });
+
   it("keeps every signal reachable even where two pieces have zero length in the drawing", () => {
     const state = filled(quiet);
     for (const m of Object.values(MODELS)) {
