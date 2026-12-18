@@ -467,7 +467,9 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             draft={draft}
             initialBlocks={asked.block ? asked.block.split(",") : undefined}
             initialSearch={asked.sok ?? undefined}
+            initialFinding={asked.block === "calls" && asked.fynd ? { id: asked.fynd, revision: asked.revision } : undefined}
             findings={findings}
+            lineVisits={findings ? check?.line_visits : undefined}
             versions={versions}
             onDraft={(next) => {
               setDraft(next);
@@ -490,7 +492,10 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             onFail={fail}
           />
         )}
-        {route.page === "graf" && <GrafPage draft={draft} findings={findings} revision={asked.revision} findingId={asked.fynd} />}
+        {route.page === "graf" && (
+          <GrafPage draft={draft} findings={findings} revision={asked.revision} findingId={asked.fynd}
+            lineVisits={findings ? check?.line_visits : undefined} />
+        )}
         {route.page === "klockan" && (
           <KlockanPage
             admin={admin}

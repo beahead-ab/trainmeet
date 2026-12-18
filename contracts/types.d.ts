@@ -27334,6 +27334,13 @@ export interface components {
             /** Double Track */
             double_track?: components["schemas"]["trainmeet.planning-1.check.DoubleTrackQuestion"][];
             /**
+             * Line Visits
+             * @description Tågbesöken vars tider ligger till grund för fynd på linjen (A och C), per fynd-id. Gäller bara den här revisionen av utkastet.
+             */
+            line_visits?: {
+                [key: string]: string[];
+            };
+            /**
              * Deviations
              * @description Rimlighetskontrollen. Råd, inte regler (PLAN-36).
              */
