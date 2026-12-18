@@ -84,6 +84,13 @@ kontrollerna är gröna där: repot som det är vid ändringen, med tjänstens k
 `TRAINMEET_COMMIT` (`deploy/centrera/paketera.py`). Kontrollen *Centreras villkor* bygger samma
 byggkontext ur varje PR, utan `--config-file`, så det som provas är det som Centrera bygger.
 
+[Jobbet för bygggrenarna](publicera-gren.sh) jämför den valda revisionen med aktuell
+`main` på GitHub. Vid ett avbrott försöker det läsa igen. En avbruten läsning får aldrig
+skapa en ny gren. Om två körningar publicerar samtidigt godtas den andra körningens
+resultat först när hela Git-trädet stämmer, inklusive filnamn och körbara filer.
+En äldre omkörning lämnar en nyare huvudversion i fred. En lyckad kontroll av
+bygggrenen säger inget om vilken avbild som kör i Kubernetes.
+
 I Centreras portal, för varje tjänst:
 
 - **Repo och gren:** `beahead-ab/trainmeet`, grenen i tabellen.
