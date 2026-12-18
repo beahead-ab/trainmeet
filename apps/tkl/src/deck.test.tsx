@@ -219,6 +219,27 @@ describe("what a key shows", () => {
     }
   });
 
+  it("names the station under the clock even on a small preview", () => {
+    const clock = face({ type: "clock", text: "11:18", under: "Mellanköping", label: "Klockan 11:18" });
+    const markup = html(deckView("xl", n => [clock, ...Array.from({ length: n - 1 }, () => face({}))]));
+    expect(markup).toContain('aria-label="Klockan 11:18" aria-description="Mellanköping"');
+    expect(markup).toContain('title="Mellanköping"');
+  });
+
+  it("keeps a lit goal on its place and describes the train without relying on colour", () => {
+    const view = deckView("xl", n => {
+      const keys = Array.from({ length: n }, () => face({}));
+      keys[0] = face({ type: "goal", text: "Spår 3", under: "planerat", bar: "#facc15", small: "64 · 33", star: true, chip: "4501", chip_colour: "green", label: "Mål Spår 3" });
+      keys[1] = face({ type: "track", text: "1b", chip: "54206", chip_colour: "red", label: "Spår 1b: ut" });
+      keys[2] = face({ type: "goal", text: "A", under: "mål" });
+      return keys;
+    });
+    const markup = html(view);
+    expect(count(markup, "sd-plats")).toBe(2);
+    expect(markup).toContain('aria-label="Mål Spår 3" aria-description="tåg 4501 väntas, planerat, signaler 64 · 33"');
+    expect(markup).toContain('aria-label="Spår 1b: ut" aria-description="tåg 54206 står här"');
+  });
+
   it("lights Platser's goals: Lägg hit with the dashed bar, the planned one with a star (SD20, SD67)", () => {
     const view = deckView("xl", (n) => {
       const keys = Array.from({ length: n }, () => face({}));

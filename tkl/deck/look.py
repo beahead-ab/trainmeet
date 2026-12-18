@@ -87,8 +87,9 @@ def refused(text: str, reason: str) -> TklDeckFace:
     )
 
 
+OCCUPIED_BY: Final = re.compile(r"belagd av tåg (\w+)", re.IGNORECASE)
 SHORT: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
-    (re.compile(r"belagd av (tåg \w+)", re.IGNORECASE), r"belagt · \1"),
+    (OCCUPIED_BY, r"belagt · tåg \1"),
     (re.compile(r"är belagd", re.IGNORECASE), "belagt"),
     (re.compile(r"Växel (\S+) är låst", re.IGNORECASE), r"vx \1 låst"),
     (re.compile(r"Växel (\S+) kan inte läggas om", re.IGNORECASE), r"vx \1 under tåg"),
@@ -117,6 +118,15 @@ def short(reason: str | None) -> str:
             return found.expand(said)[:30]
     words = reason.rstrip(".").split()
     return " ".join(words[:3])[:30]
+
+
+def place_reason(reason: str | None, standing: str) -> str:
+    """SD17, SD19. A different train can block the way before the goal."""
+    blocked = OCCUPIED_BY.search(reason or "")
+    if blocked is None:
+        return short(reason)
+    number = blocked.group(1)
+    return "belagt" if number == standing else f"hinder {number}"
 
 
 def tab(text: str, under: str, active: bool) -> TklDeckFace:

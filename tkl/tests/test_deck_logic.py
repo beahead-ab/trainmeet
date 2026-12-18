@@ -392,7 +392,8 @@ def test_a_refused_route_shows_the_reason_for_three_seconds() -> None:
     s.press(deck, o)
     faces = s.faces(deck)
     two = next(i for i, f in enumerate(faces) if f.text == "2")
-    assert faces[two].dim and faces[two].dot and faces[two].under == "belagt · tåg 38"
+    assert faces[two].dim and faces[two].dot
+    assert (faces[two].chip, faces[two].under) == ("38", "belagt")
     s.press(deck, two)
     refused = s.faces(deck)[two]
     assert refused.type == "answer" and refused.bg == "#b91c1c"
@@ -567,6 +568,27 @@ def test_platser_lights_the_goals_and_sets_the_route_through_the_signals_between
     s.press(deck, two)
     [route] = s.it.view().routes
     assert route.enters == "O" and not s.selection.chosen
+
+
+def test_a_hindered_place_keeps_the_train_and_reason_on_separate_lines() -> None:
+    """SD17, SD19, SD69. No need to repeat the chip's number below it."""
+    s = provbanan()
+    s.it.put_train("54206", section="Spår 2")
+    deck = s.deck(DeckModelId.XL, signal_numbers=True)
+    s.press(deck, s.index(deck, "Plats O"))
+    [place] = [f for f in s.faces(deck) if f.text == "2" and f.bar]
+    assert place.small and place.dot and "54206" in place.label
+    assert (place.chip, place.chip_colour, place.under) == ("54206", "red", "belagt")
+
+
+def test_a_different_train_further_along_is_named_on_the_key() -> None:
+    """SD17–19: the chip names the local train, not necessarily the obstacle."""
+    reason = "Spårledningen V1 är belagd av tåg 9052."
+    assert look.place_reason(reason, "2231") == "hinder 9052"
+    assert look.place_reason(reason, "") == "hinder 9052"
+    assert look.place_reason(reason, "9052") == "belagt"
+    assert look.place_reason("Signalstopp", "") == look.short("Signalstopp")
+    assert look.short(reason) == "belagt · tåg 9052"
 
 
 def test_platser_valbara_darkens_what_cannot_be_chosen() -> None:
