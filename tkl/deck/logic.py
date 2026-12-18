@@ -938,7 +938,7 @@ def _place_face(deck: Deck, selection: Selection, world: World, key: TklDeckKey)
         out = bool(number) and colour == "red"
         return base.model_copy(
             update={
-                "under": (f"tåg {number} · ut" if out else "ledigt · in"),
+                "under": "ut" if out else "ledigt · in",
                 "label": f"Spår {place.name}: {'ut' if out else 'in'}",
             }
         )
@@ -963,7 +963,7 @@ def _place_face(deck: Deck, selection: Selection, world: World, key: TklDeckKey)
         return base.model_copy(
             update={
                 "fg": "#8b95a1",
-                "under": look.short(first.reason),
+                "under": look.place_reason(first.reason, number if colour == "red" else ""),
                 "dot": look.DOT,
                 "dim": True,
                 "star": star,
