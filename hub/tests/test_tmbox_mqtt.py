@@ -235,6 +235,42 @@ def test_an_unknown_or_replaced_session_gets_no_answer(
     assert terminals.presses == []
 
 
+@pytest.mark.parametrize("lost", ["silent", "gave-up", "disconnected"])
+def test_a_key_still_in_the_local_queue_when_the_box_has_moved_on(
+    terminals: FakeTerminals, wire: Wire, lost: str
+) -> None:
+    clock = [0.0]
+    gateway = Gateway(terminals, wire.publish, now=lambda: clock[0])
+    try:
+        hello(gateway, "box-a1")
+        until(lambda: wire.to("box-a1", "frame"))
+        late = gateway.receive(
+            topic("box-a1", "command"),
+            json.dumps(
+                {"command_id": "b1-9", "view_token": "v", "key": "#", "boot": "b1"}
+            ).encode(),
+        )
+        assert late is not None
+        if lost == "silent":
+            clock[0] += 15
+        elif lost == "gave-up":
+            # Alive answers keep the link up, but waiting for one key has its own limit.
+            for n in range(6):
+                clock[0] += 5
+                say(gateway, "box-a1", "presence", nonce=f"p{n}", boot="b1")
+        else:
+            gateway.disconnected()
+        assert not gateway.handle(late)
+        assert not terminals.presses
+        assert not wire.to("box-a1", "ack")
+        hello(gateway, "box-a1", boot="b2")
+        command(gateway, "box-a1", 1, boot="b2")
+        until(lambda: wire.to("box-a1", "ack"))
+        assert terminals.presses == [("box-a1", "b2-1")]
+    finally:
+        gateway.close()
+
+
 def test_only_the_latest_presence_is_worked(gateway: Gateway, wire: Wire) -> None:
     hello(gateway, "box-a1")
     until(lambda: wire.to("box-a1", "frame"))
@@ -665,6 +701,71 @@ def test_mqtt_and_web_run_one_train_when_the_first_answer_is_lost(
         ]
     finally:
         norrby.close()
+        bridge.stop()
+
+
+def test_mosquitto_does_not_deliver_a_key_pressed_during_a_hub_outage(
+    broker: int, terminals: FakeTerminals
+) -> None:
+    """BOX-24. The box still reaches Mosquitto while the hub is away. Even when the hub
+    returns before the box can say hello again, the old press must not reach Drift."""
+    bridge = Bridge(terminals, "127.0.0.1", broker, client_id=f"trainmeet-hub-{uuid4().hex[:6]}")
+    listening = threading.Event()
+    bridge.client.on_subscribe = lambda *_: listening.set()
+    offline = threading.Event()
+    resume = threading.Event()
+
+    def on_close(*_args: Any) -> None:
+        offline.set()
+        resume.wait(5)
+
+    bridge.client.on_socket_close = on_close
+    bridge.start()
+    box = FakeBox(broker, "box-a1")
+    try:
+        assert listening.wait(5)
+        box.send("hello", device_code="A1", model="TMBox", boot="b1")
+        until(lambda: box.got["frame"], timeout=5)
+
+        # One key is already in the hub's queue. A second will arrive at Mosquitto
+        # in the interruption. Neither may be carried out on reconnect.
+        waiting = bridge.gateway.receive(
+            topic("box-a1", "command"),
+            json.dumps(
+                {"command_id": "b1-0", "view_token": "v", "key": "#", "boot": "b1"}
+            ).encode(),
+        )
+        assert waiting is not None
+        sock = bridge.client.socket()
+        assert isinstance(sock, socket.socket)
+        sock.shutdown(socket.SHUT_RDWR)
+        assert offline.wait(5)
+        listening.clear()
+        old = {"command_id": "b1-1", "view_token": "v", "key": "#", "boot": "b1"}
+        sent = box.client.publish(topic("box-a1", "command"), json.dumps(old), qos=1)
+        sent.wait_for_publish(timeout=5)
+        assert sent.is_published(), "Mosquitto has received the button press"
+
+        resume.set()
+        assert listening.wait(5)
+        assert not bridge.gateway.handle(waiting)
+        # A short outage need not force every box in the room to reconnect.
+        box.send("presence", nonce="b1-p2", boot="b1")
+        until(lambda: box.got["alive"], timeout=5)
+        box.send("command", **(old | {"command_id": "b1-3"}))
+        until(lambda: any(ack["command_id"] == "b1-3" for ack in box.got["ack"]), timeout=5)
+        assert terminals.presses == [("box-a1", "b1-3")]
+        assert [ack["command_id"] for ack in box.got["ack"]] == ["b1-3"]
+
+        box.send("hello", device_code="A1", model="TMBox", boot="b2")
+        until(lambda: box.got["frame"][-1]["boot"] == "b2", timeout=5)
+        box.send("command", **old)
+        box.send("command", command_id="b2-1", view_token="v", key="#", boot="b2")
+        until(lambda: box.got["ack"][-1]["command_id"] == "b2-1", timeout=5)
+        assert terminals.presses == [("box-a1", "b1-3"), ("box-a1", "b2-1")]
+    finally:
+        resume.set()
+        box.close()
         bridge.stop()
 
 
