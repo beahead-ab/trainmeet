@@ -6,6 +6,7 @@ no shutdown of any kind. Then it starts again on the same files, and `efter` fin
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import socket
@@ -18,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -143,6 +145,7 @@ def test_the_guide_has_the_pi_online_before_the_phones_notice() -> None:
 
 def test_what_must_be_the_same_after_the_restart() -> None:
     before: dict[str, Any] = {
+        "run_digest": "a" * 64,
         "meet": "provbanan",
         "version": 1,
         "traffic_day": "mon",
@@ -168,6 +171,28 @@ def test_what_must_be_the_same_after_the_restart() -> None:
     ran = {**before, "clock": {**before["clock"], "running": True}}
     later = {**after, "clock": {**after["clock"], "seconds": 22000}, "clearances": []}
     assert all(ok for ok, _ in hemmaprovet.compare(ran, later))
+    assert not all(ok for ok, _ in hemmaprovet.compare(ran, {**later, "run_digest": "b" * 64}))
+
+
+def test_an_old_file_does_not_count_as_a_pass(tmp_path: Path) -> None:
+    saved = tmp_path / "gammal.json"
+    saved.write_text('{"meet":"provbanan","version":1}', encoding="utf-8")
+    assert hemmaprovet.compare({}, {}) == [(False, hemmaprovet.NO_RUN)]
+    with patch.object(Hub, "call") as request, pytest.raises(SystemExit, match="fore"):
+        hemmaprovet.main(["efter", "--hub", "http://localhost", "--pin", PIN, "--fil", str(saved)])
+    request.assert_not_called()
+
+
+def test_both_reads_must_describe_one_known_run() -> None:
+    hub = Hub("http://localhost", Tally())
+    replies = [(200, {"run_key": "a" * 64}), (200, []), (200, {"run_key": "b" * 64})]
+    with patch.object(hub, "call", side_effect=replies), pytest.raises(SystemExit, match="byttes"):
+        hemmaprovet.state(hub, "test")
+    with (
+        patch.object(hub, "call", return_value=(200, {})),
+        pytest.raises(SystemExit, match="version"),
+    ):
+        hemmaprovet.state(hub, "test")
 
 
 def free_port() -> int:
@@ -235,6 +260,38 @@ def command(hub: Hub, key: str, client: str, place: str, action: str, **payload:
     assert reply["status"] == "accepted", reply
 
 
+def test_a_new_run_of_the_same_version_is_not_a_restored_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    port = free_port()
+    address = f"http://127.0.0.1:{port}"
+    saved = tmp_path / "omstart.json"
+    args = ["--hub", address, "--pin", PIN, "--fil", str(saved)]
+    hub = Hub(address, Tally())
+    with pi_hub(tmp_path, port):
+        _must(hub.call("POST", "/api/hub/setup", {"name": "Pi:n", "pin": PIN}), "Hubben")
+        admin = hemmaprovet.login(hub, PIN)
+        _must(hub.call("POST", "/api/drift/1/start", {"version": 1}, admin), "Träffen")
+        for moving in (False, True):
+            if moving:
+                _must(hub.call("POST", "/api/drift/1/clock", {"action": "start"}, admin), "Start")
+            assert hemmaprovet.main(["fore", *args]) == 0
+            previous = _must(hub.call("GET", "/api/drift/1/now"), "Nu")["run_key"]
+            text = saved.read_text(encoding="utf-8")
+            assert previous not in text and admin not in text
+            before = json.loads(text)
+            assert before["clock"]["running"] is moving
+            start = {"version": 1, "expected_run": previous}
+            _must(hub.call("POST", "/api/drift/1/start", start, admin), "Börja om")
+            after = hemmaprovet.state(hub, admin)
+            assert before["meet"] == after["meet"] and before["version"] == after["version"]
+            assert not after["clock"]["running"]
+            assert hemmaprovet.main(["efter", *args]) == 1
+            output = capsys.readouterr().out
+            assert "✗" in output and "annan körning" in output
+            assert previous not in output and "Träffen står kvar" not in output
+
+
 def test_the_meet_stands_after_a_power_cut_in_the_middle(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -259,6 +316,7 @@ def test_the_meet_stands_after_a_power_cut_in_the_middle(
         assert hemmaprovet.main(["efter", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
         said = capsys.readouterr().out
         assert "✗" not in said and "✓ Klockan står still" in said, said
+        assert "✓ Samma körning som före omstarten." in said
         assert "✓ Alla 2 godkända klienter finns kvar med sina driftplatser." in said
         assert "Träffen står kvar efter omstarten." in said and PIN not in said
         # The phone comes back by itself: its key is good after the restart.
@@ -271,6 +329,7 @@ def test_the_meet_stands_after_a_power_cut_in_the_middle(
         assert hemmaprovet.main(["efter", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
         said = capsys.readouterr().out
         assert "✓ Klockan står där den stod före omstarten" in said, said
+        assert "✓ Samma körning som före omstarten." in said
         assert "✓ Alla öppna klareringar finns kvar (1)." in said
     assert "c-101" in str(saved.read_text(encoding="utf-8"))
     assert phone.key not in saved.read_text(encoding="utf-8")
