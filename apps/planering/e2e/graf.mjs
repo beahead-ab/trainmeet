@@ -94,6 +94,8 @@ try {
     assert.deepEqual(await numbers(), ["3"]);
     await button("Lördag").click();
     assert.match(await page.locator("#graph-count").innerText(), /64 tåg/);
+    assert.equal(await graph.locator(".graf-dubbel title").textContent(), "Dubbelspår Mellby–Östby");
+    assert.ok(await page.locator(".graf-fot .teckning.dubbel").isVisible());
     assert.deepEqual(await numbers(), ["1", "2"]);
     assert.doesNotMatch(await finding.innerText(), /Inte på den här linjen/);
     assert.match(await finding.innerText(), /6123.*8042.*14:52–15:00/s);
@@ -193,6 +195,8 @@ try {
     }
     await page.selectOption("#line", "branch");
     assert.match(await finding.innerText(), /Inte på den här linjen/);
+    assert.equal(await graph.locator(".graf-dubbel").count(), 0);
+    assert.equal(await page.locator(".graf-fot .teckning.dubbel").count(), 0);
     assert.deepEqual(await numbers(), []);
     await page.selectOption("#line", "back");
     assert.deepEqual(await numbers(), ["1", "2"]);
@@ -214,6 +218,8 @@ try {
     }), ["0px", "0px", "0px", "0px"]);
     await axis(print, false);
     await stations("#print .graf-blad");
+    assert.equal(await print.locator(".graf-dubbel title").textContent(), "Dubbelspår Östby–Mellby");
+    assert.ok(await print.locator(".teckning.dubbel").isVisible());
     const bytes = await page.pdf({preferCSSPageSize:true, printBackground:true});
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), 1);
