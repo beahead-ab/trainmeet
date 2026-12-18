@@ -793,12 +793,13 @@ body:has(.stor-kartbild[open]) { overflow: hidden; }
 .plats.remote .ruta, .plats.unmanned .ruta { stroke: #3d3d3a; }
 .plats .ring { fill: var(--tm-panel); stroke: #3d3d3a; stroke-width: 2.5; }
 .plats.osaker :is(.ring, .ruta) { stroke: var(--gul); }
-.plats.vald .ruta, .plats.vald .ring { stroke: var(--tm-blue); stroke-width: 3; }
+.plats.vald .ruta, .plats.vald .ring { stroke: var(--tm-blue); stroke-width: 3; fill: var(--tm-blue-soft); }
 .plats text { text-anchor: middle; }
 .plats .kod { font: 600 14px "TrainMeet Mono", monospace; fill: var(--tm-text); }
 .plats .namn { font: 600 13px Inter, sans-serif; fill: var(--tm-text); }
 .plats .namn.under { font-weight: 500; fill: #3d3d3a; }
 .plats.osaker .namn { fill: var(--gul); }
+.plats.vald:not(.osaker) .namn { fill: var(--tm-blue-text); font-weight: 700; }
 .plats .not { font: 12px Inter, sans-serif; fill: var(--tm-mute); }
 /* Keep the station and its remote-control note readable across a branch. */
 .karta :is(.not, .namn, .strackanamn) { paint-order: stroke; stroke: #fbfaf9; stroke-width: 3px; stroke-linejoin: round; }
