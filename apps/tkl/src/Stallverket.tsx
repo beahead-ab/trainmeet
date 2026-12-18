@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import type { Action, CallHere, Clearance, Outside, Question, Snapshot, View } from "./api";
 import type { Happening } from "./handelser";
 import { SOUND_NAMES, type Sounds } from "./ljud";
-import { allows, blocks, DRIVER, driverSaid, nameOf, SIDE, trackChoices, trackLabel, trains } from "./niva0";
+import { allows, blocks, DRIVER, driverSaid, exitLabel, nameOf, SIDE, trackChoices, trackLabel, trains } from "./niva0";
 
 export type Send = (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => void;
 
@@ -164,7 +164,7 @@ export function Tag({ snapshot, outside, busy, stale, onSend }: TrafficProps) {
           <div key={train.call} className="kort kommer">
             <div className="rad">
               <b className="tm-mono">{train.train_number}</b> från {from}
-              {exit ? ` · ${exit}` : ""}
+              {exit ? ` · ${exitLabel(outside, exit)}` : ""}
               <span className="tm-fyll" />
               {call ? <TrackChoice call={call} snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} /> : null}
             </div>
@@ -230,7 +230,7 @@ export function Tag({ snapshot, outside, busy, stale, onSend }: TrafficProps) {
           <div key={train.call} className="kort">
             <div className="rad">
               <b className="tm-mono">{train.train_number}</b> mot {to}
-              {exit ? ` · ${exit}` : ""}
+              {exit ? ` · ${exitLabel(outside, exit)}` : ""}
               <span className="tm-fyll" />
               <span className="chip">På linjen</span>
             </div>
@@ -294,7 +294,7 @@ export function Klarering({ snapshot, outside, busy, stale, onSend }: TrafficPro
                   <time>{c.requested_at}</time>
                 </p>
                 <p className="liten">
-                  {block.section.exit ? `På ${block.section.exit}` : `Från ${nameOf(snapshot, c.from_place)}`}
+                  {block.exitName ? `På ${block.exitName}` : `Från ${nameOf(snapshot, c.from_place)}`}
                   {call?.planned_track ? `, planerat spår ${trackLabel(snapshot, outside, call.planned_track)}.` : "."}
                 </p>
                 <button type="button" className="primar" disabled={busy} onClick={() => onSend("clearance.response", { clearance_id: c.clearance_id, approved: true }, undefined, c)}>
