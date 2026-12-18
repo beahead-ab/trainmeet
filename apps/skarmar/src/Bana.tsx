@@ -75,7 +75,13 @@ export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading 
             return `begärt ${clearance.requested_at} (speltid)${waited ? ` · väntat minst ${waited} min i verklig tid` : ""}`;
           }}
         />
-        <Group title="Slutar här" state="slutar" legs={traffic.ends} line={(leg) => `${name(leg.to_place)}${leg.track ? ` spår ${leg.track}` : ""}`} note={(leg) => `ankom ${leg.arrival ?? "–"}`} />
+        <Group title="Slutar här" state="slutar" legs={traffic.ends}
+          line={(leg) => `${name(leg.to_place)}${leg.track ? ` spår ${leg.track}` : ""}`}
+          note={(leg) => leg.terminus?.stabling_at
+            ? `ställs undan ${leg.terminus.stabling_at}`
+            : leg.terminus && !leg.terminus.arrived_at
+              ? `planerad ankomst ${leg.arrival ?? "–"}`
+              : `ankom ${leg.terminus?.arrived_at ?? leg.arrival ?? "–"}`} />
       </div>
       <footer className="bana-fot">
         <span>Utan detektering följer tågnumret knapparna: startspåret, sträckan vid avgång och målspåret vid ankomst.</span>

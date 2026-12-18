@@ -13753,6 +13753,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.drift-1.now.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -13964,6 +13969,31 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.now.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.drift-1.now.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackKind
          * @enum {string}
@@ -14968,6 +14998,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.drift-1.archived-log.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -15346,6 +15381,31 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.archived-log.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.drift-1.archived-log.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackKind
          * @enum {string}
@@ -16474,6 +16534,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.drift-1.preview.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -16906,6 +16971,31 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.preview.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.drift-1.preview.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackKind
          * @enum {string}
@@ -21196,6 +21286,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.screen-1.picture.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -21556,6 +21651,31 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.screen-1.picture.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.screen-1.picture.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackKind
          * @enum {string}
