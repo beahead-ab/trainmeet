@@ -609,7 +609,7 @@ export function Share({ participant, t, origin = typeof window === "undefined" ?
       <div className="qr-par">
         {participant.wifi ? (
           <figure>
-            <img src="/api/deltagare/wifi.svg" alt={t.network(participant.wifi.name)} width={180} height={180} />
+            <img key={participant.wifi.qr_revision} src={hub.wifiPicture(participant.wifi.qr_revision)} alt={t.network(participant.wifi.name)} width={180} height={180} />
             <figcaption>{t.wifiQr}</figcaption>
           </figure>
         ) : (

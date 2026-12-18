@@ -398,9 +398,10 @@ def create_app(
 
     def screen_share(request: Request) -> ScreenShare:
         """The clock's QR codes (SKARM-18): the Wi-Fi only on the meet's network (S8)."""
-        wifi = login.meet_wifi()
+        wifi = login.meet_wifi() if deltagare.on_meet_network(request) else None
         return ScreenShare(
-            wifi=bool(wifi and wifi.name) and deltagare.on_meet_network(request),
+            wifi=bool(wifi and wifi.name),
+            wifi_qr_revision=wifi.qr_revision if wifi and wifi.name else None,
             link=meet_link() or screen_web.meet_link(request),
         )
 

@@ -64,6 +64,12 @@ class ScreenShare(Contract):
         )
     )
     link: Text = Field(description="Länken till träffen, för QR-koden 2 · Träffen.")
+    wifi_qr_revision: str | None = Field(
+        default_factory=lambda: None,
+        exclude_if=lambda value: value is None,
+        pattern=r"^[a-f0-9]{24}$",
+        description="Slumpat bildnummer för Wi-Fi-koden. Bara på träffens nät.",
+    )
 
 
 class ClockMotion(Contract):
