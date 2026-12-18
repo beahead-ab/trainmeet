@@ -4,17 +4,20 @@ import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { contactNotice } from "./resa-fel.mjs";
 
 const pkg = JSON.parse(await readFile("contracts/examples/provbanan.meet.json", "utf8"));
 const server = await createServer({ configFile: false, root: "apps/trafikledning", server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 let browser;
+let step = "Starta webbläsaren";
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const [width, locale, colorScheme] of [
     [320, "sv-SE", "dark"], [390, "en-GB", "light"],
     [1280, "sv-SE", "light"], [1440, "sv-SE", "light"], [1920, "sv-SE", "dark"],
   ]) {
+    step = width + " px";
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale, colorScheme });
     page.setDefaultTimeout(5000);
     const en = locale === "en-GB";
@@ -23,7 +26,7 @@ try {
     const time = new Date("2026-12-13T14:32:00Z");
     await page.clock.install({ time });
     await page.clock.pauseAt(new Date(+time + 1000));
-    let mode = "ok", minute = 32, release, sent = 0, firstPicture;
+    let mode = "ok", minute = 32, release, sent = 0, pictureGate;
     const held = new Promise(resolve => { release = resolve; });
     const path = "/api/drift/1/now";
     await page.route("**/api/**", async route => {
@@ -33,7 +36,7 @@ try {
       if (url === "/api/deltagare") return route.fulfill({ json: { full: false, logged_in: false, wifi: null, link: null } });
       if (url === "/api/drift/1/package") return route.fulfill({ json: pkg });
       if (url !== path) return route.fulfill({ status: 404, json: {} });
-      if (firstPicture) await firstPicture;
+      if (pictureGate) await pictureGate;
       if (mode === "fail") return route.fulfill({ status: 503, json: {} });
       if (mode === "empty") return route.fulfill({ status: 404, json: {} });
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
@@ -107,8 +110,24 @@ try {
     // #900. The phone still gets answers, but the hub no longer hears the leader.
     mode = "quiet";
     await tick();
-    await show(en ? "No traffic updates" : "Trafiken uppdateras inte");
-    await tick(31000);
+    const quiet = en ? "No traffic updates" : "Trafiken uppdateras inte";
+    const stale = en ? "Reconnecting" : "Återansluter";
+    await show(quiet);
+    // A 31 s jump makes the last read older than the silence limit. Hold the
+    // new picture until both clocks show that loss of contact. Finishing an
+    // HTTP response alone does not mean React has shown its contents yet.
+    let resume;
+    pictureGate = new Promise(resolve => { resume = resolve; });
+    try {
+      await page.clock.fastForward(31000);
+      await show(stale);
+      assert.equal(await page.locator("#clock").getAttribute("title"), stale);
+      assert.deepEqual(await clocks(), ["14:32", "14:32"]);
+    } finally {
+      resume();
+      pictureGate = null;
+    }
+    await show(quiet);
     assert.equal(await page.locator("#clock").getAttribute("title"), en ? "Last known time" : "Senast kända tid");
     assert.equal(await page.locator(".deltagare-live .prick, #clock.gar").count(), 0);
     assert.doesNotMatch(await page.locator("body").innerText(), /Pi:n hemma|Live/);
@@ -117,7 +136,6 @@ try {
     mode = "fail";
     await tick(31000);
     console.log(width, "Efter avbrott", await page.locator(".deltagare-live").innerText(), await clocks());
-    const stale = en ? "Reconnecting" : "Återansluter";
     await show(stale);
     assert.equal(await page.locator("#clock").getAttribute("title"), stale);
     await page.getByText(en ? /Last confirmed time/ : /Senast bekräftad tid/).waitFor();
@@ -168,7 +186,7 @@ try {
         // The visitor may choose the field before Drift's first picture.
         // Only the choice survives the change of meet, never what was typed.
         let start;
-        firstPicture = new Promise(resolve => { start = resolve; });
+        pictureGate = new Promise(resolve => { start = resolve; });
         const url = server.resolvedUrls.local[0] + route;
         await page.goto(url);
         await page.locator("#deltagare-logga-in").waitFor();
@@ -178,7 +196,7 @@ try {
         await code.fill("test");
         assert.equal(await page.locator(".bana-svep").count(), 0);
         start();
-        firstPicture = null;
+        pictureGate = null;
         await page.locator(".bana-svep").waitFor();
         assert.equal(await code.inputValue(), "");
         assert.ok(await code.evaluate(el => el === document.activeElement));
@@ -208,7 +226,11 @@ try {
     console.log(width, "Avbrott, återkomst, tystnad, trasigt svar, sen bild och tomt läge OK");
     await page.close();
   }
+  step = "Två fönster";
   await participantWindows();
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS === "true") console.error(contactNotice(step, error));
+  throw error;
 } finally {
   await browser?.close();
   await server.close();
