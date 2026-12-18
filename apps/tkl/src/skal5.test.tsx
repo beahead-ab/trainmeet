@@ -485,6 +485,19 @@ describe("Spårens form (STD-12, TKL42)", () => {
     }
   });
 
+  it("shows one inert overview of the track and its current states in a close-up only", () => {
+    const state = filled(onTheRoute(referenceStation(), 0));
+    const drawn = drawing(p, state, new Set(), ends);
+    const photo = (zoom: "near" | "whole") => renderToStaticMarkup(<Foto panel={p} state={state} zoom={zoom} drawn={drawn} skin={skinOf("foto")} say={say} />);
+    const near = photo("near");
+    expect(near.match(/aria-label="Översikt av hela stationen"/g)).toHaveLength(1);
+    expect(near).toContain('data-mini-state="occupied"');
+    expect(near).toContain('data-mini-state="train"');
+    expect(near.match(/data-mini-state=/g)).toHaveLength(p.lines.length);
+    expect(photo("whole")).not.toContain('data-mini-state=');
+    expect(frame(p, { ...screen("95"), form: "soft" })).not.toContain('data-mini-state=');
+  });
+
   it("centres on the track in a bend and avoids showing an incomplete control panel", () => {
     const line = p.lines[0]!;
     expect(nearestRail([{ ...line, cells: [[1, 5], [2, 7], [22, 7], [23, 5]] }], [12, 3])).toEqual([12, 7]);
