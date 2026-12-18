@@ -539,10 +539,7 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
     const way = nodeWay(panel, b.id);
     return way ? [{ id: b.id, at: way.at, heading: way.heading }] : [];
   });
-  const points: FotoPoint[] = drawn.points.flatMap((p) => {
-    const node = panel.nodes.find((n) => n.id === p.name);
-    return node?.real ? [{ name: p.name, at: node.real as Pt }] : [];
-  });
+  const points: FotoPoint[] = drawn.points.flatMap((p) => p.real ? [{ name: p.name, at: p.real }] : []);
   const trackNames = new Map((panel.track_names ?? []).map((t) => [t.name, t]));
   const names: FotoName[] = drawn.names.flatMap((n) => {
     const found = trackNames.get(n.name)?.real;

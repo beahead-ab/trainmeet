@@ -472,6 +472,35 @@ describe("A skin change sends nothing (STV-18)", () => {
 describe("The turntable in the panel (RS4, STV-04)", () => {
   const turned = (piece: string | null): Filled => filled({ ...quiet, turntables: { T: piece } });
 
+  it("selects the turntable by its route name at its own node, in both directions and in Foto", () => {
+    const panel: Panel = {
+      ...provby,
+      lines: provby.lines.map((l) => l.piece === "t1" ? { ...l, real: [[800, 250], [1100, 250]] } : l),
+      real_box: [0, 0, 1500, 500],
+      tables: [{ id: "Vändskivan", node: "T", cell: [24, 5], radius: 1, real: [1200, 250], real_radius: 100 }],
+    };
+    const state = filled({ ...quiet, turntables: { Vändskivan: "t1" } });
+    for (const [start, end] of [["S", "Vändskivan"], ["Vändskivan", "S"]] as const) {
+      const drawn = drawing(panel, state, new Set(), routeEnds([{ start, end }]));
+      expect(drawn.points.map((p) => p.name)).toEqual(["S", "Vändskivan"]);
+      expect(drawn.points[1]?.cell).toEqual([24, 5]);
+      expect(fotoScene(panel, drawn, state)?.points).toEqual([{ name: "Vändskivan", at: [1200, 250] }]);
+      const schematics = renderToStaticMarkup(<Panelen panel={panel} drawn={drawn} skin={skinOf("95")} say={say} onTable={() => undefined} />);
+      const foto = renderToStaticMarkup(<Foto panel={panel} drawn={drawn} state={state} skin={skinOf("foto")} say={say} onTable={() => undefined} />);
+      for (const html of [schematics, foto]) {
+        expect(html.match(/aria-label="Mål Vändskivan"/g)).toHaveLength(1);
+        expect(html).not.toContain('aria-label="Mål T"');
+        expect(html).toContain('aria-label="Vrid Vändskivan mot Stall 1"');
+      }
+    }
+    // A bridge that only carries a through route can still turn, but is not a route end.
+    const through = drawing(panel, state, new Set(), ends);
+    expect(through.points).toEqual([]);
+    expect(through.tables[0]?.function).toBe("Vändskivan");
+    const same = drawing(provby, turned("t1"), new Set(), new Set(["T"]));
+    expect(same.points.map((p) => p.name)).toEqual(["T"]);
+  });
+
   it("draws the pit and the bridge at the angle of the track it points at, in every skin", () => {
     const [toStall1] = tables(provby, turned("t1"));
     const [toStall2] = tables(provby, turned("t2"));
