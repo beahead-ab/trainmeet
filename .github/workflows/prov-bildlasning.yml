@@ -5,7 +5,7 @@
 # utanför EU. Det kostar några cent hos Anthropic och inga TrainMeet-tokens.
 #
 # Var testmiljon: i ID:s container på servern, med nyckeln som jobbet "Testmiljön" har lagt i
-# ID:s valv. Så provas det som vännerna använder.
+# ID:s valv. Den äldre miljön är avstängd.
 # Var github: hos GitHub, med nyckeln ANTHROPIC_API_KEY_SEARCH i repots hemligheter, samma nyckel
 # som webbsökningens, till exempel innan testmiljön är utlagd. Nyckeln skrivs till en fil som
 # bara det steget läser, och tas bort efteråt; den skrivs aldrig ut.
@@ -31,9 +31,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  avstangd:
+    if: >-
+      inputs.var == 'testmiljon' &&
+      (github.ref != 'refs/heads/main' || vars.TRAINMEET_DEPLOY_TARGET != 'scaleway')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Stoppa före åtkomst till den äldre servern
+        run: |
+          echo "::error::Den äldre testmiljön får bara användas manuellt på main med målet scaleway."
+          exit 1
+
   testmiljon:
     name: Prov av bildläsningen i testmiljön
-    if: ${{ inputs.var == 'testmiljon' }}
+    if: >-
+      inputs.var == 'testmiljon' && github.ref == 'refs/heads/main' &&
+      vars.TRAINMEET_DEPLOY_TARGET == 'scaleway'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

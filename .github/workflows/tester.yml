@@ -20,8 +20,7 @@ permissions:
 
 concurrency:
   group: tester-${{ github.ref }}
-  # A newer push replaces an older test run on a PR, but a run on main is never cut off:
-  # it may be in the middle of putting the hub out in the test environment.
+  # Avbryt aldrig en pågående leverans på main.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -2229,8 +2228,8 @@ jobs:
     needs: [tester, bilden, catalog, id, tkl, cad]
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (vars.TRAINMEET_DEPLOY_TARGET == '' || vars.TRAINMEET_DEPLOY_TARGET == 'scaleway') &&
+      github.event_name == 'workflow_dispatch' &&
+      vars.TRAINMEET_DEPLOY_TARGET == 'scaleway' &&
       inputs.centrera_paket != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
