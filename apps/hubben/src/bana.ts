@@ -312,10 +312,13 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
     if (last && ahead) {
       put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "here", toward: ahead.to_place, at: ahead.departure ?? null });
     } else if (last) {
-      const arrived = minutesOf(last.arrival);
+      // A stabling time is a prediction. Only the report frees the track.
+      if (last.terminus?.set_aside) continue;
+      const at = last.terminus?.arrived_at ?? last.arrival ?? null;
+      const arrived = minutesOf(at);
       if (arrived !== null && between(arrived, clock) >= 0 && between(arrived, clock) <= SHOWN_AFTER) {
         traffic.ends.push(last);
-        put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "ends", toward: null, at: last.arrival ?? null });
+        put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "ends", toward: null, at });
       }
     } else if (ahead) {
       const leaves = minutesOf(ahead.departure);

@@ -2613,6 +2613,22 @@ class Drift:
         """A train that arrived on this leg and goes no further today."""
         return key in self.arrived and key not in self.next_leg and key not in self.set_aside
 
+    def stabling_at(self, key: str) -> float | None:
+        """When the automation will put this train away, in model seconds (H41, H42).
+
+        Arrival reports set the start of the wait. A time jump places the train by the
+        timetable instead, with no arrival report. A stopped clock also stops the wait.
+        """
+        if not self.automation.enabled or not self.automation.stabling or not self.ended_here(key):
+            return None
+        leg = self.legs[key]
+        if leg.train.manual or not self.automatic(leg.arrival.place):
+            return None
+        times = leg_times(leg)
+        if times is None:
+            return None
+        return self.arrived_seconds.get(key, times[2]) + self.automation.stabling_minutes * 60
+
     def track_names(self, place: str) -> list[str]:
         found = next(p for p in self.package.places if p.id == place)
         return [t.name for t in sorted(found.tracks, key=lambda t: t.sort_order)]
