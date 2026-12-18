@@ -9,6 +9,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      centrera_paket:
+        description: 'Bygg bara serverpaketet för Centrera och lämna den gamla servern orörd'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -2183,10 +2188,52 @@ jobs:
             commit -qm "Publicera $TJANST för Centrera från $GITHUB_SHA"
           git -C "$mapp" push origin "HEAD:refs/heads/$gren"
 
+  # Inga servernycklar i byggjobbet. Driften hämtar enbart paket från kontrollerad main.
+  centrera-server:
+    name: Serverpaket för Centrera
+    needs: [tester, bilden, catalog, id, tkl, cad, pi, centrera]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (vars.TRAINMEET_DEPLOY_TARGET == 'centrera' || inputs.centrera_paket == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - name: Bygg TrainMeet ID
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: id/Dockerfile
+          tags: trainmeet-id:${{ github.sha }}
+          load: true
+          build-args: TRAINMEET_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=id
+      - name: Bygg övriga avbilder och kontrollera paketet
+        run: bash deploy/centrera/serverpaket.sh "$GITHUB_SHA" "$RUNNER_TEMP/leverans"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: trainmeet-server-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/leverans/avbilder.tar.gz
+            ${{ runner.temp }}/leverans/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   testmiljon:
     name: Testmiljön
     needs: [tester, bilden, catalog, id, tkl, cad]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (vars.TRAINMEET_DEPLOY_TARGET == '' || vars.TRAINMEET_DEPLOY_TARGET == 'scaleway') &&
+      inputs.centrera_paket != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
