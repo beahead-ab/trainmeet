@@ -284,6 +284,23 @@ try {
   await times.waitFor({ state: "detached" });
   assert.equal(await graph.locator("text.tagnr").count(), 8);
   assert.equal(await graph.locator(".platslinje text").count(), 7);
+
+  // Resize the same board, including a room in which a fold would shrink the numbers.
+  await page.evaluate(() => window.showTraffic("tracks", 0, { long: true }));
+  for (const [width, height, folded] of [[1920, 1080, true], [1920, 675, false], [1024, 768, true], [1920, 1080, true]]) {
+    await page.setViewportSize({ width, height });
+    const numbers = page.locator(".banoversikt .strecka .tagnummer");
+    const expected = folded ? ["◀ 54206", "102 ▶"] : ["54206 ▶", "◀ 102"];
+    await page.waitForFunction(text => document.querySelector(".banoversikt .strecka .tagnummer")?.textContent === text, expected[0]);
+    assert.deepEqual(await numbers.allTextContents(), expected);
+    assert.equal(await page.locator(".banoversikt .driftplats").count(), 16);
+    const fits = await numbers.evaluateAll((labels, minimum) => labels.every(label => {
+      const field = label.parentElement.querySelector("rect.falt").getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      return box.left >= field.left && box.right <= field.right && box.height >= minimum;
+    }), folded && width === 1920 ? 13 : 9);
+    assert.ok(fits, `Whole number and direction at ${width} × ${height}`);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();
