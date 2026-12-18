@@ -9,7 +9,7 @@ of an older version is refused, and the owner chooses whether to save on top.
 
 Settings, from the environment; without TKL_ID_ISSUER TKL has no login with ID:
 
-TKL_ID_ISSUER     ID's realm, for example https://id.trainmeet.app/realms/trainmeet.
+TKL_ID_ISSUER     ID's realm, for example https://id.trainmeet.se/realms/trainmeet.
 TKL_ID_INTERNAL   Where TKL itself reaches the realm, if not at the issuer's address.
 TKL_ID_CLIENT     TKL's client in ID. Default "tkl".
 TKL_PUBLIC_URL    TKL's own address, where ID sends the browser back. Default

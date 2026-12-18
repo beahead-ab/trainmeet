@@ -15,7 +15,7 @@ with ID gives the roles ID holds at the meet (ID10, KONTO-34), asked of ID's API
 
 Settings, from the environment; without TRAINMEET_ID_ISSUER the hub has no login with ID:
 
-TRAINMEET_ID_ISSUER    ID's realm, for example https://id.trainmeet.app/realms/trainmeet.
+TRAINMEET_ID_ISSUER    ID's realm, for example https://id.trainmeet.se/realms/trainmeet.
 TRAINMEET_ID_INTERNAL  Where the hub itself reaches the same realm, if not at the issuer's
                        address (in the test environment, http://id:8080/realms/trainmeet).
 TRAINMEET_ID_CLIENT    The hub's client in ID. Default "hub".

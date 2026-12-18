@@ -1,5 +1,6 @@
 package app.trainmeet.id;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.jboss.logging.Logger;
@@ -79,39 +80,55 @@ final class RealmUpdates {
                 return;
             }
         }
-        // W25: configuration, not a numbered schema change. DNS may switch later, or back.
-        String address = System.getenv("ID_HUB_URL");
-        if (!HUB_SE.equals(address) && !HUB_OLD.equals(address)) return;
+        // A realm imported before the move keeps its client URLs in the database.
+        // Match the exact hosted settings, never rewrite a private installation.
         try {
             KeycloakModelUtils.runJobInTransaction(factory, session -> {
                 RealmModel realm = session.realms().getRealmByName(REALM);
-                ClientModel hub = realm == null ? null : realm.getClientByClientId(HUB_CLIENT);
-                if (hub != null && movesHub(address, hub.getRedirectUris(), hub.getWebOrigins(),
-                        hub.getAttribute(LOGOUT_URIS))) {
-                    hub.setRedirectUris(Set.of(address + HUB_CALLBACK));
-                    hub.setWebOrigins(Set.of(address));
-                    hub.setAttribute(LOGOUT_URIS, address + "/*");
+                if (realm == null) return;
+                for (HostedClient app : HOSTED) {
+                    String address = System.getenv(app.variable());
+                    if (!app.address().equals(address)) continue;
+                    ClientModel client = realm.getClientByClientId(app.id());
+                    if (client != null && app.moves(address, client.getRedirectUris(),
+                            client.getWebOrigins(), client.getAttribute(LOGOUT_URIS))) {
+                        client.setRedirectUris(app.callbacks(address));
+                        client.setWebOrigins(Set.of(address));
+                        client.setAttribute(LOGOUT_URIS, address + "/*");
+                        LOG.infof("Uppdaterade returadressen för %s.", app.id());
+                    }
                 }
             });
         } catch (RuntimeException e) {
-            // A failed move rolls back. The other apps must still be able to log in.
-            LOG.errorf(e, "Hubbens returadress kunde inte uppdateras i %s.", REALM);
+            LOG.errorf(e, "Returadresserna kunde inte uppdateras i %s.", REALM);
         }
     }
 
-    static final String HUB_SE = "https://hub.trainmeet.se";
-    static final String HUB_OLD = "https://test.hub.trainmeet.app";
-    static final String HUB_CALLBACK = "/api/hub/id/callback";
     static final String LOGOUT_URIS = "post.logout.redirect.uris";
+    static final List<HostedClient> HOSTED = List.of(
+            new HostedClient("hub", "ID_HUB_URL", "/api/hub/id/callback"),
+            new HostedClient("id", "ID_PUBLIC_URL", "/api/id/1/login/callback"),
+            new HostedClient("cad", "ID_CAD_URL", "/api/cad/1/id/callback"),
+            new HostedClient("catalog", "ID_CATALOG_URL", "/api/catalog/1/id/callback"),
+            new HostedClient("tkl", "ID_TKL_URL", "/api/tkl/1/id/callback"));
 
-    /** Move only the known hosted client, with exactly its original three settings.
-     * Do not add a second return address or change the client's other settings. */
-    static boolean movesHub(String address, Set<String> callbacks, Set<String> origins, String logout) {
-        if (!HUB_SE.equals(address) && !HUB_OLD.equals(address)) return false;
-        String from = HUB_SE.equals(address) ? HUB_OLD : HUB_SE;
-        return Set.of(from + HUB_CALLBACK).equals(callbacks)
-                && Set.of(from).equals(origins)
-                && (from + "/*").equals(logout);
+    record HostedClient(String id, String variable, String callback) {
+        String address() {
+            return "https://" + id + ".trainmeet.se";
+        }
+
+        Set<String> callbacks(String base) {
+            Set<String> urls = new HashSet<>();
+            urls.add(base + callback);
+            if (TKL_CLIENT.equals(id)) TKL_LOCAL.forEach(local -> urls.add(local + callback));
+            return urls;
+        }
+
+        boolean moves(String target, Set<String> redirects, Set<String> origins, String logout) {
+            String old = "https://test." + id + ".trainmeet.app";
+            return address().equals(target) && callbacks(old).equals(redirects)
+                    && Set.of(old).equals(origins) && (old + "/*").equals(logout);
+        }
     }
 
     /** 2: passkey as an option beside the code to the email (KONTO-33, ID5). */

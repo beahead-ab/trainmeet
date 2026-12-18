@@ -95,15 +95,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Prova webbserverns båda adresser för Hubben
+      - name: Prova webbservern med alla sex appadresser
         run: |
           docker run --rm --network none -v "$PWD/deploy/testmiljo:/cfg:ro" \
-            -e HUB_DOMAIN=hub.trainmeet.se -e PI_DOMAIN=test.pi.trainmeet.app \
-            -e TKL_DOMAIN=test.tkl.trainmeet.app -e CATALOG_DOMAIN=test.catalog.trainmeet.app \
-            -e CAD_DOMAIN=test.cad.trainmeet.app -e ID_DOMAIN=test.id.trainmeet.app \
-            -e TAGS_DOMAIN=trainmeet.app caddy:2 sh -ec '
-              cat /cfg/Caddyfile /cfg/tidigare-hubb.caddy > /tmp/Caddyfile
-              caddy validate --config /tmp/Caddyfile'
+            -e HUB_DOMAIN=hub.trainmeet.se -e PI_DOMAIN=pi.trainmeet.se \
+            -e TKL_DOMAIN=tkl.trainmeet.se -e CATALOG_DOMAIN=catalog.trainmeet.se \
+            -e CAD_DOMAIN=cad.trainmeet.se -e ID_DOMAIN=id.trainmeet.se \
+            -e TAGS_DOMAIN=trainmeet.app caddy:2 caddy validate --config /cfg/Caddyfile
 
       - name: Bygg bilden
         run: >
@@ -764,7 +762,7 @@ jobs:
             PROV_CAD_MATBILDER="$RUNNER_TEMP/cad-matbilder" node apps/tkl/e2e/ladda-upp.mjs
 
       # Ett riktigt Stream Deck XL med WebHID (#86 del b, SD50), utan hårdvara: TKL ur bilden i
-      # molnläget, som test.tkl.trainmeet.app, och ett virtuellt XL i stället för USB som talar XL:s
+      # molnläget, som tkl.trainmeet.se, och ett virtuellt XL i stället för USB som talar XL:s
       # eget protokoll (apps/tkl/e2e/virtuellt-xl.js). Anslut Stream Deck, alla 32 knappar som TKL
       # ritar dem, tryck och håll in från XL:et, ljusstyrkan från Studio, Ingen kontakt och tillbaka,
       # urdraget och isatt igen, en omladdning och ett XL som ett annat program håller
@@ -2249,11 +2247,11 @@ jobs:
       SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
       TESTMILJO_TYPE: ${{ vars.TESTMILJO_TYPE }}
       DOMAIN: ${{ vars.TESTHUB_DOMAIN || 'hub.trainmeet.se' }}
-      CATALOG_DOMAIN: ${{ vars.TESTCATALOG_DOMAIN || 'test.catalog.trainmeet.app' }}
-      ID_DOMAIN: ${{ vars.TESTID_DOMAIN || 'test.id.trainmeet.app' }}
-      PI_DOMAIN: ${{ vars.TESTPI_DOMAIN || 'test.pi.trainmeet.app' }}
-      TKL_DOMAIN: ${{ vars.TESTTKL_DOMAIN || 'test.tkl.trainmeet.app' }}
-      CAD_DOMAIN: ${{ vars.TESTCAD_DOMAIN || 'test.cad.trainmeet.app' }}
+      CATALOG_DOMAIN: ${{ vars.TESTCATALOG_DOMAIN || 'catalog.trainmeet.se' }}
+      ID_DOMAIN: ${{ vars.TESTID_DOMAIN || 'id.trainmeet.se' }}
+      PI_DOMAIN: ${{ vars.TESTPI_DOMAIN || 'pi.trainmeet.se' }}
+      TKL_DOMAIN: ${{ vars.TESTTKL_DOMAIN || 'tkl.trainmeet.se' }}
+      CAD_DOMAIN: ${{ vars.TESTCAD_DOMAIN || 'cad.trainmeet.se' }}
       TAGS_DOMAIN: ${{ vars.TESTTAGS_DOMAIN || 'trainmeet.app' }}
       TAG: ${{ github.sha }}
     steps:
@@ -2390,15 +2388,8 @@ jobs:
           # och Catalog stannade när hinken fanns (22 november).
           PICTURES_KEY: ${{ steps.server.outputs.pictures_key }}
         run: |
-          # W25. A parked domain also answers in DNS. Never switch ID and the hub to it.
-          if [ "$DOMAIN" = hub.trainmeet.se ]; then
-            if [ "$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u)" != "$IP" ]; then
-              echo "::error::hub.trainmeet.se pekar inte enbart på Hubbens server. Den tidigare konfigurationen ligger kvar."
-              exit 1
-            fi
-            printf '\n' >> deploy/testmiljo/Caddyfile
-            cat deploy/testmiljo/tidigare-hubb.caddy >> deploy/testmiljo/Caddyfile
-          fi
+          # Check all six names before changing the shared server or its ID callbacks.
+          sh deploy/testmiljo/domaner.sh "$IP" "$DOMAIN" "$CATALOG_DOMAIN" "$ID_DOMAIN" "$PI_DOMAIN" "$TKL_DOMAIN" "$CAD_DOMAIN"
           # Plats för de nya bilderna först (23 november: disken var full, och docker load
           # stannade). Bilderna som containrarna kör står kvar; äldre versioner och det som blev
           # över från en avbruten laddning tas bort. Diskens läge står i loggen före och efter.
@@ -2413,6 +2404,7 @@ jobs:
           cat deploy/testmiljo/Caddyfile | $SSH "$TARGET" 'cat > /srv/trainmeet/Caddyfile'
           cat deploy/testmiljo/catalog-backup.sh | $SSH "$TARGET" 'cat > /srv/trainmeet/catalog-backup.sh'
           cat deploy/testmiljo/cad-backup.sh | $SSH "$TARGET" 'cat > /srv/trainmeet/cad-backup.sh'
+          cat deploy/testmiljo/flytta_lankar.py | $SSH "$TARGET" 'cat > /srv/trainmeet/flytta_lankar.py'
           # Catalogs hemligheter går direkt från Secret Manager till servern och skrivs aldrig ut.
           $SSH "$TARGET" 'umask 077; cat > /srv/trainmeet/catalog.env' < "$CATALOG_ENV"
           $SSH "$TARGET" 'umask 077; cat > /srv/trainmeet/id.env' < "$ID_ENV"
@@ -2459,11 +2451,9 @@ jobs:
               printf 'CATALOG_FLYTT_PEPPER=%s\n' "$CATALOG_FLYTT_PEPPER"
             fi
           } | $SSH "$TARGET" 'umask 077; cat > /srv/trainmeet/catalog-flytt.env'
-          # The tags' final address once trainmeet.app points here, else Catalog's own (C38).
-          TAG_BASE="https://$CATALOG_DOMAIN/t/"
-          if [ "$(getent ahostsv4 "$TAGS_DOMAIN" | awk 'NR==1{print $1}' || true)" = "$IP" ]; then
-            TAG_BASE="https://$TAGS_DOMAIN/t/"
-          fi
+          # The QR code and the NFC tag always use the printed address (C9, C38).
+          # Its redirect may still lead to the old Catalog during this very update.
+          TAG_BASE="https://$TAGS_DOMAIN/t/"
           # up.sh as a file on the server, run with nothing on stdin (23 November): fed to sh -s,
           # the shell read the script 8192 bytes at a time, and docker compose run for the
           # migrations read the rest of it from the same stdin, so the script stopped at line 176.
@@ -2481,7 +2471,7 @@ jobs:
             {
               echo "### Hubben är ute, men adressen saknas"
               echo ""
-              echo "Lägg in en DNS-rad i Cloudflare: typ **A**, namn **${DOMAIN%%.trainmeet.app}**, innehåll **$IP**, proxy **av** (grått moln)."
+              echo "Lägg in en DNS-rad i Cloudflare: typ **A**, namn **${DOMAIN%%.trainmeet.se}**, innehåll **$IP**, proxy **av** (grått moln)."
               echo "Kör sedan jobbet igen, eller vänta till nästa ihopslagning."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -2516,7 +2506,7 @@ jobs:
             {
               echo "### Catalog är ute, men adressen saknas"
               echo ""
-              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${CATALOG_DOMAIN%%.trainmeet.app}**, mål **$DOMAIN**, proxy **av** (grått moln)."
+              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${CATALOG_DOMAIN%%.trainmeet.se}**, mål **$DOMAIN**, proxy **av** (grått moln)."
               echo "Kör sedan jobbet igen, eller vänta till nästa ihopslagning."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -2548,7 +2538,7 @@ jobs:
             {
               echo "### TrainMeet ID är ute, men adressen saknas"
               echo ""
-              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${ID_DOMAIN%%.trainmeet.app}**, mål **$DOMAIN**, proxy **av** (grått moln)."
+              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${ID_DOMAIN%%.trainmeet.se}**, mål **$DOMAIN**, proxy **av** (grått moln)."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -2579,7 +2569,7 @@ jobs:
             {
               echo "### Låtsas-Pi är ute, men adressen saknas"
               echo ""
-              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${PI_DOMAIN%%.trainmeet.app}**, mål **$DOMAIN**, proxy **av** (grått moln)."
+              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${PI_DOMAIN%%.trainmeet.se}**, mål **$DOMAIN**, proxy **av** (grått moln)."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -2609,7 +2599,7 @@ jobs:
             {
               echo "### TKL är ute, men adressen saknas"
               echo ""
-              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${TKL_DOMAIN%%.trainmeet.app}**, mål **$DOMAIN**, proxy **av** (grått moln)."
+              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${TKL_DOMAIN%%.trainmeet.se}**, mål **$DOMAIN**, proxy **av** (grått moln)."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -2639,7 +2629,7 @@ jobs:
             {
               echo "### CAD är ute, men adressen saknas"
               echo ""
-              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${CAD_DOMAIN%%.trainmeet.app}**, mål **$DOMAIN**, proxy **av** (grått moln)."
+              echo "Lägg in en DNS-rad i Cloudflare: typ **CNAME**, namn **${CAD_DOMAIN%%.trainmeet.se}**, mål **$DOMAIN**, proxy **av** (grått moln)."
               echo "Kör sedan jobbet igen, eller vänta till nästa ihopslagning."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -2664,26 +2654,17 @@ jobs:
         env:
           IP: ${{ steps.server.outputs.ip }}
         run: |
+          # Verify the actual destination even when the redirect is hosted separately.
           PEKAR=$(getent ahostsv4 "$TAGS_DOMAIN" | awk 'NR==1{print $1}' || true)
-          if [ "$PEKAR" != "$IP" ]; then
-            echo "::warning::$TAGS_DOMAIN pekar inte på servern än. Lägg in DNS-raden i Cloudflare."
-            {
-              echo "### Taggarnas adress saknas"
-              echo ""
-              echo "Lägg in en DNS-rad i Cloudflare för zonen **$TAGS_DOMAIN**: typ **CNAME**, namn **@**, mål **$DOMAIN**, proxy **av** (grått moln)."
-              echo "Till dess har taggarna Catalogs adress i testmiljön."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          # /t/<uid> goes on to Catalog in the test environment until production exists (C38).
           for i in $(seq 1 36); do
-            if [ "$i" = 7 ]; then $SSH "$TARGET" 'cd /srv/trainmeet && docker compose restart caddy'; fi
-            WHERE=$(curl -fsS -o /dev/null -w '%{redirect_url}' "https://$TAGS_DOMAIN/t/prov" || true)
-            if [ "$WHERE" = "https://$CATALOG_DOMAIN/t/prov" ]; then
+            if [ "$i" = 7 ] && [ "$PEKAR" = "$IP" ]; then
+              $SSH "$TARGET" 'cd /srv/trainmeet && docker compose restart caddy'
+            fi
+            if sh deploy/testmiljo/taggar.sh "$TAGS_DOMAIN" "$CATALOG_DOMAIN"; then
               {
                 echo "### Taggarnas adress svarar"
                 echo ""
-                echo "- https://$TAGS_DOMAIN/t/ går vidare till https://$CATALOG_DOMAIN/t/"
+                echo "- https://$TAGS_DOMAIN/t/ svarar 302 till https://$CATALOG_DOMAIN/t/ med samma id och frågesträng."
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

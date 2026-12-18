@@ -6,7 +6,6 @@ import { wayIn } from "./laddaupp";
 
 export function anyrailHref(host: string) {
   // TKL_CAD may be an internal service, never a link for the browser.
-  if (host === "test.tkl.trainmeet.app") return "https://test.cad.trainmeet.app/moduler/ny/anyrail";
   if (host === "tkl.trainmeet.se") return "https://cad.trainmeet.se/moduler/ny/anyrail";
   return null;
 }
