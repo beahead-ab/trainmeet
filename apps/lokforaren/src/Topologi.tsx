@@ -1,6 +1,7 @@
 import { gridOf, linksOf, type Package } from "@trainmeet/hubben";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, refKey, type DriverMe, type Korplan, type ServiceOffer, type TrainPosition } from "./api";
+import { stationReport } from "./korplan";
 import { partsOf } from "./tjanst";
 import type { Text } from "./text";
 import { Icon } from "./ui";
@@ -49,13 +50,8 @@ const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 // Only the stations can place the train. A number may run on several
 // days, and a duty can start or end part-way through the train's route.
 export function mapPosition(pkg: Package, offer: ServiceOffer, me: DriverMe | null, plan: Korplan | null): TrainPosition | null {
-  const position = plan?.position;
-  if (!me?.service || !plan || !position || position.state === "planned" ||
-      !me.settings.reality || !plan.settings.reality ||
-      refKey(offer.service) !== refKey(me.service.service) || refKey(plan.service) !== refKey(offer.service) ||
-      me.planRevision !== plan.planRevision || me.clock.game_day !== plan.clock.game_day ||
-      (me.assignment && me.assignment !== plan.arrivals?.context) ||
-      (plan.paper && plan.paper !== "approved")) return null;
+  const position = stationReport(me, plan);
+  if (!position || !me?.service || refKey(offer.service) !== refKey(me.service.service)) return null;
   const halts = new Set(pkg.places.filter(p => p.kind === "halt").map(p => p.id));
   for (const { train, calls } of partsOf(pkg, offer)) {
     if (train.id !== position.train) continue;

@@ -2,11 +2,24 @@
 // service in order, the NU-line between them on Drift's clock (LOK-12), the next stop, and the
 // marks that last a while on the meet clock (LOK-24, LOK-41). Ported from the old Lokföraren's
 // korplan.js: drawing only, no decisions about the traffic (LOK-11).
-import type { Korplan, KorplanRow, Start, TrainPosition } from "./api";
+import type { DriverMe, Korplan, KorplanRow, Start, TrainPosition } from "./api";
 import { CHANGED_MINUTES, refKey, REMINDERS } from "./api";
 import { DAY, timeSeconds } from "./clock";
 
 export type MomentKind = "arrival" | "departure" | "pass";
+
+// The same train number may run on several days or belong to a new
+// assignment. The map and Förare both need a matching station report.
+export function stationReport(me: DriverMe | null, plan: Korplan | null): TrainPosition | null {
+  const position = plan?.position;
+  if (!me?.service || !plan || !position || position.state === "planned" ||
+      !me.settings.reality || !plan.settings.reality ||
+      refKey(plan.service) !== refKey(me.service.service) ||
+      me.planRevision !== plan.planRevision || me.clock.game_day !== plan.clock.game_day ||
+      (me.assignment && me.assignment !== plan.arrivals?.context) ||
+      (plan.paper && plan.paper !== "approved")) return null;
+  return position;
+}
 
 /** Older hubs report no counted arrivals. Never apply a bare visit id from an older app. */
 export function legacyArrivalKey(plan: Korplan, call: string): string {
