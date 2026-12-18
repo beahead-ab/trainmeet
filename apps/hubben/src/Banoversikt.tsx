@@ -165,9 +165,10 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
   }
   const en = language === "en";
   const sections = drawn.links.filter((link) => link.section).length;
+  const stations = [...drawn.boxes.values()].filter(box => box.place.kind !== "halt").length;
   const description = en
-    ? `${plural(drawn.boxes.size, "station", "stations")} and ${plural(sections, "section", "sections")}`
-    : `${drawn.boxes.size} driftplatser och ${sections} sträckor`;
+    ? `${plural(stations, "station", "stations")} and ${plural(sections, "section", "sections")}`
+    : `${stations} driftplatser och ${sections} sträckor`;
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const waited = (entry: OnSection) => reminderMinutes(entry.leg.clearance_id ? clearances.get(entry.leg.clearance_id)?.reminders : 0);
@@ -278,6 +279,14 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
         const roomy = small && more >= 40;
         const nameWidth = (place.phone ? 94 : 152) + more;
         const shortName = shorten(place.name, (place.phone ? 13 : 19) + Math.floor(more / 10));
+        if (place.kind === "halt") return (
+          <g key={place.id} className="sidogren">
+            <rect className="ruta" x={x} y={y} width={box.w} height={box.h} rx={box.h / 2} />
+            <text x={x + box.w / 2} y={y + 22} textAnchor="middle" className="plats-namn" aria-label={place.name}
+              textLength={shortName.length * 11 > nameWidth ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">{shortName}</text>
+            <title>{`${place.name} · ${en ? "halt without clearance" : "hållplats utan klarering"}`}</title>
+          </g>
+        );
         const yard = place.kind === "shadow_yard";
         const tracks = traffic.tracks.get(place.id);
         const sub = place.kind === "remote" && place.remote_from
