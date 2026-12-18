@@ -79,6 +79,8 @@ export const de: Text = {
   takeOver: "Übernehmen und weiterfahren",
   releasedAt: (time: string) => `Freigegeben um ${time}`,
   plannedStops: "Nächste planmäßige Halte",
+  timetableOnly: "Nur Fahrplan",
+  planUnavailable: "Der Fahrplan konnte nicht aktualisiert werden. Aktuelle Betriebsmeldungen fehlen.",
   fromDispatch: "Von der Betriebsleitung",
   fromLead: "Von der Lokleitung",
   givenBy: { dispatcher: "Von der Betriebsleitung", loco_lead: "Von der Lokleitung", driver: "" },

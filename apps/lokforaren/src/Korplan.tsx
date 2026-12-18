@@ -383,7 +383,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
   const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !reported(korplan, state.framme, framme.call);
   const lastRow = rowsOf(korplan)[rowsOf(korplan).length - 1];
   const inProgress = position?.state === "on_the_way" || position?.state === "at";
-  const finishing = !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
+  const finishing = !state.planUnavailable && !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
   const place = next?.moment.row ?? lastRow;
   const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next, position) : null;
   const placeName = (id: string) => rowsOf(korplan).find((row) => row.place === id)?.place_name ?? id;
@@ -392,13 +392,17 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
   const unknown = Boolean(next?.moment.unknown);
   const paper = runningPaper(state);
   // A place on the paper the meet does not have cannot be checked in at: choose one instead.
-  const checkInHere = place && place.place !== UNKNOWN_PLACE ? place : null;
+  const checkInHere = !state.planUnavailable && place && place.place !== UNKNOWN_PLACE ? place : null;
   return (
     <section className="lok-nasta" ref={panel} tabIndex={-1} aria-label={text.next}>
       {next ? (
         <>
           <div className="lok-nasta-rad">
-            <span className="lok-overrubrik">{next.moment.kind === "departure" ? text.departure : text.next}</span>
+            {state.planUnavailable ? (
+              <span className="lok-overrubrik lok-enligt-plan">{text.timetableOnly}</span>
+            ) : (
+              <span className="lok-overrubrik">{next.moment.kind === "departure" ? text.departure : text.next}</span>
+            )}
             <span className={delay > 0 ? "lok-sen" : undefined}>{unknown ? text.unreadableTime : delay > 0 && next.moment.kind === "departure" ? text.late(delay) : text.inMinutes(minutes)}</span>
           </div>
           <div className="lok-nasta-rad stor">
@@ -435,7 +439,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
         </>
       ) : (
         <div className="lok-nasta-rad stor">
-          <b>{text.serviceEnds}</b>
+          {state.planUnavailable ? <b className="lok-enligt-plan">{text.timetableOnly}</b> : <b>{text.serviceEnds}</b>}
         </div>
       )}
       {mayFramme && framme && <p className="lok-not">{text.frammeNote(framme.place_name)}</p>}
