@@ -261,14 +261,12 @@ export function VehiclesView(props: VehiclesViewProps) {
 export function MoveDialog({
   ctx,
   open,
-  places,
   selected,
   onClose,
   onMove,
 }: {
   ctx: Ctx;
   open: boolean;
-  places: Place[];
   selected?: Selection;
   onClose: () => void;
   onMove: (place: string | null) => Promise<void>;
@@ -287,20 +285,7 @@ export function MoveDialog({
           {[...selected].map(([id, vehicle]) => <li key={id}>{title(t, vehicle)}</li>)}
         </ul>
       )}
-      <ul className="cat-platsval">
-        {places.map((place) => (
-          <li key={place.id}>
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => choose(place.id)}>
-              {place.name}
-            </button>
-          </li>
-        ))}
-        <li>
-          <button type="button" className="tm-knapp" disabled={busy} onClick={() => choose(null)}>
-            {t("noPlace")}
-          </button>
-        </li>
-      </ul>
+      {open && <PlaceChoices ctx={ctx} busy={busy} choose={choose} />}
       <div className="cat-dialogknappar">
         <button type="button" className="tm-knapp" onClick={onClose}>
           {t("cancel")}
@@ -310,13 +295,58 @@ export function MoveDialog({
   );
 }
 
+/** Each opening has its own list. A slow answer from a dismissed dialog
+ * must not replace the new choices, even for the same fleet. */
+function PlaceChoices({ ctx: { t }, busy, choose }: {
+  ctx: Ctx;
+  busy: boolean;
+  choose: (place: string | null) => void;
+}) {
+  const [places, setPlaces] = useState<Place[] | "failed" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    api.places().then(
+      list => { if (current) setPlaces(list); },
+      () => { if (current) setPlaces("failed"); },
+    );
+    return () => { current = false; };
+  }, [attempt]);
+
+  if (places === null) return <p role="status">{t("loadingPlaces")}</p>;
+  if (places === "failed") return (
+    <>
+      <p className="cat-fel" role="alert">{t("placesUnavailable")}</p>
+      <button type="button" className="tm-knapp" onClick={() => {
+        setPlaces(null);
+        setAttempt(n => n + 1);
+      }}>{t("retryPlaces")}</button>
+    </>
+  );
+  return (
+    <ul className="cat-platsval">
+      {places.map((place) => (
+        <li key={place.id}>
+          <button type="button" className="tm-knapp" disabled={busy} onClick={() => choose(place.id)}>
+            {place.name}
+          </button>
+        </li>
+      ))}
+      <li>
+        <button type="button" className="tm-knapp" disabled={busy} onClick={() => choose(null)}>
+          {t("noPlace")}
+        </button>
+      </li>
+    </ul>
+  );
+}
+
 export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
   const [q, setQ] = useState("");
   const [state, setState] = useState<VehicleState | null>(null);
   const [group, setGroup] = useState<KindGroup>("all");
   const [list, setList] = useState<VehicleList | null>(null);
   const [selected, setSelected] = useState<Selection>(new Map());
-  const [places, setPlaces] = useState<Place[]>([]);
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -367,15 +397,11 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
             return next;
           })
         }
-        onMove={() => {
-          api.places().then(setPlaces, () => setPlaces([]));
-          setMoving(true);
-        }}
+        onMove={() => setMoving(true)}
       />
       <MoveDialog
         ctx={ctx}
         open={moving}
-        places={places}
         selected={selected}
         onClose={() => setMoving(false)}
         onMove={async (place) => {

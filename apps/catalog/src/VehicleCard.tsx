@@ -3,7 +3,7 @@
 // (CAT-205).
 import { linkClick } from "@trainmeet/design";
 import { useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, qrAddress, tellurianHref, type PendingState, type Place, type Vehicle, type VehicleEvent, type VehicleTag } from "./api";
+import { api, ApiError, qrAddress, tellurianHref, type PendingState, type Vehicle, type VehicleEvent, type VehicleTag } from "./api";
 import { Crumbs, dateText, Dialog, ErrorLine, isOwner, kindText, mayEdit, problemText, StatePill, subtitle, timeText, title, type Ctx, type T } from "./common";
 import { nfcSupported, writeAddress } from "./nfc";
 import { PicturesSection } from "./Pictures";
@@ -375,7 +375,6 @@ export function VehicleCardPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const { t } = ctx;
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [events, setEvents] = useState<VehicleEvent[]>([]);
-  const [places, setPlaces] = useState<Place[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -412,10 +411,7 @@ export function VehicleCardPage({ ctx, id }: { ctx: Ctx; id: string }) {
         vehicle={vehicle}
         events={events}
         error={error}
-        onMove={() => {
-          api.places().then(setPlaces, () => setPlaces([]));
-          setMoving(true);
-        }}
+        onMove={() => setMoving(true)}
         onGiveBack={() => act(() => api.giveBack(vehicle.id, vehicle.version))}
         onRemove={() => setRemoving(true)}
         pending={pending}
@@ -464,7 +460,6 @@ export function VehicleCardPage({ ctx, id }: { ctx: Ctx; id: string }) {
       <MoveDialog
         ctx={ctx}
         open={moving}
-        places={places}
         onClose={() => setMoving(false)}
         onMove={async (place) => {
           setMoving(false);
