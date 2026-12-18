@@ -682,6 +682,21 @@ svg.stv-panel {
   min-height: 160px;
   user-select: none;
 }
+/* Only the ink on a reduced plan. Transparent controls keep their size. */
+svg.stv-panel[data-thin] .spar [data-piece],
+svg.stv-panel[data-thin] .skydd {
+  stroke-width: var(--stv-state);
+}
+svg.stv-panel[data-thin] .spar [data-state="free"],
+svg.stv-panel[data-thin] .spar [data-state="out_of_service"] {
+  stroke-width: var(--stv-free);
+}
+svg.stv-panel[data-thin] .spar [stroke-dasharray] {
+  stroke-dasharray: calc(2.4 * var(--stv-free)) calc(1.7 * var(--stv-free));
+}
+svg.stv-panel[data-thin] .lampor [data-lamp] circle:last-child {
+  r: calc(0.7 * var(--stv-free));
+}
 svg.stv-panel .tagnummer g {
   transition: transform 0.6s ease-in-out;
 }
