@@ -422,6 +422,64 @@ describe("Foto: the station from above in its real shape (STV-06, STV-18)", () =
   const model = referenceStation();
   const panel = realPanel(model);
 
+  it("keeps every signal reachable even where two pieces have zero length in the drawing", () => {
+    const state = filled(quiet);
+    for (const m of Object.values(MODELS)) {
+      const p = realPanel(m);
+      const drawn = drawing(p, state, new Set(), new Set());
+      const { signals, switches, points, u, box: [x, y, w, h] } = fotoScene(p, drawn, state)!;
+      for (const s of signals) {
+        expect(s.track).toEqual(p.signals!.find(t => t.name === s.name)!.real);
+        const [bx, by] = s.button;
+        expect(Math.min(bx - x, x + w - bx, by - y, y + h - by)).toBeGreaterThanOrEqual(13 * u);
+        for (const other of signals) {
+          if (s === other) continue;
+          expect(Math.hypot(bx - other.button[0], by - other.button[1]), s.name + " / " + other.name).toBeGreaterThan(26 * u);
+        }
+        for (const { at } of [...switches, ...points]) {
+          expect(Math.hypot(bx - at[0], by - at[1]), s.name).toBeGreaterThan(13 * u);
+        }
+      }
+    }
+  });
+
+  it.each([[1, 0], [0, 1], [0.6, -0.8]])("selects the visible signal of an opposing pair along (%s, %s)", (x, y) => {
+    const signal = panel.signals![0]!;
+    const p: Panel = {
+      ...panel,
+      signals: [
+        { ...signal, name: "A7", real: [500, 500], real_toward: [x, y] },
+        { ...signal, name: "UtA7", real: [500, 500], real_toward: [-x, -y] },
+      ],
+    };
+    const state = filled(quiet);
+    const drawn = drawing(p, state, new Set(), new Set());
+    const u = fotoScene(p, drawn, state)!.u;
+    const target = { end: "UtA7", kind: "train" as const, via: [], pieces: [], possible: true, reason: null, route: null };
+    const html = renderToStaticMarkup(
+      <Foto panel={p} drawn={drawn} state={state} skin={skinOf("foto")} say={say}
+        choice={{ start: "A7", kind: "train", kinds: ["train"], targets: [target] }} chosen={{ id: 1, start: "UtA7" }} />,
+    );
+    const centre = (element: string) => {
+      const match = html.slice(html.indexOf(element)).match(/cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/);
+      expect(html).toContain(element);
+      return match!.slice(1).map(Number) as [number, number, number];
+    };
+    for (const [name, direction] of [["A7", 1], ["UtA7", -1]] as const) {
+      const [cx, cy, radius] = centre(`aria-label="Signal ${name}"`);
+      // The lamp and sign are on this side of the track, the other signal is opposite.
+      for (const offset of [11, 20]) {
+        const dx = direction * (9 * x + offset * y) * u;
+        const dy = direction * (9 * y - offset * x) * u;
+        expect(Math.hypot(cx - 500 - dx, cy - 500 - dy)).toBeLessThan(radius);
+        expect(Math.hypot(cx - 500 + dx, cy - 500 + dy)).toBeGreaterThan(radius);
+      }
+      for (const mark of name === "A7" ? ["start"] : ["goal", "chosen"]) {
+        expect(centre(`data-${mark}="${name}"`).slice(0, 2)).toEqual([cx, cy]);
+      }
+    }
+  });
+
   it("fits the whole station to the available height without shrinking the pannable close-up", () => {
     const state = filled(quiet);
     const drawn = drawing(panel, state, new Set(), new Set());

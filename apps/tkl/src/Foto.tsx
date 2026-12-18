@@ -47,7 +47,6 @@ const RED = "#ff3b30";
 const GREEN = "#39e46b";
 const pts = (path: Pt[]) => path.map((p) => `${round(p[0])},${round(p[1])}`).join(" ");
 const degrees = (v: Pt) => round((Math.atan2(v[1], v[0]) * 180) / Math.PI);
-const left = (v: Pt): Pt => [v[1], -v[0]];
 
 /** A train's vehicles, in units: a passenger coach rounded with a red line under the windows, a
  * goods train's locomotive and square wagons (the skins document, TKL29). */
@@ -146,7 +145,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
   if (!scene) return null;
   const { u, box } = scene;
   const lit = goals(choice);
-  const at = (name: string): Pt | undefined => scene.signals.find((s) => s.name === name)?.track ?? scene.points.find((p) => p.name === name)?.at;
+  const at = (name: string): Pt | undefined => scene.signals.find((s) => s.name === name)?.button ?? scene.points.find((p) => p.name === name)?.at;
   const start = choice ? at(choice.start) : undefined;
   const chosenAt = chosen ? at(chosen.start) : undefined;
   const press = (work: () => void) => (event: KeyboardEvent) => {
@@ -301,12 +300,12 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
           </g>
           <g className="signaler">
             {scene.signals.map((s) => {
-              const post: Pt = [s.track[0] + s.heading[0] * 9 * u + left(s.heading)[0] * 11 * u, s.track[1] + s.heading[1] * 9 * u + left(s.heading)[1] * 11 * u];
               const main = s.aspect === "proceed" ? GREEN : s.type === "fsi" ? "#ffb020" : RED;
               const dwarf = s.aspect === "local" ? "#4da3ff" : (s.type === "dvsi" ? s.aspect !== "stop" : s.aspect === "shunt" || s.aspect === "proceed") ? GREEN : RED;
               return (
                 <g key={s.name} data-signal={s.name} data-aspect={s.aspect} data-end={s.end ? "ja" : undefined} data-blocked={s.blocked ? "ja" : undefined} opacity={s.planned ? 0.4 : 1}>
-                  <g transform={place(post, s.heading)}>
+                  {s.shifted ? <line x1={s.track[0]} y1={s.track[1]} x2={s.post[0]} y2={s.post[1]} stroke="#30352b" strokeWidth={1.2 * u} /> : null}
+                  <g transform={place(s.post, s.heading)}>
                     <circle cx={0} cy={1.5} r={2.2} fill="#2a2a2a" />
                     {s.type === "dvsi" ? null : s.type === "stop_lamp" ? (
                       <>
@@ -417,7 +416,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
                 </g>
               );
             })}
-            {[...scene.signals.map((s) => ({ name: s.name, at: s.track, label: say("signal", { name: s.name }) })), ...scene.points.map((p) => ({ name: p.name, at: p.at, label: say("point", { name: p.name }) }))].map((p) => {
+            {[...scene.signals.map((s) => ({ name: s.name, at: s.button, label: say("signal", { name: s.name }) })), ...scene.points.map((p) => ({ name: p.name, at: p.at, label: say("point", { name: p.name }) }))].map((p) => {
               const click = () => onPoint?.(p.name);
               return (
                 <g key={`k${p.name}`} role="button" tabIndex={0} aria-label={p.label} onClick={click} onKeyDown={press(click)} style={{ cursor: "pointer" }}>
@@ -524,11 +523,9 @@ function Texts({ scene }: { scene: FotoScene }) {
   return (
     <g className="texter" fontWeight={700}>
       {scene.signals.map((s) => {
-        const side = left(s.heading);
-        const sign: Pt = [s.track[0] + s.heading[0] * 9 * u + side[0] * 20 * u, s.track[1] + s.heading[1] * 9 * u + side[1] * 20 * u];
         const w = 6 * s.name.length + 7;
         return at(
-          sign,
+          s.sign,
           <>
             <rect x={-w / 2} y={-5.5} width={w} height={11} rx={2.5} fill="#ffffff" opacity={0.9} />
             <text x={0} y={3} textAnchor="middle" fontSize={8.5} fill="#1f2421">
