@@ -1804,6 +1804,18 @@
           "description": "Ankomstspåret, planerat eller faktiskt.",
           "title": "Track"
         },
+        "terminus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerminusNow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Efter ankomst till slutstationen, även efter undanställning."
+        },
         "paper": {
           "default": false,
           "description": "Efter pappret: tåget finns inte i planen (LOK-13).",
@@ -2594,6 +2606,50 @@
       ],
       "title": "TellurianState",
       "type": "string"
+    },
+    "TerminusNow": {
+      "additionalProperties": true,
+      "description": "A train at its final stop. Only the station report releases the track (H41).",
+      "properties": {
+        "arrived_at": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.",
+          "title": "Arrived At"
+        },
+        "set_aside": {
+          "description": "Tåget har ställts undan och släppt spåret.",
+          "title": "Set Aside",
+          "type": "boolean"
+        },
+        "stabling_at": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "När automatiken avser att ställa undan tåget, i speltid.",
+          "title": "Stabling At"
+        }
+      },
+      "required": [
+        "set_aside"
+      ],
+      "title": "TerminusNow",
+      "type": "object"
     },
     "TrackKind": {
       "enum": [

@@ -421,13 +421,11 @@ class Automatik:
         """Undanställning at an automatic terminus: a train that came in and ends there is
         put away after some model minutes, so that its track is free for the next one (H41).
         Without it, the train holds its track the rest of the day."""
-        wait = drift.automation.stabling_minutes * 60
         for key, leg in planned.items():
+            due = drift.stabling_at(key)
+            if due is None or seconds < due:
+                continue
             place = leg.leg.arrival.place
-            if not drift.ended_here(key) or not drift.automatic(place):
-                continue
-            if seconds < drift.arrived_seconds.get(key, leg.arrival) + wait:
-                continue
             try:
                 self._act(drift, place, Action.TRAIN_SET_ASIDE, now, call=leg.leg.arrival.id)
             except Refused:
