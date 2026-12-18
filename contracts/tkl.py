@@ -2070,6 +2070,14 @@ class TklCard(Contract):
     channels: list[TklCardChannel] = Field(default_factory=list)
 
 
+class TklSensor(Contract):
+    """En av spårledningens ingångar. Bara inlärning kan bekräfta en adress."""
+
+    address: int
+    reversed: bool
+    confirmed: bool
+
+
 class TklKopplaObject(Contract):
     """A switch part, a signal or a track circuit, with its address and its state."""
 
@@ -2087,6 +2095,9 @@ class TklKopplaObject(Contract):
     control: SwitchControl | None = None
     drop_delay: float | None = Field(
         default=None, description="Spårledningens släpptid i sekunder (STUDIO-35)."
+    )
+    sensors: list[TklSensor] = Field(
+        default_factory=list, description="Alla givare. En ensam givare visas också i address."
     )
     card: int | None = Field(default=None, description="Kortet adressen sitter på.")
     module: Text | None = None
@@ -2149,6 +2160,11 @@ class TklKopplaIn(Contract):
     message: Text | None = Field(default=None, description="Vad som just hände.")
 
 
+class TklSensorSetting(Contract):
+    address: int = Field(ge=1, le=4096)
+    reversed: bool
+
+
 class TklObjectChange(Contract):
     """An object's address as the owner gives it: an address (yellow until it is confirmed on
     the layout), none (grey), or Utan adress; and the polarity, the switch's feedback and the
@@ -2158,6 +2174,12 @@ class TklObjectChange(Contract):
     name: Name
     address: int | None = Field(default=None, ge=1, le=4096)
     without: bool = False
+    sensors: list[TklSensorSetting] | None = Field(
+        default=None,
+        max_length=4096,
+        description="Hela listan vid ändring av flera givare. Tom lista tar bort alla. "
+        "Äldre svar med bara address får inte ersätta en grupp.",
+    )
     reversed: bool | None = None
     feedback: FeedbackType | None = None
     straight: int | None = Field(default=None, ge=1, le=4096)
@@ -2198,6 +2220,9 @@ class TklPretendAsk(Contract):
 
     track_circuit: Name
     occupied: bool = True
+    sensor: int | None = Field(
+        default=None, ge=1, le=4096, description="Prova just denna givare på spårledningen."
+    )
 
 
 class TklHeard(Contract):

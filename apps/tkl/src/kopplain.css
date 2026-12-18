@@ -104,6 +104,23 @@
 .koppla-in .redigering label {
   margin: 0;
 }
+.koppla-givare {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  white-space: normal;
+}
+.koppla-givare > .rad {
+  margin: 0;
+  gap: 6px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--tm-line);
+}
+.koppla-in .koppla-givare .lage { white-space: normal; }
+.koppla-in .koppla-givare .liten { margin: 0; }
+.koppla-in .koppla-givare input.kort-falt { width: 6em; }
+.koppla-in [data-etikett="Adress"], .koppla-kort dd { overflow-wrap: anywhere; }
 .koppla-in .redigering input,
 .koppla-in .redigering select {
   width: auto;
@@ -278,6 +295,15 @@
 .koppla-kort :is(dt,dd) { margin: 0; padding: 7px 0; border-top: 1px solid var(--tm-line); font-size: 15px; }
 .koppla-kort dt { color: var(--tm-mute); }
 .koppla-kort dd { font-family: var(--tm-mono); }
+.koppla-kort dd.koppla-ingang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-family: inherit;
+}
+.koppla-in .koppla-givare .rad > .rad { gap: 8px; margin: 0; }
 .koppla-in .lage { white-space: normal; font-size: 13px; padding: 3px 10px; }
 .koppla-in .lage.gron { background: #102d1f; color: #5ce991; border-color: #1c4934; }
 .koppla-in .lage.gul { background: #33290e; color: #ffce26; border-color: #514116; }

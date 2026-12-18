@@ -6160,6 +6160,26 @@
         "title": "RouteOut",
         "type": "object"
       },
+      "trainmeet.station-model-1.SensorGroup": {
+        "additionalProperties": true,
+        "description": "Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.",
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-model-1.Address"
+            },
+            "maxItems": 4096,
+            "minItems": 2,
+            "title": "Inputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "inputs"
+        ],
+        "title": "SensorGroup",
+        "type": "object"
+      },
       "trainmeet.station-model-1.Signal": {
         "additionalProperties": true,
         "properties": {
@@ -6867,16 +6887,19 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/trainmeet.station-model-1.SensorGroup"
+              },
+              {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "Givare, eller utan.",
+            "description": "En eller flera givare, Utan adress eller ännu inte kopplad.",
             "title": "Detection"
           },
           "drop_delay": {
             "default": 0,
-            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
+            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
             "maximum": 60.0,
             "minimum": 0,
             "title": "Drop Delay",
@@ -18361,6 +18384,26 @@
         "title": "RouteOut",
         "type": "object"
       },
+      "trainmeet.tkl-1.drawing.SensorGroup": {
+        "additionalProperties": true,
+        "description": "Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.",
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.drawing.Address"
+            },
+            "maxItems": 4096,
+            "minItems": 2,
+            "title": "Inputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "inputs"
+        ],
+        "title": "SensorGroup",
+        "type": "object"
+      },
       "trainmeet.tkl-1.drawing.Signal": {
         "additionalProperties": true,
         "properties": {
@@ -19236,16 +19279,19 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.drawing.SensorGroup"
+              },
+              {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "Givare, eller utan.",
+            "description": "En eller flera givare, Utan adress eller ännu inte kopplad.",
             "title": "Detection"
           },
           "drop_delay": {
             "default": 0,
-            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
+            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
             "maximum": 60.0,
             "minimum": 0,
             "title": "Drop Delay",
@@ -20837,6 +20883,26 @@
         "title": "RouteOut",
         "type": "object"
       },
+      "trainmeet.tkl-1.rita.SensorGroup": {
+        "additionalProperties": true,
+        "description": "Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.",
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.rita.Address"
+            },
+            "maxItems": 4096,
+            "minItems": 2,
+            "title": "Inputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "inputs"
+        ],
+        "title": "SensorGroup",
+        "type": "object"
+      },
       "trainmeet.tkl-1.rita.Signal": {
         "additionalProperties": true,
         "properties": {
@@ -21883,16 +21949,19 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.rita.SensorGroup"
+              },
+              {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "Givare, eller utan.",
+            "description": "En eller flera givare, Utan adress eller ännu inte kopplad.",
             "title": "Detection"
           },
           "drop_delay": {
             "default": 0,
-            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
+            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
             "maximum": 60.0,
             "minimum": 0,
             "title": "Drop Delay",
@@ -25532,6 +25601,26 @@
         "title": "RouteOut",
         "type": "object"
       },
+      "trainmeet.tkl-1.cad-import.SensorGroup": {
+        "additionalProperties": true,
+        "description": "Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.",
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.Address"
+            },
+            "maxItems": 4096,
+            "minItems": 2,
+            "title": "Inputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "inputs"
+        ],
+        "title": "SensorGroup",
+        "type": "object"
+      },
       "trainmeet.tkl-1.cad-import.Signal": {
         "additionalProperties": true,
         "properties": {
@@ -26961,16 +27050,19 @@
                 "type": "string"
               },
               {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.cad-import.SensorGroup"
+              },
+              {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "Givare, eller utan.",
+            "description": "En eller flera givare, Utan adress eller ännu inte kopplad.",
             "title": "Detection"
           },
           "drop_delay": {
             "default": 0,
-            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
+            "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
             "maximum": 60.0,
             "minimum": 0,
             "title": "Drop Delay",
@@ -34092,6 +34184,14 @@
             "description": "Spårledningens släpptid i sekunder (STUDIO-35).",
             "title": "Drop Delay"
           },
+          "sensors": {
+            "description": "Alla givare. En ensam givare visas också i address.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.koppla-in.TklSensor"
+            },
+            "title": "Sensors",
+            "type": "array"
+          },
           "card": {
             "anyOf": [
               {
@@ -34422,6 +34522,31 @@
         "title": "TklQuestion",
         "type": "object"
       },
+      "trainmeet.tkl-1.koppla-in.TklSensor": {
+        "additionalProperties": true,
+        "description": "En av spårledningens ingångar. Bara inlärning kan bekräfta en adress.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "integer"
+          },
+          "reversed": {
+            "title": "Reversed",
+            "type": "boolean"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "reversed",
+          "confirmed"
+        ],
+        "title": "TklSensor",
+        "type": "object"
+      },
       "trainmeet.tkl-1.port": {
         "additionalProperties": true,
         "description": "A port in the list (STUDIO-11).",
@@ -34565,6 +34690,23 @@
             "title": "Without",
             "type": "boolean"
           },
+          "sensors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.object-change.TklSensorSetting"
+                },
+                "maxItems": 4096,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hela listan vid ändring av flera givare. Tom lista tar bort alla. Äldre svar med bara address får inte ersätta en grupp.",
+            "title": "Sensors"
+          },
           "reversed": {
             "anyOf": [
               {
@@ -34659,6 +34801,27 @@
         ],
         "title": "ObjectKind",
         "type": "string"
+      },
+      "trainmeet.tkl-1.object-change.TklSensorSetting": {
+        "additionalProperties": true,
+        "properties": {
+          "address": {
+            "maximum": 4096,
+            "minimum": 1,
+            "title": "Address",
+            "type": "integer"
+          },
+          "reversed": {
+            "title": "Reversed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "reversed"
+        ],
+        "title": "TklSensorSetting",
+        "type": "object"
       },
       "trainmeet.tkl-1.learn-ask": {
         "additionalProperties": true,
@@ -34831,6 +34994,21 @@
             "default": true,
             "title": "Occupied",
             "type": "boolean"
+          },
+          "sensor": {
+            "anyOf": [
+              {
+                "maximum": 4096,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Prova just denna givare på spårledningen.",
+            "title": "Sensor"
           }
         },
         "required": [
