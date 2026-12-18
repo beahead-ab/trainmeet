@@ -16,6 +16,7 @@ const T = {
   sectionFree: { sv: "Linjen fri", en: "Line free" },
   keyAndHelp: { sv: "Teckenförklaring och hjälp", en: "Legend and help" },
   level: { sv: "Nivå {n}", en: "Level {n}" },
+  occupancyUnknown: { sv: "Okänd beläggning", en: "Occupancy unknown" },
   levelText: {
     sv: "Ställverket på nivå 1–2: klicka på startsignalen och målet. Tågnumret följer knapparna.",
     en: "The interlocking at level 1–2: click the start signal and the goal. The train number follows the buttons.",
