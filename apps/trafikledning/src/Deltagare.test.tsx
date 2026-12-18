@@ -25,6 +25,22 @@ const page = (participant: Participant, language: "sv" | "en" = "sv") =>
   renderToStaticMarkup(<DeltagarePage now={now} elapsedMs={0} message="" language={language} initial={{ participant, pkg }} onLogIn={() => undefined} />);
 
 describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () => {
+  it("names the trains sharing a track without relying on hover, colour or a sign-in", () => {
+    const shared = { ...now, legs: [
+      { ...now.legs[0], leg: "t106-sjv", train: "t106", train_number: "106", from_place: "sjv", to_place: "mla", section: "s-mla-sjv", track: "2", state: "on_the_way" },
+      { ...now.legs[0], leg: "t104-mla", train: "t104", train_number: "104", from_place: "mla", to_place: "asn", section: "s-asn-mla", state: "cleared" },
+    ] } as Now;
+    const show = (language: "sv" | "en") => renderToStaticMarkup(
+      <DeltagarePage now={shared} elapsedMs={0} message="" language={language} initial={{ participant: outside, pkg }} onLogIn={() => undefined} />);
+    expect(show("sv")).toContain("<dt>Mellanå · spår 2</dt>");
+    expect(show("sv")).toContain("<b>104</b> mot Åsen, klart");
+    expect(show("sv")).toContain("<b>106</b> väntas in");
+    expect(show("en")).toContain("<dt>Mellanå · track 2</dt>");
+    expect(show("en")).toContain("<b>104</b> to Åsen, clearance granted");
+    expect(show("en")).toContain("<b>106</b> inbound");
+    expect(page(outside)).not.toContain("delade-spar");
+  });
+
   it("shows the clock, the line and the next events, in that order, telephone first", () => {
     const html = page(onSite);
     expect(html).toContain('<h1 id="deltagare-traff">Provbanan</h1>');
