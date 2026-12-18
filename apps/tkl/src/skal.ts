@@ -449,7 +449,7 @@ export function codeIn(codes: Record<string, string> | undefined, skin: SkinId):
 
 export type ScreenView = "all" | "panel" | "row" | "clock";
 export type MenuTheme = "system" | "light" | "dark";
-export type Screen = { view: ScreenView; skin: SkinId; proportion: number; theme?: MenuTheme };
+export type Screen = { view: ScreenView; skin: SkinId; proportion: number; theme?: MenuTheme; form?: "soft" | "schematic" };
 export const PROPORTION = { min: 30, max: 90, start: 62 } as const;
 export const SCREEN_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const DEFAULT: Screen = { view: "all", skin: "85", proportion: PROPORTION.start };
@@ -476,7 +476,8 @@ export function readScreen(screen: number, storage: Pick<Storage, "getItem"> | n
   const number = Number(found.proportion);
   const proportion = Number.isFinite(number) ? Math.min(PROPORTION.max, Math.max(PROPORTION.min, Math.round(number))) : DEFAULT.proportion;
   const theme = found.theme === "light" || found.theme === "dark" ? found.theme : undefined;
-  return { view, skin, proportion, ...(theme ? { theme } : {}) };
+  const form = found.form === "soft" || found.form === "schematic" ? found.form : undefined;
+  return { view, skin, proportion, ...(theme ? { theme } : {}), ...(form ? { form } : {}) };
 }
 
 export function saveScreen(screen: number, settings: Screen, storage: Pick<Storage, "setItem"> | null): void {
