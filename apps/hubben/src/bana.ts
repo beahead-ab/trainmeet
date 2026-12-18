@@ -45,36 +45,84 @@ export function linksOf(pkg: Package): Link[] {
   return [...found.values()];
 }
 
+// Some graph pages continue past the last clearance station. Keep these
+// sidings dashed, as in Planering. The halts inside a section already have
+// their own mark between its train fields, never another track box.
+function endLinks(pkg: Package, mapped?: Set<string>): Link[] {
+  const names = new Map(pkg.places.map(p => [p.id, p]));
+  const inside = new Set((pkg.sections ?? []).flatMap(section =>
+    (section.parts ?? []).flatMap(p => [p.from_place, p.to_place])));
+  const found = new Map<string, Link>();
+  for (const page of pkg.display?.graph_pages ?? []) {
+    for (const line of [page.places, [...page.places].reverse()]) {
+      const start = line.findIndex(id => !halt(names.get(id)));
+      if (start < 0 || !names.has(line[start]!)) continue;
+      for (let i = start; i > 0; i--) {
+        const a = line[i]!, b = line[i - 1]!;
+        if (inside.has(b) || a === b || (mapped && (!mapped.has(a) || !mapped.has(b)))) break;
+        found.set(pair(a, b), { a, b, section: null });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 export type Box = { place: Place; x: number; y: number; w: number; h: number; tracks: string[]; band: number };
 /** gaps: where the way back runs between one band and the next, by band. */
 export type Drawing = { boxes: Map<string, Box>; links: Link[]; width: number; height: number; gaps: number[] };
 
-const trackNames = (place: Place) => (place.kind === "shadow_yard" ? [] : (place.tracks ?? []).map((track) => track.name));
-const boxHeight = (place: Place) => HEAD_H + Math.max(trackNames(place).length, place.kind === "shadow_yard" ? 1 : 0) * ROW_H + 10;
+const trackNames = (place: Place) => (place.kind === "shadow_yard" || halt(place) ? [] : (place.tracks ?? []).map((track) => track.name));
+const boxHeight = (place: Place) => halt(place) ? 32 : HEAD_H + Math.max(trackNames(place).length, place.kind === "shadow_yard" ? 1 : 0) * ROW_H + 10;
+
+// Keep the main line and its folds when a siding has free space directly
+// below its station. If two branches need the same place use the full grid.
+function stationGrid(places: Place[], links: Link[]) {
+  const ids = places.map(place => place.id);
+  const stations = new Set(places.filter(p => !halt(p)).map(p => p.id));
+  const regular = () => ({ grid: gridOf(ids, links), verticalEnds: false });
+  if (ids.length === stations.size) return regular();
+  const grid = gridOf([...stations], links.filter(l => stations.has(l.a) && stations.has(l.b)));
+  const taken = new Set([...grid.values()].map(pos => pos.join(",")));
+  for (const { a, b } of links) {
+    if (stations.has(b)) continue;
+    const pos = grid.get(a);
+    if (!pos || grid.has(b)) return regular();
+    const slot: [number, number] = [pos[0], pos[1] + 1];
+    if (taken.has(slot.join(","))) return regular();
+    grid.set(b, slot);
+    taken.add(slot.join(","));
+  }
+  return { grid, verticalEnds: true };
+}
 
 /** Where every place that clears stands. The organiser's map when it has all of them
  * (SKARM-17); otherwise the longest way stands level and each branch hangs off on a row of its
  * own, as Bana in Planering draws it. A long line can be broken into bands, like the lines of a
  * text, so that it is drawn larger on a wide screen. */
 export function drawing(pkg: Package, bands = 1): Drawing {
-  const places = pkg.places.filter((place) => !halt(place));
-  const ids = new Set(places.map((place) => place.id));
-  const links = linksOf(pkg).filter((link) => ids.has(link.a) && ids.has(link.b));
+  const ids = new Set(pkg.places.filter(p => !halt(p)).map(p => p.id));
+  const links = linksOf(pkg).filter(link => ids.has(link.a) && ids.has(link.b));
   const reference = ((pkg.display as { reference_layout?: Record<string, { x: number; y: number }> } | undefined)?.reference_layout ?? {}) as Record<string, { x: number; y: number }>;
-  const used = places.filter((place) => links.some((link) => link.a === place.id || link.b === place.id));
+  const existing = new Set(links.flatMap(link => [link.a, link.b]));
+  const fixed = existing.size > 1 && [...existing].every(id => reference[id]);
+  // An extra halt must not switch an existing, complete plan to the
+  // automatic grid, or connect an isolated piece beyond a missing point.
+  links.push(...endLinks(pkg, fixed ? new Set(Object.keys(reference)) : undefined));
+  const used = pkg.places.filter(place => links.some(link => link.a === place.id || link.b === place.id));
   const boxes = new Map<string, Box>();
   const gaps: number[] = [];
   if (used.length > 1 && used.every((place) => reference[place.id])) {
     const xs = used.map((place) => reference[place.id]?.x ?? 0);
     const ys = used.map((place) => reference[place.id]?.y ?? 0);
     const span = Math.max(1, Math.max(...xs) - Math.min(...xs));
-    const scale = Math.max(1, ((BOX_W + GAP_X) * Math.max(2, used.length / 2)) / span);
+    const count = used.filter(p => !halt(p)).length;
+    const scale = Math.max(1, ((BOX_W + GAP_X) * Math.max(2, count / 2)) / span);
     for (const place of used) {
       const point = reference[place.id] as { x: number; y: number };
       boxes.set(place.id, { place, x: (point.x - Math.min(...xs)) * scale, y: (point.y - Math.min(...ys)) * scale, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: 0 });
     }
   } else {
-    const grid = gridOf(used.map((place) => place.id), links);
+    const { grid, verticalEnds } = stationGrid(used, links);
     const left = Math.min(...[...grid.values()].map(([column]) => column));
     const columns = Math.max(...[...grid.values()].map(([column]) => column)) - left + 1;
     const per = Math.ceil(columns / Math.max(1, Math.min(bands, columns)));
@@ -85,13 +133,18 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     const below = new Map<string, number>();
     // On a folded tree, branches can use the space beside a tall station.
     // An elbow or a long cross-link needs the full row between its ends.
-    let compact = bands > 1;
+    let compact = bands > 1 || verticalEnds;
     const doubleFolds = new Set<number>();
     for (const { a, b, section } of links) {
       const count = section?.parts?.length ?? 0;
       const [ca, ra] = grid.get(a)!;
       const [cb, rb] = grid.get(b)!;
       if (Math.abs(ca - cb) + Math.abs(ra - rb) !== 1) compact = false;
+      if (ca === cb && Math.abs(ra - rb) === 1) {
+        // A dashed siding only needs a short stem. Keep the full space
+        // for a train field between stations on the same column.
+        below.set(`${ca},${Math.min(ra, rb)}`, !section && !ids.has(b) ? 18 : GAP_Y);
+      }
       if (bandOf(ca) !== bandOf(cb)) {
         if (section?.tracks === "double") doubleFolds.add(Math.min(bandOf(ca), bandOf(cb)));
         continue;
@@ -135,17 +188,21 @@ export function drawing(pkg: Package, bands = 1): Drawing {
         band = b;
       }
       const group = rows.get(`${b},${row}`)!;
-      const y = compact ? Math.max(start, ...group.map(p => free.get(grid.get(p.id)![0]) ?? start)) : bottom;
+      // Independent sidings need no horizontal alignment. Keep their
+      // halts close to the station, also when swiping one column at a time.
+      const independent = (p: Place) => compact && verticalEnds && halt(p);
+      const y = compact ? Math.max(start, ...group.map(p => independent(p) ? start : free.get(grid.get(p.id)![0]) ?? start)) : bottom;
       let height = 0;
       let clearance = GAP_Y;
       for (const place of group) {
         const column = grid.get(place.id)![0];
         const h = boxHeight(place);
-        const gap = below.get(`${column},${row}`) ?? GAP_Y;
-        free.set(column, y + h + gap);
-        height = Math.max(height, h);
+        const gap = below.get(`${column},${row}`) ?? (compact && verticalEnds ? 24 : GAP_Y);
+        const at = independent(place) ? free.get(column) ?? start : y;
+        free.set(column, at + h + gap);
+        height = Math.max(height, at - y + h);
         clearance = Math.max(clearance, gap);
-        top.set(place.id, y);
+        top.set(place.id, at);
       }
       bottom = Math.max(bottom, y + height + (compact ? GAP_Y : clearance));
     }
