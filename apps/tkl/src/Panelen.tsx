@@ -11,6 +11,7 @@
 // one who controls the station lays the routes, green when a station automat does (FR33, #36).
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Panel } from "./api";
+import { HittaTag, revealTrain } from "./HittaTag";
 import type { Soft } from "./mjuk";
 import { EVERYTHING, type OwnerChoices, type Shape, type Skin } from "./skal";
 import { angleOf, cut, fromKnot, goals, slice, type Cell, type Choice, type Drawing, type DrawnSignal } from "./stallverk";
@@ -54,6 +55,17 @@ type Props = {
 export type Area = { pieces: Set<string>; signals: Set<string>; switches: Set<string> };
 const GREY = 0.28;
 
+function centreOn(div: HTMLDivElement, point: { x: number; y: number }) {
+  const view = div.getBoundingClientRect();
+  div.scrollLeft += point.x - view.left - view.width / 2;
+  div.scrollTop += point.y - view.top - view.height / 2;
+}
+
+function middle(node: Element) {
+  const r = node.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
 const unit = (v: Cell): Cell => {
   const n = Math.hypot(v[0], v[1]) || 1;
   return [v[0] / n, v[1] / n];
@@ -77,26 +89,39 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
   const [zoom, setZoom] = useState(false);
   const closeUp = dense && zoom;
   const frame = useRef<HTMLDivElement>(null);
+  const requested = useRef<number | null>(null);
+  const showTrain = (id: number) => {
+    const div = frame.current;
+    const number = div?.querySelector(`[data-current="${id}"]`);
+    if (!div || !number) return false;
+    centreOn(div, middle(number));
+    revealTrain(div, number);
+    return true;
+  };
+  const goToTrain = (id: number) => {
+    if (closeUp) showTrain(id);
+    else {
+      requested.current = id;
+      setZoom(true);
+    }
+  };
   useLayoutEffect(() => {
     // Keep the current signal in sight on a change of scale. While operating
     // the panel the dispatcher owns the scroll position, even on a redraw.
     const div = frame.current;
     if (!div) return;
+    const train = requested.current;
+    requested.current = null;
+    if (closeUp && train !== null && showTrain(train)) return;
     const focus = div.querySelector("[data-start]") ?? div.querySelector("[data-chosen]") ??
-      (soft && closeUp ? div.querySelector('.tagnummer [data-colour="red"]:not([data-number=""])') : null);
-    const view = div.getBoundingClientRect();
-    const centre = (x: number, y: number) => {
-      div.scrollLeft += x - view.left - view.width / 2;
-      div.scrollTop += y - view.top - view.height / 2;
-    };
+      (soft && closeUp ? div.querySelector("[data-current]") : null);
     if (focus) {
-      const here = focus.getBoundingClientRect();
-      centre(here.left + here.width / 2, here.top + here.height / 2);
+      centreOn(div, middle(focus));
     } else if (soft && closeUp) {
       const matrix = div.querySelector("svg")?.getScreenCTM();
       if (!matrix) return;
       const point = new DOMPoint(soft.centre[0] * dx, soft.centre[1] * dy).matrixTransform(matrix);
-      centre(point.x, point.y);
+      centreOn(div, point);
     }
   }, [closeUp, !!soft]);
   const pad = 3.5 * (dense ? u : dx);
@@ -152,6 +177,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
     return show.train_numbers && colour ? [{ n, colour }] : [];
   });
   const numberedTracks = new Set(numbers.map(({ n }) => n.track));
+  const trains = numbers.flatMap(({ n }) => n.number && n.colour === "red" ? [{ train: n.train, number: skin.numberText(n.number) }] : []);
   const trackLabel = (name: string) => owner?.labels.tracks[name] ?? name;
   const signalLabel = (name: string) => owner?.labels.signals[name] ?? name;
   const switchLabel = (number: string) => owner?.labels.switches[number] ?? number;
@@ -479,7 +505,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
               </text>
             ))}
         </g>
-        <g className="tagnummer" display={show.train_numbers ? undefined : "none"} fontSize={skin.numbers.size * u} fontWeight={skin.numbers.weight} textAnchor="middle" style={{ fontFamily: skin.numbers.font }}>
+        <g key={soft ? "soft" : "grid"} className="tagnummer" display={show.train_numbers ? undefined : "none"} fontSize={skin.numbers.size * u} fontWeight={skin.numbers.weight} textAnchor="middle" style={{ fontFamily: skin.numbers.font }}>
           {numbers.map(({ n, colour }) => {
             const shown = n.number ? skin.numberText(n.number) : "-----";
             const w = (shown.length * 0.62 + 0.5) * skin.numbers.size * u;
@@ -494,7 +520,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
             const frame = !lamps && n.estimated ? <rect x={-w / 2} y={-h / 2} width={w} height={h} fill="none" stroke={skin.numbers.frame} strokeWidth={0.05 * u} /> : null;
             const edge = skin.numbers.edge ? { stroke: skin.numbers.edge, strokeWidth: 0.12 * u, paintOrder: "stroke" as const } : {};
             return (
-              <g key={n.key} data-number={n.number ?? ""} data-colour={n.colour} style={{ transform: `translate(${round(x)}px, ${round(y)}px)` }}>
+              <g key={n.key} data-number={n.number ?? ""} data-colour={n.colour} data-current={n.number && n.colour === "red" ? n.train : undefined} style={{ transform: `translate(${round(x)}px, ${round(y)}px)` }}>
                 {window ?? frame}
                 <text y={skin.numbers.size * u * 0.36} fill={colour} {...edge}>
                   {shown}
@@ -678,6 +704,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
   return (
     <>
       <div className="stv-foto-rad spar-val" role="group" aria-label={say("fotoZoom")}>
+        <HittaTag trains={trains} say={say} onChoose={goToTrain} />
         <button type="button" aria-pressed={closeUp} onClick={() => setZoom(true)}>{say("fotoNear")}</button>
         <button type="button" aria-pressed={!closeUp} onClick={() => setZoom(false)}>{say("fotoWhole")}</button>
       </div>

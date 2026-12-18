@@ -198,6 +198,8 @@ const T = {
   },
   // Foto, the fun skin (STV-06)
   fotoZoom: { sv: "Förstoring", en: "Zoom" },
+  findTrain: { sv: "Hitta tåg", en: "Find a train" },
+  nearTrain: { sv: "Visa tåg {name} i närbild", en: "Show train {name} in close-up" },
   panelForm: { sv: "Spårens form", en: "Track shape" },
   trackClosed: { sv: "Ur bruk", en: "Out of service" },
   trackProgramming: { sv: "Programmeringsspår", en: "Programming track" },
