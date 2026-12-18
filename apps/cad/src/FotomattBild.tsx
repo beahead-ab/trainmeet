@@ -1,5 +1,6 @@
 // Foto och kontroll, CAD-02. Label coordinates are on the module, not on the
 // perspective photo. The end of every leader stays at its real millimetre value.
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Module, PhotoMeasure } from "./api";
 import { gableLine, onGable, type Point } from "./geometry";
 
@@ -43,6 +44,61 @@ export function dimensions(module: Module, measures: PhotoMeasure[], end: "A" | 
   return { end, line, labels, gutter };
 }
 
+const labelSize = 2.26;
+
+/** Keep the same SVG and millimetre scale. On a small screen either end
+ * can be brought into view, then the rest explored by panning. */
+export function DrawingView({ width, height, unit, children }: {
+  width: number; height: number; unit: number; children: ReactNode;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [space, setSpace] = useState(0);
+  const [end, setEnd] = useState<"A" | "B" | null>(null);
+  const font = labelSize * unit;
+  // The normal drawing is limited to 640 px in height by .cad-ritning.
+  const small = space > 0 && font * Math.min(space / width, 640 / height) < 13;
+  const enlarged = small && end != null;
+
+  useLayoutEffect(() => {
+    const el = viewport.current!;
+    const measure = () => setSpace(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!small) setEnd(null);
+    const el = viewport.current!;
+    el.scrollLeft = enlarged && end === "B" ? el.scrollWidth : 0;
+  }, [small, enlarged, end, space]);
+
+  function show(side: "A" | "B") {
+    // Pressing the same button again after a swipe returns to that end.
+    const el = viewport.current!;
+    if (side === end) el.scrollLeft = side === "B" ? el.scrollWidth : 0;
+    else setEnd(side);
+  }
+
+  return (
+    <>
+      {small && (
+        <div className="cad-visa-gavel" role="group" aria-label="Förstoring av ritningen">
+          <button className="tm-knapp" type="button" aria-label="Förstora gavel A" onClick={() => show("A")}>Gavel A</button>
+          <button className="tm-knapp" type="button" aria-label="Visa hela ritningen" disabled={!enlarged} onClick={() => setEnd(null)}>Hela</button>
+          <button className="tm-knapp" type="button" aria-label="Förstora gavel B" onClick={() => show("B")}>Gavel B</button>
+        </div>
+      )}
+      <div ref={viewport} className="cad-mattvy"
+        role={enlarged ? "region" : undefined} aria-label={enlarged ? "Förstorad ritning" : undefined}
+        tabIndex={enlarged ? 0 : undefined}>
+        <div style={enlarged ? { minWidth: Math.ceil(width * 16 / font) } : undefined}>{children}</div>
+      </div>
+    </>
+  );
+}
+
 export function GableMarks({ side, edge, unit }: { side: ReturnType<typeof dimensions>; edge: number; unit: number }) {
   const d = side.end === "A" ? -1 : 1;
   const x = edge + d * 1.65 * unit;
@@ -50,7 +106,7 @@ export function GableMarks({ side, edge, unit }: { side: ReturnType<typeof dimen
   const digits = side.labels.filter(m => m.kind === "owner");
   const anchor = d < 0 ? "end" : "start";
   return (
-    <g className="cad-fotomatt" fontSize={unit * 2.26} strokeWidth={unit * 0.18}>
+    <g className="cad-fotomatt" fontSize={unit * labelSize} strokeWidth={unit * 0.18}>
       {digits.length > 0 && (
         <path className="cad-egen-linje" fill="none"
           d={`M${cx} ${cy}H${x}V${digits.at(-1)!.at[1]}`} strokeDasharray={`${unit * 0.6} ${unit * 0.35}`} />

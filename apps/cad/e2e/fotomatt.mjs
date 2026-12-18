@@ -1,6 +1,7 @@
 // Run last, on the synthetic Fotostation made by foto.mjs. Save a deliberate
 // difference on B3 in PostgreSQL. Read the actual photo position from the job.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 
 export async function fotomatt(page, { base, shot }) {
   assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
@@ -41,6 +42,51 @@ export async function fotomatt(page, { base, shot }) {
     await page.evaluate(() => document.fonts.ready.then(() => true));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot(page, "matt-b3-" + width);
+    const drawing = page.getByRole("img", { name: "Uträtad ritning" });
+    const zoom = end => page.getByRole("button", { name: "Förstora gavel " + end });
+    if (width === 1920) {
+      assert.equal(await zoom("A").count(), 0);
+      continue;
+    }
+    const original = await drawing.getAttribute("viewBox");
+    const widthOfDrawing = async () => (await drawing.boundingBox()).width;
+    const full = await widthOfDrawing();
+    assert.ok(full <= width);
+    const capture = async name => {
+      if (!shot.dir) return;
+      await drawing.evaluate(el => {
+        const top = el.closest(".cad-kort").getBoundingClientRect().top;
+        const header = document.querySelector("header").getBoundingClientRect();
+        window.scrollBy(0, top - header.bottom - 12);
+      });
+      await page.screenshot({ path: join(shot.dir, "matt-" + name + ".png") });
+    };
+    await capture("hel");
+    const under = page.getByRole("button", { name: "Fotot under", exact: true });
+    for (const end of ["A", "B"]) {
+      await zoom(end).press("Enter");
+      assert.ok(await widthOfDrawing() > full);
+      const view = page.getByRole("region", { name: "Förstorad ritning" });
+      await view.waitFor();
+      const readable = () => view.evaluate((el, index) => {
+        const rect = el.getBoundingClientRect();
+        const labels = el.querySelectorAll(".cad-fotomatt")[index].querySelectorAll("text");
+        return labels.length >= 3 && Array.from(labels).every(label => {
+          const box = label.getBoundingClientRect();
+          return box.height >= 14 && box.left >= rect.left && box.right <= rect.right;
+        });
+      }, end === "A" ? 0 : 1);
+      assert.ok(await readable(), end);
+      await under.click();
+      assert.ok(await readable(), end);
+      assert.equal(await drawing.getAttribute("viewBox"), original);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await capture("gavel-" + end);
+      await under.click();
+    }
+    await page.getByRole("button", { name: "Visa hela ritningen" }).click();
+    assert.equal(await widthOfDrawing(), full);
+    assert.equal((await get(path)).version, before.version + 1);
   }
   await button("Mät om").press("Enter");
   const field = row.getByRole("textbox");
