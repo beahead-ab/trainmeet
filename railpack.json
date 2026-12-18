@@ -59,7 +59,7 @@
       "CENTRERA_DATA_NAME": "hubben",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*",
-      "TRAINMEET_COMMIT": "3f0b046424f7"
+      "TRAINMEET_COMMIT": "24023ccf597e"
     }
   }
 }
