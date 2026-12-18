@@ -1,5 +1,21 @@
 import { plural, type Drawing, type OnSection, type OnTrack, type Traffic } from "./bana";
 
+// When several numbers share one track field, its outline follows a request
+// or clearance first. An approaching train never displaces one at the station.
+const priority: Record<OnTrack["state"], number> = { requested: 0, cleared: 1, here: 2, ends: 3, coming: 4 };
+export function orderedTrack(entries: OnTrack[]) {
+  return entries.length < 2 ? entries : [...entries].sort((a, b) => priority[a.state] - priority[b.state]);
+}
+
+export function trackNote(entry: OnTrack, name: (id: string) => string, en: boolean) {
+  if (entry.state === "coming") return en ? "inbound" : "väntas in";
+  if (entry.state === "ends") return en ? "terminates here" : "slutar här";
+  const way = entry.toward ? (en ? "to " : "mot ") + name(entry.toward) : "";
+  if (entry.state === "requested") return [way, en ? "awaiting reply" : "väntar på svar"].filter(Boolean).join(", ");
+  if (entry.state === "cleared") return [way, en ? "clearance granted" : "klart"].filter(Boolean).join(", ");
+  return way || (en ? "at station" : "inne");
+}
+
 /** A fiddle yard has a count instead of a blue field for each train on its way. */
 export function yardLabel(traffic: Traffic, place: string, en: boolean) {
   const count = traffic.yards.get(place) ?? 0;

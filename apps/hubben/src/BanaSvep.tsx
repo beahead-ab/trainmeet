@@ -1,6 +1,34 @@
 import { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { neighbours, type Neighbour } from "./grannar";
+import { orderedTrack, trackNote } from "./bantext";
+import type { Traffic } from "./bana";
+
+// Explain the one outline per track even on a touch screen, where there
+// is no hover. The map and these rows use the very same traffic snapshot.
+export function DeladeSpar({ pkg, traffic, language }: Pick<BanoversiktProps, "pkg" | "language"> & { traffic: Traffic }) {
+  const en = language === "en";
+  const names = new Map(pkg.places.map(place => [place.id, place.name]));
+  const name = (id: string) => names.get(id) ?? id;
+  const rows = [];
+  for (const [place, tracks] of traffic.tracks) {
+    for (const [track, list] of tracks) {
+      if (list.length < 2) continue;
+      const where = name(place) + (track ? (en ? " · track " : " · spår ") + track : "");
+      rows.push(
+        <div key={JSON.stringify([place, track])}>
+          <dt>{where}</dt>
+          {orderedTrack(list).map(item => (
+            <dd key={item.train} data-state={item.state}>
+              <b>{item.number}</b> {trackNote(item, name, en)}
+            </dd>
+          ))}
+        </div>
+      );
+    }
+  }
+  return rows.length ? <dl className="delade-spar">{rows}</dl> : null;
+}
 
 // H49. The line scrolls at its natural size. The buttons use the same coordinates
 // as the track fields, in Nu, Deltagarna and the narrow overview.

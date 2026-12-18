@@ -7,7 +7,7 @@ import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { BanaSvep, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -283,6 +283,7 @@ function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsed
         <HelaBanan label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
       </div>
       <BanaSvep sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
+      <DeladeSpar pkg={pkg} traffic={traffic} />
     </section>
   );
 }

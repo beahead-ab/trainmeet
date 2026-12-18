@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { describeLine, fieldAt, yardLabel } from "./bantext";
+import { describeLine, fieldAt, orderedTrack, trackNote, yardLabel } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { BOX_W, drawing, FIELD_H, FIELD_W, fitDrawing, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
@@ -179,6 +179,22 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
     if (!toward || toward === box) return entry.number;
     return directed(entry.number, route(box, toward, drawn.gaps), 0);
   };
+  // H47. Keep a single field, but share the arrow if the trains are bound
+  // for the same place. Limit compression and keep forecasts separate.
+  const numberField = (first: OnTrack, list: OnTrack[], box: Box) => {
+    const label = trackLabel(first, box);
+    if (list.length === 1) return label;
+    const present = list.filter(entry => entry.state !== "coming");
+    const inbound = list.length - present.length;
+    if (inbound && present.length) {
+      const here = present.length === 1 ? label : `${present.length} ${en ? "here" : "inne"}`;
+      return `${here} · ${inbound} ${en ? "inbound" : "på väg"}`;
+    }
+    const joined = list.every(entry => entry.toward === first.toward)
+      ? trackLabel({ ...first, number: list.map(entry => entry.number).join("·") }, box)
+      : list.map(entry => trackLabel(entry, box)).join("·");
+    return joined.length <= 15 ? joined : `${label} · ${list.length - 1} ${en ? "more" : "till"}`;
+  };
   const text = describeLine(drawn, traffic, id => places.get(id)?.name ?? (en ? "unknown location" : "okänd plats"), waited, en);
   return (
     <svg ref={svg} className="banoversikt" data-liten={small || undefined} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
@@ -315,15 +331,16 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
             )}
             {box.tracks.map((track, i) => {
               const ty = y + HEAD_H + i * ROW_H;
-              const list = tracks?.get(track) ?? [];
-              const entry = list.find((item) => item.state !== "coming") ?? list[0];
+              const list = orderedTrack(tracks?.get(track) ?? []);
+              const entry = list[0];
               return (
                 <g key={track}>
+                  {list.length > 1 && <title>{list.map(item => item.number + " " + trackNote(item, name, en)).join(" · ")}</title>}
                   <text x={x + 12} y={ty + 17} className="spar-namn">
                     {track}
                   </text>
                   <rect x={x + 40} y={ty + 2} width={box.w - 52} height={FIELD_H} rx={3} className={`falt ${entry ? TRACK_CLASS[entry.state] : ""}`} />
-                  {entry && trainNumber(`${trackLabel(entry, box)}${list.length > 1 ? ` +${list.length - 1}` : ""}`,
+                  {entry && trainNumber(numberField(entry, list, box),
                     x + 40 + (box.w - 52) / 2, ty + 13, box.w - 52)}
                 </g>
               );
