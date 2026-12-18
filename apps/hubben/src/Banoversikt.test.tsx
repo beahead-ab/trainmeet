@@ -27,6 +27,48 @@ const fields = (html: string) => Array.from(html.matchAll(/<rect x="([^"]+)" y="
 
 const description = (html: string) => html.match(/<desc>([^<]*)<\/desc>/)?.[1] ?? "";
 
+describe("Flera tåg på samma spår (H47)", () => {
+  const trains = (number: string, to = "asn", state = "planned") => [
+    { train: number, train_number: number, leg: "t" + number + "-sjv", section: "s-mla-sjv", track: "2", from_place: "sjv", to_place: "mla", state: "arrived" },
+    { train: number, train_number: number, leg: "t" + number + "-mla", section: "s-asn-mla", track: "1", from_place: "mla", to_place: to, state },
+  ];
+  const request = trains("104", "asn", "requested");
+  const show = (legs: object[], language: "sv" | "en" = "sv") => {
+    const now = { clock: { time: "15:18" }, clearances: [], legs } as unknown as Now;
+    return renderToStaticMarkup(<Banoversikt now={now} pkg={pkg} language={language} />);
+  };
+
+  it("shows all three numbers on track 2 and lets the request take priority, independent of list order", () => {
+    const html = show([...trains("106"), ...request, ...trains("4502")]);
+    expect(html).toMatch(/class="falt begard"><\/rect><text [^>]*>◀ 104·106·4502<\/text>/);
+    expect(html).toContain("104 mot Åsen, väntar på svar");
+    expect(html).toContain("106 mot Åsen");
+    expect(html).toContain("4502 mot Åsen");
+    expect(html).not.toContain("+2");
+  });
+
+  it("points the short trains in opposite directions when needed", () => {
+    expect(show([...trains("106"), ...trains("4502", "sjv")])).toContain(">◀ 106·4502 ▶</text>");
+  });
+
+  it("distinguishes a train on the way from one already there", () => {
+    const incoming = { ...trains("106")[0], state: "on_the_way" };
+    const html = show([incoming, ...request]);
+    expect(html).toMatch(/class="falt begard"><\/rect><text [^>]*>◀ 104 · 1 på väg<\/text>/);
+    expect(html).toContain("106 väntas in");
+    expect(show([incoming, ...request], "en")).toContain(">◀ 104 · 1 inbound</text>");
+    expect(show([incoming, ...request, ...trains("4502")])).toContain(">2 inne · 1 på väg</text>");
+  });
+
+  it("spells out the count and still gives all numbers when they won't fit", () => {
+    const many = [...request, ...trains("71000"), ...trains("70001")];
+    expect(show(many)).toContain(">◀ 104 · 2 till</text>");
+    expect(show(many, "en")).toContain(">◀ 104 · 2 more</text>");
+    expect(show(many, "en")).toContain("70001 to Åsen");
+    expect(show(many, "en")).toContain("104 to Åsen, awaiting reply");
+  });
+});
+
 describe("Hållplatser i ändarna utanför klareringssträckorna (H47)", () => {
   const stop = pkg.places.find(p => p.kind === "halt")!;
   const branch = {
