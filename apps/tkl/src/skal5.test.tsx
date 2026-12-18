@@ -124,6 +124,69 @@ const page = {
 const owners = (extra: Partial<Manover> = {}): Manover => ({ symbols: "85", shown: { track_names: true, switch_numbers: true, signal_ids: true, train_numbers: true, functions: true }, labels: { tracks: {}, signals: {}, switches: {} }, ...extra });
 const screen = (skin: SkinId): Screen => ({ view: "all", skin, proportion: 50 });
 
+describe("Utan adress på panelen (TKL26, STV-17)", () => {
+  const manual = { ...quiet.switches!["1"]!, position: null, control: "manual", state: "without" } as const;
+  const virtual = { ...quiet.signals!.In!, state: "without" } as const;
+  const state: Interlocking = {
+    ...quiet, level: 3,
+    switches: { "1": manual, "3": { ...manual, control: "planned" }, "4": { ...manual, control: "not_laid" } },
+    signals: { In: virtual, Ut: { ...virtual, state: "yellow" } },
+  };
+  const render = (s: Interlocking, skin: SkinId = "95", language: "sv" | "en" = "sv", manover?: Manover) =>
+    renderToStaticMarkup(<Stallverk12 {...page} level={s.level} plan={plan} panel={provby} state={s}
+      initial={{ plan, state: s, screen: screen(skin), language, manover }} />);
+
+  it("shows only the manual switch and virtual signal, also with the bus disconnected", () => {
+    for (const skin of ["95", "85", "59", "manover", "foto"] as const) {
+      const html = render(state, skin);
+      expect(html).toContain("Utan adress");
+      expect(html).toContain("Manuell växel 1<");
+      expect(html).toContain("Virtuell signal In<");
+      expect(html).not.toContain("Okänd beläggning");
+      expect(html).not.toContain("Virtuell signal Ut");
+      expect(render(quiet, skin)).not.toContain("Utan adress");
+    }
+  });
+
+  it("keeps a manual derailer separate from the switches", () => {
+    const panel: Panel = { ...provby, derailers: [
+      { number: "D1", node: "D", cell: [16, 5], real: null, label: [16, 5.45], laid: false },
+    ] };
+    const withStop = { ...state, switches: { ...state.switches, D1: manual } };
+    const html = renderToStaticMarkup(
+      <Stallverk12 {...page} level={3} plan={plan} panel={panel} state={withStop} initial={{ plan, state: withStop }} />
+    );
+    expect(html).toContain("Manuell spårspärr D1<");
+    expect(html).toContain("Manuell växel 1<");
+  });
+
+  it("distinguishes the owner's names from the identifiers and from a missing report", () => {
+    const active: Interlocking = { ...state, field: {
+      mode: "pretend", since: "2026-12-17T10:00:00Z", sections: { "Spår A": null },
+    } };
+    const html = render(active, "manover", "en", owners({ labels: {
+      tracks: {}, switches: { "1": "Norra" }, signals: { In: "23" },
+    } }));
+    expect(html).toContain("Without address");
+    expect(html).toContain("Manual switch Norra (1)");
+    expect(html).toContain("Virtual signal 23 (In)");
+    expect(html).toContain("Occupancy unknown</strong> Spår A");
+    expect(render(active, "85")).toContain("Manuell växel 1<");
+  });
+
+  it("omits unassigned and unconfirmed addresses, and keeps the full list behind a summary", () => {
+    for (const status of ["grey", "yellow", "green", null] as const) {
+      expect(render({ ...quiet, level: 3, signals: { In: { ...virtual, state: status } } })).not.toContain("Utan adress");
+    }
+    const signals = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["S" + (i + 1), virtual]));
+    const html = render({ ...state, switches: {}, signals });
+    expect(html).toMatch(/<summary>[^<]*Utan adress[^<]*20[^<]*<\/summary>/);
+    expect(html).toContain("Virtuella signaler S1, S2, S3,");
+    expect(html).toContain(", S19, S20<");
+    expect(html).not.toContain("Manuell växel");
+  });
+});
+
 describe("Givare på nivå 3 (STV-29)", () => {
   it("names only the circuits whose occupancy is unknown, on every screen", () => {
     const state: Interlocking = { ...quiet, level: 3, field: {
